@@ -101,11 +101,29 @@ pub async fn invite(
     Ok((token, invite))
 }
 
-pub async fn accept_invite(
+/// The email address of an invite that a person can accept.
+pub(crate) async fn invited(pool: &PgPool, token: &str) -> Result<String, LinkError> {
+    sqlx::query_scalar(
+        "SELECT email FROM invites \
+         WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now()",
+    )
+    .bind(sessions::token_hash(token))
+    .fetch_optional(pool)
+    .await?
+    .ok_or(LinkError::NotValid)
+}
+
+/// The person who accepts an invite. A known user must sign in before this.
+#[derive(Debug, Clone)]
+pub(crate) enum Joiner<'a> {
+    Known(User),
+    New { name: &'a str, password: &'a str },
+}
+
+pub(crate) async fn accept_invite(
     pool: &PgPool,
     token: &str,
-    name: &str,
-    password: &str,
+    joiner: Joiner<'_>,
     device: &str,
 ) -> Result<Accepted, LinkError> {
     let mut transaction = pool.begin().await?;
@@ -119,20 +137,26 @@ pub async fn accept_invite(
     let Some((invite_id, organization_id, email, role)) = row else {
         return Err(LinkError::NotValid);
     };
-    let role = Role::parse(&role).ok_or(LinkError::NotValid)?;
-    let user = match accounts::find_user(pool, &email).await? {
-        Some(_) => accounts::authenticate(pool, &email, password).await?,
-        None => accounts::create_user(&mut *transaction, &email, name, password).await?,
+    let user = match joiner {
+        Joiner::Known(user) if user.email.to_lowercase() == email.to_lowercase() => user,
+        Joiner::Known(_) => return Err(LinkError::NotValid),
+        Joiner::New { name, password } => {
+            accounts::create_user(&mut *transaction, &email, name, password).await?
+        }
     };
-    sqlx::query(
+    // An invite can give the administrator role to a member, but it never takes it away.
+    let role: String = sqlx::query_scalar(
         "INSERT INTO memberships (organization_id, user_id, role) VALUES ($1, $2, $3) \
-         ON CONFLICT (organization_id, user_id) DO UPDATE SET role = EXCLUDED.role",
+         ON CONFLICT (organization_id, user_id) DO UPDATE SET role = CASE \
+         WHEN memberships.role = 'administrator' THEN memberships.role \
+         ELSE EXCLUDED.role END RETURNING role",
     )
     .bind(organization_id)
     .bind(user.id)
-    .bind(role.as_str())
-    .execute(&mut *transaction)
+    .bind(&role)
+    .fetch_one(&mut *transaction)
     .await?;
+    let role = Role::parse(&role).ok_or(LinkError::NotValid)?;
     sqlx::query("UPDATE invites SET used_at = now() WHERE id = $1")
         .bind(invite_id)
         .execute(&mut *transaction)
@@ -197,7 +221,8 @@ pub async fn reset_for(pool: &PgPool, email: &str) -> Result<(String, User), Lin
     Ok((token, user))
 }
 
-pub async fn reset_password(pool: &PgPool, token: &str, password: &str) -> Result<(), LinkError> {
+/// Gives the user whose password changed. All sessions and tokens of the user ended.
+pub async fn reset_password(pool: &PgPool, token: &str, password: &str) -> Result<Uuid, LinkError> {
     accounts::check_password(password)?;
     let mut transaction = pool.begin().await?;
     let row: Option<(Uuid, Uuid)> = sqlx::query_as(
@@ -229,11 +254,11 @@ pub async fn reset_password(pool: &PgPool, token: &str, password: &str) -> Resul
         .execute(&mut *transaction)
         .await?;
     transaction.commit().await?;
-    Ok(())
+    Ok(user_id)
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use sqlx::AssertSqlSafe;
 
     use super::*;
@@ -242,6 +267,22 @@ mod tests {
 
     const PASSWORD: &str = "correct horse battery";
     const OTHER_PASSWORD: &str = "another good password";
+
+    /// Accepts an invite as the route does it.
+    pub(crate) async fn join(
+        pool: &PgPool,
+        token: &str,
+        name: &str,
+        password: &str,
+        device: &str,
+    ) -> Result<Accepted, LinkError> {
+        let email = invited(pool, token).await?;
+        let joiner = match accounts::find_user(pool, &email).await? {
+            Some(_) => Joiner::Known(authenticate(pool, &email, password).await?),
+            None => Joiner::New { name, password },
+        };
+        accept_invite(pool, token, joiner, device).await
+    }
 
     async fn expire(pool: &PgPool, table: &str) {
         sqlx::query(AssertSqlSafe(format!(
@@ -269,7 +310,7 @@ mod tests {
         .await
         .unwrap();
 
-        let accepted = accept_invite(&database.pool, &token, "Bob", PASSWORD, "Laptop")
+        let accepted = join(&database.pool, &token, "Bob", PASSWORD, "Laptop")
             .await
             .unwrap();
 
@@ -306,11 +347,11 @@ mod tests {
         )
         .await
         .unwrap();
-        accept_invite(&database.pool, &token, "Bob", PASSWORD, "Laptop")
+        join(&database.pool, &token, "Bob", PASSWORD, "Laptop")
             .await
             .unwrap();
 
-        let second = accept_invite(&database.pool, &token, "Bob", PASSWORD, "Phone").await;
+        let second = join(&database.pool, &token, "Bob", PASSWORD, "Phone").await;
 
         assert!(matches!(second, Err(LinkError::NotValid)));
     }
@@ -333,7 +374,7 @@ mod tests {
         .unwrap();
         expire(&database.pool, "invites").await;
 
-        let result = accept_invite(&database.pool, &token, "Bob", PASSWORD, "Laptop").await;
+        let result = join(&database.pool, &token, "Bob", PASSWORD, "Laptop").await;
 
         assert!(matches!(result, Err(LinkError::NotValid)));
     }
@@ -358,13 +399,13 @@ mod tests {
         .await
         .unwrap();
 
-        let wrong = accept_invite(&database.pool, &token, "Bob", OTHER_PASSWORD, "Laptop").await;
+        let wrong = join(&database.pool, &token, "Bob", OTHER_PASSWORD, "Laptop").await;
         assert!(matches!(
             wrong,
             Err(LinkError::Account(AccountError::WrongCredentials))
         ));
 
-        let accepted = accept_invite(&database.pool, &token, "Bob", PASSWORD, "Laptop")
+        let accepted = join(&database.pool, &token, "Bob", PASSWORD, "Laptop")
             .await
             .unwrap();
         assert_eq!(accepted.user.id, bob.id);
@@ -372,6 +413,50 @@ mod tests {
             role(&database.pool, organization.id, bob.id).await.unwrap(),
             Some(Role::Administrator)
         );
+    }
+
+    #[tokio::test]
+    async fn an_invite_never_takes_the_administrator_role_away() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let pool = &database.pool;
+        let press = create_organization(pool, "Field Press").await.unwrap().id;
+        let mut roles = Vec::new();
+
+        for given in [Role::Member, Role::Administrator, Role::Member] {
+            let (token, _) = invite(pool, press, "bob@example.com", given).await.unwrap();
+            let accepted = join(pool, &token, "Bob", PASSWORD, "Laptop").await.unwrap();
+            assert_eq!(
+                role(pool, press, accepted.user.id).await.unwrap(),
+                Some(accepted.role)
+            );
+            roles.push(accepted.role);
+        }
+
+        assert_eq!(
+            roles,
+            [Role::Member, Role::Administrator, Role::Administrator]
+        );
+    }
+
+    #[tokio::test]
+    async fn an_invite_is_only_for_the_user_with_its_email_address() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let pool = &database.pool;
+        let eve = create_user(pool, "eve@example.com", "Eve", PASSWORD)
+            .await
+            .unwrap();
+        let press = create_organization(pool, "Field Press").await.unwrap().id;
+        let (token, _) = invite(pool, press, "bob@example.com", Role::Member)
+            .await
+            .unwrap();
+
+        let result = accept_invite(pool, &token, Joiner::Known(eve), "Laptop").await;
+
+        assert!(matches!(result, Err(LinkError::NotValid)));
     }
 
     #[tokio::test]

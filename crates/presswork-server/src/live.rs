@@ -44,7 +44,8 @@ struct Connection {
 }
 
 struct Greeted {
-    user: Uuid,
+    identity: sessions::Identity,
+    token: String,
     name: String,
     protocol: u32,
 }
@@ -57,7 +58,7 @@ async fn session(mut socket: WebSocket, state: AppState) {
     let (outbox, mut inbox) = mpsc::unbounded_channel();
     let mut connection = Connection {
         id,
-        user: greeted.user,
+        user: greeted.identity.user_id,
         name: greeted.name,
         protocol: greeted.protocol,
         outbox,
@@ -67,12 +68,18 @@ async fn session(mut socket: WebSocket, state: AppState) {
     state
         .hub
         .greet(
-            connection.user,
+            greeted.identity,
             id,
             connection.protocol,
             connection.outbox.clone(),
         )
         .await;
+    // The session can end between the greeting and this line. Then nobody closes the
+    // connection.
+    if !is_signed_in(&state, &greeted.token).await {
+        state.hub.forget(connection.user, id).await;
+        return;
+    }
     loop {
         tokio::select! {
             incoming = socket.recv() => match incoming {
@@ -105,6 +112,16 @@ async fn session(mut socket: WebSocket, state: AppState) {
     state.hub.forget(connection.user, connection.id).await;
 }
 
+async fn is_signed_in(state: &AppState, token: &str) -> bool {
+    match sessions::identify(&state.database, token).await {
+        Ok(identity) => identity.is_some(),
+        Err(problem) => {
+            tracing::warn!(error = %problem, "The session of a live connection is not known");
+            false
+        }
+    }
+}
+
 async fn hello(socket: &mut WebSocket, state: &AppState, connection: u64) -> Option<Greeted> {
     let hello = match timeout(HELLO_TIME, socket.recv()).await {
         Ok(Some(Ok(Message::Binary(bytes)))) => live::decode::<ClientMessage>(&bytes).ok(),
@@ -128,18 +145,20 @@ async fn hello(socket: &mut WebSocket, state: &AppState, connection: u64) -> Opt
     let identity = match sessions::identify(&state.database, &token).await {
         Ok(Some(signed)) => accounts::user_name(&state.database, signed.user_id)
             .await
-            .map(|name| name.map(|name| (signed.user_id, name)))
+            .map(|name| name.map(|name| (signed, name)))
             .map_err(|problem| failed(&problem)),
         Ok(None) => Ok(None),
         Err(problem) => Err(failed(&problem)),
     };
     match identity {
-        Ok(Some((user, name))) => {
+        Ok(Some((identity, name))) => {
+            let user = identity.user_id;
             send(socket, &ServerMessage::Welcome { user, connection })
                 .await
                 .ok()?;
             Some(Greeted {
-                user,
+                identity,
+                token,
                 name,
                 protocol,
             })
@@ -498,7 +517,7 @@ mod tests {
 
     use presswork_api::Role;
     use presswork_api::live::{ChatMessage, ClientMessage, Presence, Selection, ServerMessage};
-    use presswork_client::{ClientError, Live};
+    use presswork_client::{Api, ClientError, Live};
     use presswork_sync::TextDocument;
     use presswork_text::{ChangeSet, Edit, Position};
     use sqlx::PgPool;
@@ -1319,6 +1338,62 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(code(&next(&mut ann.live).await), "invalid_request");
+    }
+
+    async fn is_open(live: &mut Live) -> bool {
+        live.send(&ClientMessage::Subscribe {
+            document: Uuid::nil(),
+            version: TextDocument::new().version(),
+        })
+        .await
+        .is_ok()
+            && matches!(
+                tokio::time::timeout(ANSWER_TIME, live.receive()).await,
+                Ok(Ok(Some(_)))
+            )
+    }
+
+    #[tokio::test]
+    async fn a_session_that_ends_closes_its_live_connection_only() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let press = press(&database.pool).await;
+        let api = Api::new(&press.server).unwrap();
+        let phone = api
+            .sign_in("ann@example.com", "correct horse battery", "Phone", None)
+            .await
+            .unwrap();
+        let mut laptop_live = Person::connect(&press, &press.ann).await;
+        let mut phone_live = Person::connect(&press, &phone.token).await;
+        assert!(is_open(&mut laptop_live).await);
+
+        api.end_session(&press.ann, phone.session.id).await.unwrap();
+
+        assert!(!is_open(&mut phone_live).await);
+        assert!(is_open(&mut laptop_live).await);
+    }
+
+    #[tokio::test]
+    async fn a_new_password_closes_the_live_connections_of_the_other_sessions() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let press = press(&database.pool).await;
+        let api = Api::new(&press.server).unwrap();
+        let phone = api
+            .sign_in("ann@example.com", "correct horse battery", "Phone", None)
+            .await
+            .unwrap();
+        let mut laptop_live = Person::connect(&press, &press.ann).await;
+        let mut phone_live = Person::connect(&press, &phone.token).await;
+
+        api.change_password(&press.ann, "correct horse battery", "a new battery horse")
+            .await
+            .unwrap();
+
+        assert!(!is_open(&mut phone_live).await);
+        assert!(is_open(&mut laptop_live).await);
     }
 
     #[tokio::test]

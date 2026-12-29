@@ -68,6 +68,12 @@ impl App {
                 "status-server-incompatible",
                 "status-server-tip-incompatible",
             ),
+            State::SignedOut => (
+                Icon::CloudAlert,
+                Some(Tone::Danger),
+                "status-server-signed-out",
+                "status-server-tip-signed-out",
+            ),
         }
     }
 

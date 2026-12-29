@@ -24,6 +24,7 @@ enum Place {
     Syncing,
     Offline,
     Refused,
+    SignedOut,
 }
 
 impl Place {
@@ -33,7 +34,7 @@ impl Place {
             Self::Synced => Icon::CloudCheck,
             Self::Syncing => Icon::RefreshCw,
             Self::Offline => Icon::CloudOff,
-            Self::Refused => Icon::CloudAlert,
+            Self::Refused | Self::SignedOut => Icon::CloudAlert,
         }
     }
 
@@ -41,7 +42,7 @@ impl Place {
         match self {
             Self::Computer | Self::Synced | Self::Syncing => None,
             Self::Offline => Some(Tone::Warning),
-            Self::Refused => Some(Tone::Danger),
+            Self::Refused | Self::SignedOut => Some(Tone::Danger),
         }
     }
 
@@ -51,7 +52,7 @@ impl Place {
             Self::Synced => "place-synced",
             Self::Syncing => "place-syncing",
             Self::Offline => "place-offline",
-            Self::Refused => "place-refused",
+            Self::Refused | Self::SignedOut => "place-refused",
         }
     }
 
@@ -62,6 +63,7 @@ impl Place {
             Self::Syncing => "place-tip-syncing",
             Self::Offline => "place-tip-offline",
             Self::Refused => "place-tip-refused",
+            Self::SignedOut => "place-tip-signed-out",
         }
     }
 }
@@ -81,6 +83,7 @@ impl App {
             State::Connecting => Place::Syncing,
             State::Offline => Place::Offline,
             State::Incompatible(_) => Place::Refused,
+            State::SignedOut => Place::SignedOut,
         })
     }
 
@@ -233,6 +236,7 @@ mod tests {
             Place::Syncing,
             Place::Offline,
             Place::Refused,
+            Place::SignedOut,
         ] {
             for id in [place.text_id(), place.tip_id()] {
                 assert_ne!(app.localizer.text(id), id);

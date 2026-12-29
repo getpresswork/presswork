@@ -35,6 +35,17 @@ pub struct Identity {
     pub session_id: Option<Uuid>,
 }
 
+impl Identity {
+    /// The identity of a personal access token.
+    #[cfg(test)]
+    pub(crate) fn of_token(user_id: Uuid) -> Self {
+        Self {
+            user_id,
+            session_id: None,
+        }
+    }
+}
+
 pub fn new_token() -> Result<String, SessionError> {
     random_token(TOKEN_PREFIX)
 }

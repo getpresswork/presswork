@@ -97,7 +97,7 @@ mod smoke {
             .await
             .unwrap();
         let joined = api
-            .accept_invite(&invite.token, "Smoke Bob", PASSWORD, "Smoke test")
+            .accept_invite(&invite.token, "Smoke Bob", PASSWORD, "Smoke test", None)
             .await
             .unwrap();
         assert_eq!(joined.user_name, "Smoke Bob");

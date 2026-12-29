@@ -4780,3 +4780,16 @@ Do not change what an accepted decision says. You can correct its language. To c
   - If a compile thread stops without an answer, the preview shows an error. Before this, the result looked like an empty book without errors.
 - **Reason:** Typst nests the content after each set and show rule one level deeper, so many rules used the full stack of 2 MiB. The operating system then stops the full program, and Presswork cannot catch this. A book with more than 5,000 rules at one place is not known. At the limit, the compilation already uses 2 GB of memory.
 - **Other options:** Only a larger stack. A longer paste then stops the program again. No nesting in Typst. This changes a large part of Typst, and each new version makes the patch difficult again.
+
+## D477. The end of a session, and invites for known users
+
+- **Status:** Accepted, 2026-12-29. **Origin:** Default, from an examination of the full code. This adds to D148, D151, D234, D249, D250, and D259.
+- **Decision:**
+  - When a session ends, the server closes the live connections of this session at once. A new password closes the connections of all other sessions and of all access tokens. A reset token closes all connections of the user. When a token is revoked, the connections of all tokens of the user close, and those with a valid token connect again.
+  - The server examines the session again after it registers a live connection. A session that ends at this time then also closes.
+  - An invite for a person with an account follows the rules of the sign-in. Wrong passwords count for the limits of D148, and two-factor sign-in needs a code. `AcceptInvite` gets an optional `code`.
+  - An invite can make a member an administrator, but it does not take the role of an administrator away.
+  - An access token of a server administrator cannot make a reset token. Only a session can do it.
+  - The desktop shows **Signed out** when the server does not accept the session. The open project stays, with the changes that the server does not have. After the next sign-in of the same person, the desktop sends them.
+- **Reason:** A person signs a device out because someone else has it. Before this, a connection that was open continued to get all changes. An invite link let a person guess the password of a known user without a limit and without the second factor. It could also leave an organization without an administrator.
+- **Other options:** Examine the session of each connection at a regular interval. The device then gets texts until the next examination. Close the project when the session ends. Then the text that was not sent is lost.

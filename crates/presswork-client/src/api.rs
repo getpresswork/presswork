@@ -92,12 +92,14 @@ impl Api {
         name: &str,
         password: &str,
         device: &str,
+        code: Option<&str>,
     ) -> Result<Joined, ClientError> {
         let token = link_token(token, INVITE_PREFIX)?;
         let request = AcceptInvite {
             name: name.to_owned(),
             password: password.to_owned(),
             device: device.to_owned(),
+            code: code.map(str::to_owned),
         };
         let path = format!("/api/v1/invites/{token}/accept");
         answer(self.http.post(self.url(&path)).json(&request)).await
@@ -1369,7 +1371,7 @@ mod tests {
         let api = Api::new(&serve(links_press()).await).unwrap();
 
         let joined = api
-            .accept_invite("pwi_good", "Bob", "correct horse battery", "Laptop")
+            .accept_invite("pwi_good", "Bob", "correct horse battery", "Laptop", None)
             .await
             .unwrap();
         api.reset_password("pwr_good", "a brand new password")
@@ -1380,7 +1382,7 @@ mod tests {
         assert_eq!(joined.user_name, "Bob");
         assert_eq!(joined.session.device, "Laptop");
         assert!(
-            api.accept_invite("pwi_used", "Bob", "correct horse battery", "Laptop")
+            api.accept_invite("pwi_used", "Bob", "correct horse battery", "Laptop", None)
                 .await
                 .is_err()
         );

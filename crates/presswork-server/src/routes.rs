@@ -1,3 +1,4 @@
+use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -39,7 +40,7 @@ use uuid::Uuid;
 
 use presswork_domain::{Action, allowed};
 
-use crate::accounts::AccountError;
+use crate::accounts::{AccountError, User};
 use crate::annotations;
 use crate::house_styles;
 use crate::http::{Caller, ClientAddress, HttpError};
@@ -47,6 +48,7 @@ use crate::hub::Hub;
 use crate::jobs::Jobs;
 use crate::library::{self, Library};
 use crate::limits::{CommentLimits, SignInLimits};
+use crate::links::Joiner;
 use crate::mail::{Mail, Mailer, invite_mail, reset_mail};
 use crate::notifications::InboxQuery;
 use crate::project_file_routes;
@@ -1925,23 +1927,30 @@ async fn read_notifications(
     responses(
         (status = 201, description = "The person is a member and has a session for this device.", body = Joined),
         (status = 400, description = "The request is not valid.", body = ApiError),
-        (status = 401, description = "The password of the existing account is not correct.", body = ApiError),
-        (status = 410, description = "The link was used, expired, or does not exist.", body = ApiError)
+        (status = 401, description = "The person has an account, and the password is not correct (`wrong_credentials`). Or the account has two-factor sign-in and the request has no code (`code_required`) or a wrong code (`wrong_code`).", body = ApiError),
+        (status = 410, description = "The link was used, expired, or does not exist.", body = ApiError),
+        (status = 429, description = "Too many attempts failed. The Retry-After header gives the seconds to wait.", body = ApiError)
     )
 )]
 async fn accept_invite(
     State(state): State<AppState>,
+    ClientAddress(address): ClientAddress,
     Path(token): Path<String>,
     Json(request): Json<AcceptInvite>,
 ) -> Result<(StatusCode, Json<Joined>), HttpError> {
-    let accepted = links::accept_invite(
-        &state.database,
-        &token,
-        &request.name,
-        &request.password,
-        &request.device,
-    )
-    .await?;
+    let email = links::invited(&state.database, &token).await?;
+    let known = accounts::find_user(&state.database, &email).await?;
+    let person = if known.is_some() {
+        let code = request.code.as_deref();
+        let user = sign_in_user(&state, address, &email, &request.password, code).await?;
+        Joiner::Known(user)
+    } else {
+        Joiner::New {
+            name: &request.name,
+            password: &request.password,
+        }
+    };
+    let accepted = links::accept_invite(&state.database, &token, person, &request.device).await?;
     tracing::info!(
         user = %accepted.user.id,
         organization = %accepted.organization_id,
@@ -2023,7 +2032,8 @@ async fn reset_password(
     Path(token): Path<String>,
     Json(request): Json<NewPassword>,
 ) -> Result<StatusCode, HttpError> {
-    links::reset_password(&state.database, &token, &request.password).await?;
+    let user = links::reset_password(&state.database, &token, &request.password).await?;
+    state.hub.close_user(user).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -2477,7 +2487,7 @@ async fn change_server_role(
     params(("id" = Uuid, Path, description = "The ID of the user.")),
     responses(
         (status = 201, description = "A password reset token for the user, valid for 24 hours and one use.", body = ResetLink),
-        (status = 403, description = "Only server administrators make reset tokens.", body = ApiError),
+        (status = 403, description = "Only server administrators make reset tokens, and only with a session.", body = ApiError),
         (status = 404, description = "The user does not exist.", body = ApiError)
     )
 )]
@@ -2486,6 +2496,7 @@ async fn create_reset_link(
     Caller(signed): Caller,
     Path(id): Path<Uuid>,
 ) -> Result<(StatusCode, Json<ResetLink>), HttpError> {
+    session_only(&signed)?;
     require_server_admin(&state, signed.user_id).await?;
     let mut link = server_admin::reset_link(&state.database, id).await?;
     tracing::info!(user = %id, "Password reset made");
@@ -2514,9 +2525,43 @@ async fn server_jobs(
     Ok(Json(server_admin::failed_jobs(&state.database).await?))
 }
 
+/// Examines the password and the code of a user, with the limits for failed sign-ins.
+async fn sign_in_user(
+    state: &AppState,
+    address: Option<IpAddr>,
+    email: &str,
+    password: &str,
+    code: Option<&str>,
+) -> Result<User, HttpError> {
+    let attempt = state
+        .limits
+        .start(email, address, Instant::now())
+        .map_err(HttpError::TooManyAttempts)?;
+    let user = match accounts::authenticate(&state.database, email, password).await {
+        Ok(user) => user,
+        Err(AccountError::WrongCredentials) => {
+            attempt.failed(Instant::now());
+            return Err(HttpError::WrongCredentials);
+        }
+        Err(error) => return Err(error.into()),
+    };
+    if two_factor::enabled(&state.database, user.id).await? {
+        let Some(code) = code else {
+            return Err(HttpError::CodeRequired);
+        };
+        if !two_factor::verify(&state.database, user.id, code, jiff::Timestamp::now()).await? {
+            attempt.failed(Instant::now());
+            return Err(HttpError::WrongCode);
+        }
+    }
+    attempt.succeeded();
+    Ok(user)
+}
+
 #[utoipa::path(
     post,
-    path = "/api/v1/sessions",    tag = "sessions",
+    path = "/api/v1/sessions",
+    tag = "sessions",
     request_body = SignIn,
     responses(
         (status = 201, description = "The sign-in made a session for this device.", body = SignedIn),
@@ -2530,29 +2575,14 @@ async fn sign_in(
     ClientAddress(address): ClientAddress,
     Json(request): Json<SignIn>,
 ) -> Result<(StatusCode, Json<SignedIn>), HttpError> {
-    let attempt = state
-        .limits
-        .start(&request.email, address, Instant::now())
-        .map_err(HttpError::TooManyAttempts)?;
-    let user =
-        match accounts::authenticate(&state.database, &request.email, &request.password).await {
-            Ok(user) => user,
-            Err(AccountError::WrongCredentials) => {
-                attempt.failed(Instant::now());
-                return Err(HttpError::WrongCredentials);
-            }
-            Err(error) => return Err(error.into()),
-        };
-    if two_factor::enabled(&state.database, user.id).await? {
-        let Some(code) = request.code.as_deref() else {
-            return Err(HttpError::CodeRequired);
-        };
-        if !two_factor::verify(&state.database, user.id, code, jiff::Timestamp::now()).await? {
-            attempt.failed(Instant::now());
-            return Err(HttpError::WrongCode);
-        }
-    }
-    attempt.succeeded();
+    let user = sign_in_user(
+        &state,
+        address,
+        &request.email,
+        &request.password,
+        request.code.as_deref(),
+    )
+    .await?;
     let (token, session) = sessions::start(&state.database, user.id, &request.device).await?;
     tracing::info!(user = %user.id, session = %session.id, "Signed in");
     Ok((
@@ -2641,6 +2671,11 @@ async fn revoke_access_token(
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode, HttpError> {
     if access_tokens::revoke(&state.database, signed.user_id, id).await? {
+        // The connections of other tokens start again.
+        state
+            .hub
+            .close_connections(signed.user_id, |session| session.is_none())
+            .await;
         tracing::info!(user = %signed.user_id, token = %id, "Access token revoked");
         Ok(StatusCode::NO_CONTENT)
     } else {
@@ -2684,6 +2719,10 @@ async fn end_session(
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode, HttpError> {
     if sessions::end(&state.database, signed.user_id, id).await? {
+        state
+            .hub
+            .close_connections(signed.user_id, |session| session == Some(id))
+            .await;
         tracing::info!(user = %signed.user_id, session = %id, "Session ended");
         Ok(StatusCode::NO_CONTENT)
     } else {
@@ -2861,6 +2900,10 @@ async fn change_password(
         }
         Err(error) => return Err(error.into()),
     }
+    state
+        .hub
+        .close_connections(signed.user_id, |kept| kept != Some(session))
+        .await;
     tracing::info!(user = %signed.user_id, "Password changed");
     Ok(StatusCode::NO_CONTENT)
 }
@@ -3347,6 +3390,77 @@ mod tests {
             Some(json!({ "name": "Bob", "password": PASSWORD, "device": "Laptop" })),
         )
         .await
+    }
+
+    fn acceptance(token: &str, password: &str, code: Option<&str>) -> Request<Body> {
+        let body = json!({
+            "name": "Ann",
+            "password": password,
+            "device": "Phone",
+            "code": code
+        });
+        Request::post(format!("/api/v1/invites/{token}/accept"))
+            .header("content-type", "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap()
+    }
+
+    async fn invite_for_ann(pool: &PgPool) -> String {
+        let press = crate::links::create_organization(pool, "Field Press")
+            .await
+            .unwrap();
+        let (token, _) = crate::links::invite(pool, press.id, "ann@example.com", Role::Member)
+            .await
+            .unwrap();
+        token
+    }
+
+    #[tokio::test]
+    async fn an_invite_counts_wrong_passwords_as_the_sign_in_does() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        sign_in_ann(&database.pool).await;
+        let token = invite_for_ann(&database.pool).await;
+        let router = app(&database.pool);
+        let mut answers = Vec::new();
+
+        for _ in 0..6 {
+            let request = acceptance(&token, "a wrong password", None);
+            answers.push(router.clone().oneshot(request).await.unwrap().status());
+        }
+
+        assert_eq!(answers[..5], [StatusCode::UNAUTHORIZED; 5]);
+        assert_eq!(answers[5], StatusCode::TOO_MANY_REQUESTS);
+    }
+
+    #[tokio::test]
+    async fn an_invite_asks_for_the_code_of_the_two_factor_sign_in() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let pool = &database.pool;
+        let signed = sign_in_ann(pool).await;
+        let (_, codes) = two_factor_on(pool, signed["token"].as_str().unwrap()).await;
+        let token = invite_for_ann(pool).await;
+        let answer = async |code: Option<&str>| {
+            let request = acceptance(&token, PASSWORD, code);
+            let response = app(pool).oneshot(request).await.unwrap();
+            let status = response.status();
+            let bytes = response.into_body().collect().await.unwrap().to_bytes();
+            let body: Value = serde_json::from_slice(&bytes).unwrap();
+            (status, body["code"].clone())
+        };
+
+        assert_eq!(
+            answer(None).await,
+            (StatusCode::UNAUTHORIZED, json!("code_required"))
+        );
+        assert_eq!(
+            answer(Some("zzzzz-zzzzz")).await,
+            (StatusCode::UNAUTHORIZED, json!("wrong_code"))
+        );
+        assert_eq!(answer(Some(&codes[0])).await.0, StatusCode::CREATED);
     }
 
     #[tokio::test]
@@ -4071,6 +4185,46 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn an_access_token_cannot_make_a_password_reset() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let team = team(&database.pool).await;
+        server_admin::set_by_email(&database.pool, "ann@example.com", true)
+            .await
+            .unwrap();
+        let (_, made) = send(
+            app(&database.pool),
+            "POST",
+            "/api/v1/access-tokens",
+            Some(&team.administrator),
+            Some(json!({ "name": "Script" })),
+        )
+        .await;
+        let token = made["token"].as_str().unwrap();
+        let (_, users) = send(
+            app(&database.pool),
+            "GET",
+            "/api/v1/server/users",
+            Some(token),
+            None,
+        )
+        .await;
+        let user = users[0]["id"].as_str().unwrap();
+
+        let (status, _) = send(
+            app(&database.pool),
+            "POST",
+            &format!("/api/v1/server/users/{user}/password-reset"),
+            Some(token),
+            None,
+        )
+        .await;
+
+        assert_eq!(status, StatusCode::FORBIDDEN);
+    }
+
+    #[tokio::test]
     async fn the_audit_log_lists_the_admin_actions_for_administrators_only() {
         let Some(database) = test_database().await else {
             return;
@@ -4356,7 +4510,12 @@ mod tests {
         let general = Uuid::now_v7();
         state
             .hub
-            .greet(general, 1, presswork_api::live::PROTOCOL, outbox.clone())
+            .greet(
+                sessions::Identity::of_token(general),
+                1,
+                presswork_api::live::PROTOCOL,
+                outbox.clone(),
+            )
             .await;
         let organization = team.organization.to_string().parse().unwrap();
         state
@@ -6123,7 +6282,12 @@ mod tests {
         let general = Uuid::now_v7();
         state
             .hub
-            .greet(general, 1, presswork_api::live::PROTOCOL, outbox.clone())
+            .greet(
+                sessions::Identity::of_token(general),
+                1,
+                presswork_api::live::PROTOCOL,
+                outbox.clone(),
+            )
             .await;
         state
             .hub

@@ -26,6 +26,7 @@ pub(crate) enum State {
     Live,
     Offline,
     Incompatible(Outdated),
+    SignedOut,
 }
 
 #[derive(Debug, Clone)]
@@ -36,6 +37,7 @@ pub(crate) enum Event {
     Received(ServerMessage),
     Disconnected,
     Refused(Outdated),
+    SignedOut,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -325,7 +327,8 @@ pub(crate) struct LiveSession {
     connection_id: Option<u64>,
     connected: bool,
     offline: bool,
-    outdated: Option<Outdated>,
+    /// The reason why the server does not accept the connection.
+    refusal: Option<State>,
     has_older_server: bool,
     attempt: u32,
     documents: BTreeMap<Uuid, LiveDocument>,
@@ -342,7 +345,7 @@ impl LiveSession {
             connection_id: None,
             connected: false,
             offline: false,
-            outdated: None,
+            refusal: None,
             has_older_server: false,
             attempt: 0,
             documents: BTreeMap::new(),
@@ -377,8 +380,8 @@ impl LiveSession {
     }
 
     pub(crate) fn link(&self) -> State {
-        if let Some(outdated) = self.outdated {
-            State::Incompatible(outdated)
+        if let Some(refusal) = self.refusal {
+            refusal
         } else if self.offline {
             State::Offline
         } else if self.connected {
@@ -397,8 +400,31 @@ impl LiveSession {
     /// Connects now. The usual time between two attempts is longer.
     pub(crate) fn connect_again(&mut self) {
         self.attempt = self.attempt.wrapping_add(1);
-        self.outdated = None;
+        self.refusal = None;
         self.offline = false;
+    }
+
+    /// Continues with the new session of the same person, so the open texts and the
+    /// changes that the server does not have stay.
+    pub(crate) fn renew(&mut self, connection: &Connection) -> bool {
+        let known = &self.connection;
+        let is_same = known.api.server() == connection.api.server()
+            && known.user_name == connection.user_name;
+        if is_same && self.is_signed_out() {
+            self.connection = connection.clone();
+            self.connect_again();
+            return true;
+        }
+        false
+    }
+
+    pub(crate) fn is_signed_out(&self) -> bool {
+        self.refusal == Some(State::SignedOut)
+    }
+
+    pub(crate) fn sign_out(&mut self) {
+        self.refusal = Some(State::SignedOut);
+        self.end_connection();
     }
 
     pub(crate) fn chat(&self) -> Option<&Chat> {
@@ -797,7 +823,7 @@ impl LiveSession {
                 self.connection_id = Some(id);
                 self.connected = true;
                 self.offline = false;
-                self.outdated = None;
+                self.refusal = None;
                 self.subscribe();
                 if let Some(chat) = &mut self.chat {
                     chat.joined.clear();
@@ -823,13 +849,14 @@ impl LiveSession {
             Event::ServerIsOlder(is_older) => self.has_older_server = is_older,
             Event::Received(message) => return self.receive(message),
             Event::Disconnected => {
-                self.outdated = None;
+                self.refusal = None;
                 self.end_connection();
             }
             Event::Refused(outdated) => {
-                self.outdated = Some(outdated);
+                self.refusal = Some(State::Incompatible(outdated));
                 self.end_connection();
             }
+            Event::SignedOut => self.sign_out(),
         }
         Ok(None)
     }
@@ -1067,11 +1094,13 @@ fn connect(key: &Key) -> impl Stream<Item = Event> + use<> {
                     }
                     if let Some(outdated) = error.outdated() {
                         end = Event::Refused(outdated);
+                    } else if error.needs_sign_in() {
+                        end = Event::SignedOut;
                     }
                 }
             }
             let pause = match end {
-                Event::Refused(_) => RETRY_AFTER_REFUSAL,
+                Event::Refused(_) | Event::SignedOut => RETRY_AFTER_REFUSAL,
                 _ => RETRY,
             };
             if output.send(end).await.is_err() {

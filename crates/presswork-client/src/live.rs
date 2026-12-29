@@ -17,6 +17,7 @@ use tokio_tungstenite::{
 };
 use uuid::Uuid;
 
+const UNAUTHENTICATED: &str = "unauthenticated";
 const LIVE_PATH: &str = "/api/v1/live";
 const CONNECT_TIME: Duration = Duration::from_secs(15);
 const WELCOME_TIME: Duration = Duration::from_secs(15);
@@ -64,6 +65,12 @@ impl ClientError {
             Self::Refused { code, .. } if code == OUTDATED_CLIENT => Some(Outdated::Client),
             _ => None,
         }
+    }
+
+    /// Tells that the session of the token ended.
+    #[must_use]
+    pub fn needs_sign_in(&self) -> bool {
+        matches!(self, Self::Refused { code, .. } if code == UNAUTHENTICATED)
     }
 }
 
@@ -315,7 +322,7 @@ mod tests {
         let refused = Live::connect(&address, "pws_ann").await;
 
         assert!(
-            matches!(&refused, Err(ClientError::Refused { code, .. }) if code == "unauthenticated"),
+            refused.as_ref().is_err_and(ClientError::needs_sign_in),
             "{refused:?}"
         );
     }

@@ -302,7 +302,7 @@ pub async fn execute(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::links::accept_invite;
+    use crate::links::tests::join as accept_invite;
     use crate::testing::test_database;
 
     fn parse(arguments: &[&str]) -> Result<Cli, clap::Error> {

@@ -10,6 +10,7 @@ use uuid::Uuid;
 
 use crate::chat::ChatError;
 use crate::documents::DocumentError;
+use crate::sessions::Identity;
 
 #[derive(Debug)]
 pub(crate) enum Outgoing {
@@ -18,7 +19,20 @@ pub(crate) enum Outgoing {
 }
 
 pub(crate) type Outbox = mpsc::UnboundedSender<Outgoing>;
-type UserConnections = HashMap<u64, (u32, Outbox)>;
+type UserConnections = HashMap<u64, UserConnection>;
+
+struct UserConnection {
+    protocol: u32,
+    /// Without a session, the connection uses a personal access token.
+    session: Option<Uuid>,
+    outbox: Outbox,
+}
+
+impl UserConnection {
+    fn send(&self, message: &ServerMessage) {
+        let _ = self.outbox.send(Outgoing::Message(message.clone()));
+    }
+}
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum HubError {
@@ -41,13 +55,26 @@ struct ChatRoom {
 }
 
 impl Hub {
-    pub(crate) async fn greet(&self, user: Uuid, connection: u64, protocol: u32, outbox: Outbox) {
+    pub(crate) async fn greet(
+        &self,
+        identity: Identity,
+        connection: u64,
+        protocol: u32,
+        outbox: Outbox,
+    ) {
         self.users
             .lock()
             .await
-            .entry(user)
+            .entry(identity.user_id)
             .or_default()
-            .insert(connection, (protocol, outbox));
+            .insert(
+                connection,
+                UserConnection {
+                    protocol,
+                    session: identity.session_id,
+                    outbox,
+                },
+            );
     }
 
     pub(crate) async fn forget(&self, user: Uuid, connection: u64) {
@@ -61,9 +88,16 @@ impl Hub {
     }
 
     pub(crate) async fn close_user(&self, user: Uuid) {
+        self.close_connections(user, |_| true).await;
+    }
+
+    /// Closes the live connections of the user whose session agrees with `ended`.
+    pub(crate) async fn close_connections(&self, user: Uuid, ended: impl Fn(Option<Uuid>) -> bool) {
         if let Some(connections) = self.users.lock().await.get(&user) {
-            for (_, outbox) in connections.values() {
-                let _ = outbox.send(Outgoing::Close);
+            for connection in connections.values() {
+                if ended(connection.session) {
+                    let _ = connection.outbox.send(Outgoing::Close);
+                }
             }
         }
     }
@@ -71,8 +105,10 @@ impl Hub {
     pub(crate) async fn tell_user_since(&self, user: Uuid, protocol: u32, message: &ServerMessage) {
         let users = self.users.lock().await;
         if let Some(connections) = users.get(&user) {
-            for (_, outbox) in connections.values().filter(|(known, _)| *known >= protocol) {
-                let _ = outbox.send(Outgoing::Message(message.clone()));
+            for connection in connections.values() {
+                if connection.protocol >= protocol {
+                    connection.send(message);
+                }
             }
         }
     }
@@ -83,11 +119,10 @@ impl Hub {
         };
         let users = self.users.lock().await;
         if let Some(connections) = users.get(&user) {
-            for (_, outbox) in connections
-                .values()
-                .filter(|(known, _)| live::reply_protocol(*known))
-            {
-                let _ = outbox.send(Outgoing::Message(message.clone()));
+            for connection in connections.values() {
+                if live::reply_protocol(connection.protocol) {
+                    connection.send(&message);
+                }
             }
         }
     }
@@ -98,11 +133,10 @@ impl Hub {
         };
         let users = self.users.lock().await;
         if let Some(connections) = users.get(&user) {
-            for (_, outbox) in connections
-                .values()
-                .filter(|(known, _)| live::channel_protocol(*known))
-            {
-                let _ = outbox.send(Outgoing::Message(message.clone()));
+            for connection in connections.values() {
+                if live::channel_protocol(connection.protocol) {
+                    connection.send(&message);
+                }
             }
         }
     }
@@ -147,7 +181,7 @@ impl Hub {
                 .await
                 .values()
                 .flat_map(|connections| connections.iter())
-                .filter(|(_, (protocol, _))| !live::reply_protocol(*protocol))
+                .filter(|(_, known)| !live::reply_protocol(known.protocol))
                 .map(|(connection, _)| *connection)
                 .collect()
         } else {
@@ -193,7 +227,7 @@ impl Hub {
             .await
             .values()
             .flat_map(|connections| connections.iter())
-            .filter(|(_, (known, _))| *known >= protocol)
+            .filter(|(_, known)| known.protocol >= protocol)
             .map(|(connection, _)| *connection)
             .collect();
         let chats = self.chats.lock().await;
@@ -219,7 +253,7 @@ impl Hub {
             .map_or_default(|connections| {
                 connections
                     .iter()
-                    .map(|(id, (protocol, outbox))| (*id, *protocol, outbox.clone()))
+                    .map(|(id, known)| (*id, known.protocol, known.outbox.clone()))
                     .collect()
             });
         let mut chats = self.chats.lock().await;
@@ -486,9 +520,9 @@ mod tests {
         let (laptop, mut laptop_inbox) = outbox();
         let (phone, mut phone_inbox) = outbox();
         let (other, mut other_inbox) = outbox();
-        hub.greet(ann, 1, 3, laptop).await;
-        hub.greet(ann, 2, 5, phone).await;
-        hub.greet(bob, 3, 5, other).await;
+        hub.greet(Identity::of_token(ann), 1, 3, laptop).await;
+        hub.greet(Identity::of_token(ann), 2, 5, phone).await;
+        hub.greet(Identity::of_token(bob), 3, 5, other).await;
 
         hub.close_user(ann).await;
 
@@ -498,13 +532,36 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_end_of_a_session_closes_only_the_connections_of_this_session() {
+        let hub = Hub::default();
+        let (ann, ended) = (Uuid::now_v7(), Uuid::now_v7());
+        let of = |session: Uuid| Identity {
+            user_id: ann,
+            session_id: Some(session),
+        };
+        let (laptop, mut laptop_inbox) = outbox();
+        let (phone, mut phone_inbox) = outbox();
+        let (script, mut script_inbox) = outbox();
+        hub.greet(of(ended), 1, 5, laptop).await;
+        hub.greet(of(Uuid::now_v7()), 2, 5, phone).await;
+        hub.greet(Identity::of_token(ann), 3, 5, script).await;
+
+        hub.close_connections(ann, |session| session == Some(ended))
+            .await;
+
+        assert!(matches!(next(&mut laptop_inbox), Outgoing::Close));
+        assert!(phone_inbox.try_recv().is_err());
+        assert!(script_inbox.try_recv().is_err());
+    }
+
+    #[tokio::test]
     async fn a_message_for_a_user_goes_only_to_connections_that_know_it() {
         let hub = Hub::default();
         let ann = Uuid::now_v7();
         let (old, mut old_inbox) = outbox();
         let (new, mut new_inbox) = outbox();
-        hub.greet(ann, 1, 3, old).await;
-        hub.greet(ann, 2, 4, new).await;
+        hub.greet(Identity::of_token(ann), 1, 3, old).await;
+        hub.greet(Identity::of_token(ann), 2, 4, new).await;
         let message = ServerMessage::Error {
             code: "test".to_owned(),
             message: "test".to_owned(),
@@ -523,7 +580,13 @@ mod tests {
         let (old, mut old_inbox) = outbox();
         let (new, mut new_inbox) = outbox();
         for (connection, protocol, sender) in [(1, 8, old), (2, 9, new)] {
-            hub.greet(ann, connection, protocol, sender.clone()).await;
+            hub.greet(
+                Identity::of_token(ann),
+                connection,
+                protocol,
+                sender.clone(),
+            )
+            .await;
             hub.join(press, general, connection, sender, || async {
                 Ok::<_, ChatError>((Vec::new(), 0))
             })
@@ -549,9 +612,9 @@ mod tests {
         let (old, mut old_inbox) = outbox();
         let (five, mut five_inbox) = outbox();
         let (six, mut six_inbox) = outbox();
-        hub.greet(ann, 1, 4, old).await;
-        hub.greet(ann, 2, 5, five).await;
-        hub.greet(ann, 3, 6, six).await;
+        hub.greet(Identity::of_token(ann), 1, 4, old).await;
+        hub.greet(Identity::of_token(ann), 2, 5, five).await;
+        hub.greet(Identity::of_token(ann), 3, 6, six).await;
         let channel = presswork_api::Channel {
             id: Uuid::now_v7(),
             organization_id: Uuid::now_v7(),
@@ -848,8 +911,10 @@ mod tests {
         let hub = Hub::default();
         let (ann, mut ann_inbox) = outbox();
         let (old, mut old_inbox) = outbox();
-        hub.greet(Uuid::from_u128(1), 1, 6, ann.clone()).await;
-        hub.greet(Uuid::from_u128(2), 2, 5, old.clone()).await;
+        hub.greet(Identity::of_token(Uuid::from_u128(1)), 1, 6, ann.clone())
+            .await;
+        hub.greet(Identity::of_token(Uuid::from_u128(2)), 2, 5, old.clone())
+            .await;
         hub.join(PRESS, GENERAL, 1, ann, || async { Ok((Vec::new(), 0)) })
             .await
             .unwrap();
@@ -884,9 +949,11 @@ mod tests {
         let (laptop, mut laptop_inbox) = outbox();
         let (old, mut old_inbox) = outbox();
         let (bob, mut bob_inbox) = outbox();
-        hub.greet(ann, 1, 6, laptop.clone()).await;
-        hub.greet(ann, 2, 5, old.clone()).await;
-        hub.greet(Uuid::from_u128(2), 3, 6, bob.clone()).await;
+        hub.greet(Identity::of_token(ann), 1, 6, laptop.clone())
+            .await;
+        hub.greet(Identity::of_token(ann), 2, 5, old.clone()).await;
+        hub.greet(Identity::of_token(Uuid::from_u128(2)), 3, 6, bob.clone())
+            .await;
         for (connection, sender) in [(1, laptop), (2, old), (3, bob)] {
             hub.join(PRESS, GENERAL, connection, sender, || async {
                 Ok((Vec::new(), 0))

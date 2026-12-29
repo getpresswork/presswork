@@ -4256,6 +4256,24 @@ impl App {
             Task::none()
         };
         self.live = None;
+        self.close_team_panels();
+        Task::batch([forget, closed])
+    }
+
+    /// The server ended the session. An open project stays, because it can have changes
+    /// that the server does not have.
+    fn session_expired(&mut self) -> Task<Message> {
+        if self.server_project.is_none() {
+            return self.end_session();
+        }
+        if let Some(live) = &mut self.live {
+            live.sign_out();
+        }
+        self.close_team_panels();
+        self.keep_session(|store| store.forget())
+    }
+
+    fn close_team_panels(&mut self) {
         self.settle_offers();
         self.admin = None;
         self.tasks = None;
@@ -4263,7 +4281,6 @@ impl App {
         self.library = None;
         self.your_tasks = YourTasks::default();
         self.books = Books::default();
-        Task::batch([forget, closed])
     }
 
     fn server(&mut self, message: server_dialog::Message) -> Task<Message> {
@@ -4271,7 +4288,16 @@ impl App {
         if let server_dialog::Message::SignedIn(Ok(connection)) = &message
             && self.server_dialog.is_open()
         {
-            self.live = Some(LiveSession::new(connection.clone()));
+            let continues = self
+                .live
+                .as_mut()
+                .is_some_and(|live| live.renew(connection));
+            if !continues {
+                if self.server_project.is_some() {
+                    kept = self.open_scratchpad();
+                }
+                self.live = Some(LiveSession::new(connection.clone()));
+            }
             self.settle_offers();
             self.your_tasks = YourTasks::default();
             self.apply_suggesting();
@@ -4280,14 +4306,14 @@ impl App {
                 token: connection.token.clone(),
                 user_name: connection.user_name.clone(),
             };
-            kept = self.keep_session(move |store| store.save(&saved));
+            kept = Task::batch([kept, self.keep_session(move |store| store.save(&saved))]);
         }
-        if matches!(
-            message,
-            server_dialog::Message::SignOut
-                | server_dialog::Message::Loaded(Err(server_dialog::Problem::Expired))
-        ) {
-            kept = self.end_session();
+        match message {
+            server_dialog::Message::SignOut => kept = self.end_session(),
+            server_dialog::Message::Loaded(Err(server_dialog::Problem::Expired)) => {
+                kept = self.session_expired();
+            }
+            _ => {}
         }
         let opened = match &message {
             server_dialog::Message::Made(Ok(document)) => Some(document.clone()),
@@ -4960,6 +4986,13 @@ impl App {
     }
 
     fn live_event(&mut self, event: live_session::Event) -> Task<Message> {
+        if matches!(event, live_session::Event::SignedOut) {
+            if !self.is_signed_in() {
+                return Task::none();
+            }
+            let expired = Err(server_dialog::Problem::Expired);
+            return self.server(server_dialog::Message::Loaded(expired));
+        }
         if let live_session::Event::Received(ServerMessage::TicketChanged { ticket }) = event {
             self.tickets.changed(*ticket);
             return Task::none();
@@ -6348,8 +6381,12 @@ impl App {
         }
     }
 
+    fn is_signed_in(&self) -> bool {
+        self.live.as_ref().is_some_and(|live| !live.is_signed_out())
+    }
+
     fn server_items(&self) -> Vec<menu::Item> {
-        if self.live.is_none() {
+        if !self.is_signed_in() {
             return vec![menu::Item::Connect];
         }
         let local = self.project.is_some() && self.server_project.is_none();
@@ -6471,7 +6508,7 @@ impl App {
                 self.share_project();
                 Task::none()
             }
-            menu::Item::Connect if self.live.is_some() => self.open_account(),
+            menu::Item::Connect if self.is_signed_in() => self.open_account(),
             menu::Item::Connect => {
                 self.server_dialog.open();
                 Task::none()
@@ -13417,6 +13454,68 @@ mod tests {
 
         assert!(app.live.is_none());
         assert_eq!(memory.load(), None);
+    }
+
+    #[test]
+    fn a_new_sign_in_after_an_ended_session_keeps_the_text_that_was_not_sent() {
+        let mut app = app();
+        let _first = open_server_document(&mut app);
+        let mut server = server_with("One.");
+        subscribed(&mut app, &server);
+        send(&mut app, Message::Live(live_session::Event::SignedOut));
+        let status = "press.example.com · Signed out";
+        assert!(simulator(app.view()).find(status).is_ok());
+        send(&mut app, move_to(4));
+        send(&mut app, insert(" Two."));
+
+        send(&mut app, Message::MenuItem(menu::Item::Connect));
+        let ended = "The session ended. Sign in again.";
+        assert!(simulator(app.view()).find(ended).is_ok());
+        send(&mut app, Message::Live(live_session::Event::SignedOut));
+        signed_in(&mut app);
+
+        assert_eq!(app.editor.document().buffer().to_string(), "One. Two.");
+        let (sender, mut receiver) = futures::channel::mpsc::unbounded();
+        send(&mut app, Message::Live(live_session::Event::Ready(sender)));
+        send(&mut app, Message::Live(live_session::Event::Connected(8)));
+        subscribed(&mut app, &server);
+        for message in updates_only(drained(&mut receiver)) {
+            if let ClientMessage::Updates { data, .. } = message {
+                server.import(&data).unwrap();
+            }
+        }
+        assert_eq!(server.text(), "One. Two.");
+    }
+
+    #[test]
+    fn the_end_of_the_session_without_a_server_project_is_the_same_as_a_sign_out() {
+        let mut app = app();
+        signed_in(&mut app);
+
+        send(&mut app, Message::Live(live_session::Event::SignedOut));
+
+        assert!(app.live.is_none());
+        assert_eq!(app.server_items(), [menu::Item::Connect]);
+    }
+
+    #[test]
+    fn a_different_person_starts_a_new_session_after_the_old_one_ended() {
+        let mut app = app();
+        let _first = open_server_document(&mut app);
+        send(&mut app, Message::Live(live_session::Event::SignedOut));
+        let connection = server_dialog::Connection {
+            api: presswork_client::Api::new("https://press.example.com").unwrap(),
+            token: "pws_bob".to_owned(),
+            user_name: "Bob".to_owned(),
+        };
+
+        send(&mut app, Message::MenuItem(menu::Item::Connect));
+        send(
+            &mut app,
+            Message::Server(server_dialog::Message::SignedIn(Ok(connection))),
+        );
+
+        assert!(app.live.as_ref().and_then(LiveSession::document).is_none());
     }
 
     #[test]

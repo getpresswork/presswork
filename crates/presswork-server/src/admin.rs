@@ -228,7 +228,8 @@ pub async fn overview(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::links::{self, accept_invite};
+    use crate::links;
+    use crate::links::tests::join as accept_invite;
     use crate::testing::test_database;
 
     async fn join(pool: &PgPool, organization: Uuid, email: &str, name: &str, role: Role) -> Uuid {

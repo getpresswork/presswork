@@ -18,7 +18,7 @@ The Windows installer, the Debian package (DEB), and the Red Hat package (RPM) r
 
 You can paste the full invite message or only the invite link into the field of the token. Presswork then fills in the server address and the token.
 
-You are then signed in, and the Home tab shows the projects of the organization. If you have an account on the server already, type the password of that account. The invite then adds the organization to your account, and your name stays.
+You are then signed in, and the Home tab shows the projects of the organization. If you have an account on the server already, type the password of that account. If you use two-factor sign-in, Presswork then asks for a code. The invite adds the organization to your account, and your name stays. If you are an administrator of the organization already, you stay one.
 
 ## Forgotten password
 
@@ -52,6 +52,8 @@ At the next start, Presswork connects again without a sign-in. A session ends 30
 
 To end the session, select **Account…** in the Presswork menu, then **Sign out on this device**. Presswork removes the session from the credential store and from the server. An open server project closes, and the scratchpad opens. On a computer that other persons use, sign out before you leave it.
 
+If your session ends in a different way, the status bar shows **Signed out**. This occurs if you sign this computer out from a different device, or if you change your password there. The open project and your text stay. Click the status bar and sign in again. Presswork then sends the changes that the server does not have.
+
 If you use two-factor sign-in, the dialog then asks for a code. Type the 6-digit code from your authenticator app, or one of your recovery codes, and select **Sign in** again.
 
 After 5 wrong passwords or codes in 15 minutes, the server refuses sign-ins for your email address for 15 minutes.
@@ -76,8 +78,8 @@ Members ask an administrator for a new project.
 
 Select **Account…** in the Presswork menu. The item shows while a server connection is open. The panel takes the place of the workspace. Select **Close** or a workspace to go back.
 
-- **Sessions** lists each device that signed in to your account, with the time of the sign-in and of the last use. **This device** marks the computer that you use now. Select **Sign out** to end the session of a different device, for example a lost laptop or a device that you do not know. **Sign out on this device** ends the session of this computer.
-- **Access tokens** are for scripts and CI systems that use the server API. Type a name, select how long the token is valid, and select **Make token**. Select **Copy** and keep the token in a safe place. The token shows only one time. A token has all your rights, so select **Revoke** for each token that you do not use.
+- **Sessions** lists each device that signed in to your account, with the time of the sign-in and of the last use. **This device** marks the computer that you use now. Select **Sign out** to end the session of a different device, for example a lost laptop or a device that you do not know. The device then gets no more texts and messages. **Sign out on this device** ends the session of this computer.
+- **Access tokens** are for scripts and CI systems that use the server API. Type a name, select how long the token is valid, and select **Make token**. Select **Copy** and keep the token in a safe place. The token shows only one time. A token has almost all your rights, so select **Revoke** for each token that you do not use. A token cannot change a password or make a reset token.
 - **Password** changes your password. Type the current password, then the new password two times. A password must have 12 or more characters. Select **Change password**. The other devices are signed out and all your access tokens are revoked. This device stays signed in. If you do not know the current password, use a reset token (see [Forgotten password](#forgotten-password)).
 - **Two-factor sign-in** adds a code from an authenticator app on your phone to each sign-in. Then a person who knows your password cannot sign in without your phone. See [Two-factor sign-in](#two-factor-sign-in).
 - **Email** sets the summary of your unread notifications: **Each day**, **Each week**, or **No email**. Refer to [Tickets and the inbox](tickets.md#the-inbox). On an older server, this section tells you that the server cannot send summaries.

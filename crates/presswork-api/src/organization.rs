@@ -40,6 +40,9 @@ pub struct AcceptInvite {
     pub name: String,
     pub password: String,
     pub device: String,
+    /// The code of the two-factor sign-in, if the person has an account with it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
 }
 
 impl fmt::Debug for AcceptInvite {
@@ -49,6 +52,7 @@ impl fmt::Debug for AcceptInvite {
             .field("name", &self.name)
             .field("password", &REMOVED)
             .field("device", &self.device)
+            .field("code", &self.code.as_ref().map(|_| REMOVED))
             .finish()
     }
 }
@@ -210,6 +214,7 @@ mod tests {
             name: "Bob".to_owned(),
             password: "correct horse battery".to_owned(),
             device: "Laptop".to_owned(),
+            code: Some("123456".to_owned()),
         };
         let reset = NewPassword {
             password: "correct horse battery".to_owned(),
@@ -229,6 +234,7 @@ mod tests {
         ] {
             assert!(!text.contains("correct horse battery"), "{text}");
             assert!(!text.contains("pwi_secret"), "{text}");
+            assert!(!text.contains("123456"), "{text}");
         }
     }
 }

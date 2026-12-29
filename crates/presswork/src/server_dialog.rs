@@ -216,7 +216,12 @@ impl ServerDialog {
     }
 
     pub(crate) fn needs_code(&self) -> bool {
-        self.browse.is_none() && self.mode == Mode::SignIn && self.needs_code
+        self.browse.is_none() && self.asks_for_code()
+    }
+
+    /// A person with an account and two-factor sign-in also needs a code for an invite.
+    fn asks_for_code(&self) -> bool {
+        self.needs_code && matches!(self.mode, Mode::SignIn | Mode::Invite)
     }
 
     pub(crate) fn open_link(&mut self, link: InviteLink) {
@@ -534,6 +539,10 @@ impl ServerDialog {
         }
     }
 
+    fn typed_code(&self) -> Option<String> {
+        self.needs_code.then(|| self.code.trim().to_owned())
+    }
+
     fn forget_code(&mut self) {
         self.code.clear();
         self.needs_code = false;
@@ -555,6 +564,13 @@ impl ServerDialog {
                 vec![&self.address, &self.email, &self.password, &self.code]
             }
             Mode::SignIn => vec![&self.address, &self.email, &self.password],
+            Mode::Invite if self.needs_code => vec![
+                &self.address,
+                &self.token,
+                &self.name,
+                &self.password,
+                &self.code,
+            ],
             Mode::Invite => vec![&self.address, &self.token, &self.name, &self.password],
             Mode::Reset => vec![&self.address, &self.token, &self.password],
             Mode::Forgot => vec![&self.address, &self.email],
@@ -586,10 +602,11 @@ impl ServerDialog {
         let token = self.token.clone();
         let name = self.name.trim().to_owned();
         let password = self.password.clone();
+        let code = self.typed_code();
         Task::perform(
             async move {
                 let joined = api
-                    .accept_invite(&token, &name, &password, &device_name())
+                    .accept_invite(&token, &name, &password, &device_name(), code.as_deref())
                     .await
                     .map_err(problem)?;
                 let user_name = if joined.user_name.is_empty() {
@@ -636,7 +653,7 @@ impl ServerDialog {
         };
         let email = self.email.trim().to_owned();
         let password = self.password.clone();
-        let code = self.needs_code.then(|| self.code.trim().to_owned());
+        let code = self.typed_code();
         Task::perform(
             async move {
                 let signed = api
@@ -801,7 +818,7 @@ impl ServerDialog {
         if self.mode != Mode::Forgot {
             form = form.push(password);
         }
-        if self.mode == Mode::SignIn && self.needs_code {
+        if self.asks_for_code() {
             form = form.push(self.code_view(localizer));
         }
         if let Some(note) = self.note {
@@ -1681,6 +1698,25 @@ mod tests {
         let _ = dialog.update(Message::Mode(Mode::Forgot));
         let _ = dialog.update(Message::Mode(Mode::SignIn));
         assert!(!shows(&dialog, "Code from your authenticator app"));
+    }
+
+    #[test]
+    fn an_invite_for_an_account_with_two_factor_sign_in_also_needs_a_code() {
+        let mut dialog = on("https://press.example.com");
+        let _ = dialog.update(Message::Mode(Mode::Invite));
+        let _ = dialog.update(Message::Token("pwi_abc".to_owned()));
+        let _ = dialog.update(Message::Name("Ann".to_owned()));
+        let _ = dialog.update(Message::Password("correct horse battery".to_owned()));
+        assert!(dialog.ready());
+
+        let _ = dialog.update(Message::SignedIn(Err(Problem::CodeRequired)));
+
+        assert!(shows(&dialog, "Code from your authenticator app"));
+        assert!(dialog.needs_code());
+        assert!(!dialog.ready());
+        let _ = dialog.update(Message::Code(" 123456 ".to_owned()));
+        assert!(dialog.ready());
+        assert_eq!(dialog.typed_code().as_deref(), Some("123456"));
     }
 
     #[test]
