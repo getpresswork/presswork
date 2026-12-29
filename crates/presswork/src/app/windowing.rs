@@ -12,7 +12,7 @@ use crate::scratchpad::Scratchpad;
 use crate::search_everywhere;
 use crate::windows::{Opened, Request};
 use crate::workspace::Workspace;
-use crate::{double_shift, file_panel, index_panel, menu, unsaved};
+use crate::{chrome, double_shift, file_panel, index_panel, menu, unsaved};
 
 impl App {
     pub(crate) fn another(store: LogStore) -> Self {
@@ -188,10 +188,27 @@ impl App {
         Subscription::batch([
             keyboard::listen().map(Message::Key),
             double_shift::taps().map(|()| Message::DoubleShift),
+            event::listen_with(minimize_key),
             menu,
             dialog,
         ])
     }
+}
+
+fn minimize_key(event: iced::Event, _status: event::Status, window: window::Id) -> Option<Message> {
+    let iced::Event::Keyboard(keyboard::Event::KeyPressed {
+        key,
+        physical_key,
+        modifiers,
+        ..
+    }) = event
+    else {
+        return None;
+    };
+    (cfg!(target_os = "macos")
+        && modifiers == keyboard::Modifiers::LOGO
+        && key.to_latin(physical_key) == Some('m'))
+    .then_some(Message::Window(window, chrome::Action::Minimize))
 }
 
 #[cfg(test)]
@@ -202,6 +219,32 @@ mod tests {
 
     fn app() -> App {
         App::with_toolchains(LogStore::with_capacity(10), None)
+    }
+
+    #[test]
+    fn command_m_minimizes_the_window_with_the_focus_on_macos() {
+        use iced::keyboard::key::{Code, Physical};
+        let id = window::Id::unique();
+        let press = |modifiers| {
+            let event = iced::Event::Keyboard(keyboard::Event::KeyPressed {
+                key: keyboard::Key::Character("m".into()),
+                modified_key: keyboard::Key::Character("m".into()),
+                physical_key: Physical::Code(Code::KeyM),
+                location: keyboard::Location::Standard,
+                modifiers,
+                text: None,
+                repeat: false,
+            });
+            minimize_key(event, event::Status::Captured, id)
+        };
+
+        let message = press(keyboard::Modifiers::LOGO);
+        assert_eq!(
+            matches!(message, Some(Message::Window(window, chrome::Action::Minimize)) if window == id),
+            cfg!(target_os = "macos")
+        );
+        assert!(press(keyboard::Modifiers::LOGO | keyboard::Modifiers::ALT).is_none());
+        assert!(press(keyboard::Modifiers::empty()).is_none());
     }
 
     #[test]
