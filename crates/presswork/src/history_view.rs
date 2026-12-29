@@ -18,6 +18,7 @@ use uuid::Uuid;
 
 use crate::dates;
 use crate::i18n::{FluentArgs, Localizer};
+use crate::newest::Newest;
 use crate::page_compare_view::{self, MarkRequest, PageCompare};
 use crate::server_dialog::{Connection, Problem, problem, problem_text};
 use crate::tool_header;
@@ -152,6 +153,7 @@ pub(crate) struct HistoryView {
     document: Uuid,
     zone: TimeZone,
     revisions: Option<Vec<Revision>>,
+    loads: Newest,
     draft: String,
     compared: Option<Compared>,
     edits: Option<Edits>,
@@ -165,6 +167,7 @@ impl HistoryView {
             document,
             zone,
             revisions: None,
+            loads: Newest::default(),
             draft: String::new(),
             compared: None,
             edits: None,
@@ -196,13 +199,13 @@ impl HistoryView {
         self.compared.as_ref()?.pages.as_ref()?.revision_pages()
     }
 
-    pub(crate) fn load(&self, connection: &Connection) -> Task<Message> {
+    pub(crate) fn load(&mut self, connection: &Connection) -> Task<Message> {
         let Connection { api, token, .. } = connection.clone();
         let project = self.project;
-        Task::perform(
+        self.loads.only(Task::perform(
             async move { api.revisions(&token, project).await.map_err(problem) },
             Message::Loaded,
-        )
+        ))
     }
 
     pub(crate) fn update(&mut self, message: Message, connection: &Connection) -> Task<Message> {

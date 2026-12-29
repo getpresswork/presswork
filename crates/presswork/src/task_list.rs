@@ -20,6 +20,7 @@ use crate::dates;
 use crate::i18n::{FluentArgs, Localizer};
 use crate::linked_text::{TextLink, linked_text};
 use crate::mentions;
+use crate::newest::Newest;
 use crate::offline_queue::{self, Change, Sent, Unsent};
 use crate::right_click;
 use crate::server_dialog::{Account, Connection, Problem, problem, problem_text};
@@ -135,6 +136,7 @@ pub(crate) struct TaskList {
     name: String,
     organization: Option<Uuid>,
     tasks: Option<Vec<ProjectTask>>,
+    loads: Newest,
     members: Vec<Member>,
     draft: String,
     editing: Option<Uuid>,
@@ -167,6 +169,7 @@ impl TaskList {
             name,
             organization,
             tasks: None,
+            loads: Newest::default(),
             members: Vec::new(),
             draft: String::new(),
             editing: None,
@@ -219,7 +222,7 @@ impl TaskList {
         self.task(task).map(|task| task.state)
     }
 
-    pub(crate) fn load(&self, connection: &Connection) -> Task<Message> {
+    pub(crate) fn load(&mut self, connection: &Connection) -> Task<Message> {
         let Connection { api, token, .. } = connection.clone();
         let project = self.project;
         let tasks = Task::perform(
@@ -227,14 +230,14 @@ impl TaskList {
             Message::Loaded,
         );
         let Some(organization) = self.organization else {
-            return tasks;
+            return self.loads.only(tasks);
         };
         let Connection { api, token, .. } = connection.clone();
         let members = Task::perform(
             async move { api.members(&token, organization).await.map_err(problem) },
             Message::MembersLoaded,
         );
-        Task::batch([tasks, members])
+        self.loads.only(Task::batch([tasks, members]))
     }
 
     pub(crate) fn update(&mut self, message: Message, connection: &Connection) -> Task<Message> {

@@ -188,7 +188,7 @@ impl App {
         self.numbers.set_organization(organization);
         let tickets = self.tickets.load(&connection).map(Message::Tickets);
         let elsewhere = self.load_project_tickets();
-        let history = HistoryView::new(
+        let mut history = HistoryView::new(
             document.project_id,
             document.id,
             jiff::tz::TimeZone::system(),

@@ -2278,7 +2278,7 @@ impl App {
                 .first_organization()
                 .map(|(id, name)| LibraryView::new(id, name));
         }
-        match (&self.library, &self.live) {
+        match (&mut self.library, &self.live) {
             (Some(library), Some(live)) => library.load(live.connection()).map(Message::Library),
             _ => Task::none(),
         }
@@ -4782,12 +4782,13 @@ impl App {
         self.load_plan()
     }
 
-    fn load_plan(&self) -> Task<Message> {
+    fn load_plan(&mut self) -> Task<Message> {
         if self.shows_books() {
             return self.load_books();
         }
-        match (&self.tasks, &self.live) {
-            (_, Some(live)) if self.shows_your_tasks() => {
+        let shows_yours = self.shows_your_tasks();
+        match (&mut self.tasks, &self.live) {
+            (_, Some(live)) if shows_yours => {
                 YourTasks::load(live.connection()).map(Message::YourTasks)
             }
             (Some(tasks), Some(live)) => tasks.load(live.connection()).map(Message::Tasks),
@@ -4795,7 +4796,7 @@ impl App {
         }
     }
 
-    fn refresh_task(&self, task: uuid::Uuid) -> Task<Message> {
+    fn refresh_task(&mut self, task: uuid::Uuid) -> Task<Message> {
         if self.workspace != Workspace::Plan {
             return Task::none();
         }

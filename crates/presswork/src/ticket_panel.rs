@@ -24,6 +24,7 @@ use crate::chrome;
 use crate::i18n::{FluentArgs, Localizer};
 use crate::linked_text::{TextLink, linked_text};
 use crate::mentions;
+use crate::newest::Newest;
 use crate::offline_queue::{self, Change, Sent, Unsent};
 use crate::right_click;
 use crate::server_dialog::{Connection, Problem, problem, problem_text};
@@ -117,6 +118,7 @@ pub(crate) struct TicketPanel {
     document: Option<Uuid>,
     open: bool,
     tickets: Option<Vec<Ticket>>,
+    loads: Newest,
     members: Vec<Member>,
     pending: Option<NewComment>,
     draft: String,
@@ -303,15 +305,15 @@ impl TicketPanel {
         }
     }
 
-    pub(crate) fn load(&self, connection: &Connection) -> Task<Message> {
+    pub(crate) fn load(&mut self, connection: &Connection) -> Task<Message> {
         let Some(document) = self.document else {
             return Task::none();
         };
         let Connection { api, token, .. } = connection.clone();
-        Task::perform(
+        self.loads.only(Task::perform(
             async move { api.tickets(&token, document).await.map_err(problem) },
             Message::Loaded,
-        )
+        ))
     }
 
     pub(crate) fn update(&mut self, message: Message, connection: &Connection) -> Task<Message> {
@@ -1218,6 +1220,17 @@ mod tests {
         assert!(!shows(&panel, "Nobody", &[]));
         let _ = panel.update(Message::Select(FIXED), &connection());
         assert!(shows(&panel, "B", &[]));
+    }
+
+    #[test]
+    fn a_late_answer_for_the_file_before_does_not_come() {
+        let mut panel = TicketPanel::default();
+        panel.open_document(MAIN);
+        let late = panel.load(&connection());
+
+        panel.open_document(Uuid::from_u128(99));
+
+        assert!(crate::testing::run_task(late).is_empty());
     }
 
     #[test]

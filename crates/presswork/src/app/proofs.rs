@@ -58,16 +58,16 @@ impl App {
         Task::batch([open, show, pages])
     }
 
-    pub(super) fn load_proofs(&self) -> Task<Message> {
-        match (&self.proofs, &self.live) {
+    pub(super) fn load_proofs(&mut self) -> Task<Message> {
+        match (&mut self.proofs, &self.live) {
             (Some(proofs), Some(live)) => proofs.load(live.connection()).map(Message::Proofs),
             _ => Task::none(),
         }
     }
 
     /// Gets the new comments while the proofs are on the screen.
-    pub(super) fn refresh_proof(&self, project: Uuid, proof: Uuid) -> Task<Message> {
-        match (&self.proofs, &self.live) {
+    pub(super) fn refresh_proof(&mut self, project: Uuid, proof: Uuid) -> Task<Message> {
+        match (&mut self.proofs, &self.live) {
             (Some(proofs), Some(live)) if proofs.project() == project => proofs
                 .refresh(proof, live.connection())
                 .map(Message::Proofs),

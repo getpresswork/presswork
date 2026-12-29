@@ -28,6 +28,7 @@ use crate::library_forms::{Draft, LOOKUP_INPUT, Lookup, PageForm};
 pub(crate) use crate::library_forms::{PickedFile, Target};
 use crate::library_keys::{Key, keys};
 use crate::library_list::{self, LIST, Sort, WorkList, clipped, hint, icon_button, readable};
+use crate::newest::Newest;
 use crate::pdf_view::{self, Insertion, PdfView};
 use crate::proofreading::Revisions;
 use crate::quotation_view::{self, Quotations};
@@ -263,6 +264,7 @@ pub(crate) struct LibraryView {
     organization: Uuid,
     name: String,
     works: Option<Vec<Work>>,
+    loads: Newest,
     list: WorkList,
     selected: Option<Uuid>,
     edition: Option<Uuid>,
@@ -271,6 +273,7 @@ pub(crate) struct LibraryView {
     menu: Option<Menu>,
     query: String,
     searching: bool,
+    searches: Newest,
     hits: Option<Vec<SearchHit>>,
     quotations: Quotations,
     quotes: QuoteMarks,
@@ -292,6 +295,7 @@ impl LibraryView {
             organization,
             name,
             works: None,
+            loads: Newest::default(),
             list: WorkList::default(),
             selected: None,
             edition: None,
@@ -300,6 +304,7 @@ impl LibraryView {
             menu: None,
             query: String::new(),
             searching: false,
+            searches: Newest::default(),
             hits: None,
             quotations: Quotations::default(),
             quotes: QuoteMarks::default(),
@@ -418,13 +423,13 @@ impl LibraryView {
         self.draft.as_ref()?.new_edition()
     }
 
-    pub(crate) fn load(&self, connection: &Connection) -> Task<Message> {
+    pub(crate) fn load(&mut self, connection: &Connection) -> Task<Message> {
         let Connection { api, token, .. } = connection.clone();
         let organization = self.organization;
-        Task::perform(
+        self.loads.only(Task::perform(
             async move { api.works(&token, organization).await.map_err(problem) },
             Message::Loaded,
-        )
+        ))
     }
 
     pub(crate) fn changed(&mut self, work: Work) -> bool {
@@ -1049,6 +1054,8 @@ impl LibraryView {
     fn search(&mut self, connection: &Connection) -> Task<Message> {
         let words = self.query.trim().to_owned();
         if words.is_empty() {
+            self.searches = Newest::default();
+            self.searching = false;
             self.hits = None;
             return Task::none();
         }
@@ -1056,14 +1063,14 @@ impl LibraryView {
         self.trouble = None;
         let Connection { api, token, .. } = connection.clone();
         let organization = self.organization;
-        Task::perform(
+        self.searches.only(Task::perform(
             async move {
                 api.search(&token, organization, &words)
                     .await
                     .map_err(problem)
             },
             Message::Found,
-        )
+        ))
     }
 
     fn upload_message(&mut self, message: Message, connection: &Connection) -> Task<Message> {
@@ -2703,7 +2710,7 @@ mod tests {
     #[test]
     fn the_works_come_from_the_server() {
         let connection = server();
-        let view = LibraryView::new(PRESS, "Field Press".to_owned());
+        let mut view = LibraryView::new(PRESS, "Field Press".to_owned());
 
         let loaded = run_task(view.load(&connection));
 
@@ -2893,6 +2900,35 @@ mod tests {
             )]
         ));
         assert_eq!(view.reader_citation(), None);
+    }
+
+    #[test]
+    fn the_hits_belong_to_the_last_search() {
+        let connection = server();
+        let mut view = loaded();
+        let _ = view.update(Message::Query("paper".to_owned()), &connection);
+        let slow = view.update(Message::Search, &connection);
+        let _ = view.update(Message::Query("grain".to_owned()), &connection);
+        let last = view.update(Message::Search, &connection);
+
+        assert!(run_task(slow).is_empty());
+        assert!(matches!(
+            run_task(last).as_slice(),
+            [Message::Found(Ok(hits))] if *hits == [hit(true)]
+        ));
+    }
+
+    #[test]
+    fn a_search_stops_with_the_library_of_its_organization() {
+        let connection = server();
+        let mut view = loaded();
+        let _ = view.update(Message::Query("grain".to_owned()), &connection);
+        let search = view.update(Message::Search, &connection);
+        let list = view.load(&connection);
+        drop(view);
+
+        assert!(run_task(search).is_empty());
+        assert!(run_task(list).is_empty());
     }
 
     #[test]

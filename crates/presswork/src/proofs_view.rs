@@ -22,6 +22,7 @@ use crate::admin_panel::{Choice, choose};
 use crate::confirm::{self, Asked};
 use crate::dates;
 use crate::i18n::{FluentArgs, Localizer};
+use crate::newest::Newest;
 use crate::publish_view;
 use crate::server_dialog::{Connection, Problem, problem, problem_text};
 
@@ -97,6 +98,7 @@ pub(crate) struct ProofsView {
     title: String,
     days: i32,
     proofs: Option<Vec<Proof>>,
+    loads: Newest,
     sending: bool,
     link: Option<Link>,
     open: Option<Uuid>,
@@ -117,6 +119,7 @@ impl ProofsView {
             name,
             days: PROOF_DAYS,
             proofs: None,
+            loads: Newest::default(),
             sending: false,
             link: None,
             open: None,
@@ -149,7 +152,7 @@ impl ProofsView {
         Task::batch([self.load(connection), self.open(proof, connection)])
     }
 
-    pub(crate) fn refresh(&self, proof: Uuid, connection: &Connection) -> Task<Message> {
+    pub(crate) fn refresh(&mut self, proof: Uuid, connection: &Connection) -> Task<Message> {
         let comments = if self.open == Some(proof) {
             load_comments(proof, connection)
         } else {
@@ -179,13 +182,13 @@ impl ProofsView {
         operate(reveal(Id::new(publish_view::PAGE), row))
     }
 
-    pub(crate) fn load(&self, connection: &Connection) -> Task<Message> {
+    pub(crate) fn load(&mut self, connection: &Connection) -> Task<Message> {
         let Connection { api, token, .. } = connection.clone();
         let project = self.project;
-        Task::perform(
+        self.loads.only(Task::perform(
             async move { api.proofs(&token, project).await.map_err(problem) },
             Message::Loaded,
-        )
+        ))
     }
 
     pub(crate) fn update(
