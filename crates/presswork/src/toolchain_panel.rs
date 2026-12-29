@@ -7,7 +7,7 @@ use futures::channel::mpsc;
 use iced::alignment::Vertical;
 use iced::futures::Stream;
 use iced::widget::{Button, button, column, container, progress_bar, row, rule, space, tooltip};
-use iced::{Element, Fill, FillPortion, Task};
+use iced::{Element, Fill, FillPortion, Task, padding};
 use presswork_toolchain::{
     Checker, Checkers, Client, Engine, Platform, Progress, Release, Toolchains, Uv, Version,
     VersionReq,
@@ -423,8 +423,8 @@ impl ToolchainPanel {
         };
         let lists = row![
             column![container(self.installed_list(localizer, choice, layout)).height(Fill)]
-                .push(self.checker_list(localizer))
-                .push(self.python_list(localizer))
+                .push(self.checker_list(localizer).map(tool_header::inset))
+                .push(self.python_list(localizer).map(tool_header::inset))
                 .spacing(gap::S)
                 .width(FillPortion(1)),
             rule::vertical(1).style(style::hairline),
@@ -442,8 +442,9 @@ impl ToolchainPanel {
                     .style(style::tone(Tone::Danger)),
             );
         }
-        container(content.push(lists))
-            .padding([gap::S, gap::M])
+        let lists = container(lists).padding(padding::right(gap::M - gap::XS));
+        container(column![tool_header::inset(content), lists].spacing(gap::S))
+            .padding(tool_header::AROUND_LISTS)
             .width(Fill)
             .height(size::PANEL)
             .style(style::page)
@@ -508,7 +509,7 @@ impl ToolchainPanel {
             version_row(localizer, engine.0, engine.1, state)
         });
         column![
-            heading(localizer, "toolchains-installed"),
+            tool_header::inset(heading(localizer, "toolchains-installed")),
             scrollable(column(rows).spacing(gap::XS)).height(Fill)
         ]
         .spacing(gap::S)
@@ -603,6 +604,7 @@ impl ToolchainPanel {
             Some(percent) => {
                 let mut args = FluentArgs::new();
                 args.set("percent", *percent);
+                // The words end where the words of the Install buttons end.
                 row![
                     progress_bar(0.0..=100.0, f32::from(*percent))
                         .length(PROGRESS_LENGTH)
@@ -610,6 +612,7 @@ impl ToolchainPanel {
                     muted(localizer.format("toolchains-installing", &args)),
                 ]
                 .spacing(gap::S)
+                .padding(padding::right(gap::S))
                 .align_y(Vertical::Center)
                 .into()
             }
@@ -998,6 +1001,27 @@ mod tests {
         load(&mut panel, vec![no_digest, no_file, release("0.12.0")]);
 
         assert_eq!(available(&panel, None), ["0.12.0"]);
+    }
+
+    #[test]
+    fn the_rows_start_below_the_title_and_end_at_one_edge() {
+        let root = tempfile::tempdir().unwrap();
+        install_folder(root.path(), "0.14.2");
+        let mut panel = panel(root.path());
+        load(&mut panel, vec![release("0.14.1"), release("0.14.0")]);
+        let _ = panel.update(Message::Progress(version("0.14.1"), 45));
+
+        let mut ui = simulator(panel.view(&Localizer::english(), None, PageLayout::Corrected));
+        let mut bounds = |words: &str| ui.find(words).unwrap().bounds();
+        let [title, heading, row] =
+            ["Typst versions and dictionaries", "Installed", "0.14.2"].map(|words| bounds(words).x);
+        let [progress, install] = ["Installing 45%", "Install"].map(|words| {
+            let bounds = bounds(words);
+            bounds.x + bounds.width
+        });
+
+        assert_eq!((heading, row), (title, title));
+        assert_eq!(progress, install);
     }
 
     #[test]

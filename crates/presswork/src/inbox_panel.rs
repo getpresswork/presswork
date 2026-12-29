@@ -206,7 +206,9 @@ impl InboxPanel {
                 .padding([gap::XS, gap::S])
                 .gap(gap::XS)
                 .view(),
-            Some(notifications) if notifications.is_empty() => muted(localizer.text("inbox-empty")),
+            Some(notifications) if notifications.is_empty() => {
+                tool_header::inset(muted(localizer.text("inbox-empty")))
+            }
             Some(notifications) => scrollable(
                 column(
                     notifications
@@ -218,8 +220,8 @@ impl InboxPanel {
             .height(Fill)
             .into(),
         };
-        container(content.push(body))
-            .padding([gap::S, gap::M])
+        container(column![tool_header::inset(content), body].spacing(gap::S))
+            .padding(tool_header::AROUND_LISTS)
             .width(Fill)
             .height(size::PANEL)
             .style(style::page)
@@ -438,6 +440,18 @@ mod tests {
         }
         assert!(shows_read_all(&panel));
         assert_eq!(panel.unread(), 2);
+    }
+
+    #[test]
+    fn a_notification_starts_below_the_title() {
+        let panel = loaded();
+        let localizer = Localizer::english();
+        let mut ui = simulator(panel.view(&localizer));
+
+        let [title, row] =
+            ["Inbox", "Bob gave a ticket to you"].map(|words| ui.find(words).unwrap().bounds().x);
+
+        assert_eq!(row, title);
     }
 
     #[test]
