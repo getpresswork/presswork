@@ -127,7 +127,7 @@ impl App {
     }
 }
 
-fn label_at(text: &str, cursor: usize) -> Option<String> {
+pub(super) fn label_at(text: &str, cursor: usize) -> Option<String> {
     label_places(text)
         .into_iter()
         .find(|place| place.range.start <= cursor + 1 && cursor <= place.range.end + 1)

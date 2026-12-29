@@ -254,6 +254,13 @@ impl Hands {
         }
     }
 
+    pub(crate) fn shows(&mut self, words: &str) -> bool {
+        let words = words.to_owned();
+        let mut found = Selector::find(words.as_str());
+        self.with_ui(|ui, renderer, _| ui.operate(renderer, &mut black_box(&mut found)));
+        matches!(found.finish(), Outcome::Some(Some(_)))
+    }
+
     fn events(&mut self, events: Vec<iced::Event>) {
         for event in events {
             let (status, mut messages) = self.with_ui(|ui, renderer, messages| {

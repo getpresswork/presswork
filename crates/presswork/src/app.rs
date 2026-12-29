@@ -137,6 +137,7 @@ mod covers;
 mod data_files;
 mod details;
 mod documents;
+mod editor_menu;
 mod export_checks;
 mod focus;
 mod forms;
@@ -442,6 +443,7 @@ pub(crate) enum Message {
     SystemTheme(Mode),
     Editor(presswork_editor::Action),
     Hover(Option<Position>),
+    TextMenu(editor_menu::TextMenuMessage),
     Definition(Position),
     NumberFound(
         i64,
@@ -3376,7 +3378,14 @@ impl App {
                 range,
                 word,
                 suggestions,
-            } => self.corrections_found(revision, range, suggestions, Some(word)),
+            } => {
+                self.corrections_found(revision, range, suggestions, Some(word));
+                self.fill_text_menu();
+            }
+            Message::TextMenu(message) => return self.text_menu_message(message),
+            Message::DataChecked { version, problems } => {
+                self.beside.data.finish(version, problems);
+            }
             Message::Definition(position) => {
                 if let Some(number) = self.numbers.at(position) {
                     return self.open_number(number);
@@ -5786,15 +5795,14 @@ impl App {
             message @ (Message::Hover(_)
             | Message::TooltipFound { .. }
             | Message::CorrectionsFound { .. }
+            | Message::TextMenu(_)
+            | Message::DataChecked { .. }
             | Message::Definition(_)
             | Message::DefinitionFound { .. }
             | Message::Complete(_)
             | Message::HintFound { .. }
             | Message::CompletionsFound { .. }) => return self.assist_message(message),
             Message::NumberFound(number, result) => return self.number_found(number, result),
-            Message::DataChecked { version, problems } => {
-                self.beside.data.finish(version, problems);
-            }
             Message::Python(message) => return self.python_message(message),
             Message::Server(message) => return self.server(message),
             Message::Escape => return self.escape(),
@@ -6955,7 +6963,7 @@ impl App {
 
     fn editor_text(&self) -> Element<'_, Message> {
         let colors = ui_theme::colors(&self.theme());
-        presswork_editor::view(&self.editor, colors, Message::Editor)
+        let editor = presswork_editor::view(&self.editor, colors, Message::Editor)
             .id(EDITOR)
             .language(self.language())
             .autofocus(true)
@@ -6970,8 +6978,9 @@ impl App {
             .remote_cursors(self.people.cursors())
             .on_view(|line| Message::People(people::Message::Top(line)))
             .scroll_to(self.people.scroll())
-            .vim(self.vim.as_ref(), Message::Vim)
-            .into()
+            .on_menu(|| Message::TextMenu(editor_menu::TextMenuMessage::Open))
+            .vim(self.vim.as_ref(), Message::Vim);
+        self.with_text_menu(editor.into())
     }
 
     fn find_area(&self) -> Option<Element<'_, Message>> {
@@ -7908,6 +7917,7 @@ mod tests {
     use std::fs;
     use std::time::Duration;
 
+    use super::editor_menu::TextMenuMessage;
     use super::*;
     use iced_test::simulator;
     use presswork_api::live::{ClientMessage, ServerMessage};
@@ -8910,6 +8920,81 @@ mod tests {
         assert_eq!(app.editor.document().buffer().to_string(), STYLE_BOOK);
         assert_eq!(spelling_marks(&app), []);
         assert_eq!(app.help.completions, None);
+    }
+
+    fn text_commands(app: &App) -> Vec<String> {
+        let entries = app.text_entries();
+        entries
+            .iter()
+            .map(|entry| entry.words().to_owned())
+            .collect()
+    }
+
+    #[test]
+    fn the_menu_of_a_misspelled_word_starts_with_the_corrections() {
+        let (mut app, _folder) = proofread_spelling_book();
+
+        let task = app.update(Message::TextMenu(TextMenuMessage::Open));
+        assert!(task.units() > 0);
+        let found = misspelling_found(&app, &["mat", "met"]);
+        send(&mut app, found);
+
+        assert_eq!(app.help.completions, None);
+        assert_eq!(
+            text_commands(&app)[..5],
+            ["mat", "met", "Add “mta” to the word list", "Cut", "Copy"]
+        );
+        send(&mut app, Message::TextMenu(TextMenuMessage::Correct(0)));
+        assert_eq!(
+            app.editor.document().buffer().to_string(),
+            "The cat sat on the mat."
+        );
+    }
+
+    #[test]
+    fn the_menu_shows_at_most_five_corrections_and_then_the_word_lists() {
+        let (mut app, _folder) = proofread_spelling_book();
+        send(&mut app, Message::TextMenu(TextMenuMessage::Open));
+        let found = misspelling_found(&app, &["mat", "met", "ma", "mt", "eta", "data"]);
+        send(&mut app, found);
+
+        let commands = text_commands(&app);
+        assert_eq!(commands[4..7], ["eta", "Add “mta” to the word list", "Cut"]);
+        send(&mut app, Message::TextMenu(TextMenuMessage::Correct(6)));
+
+        assert_eq!(spelling_marks(&app), []);
+    }
+
+    #[test]
+    fn a_label_has_its_new_name_in_the_menu() {
+        let mut app = compiled_app("= Ink <ink>\nWords.");
+        let rename = "Rename the label…".to_owned();
+
+        send(&mut app, move_to(8));
+        send(&mut app, Message::TextMenu(TextMenuMessage::Open));
+        assert!(text_commands(&app).contains(&rename));
+
+        send(&mut app, move_to(14));
+        send(&mut app, Message::TextMenu(TextMenuMessage::Open));
+        assert!(!text_commands(&app).contains(&rename));
+    }
+
+    #[test]
+    fn cut_and_paste_from_the_menu_change_the_text() {
+        let mut app = compiled_app("One line.");
+        let text = |app: &App| app.editor.document().buffer().to_string();
+        send(
+            &mut app,
+            Message::Editor(presswork_editor::Action::SelectAll),
+        );
+
+        let task = app.update(Message::TextMenu(TextMenuMessage::Cut));
+        assert!(task.units() > 0);
+        assert_eq!(text(&app), "");
+
+        let pasted = Some("Two lines.".to_owned());
+        send(&mut app, Message::TextMenu(TextMenuMessage::Pasted(pasted)));
+        assert_eq!(text(&app), "Two lines.");
     }
 
     const PERSONAL: &str = "personal-words.txt";

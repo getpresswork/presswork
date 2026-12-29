@@ -9,6 +9,7 @@ use presswork_python_ide::Service;
 use presswork_typst::{Analysis, Jump, Output, PagePoint, SourceRange};
 
 use super::compiling::{first_error, lasting_problem, preview_words, problem_text};
+use super::editor_menu::TextMenu;
 use super::{App, Message, Pane, Positions};
 use crate::compiler;
 use crate::data_file::Checks;
@@ -53,6 +54,7 @@ pub(super) struct Beside {
     /// The notice about a save that failed.
     pub(super) save_problem: Option<String>,
     pub(super) panes: Panes,
+    pub(super) text_menu: TextMenu,
     /// The time at which a person closed the notice about a busy computer.
     pub(super) busy_closed: Option<Instant>,
 }

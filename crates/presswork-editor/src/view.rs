@@ -15,6 +15,7 @@ use iced::{
 };
 use presswork_text::{Position, SuggestionKind, Unit};
 use presswork_ui::color::Colors;
+use presswork_ui::context_menu::is_menu_key;
 use presswork_ui::icon::Icon;
 use presswork_ui::{font, style};
 
@@ -92,6 +93,7 @@ pub struct EditorView<'a, Message> {
     hint: Option<&'a Hint>,
     on_definition: Option<Box<dyn Fn(Position) -> Message + 'a>>,
     on_other_paste: Option<Box<dyn Fn() -> Message + 'a>>,
+    on_menu: Option<Box<dyn Fn() -> Message + 'a>>,
     remote_cursors: &'a [RemoteCursor],
     on_view: Option<Box<dyn Fn(usize) -> Message + 'a>>,
     scroll_to: Option<(u64, usize)>,
@@ -145,6 +147,7 @@ pub fn view<'a, Message>(
         hint: None,
         on_definition: None,
         on_other_paste: None,
+        on_menu: None,
         remote_cursors: &[],
         on_view: None,
         scroll_to: None,
@@ -212,6 +215,12 @@ impl<'a, Message> EditorView<'a, Message> {
     #[must_use]
     pub fn on_definition(mut self, on_definition: impl Fn(Position) -> Message + 'a) -> Self {
         self.on_definition = Some(Box::new(on_definition));
+        self
+    }
+
+    #[must_use]
+    pub fn on_menu(mut self, on_menu: impl Fn() -> Message + 'a) -> Self {
+        self.on_menu = Some(Box::new(on_menu));
         self
     }
 
@@ -754,6 +763,35 @@ impl<'a, Message> EditorView<'a, Message> {
         state.focus = Some(Focus::new());
         shell.publish((self.on_action)(action));
         shell.capture_event();
+    }
+
+    /// The commands of the menu are for the selection or for the text at the pointer. The
+    /// event stays free, because the widget around the editor opens the menu.
+    fn right_press(
+        &self,
+        state: &mut State,
+        bounds: Rectangle,
+        point: Point,
+        shell: &mut Shell<'_, Message>,
+    ) {
+        let Some(on_menu) = &self.on_menu else {
+            return;
+        };
+        let position = self.snap(state.layout.hit(state.to_content(bounds, point)));
+        let selection = self.editor.document().selection();
+        let is_selected = selection
+            .ranges()
+            .iter()
+            .any(|range| !range.is_empty() && range.start() <= position && position <= range.end());
+        if !is_selected {
+            shell.publish((self.on_action)(Action::MoveTo {
+                position,
+                extend: false,
+                goal: None,
+            }));
+        }
+        state.focus = Some(Focus::new());
+        shell.publish(on_menu());
     }
 
     fn fold_at_cursor(&self, state: &State, folding: bool) -> Option<Action> {
@@ -2242,6 +2280,17 @@ impl<Message> Widget<Message, Theme, Renderer> for EditorView<'_, Message> {
                     self.press(state, bounds, point, shell);
                 }
             }
+            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Right))
+                if let Some(point) = cursor.position_over(bounds) =>
+            {
+                self.right_press(state, bounds, point, shell);
+            }
+            _ if state.focus.is_some()
+                && let Some(on_menu) = &self.on_menu
+                && is_menu_key(event) =>
+            {
+                shell.publish(on_menu());
+            }
             Event::Mouse(mouse::Event::CursorMoved { position }) if state.dragging => {
                 let target = self.snap(state.layout.hit(state.to_content(bounds, *position)));
                 shell.publish((self.on_action)(Action::MoveTo {
@@ -3328,6 +3377,55 @@ mod tests {
 
     fn first_line(x: f32) -> Point {
         Point::new(x, PADDING_TOP + row_height() * 0.5)
+    }
+
+    /// `None` is the message for the menu.
+    fn right_click(editor: &Editor, point: Point) -> Vec<Option<Action>> {
+        load_fonts();
+        let mut ui = simulator(view(editor, &LIGHT, Some).on_menu(|| None));
+        ui.point_at(point);
+        ui.simulate([Event::Mouse(mouse::Event::ButtonPressed(
+            mouse::Button::Right,
+        ))]);
+        ui.into_messages().collect()
+    }
+
+    #[test]
+    fn a_right_click_moves_the_cursor_and_then_asks_for_the_menu() {
+        let messages = right_click(&Editor::new(ALPHABET), first_line(200.0));
+
+        assert!(
+            matches!(
+                messages.as_slice(),
+                [Some(Action::MoveTo { position, extend: false, .. }), None]
+                    if position.offset() > 0
+            ),
+            "{messages:?}"
+        );
+    }
+
+    #[test]
+    fn a_right_click_on_the_selection_keeps_it() {
+        let mut editor = Editor::new(ALPHABET);
+        editor.perform(Action::SelectAll, Instant::now()).unwrap();
+
+        let messages = right_click(&editor, first_line(200.0));
+
+        assert_eq!(messages, [None]);
+    }
+
+    #[test]
+    fn the_menu_key_asks_for_the_menu() {
+        load_fonts();
+        let editor = Editor::new(ALPHABET);
+        let mut ui = simulator(view(&editor, &LIGHT, Some).autofocus(true).on_menu(|| None));
+        ui.simulate([arrow(
+            Named::ContextMenu,
+            Code::ContextMenu,
+            Modifiers::empty(),
+        )]);
+
+        assert_eq!(ui.into_messages().collect::<Vec<_>>(), [None]);
     }
 
     #[test]

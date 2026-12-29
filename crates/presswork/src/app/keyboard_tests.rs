@@ -118,3 +118,20 @@ fn a_wrong_file_name_keeps_the_keyboard_in_its_field() {
 
     assert_eq!(text(&hands), BOOK);
 }
+
+#[test]
+fn the_menu_key_opens_the_commands_for_the_text() {
+    let mut hands = hands("One line.");
+    hands.tell(Message::ToggleMenu);
+    hands.tell(Message::Escape);
+    hands.redraw();
+
+    hands.press(Named::ContextMenu, Modifiers::empty());
+
+    assert!(hands.shows("Go to the definition"));
+    hands.press(Named::ArrowDown, Modifiers::empty());
+    hands.press(Named::ArrowDown, Modifiers::empty());
+    hands.press(Named::Enter, Modifiers::empty());
+    assert!(!hands.shows("Go to the definition"));
+    assert_eq!(hands.app.editor.selected_text(), "One line.");
+}

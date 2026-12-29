@@ -64,6 +64,16 @@ impl<Message> Entry<Message> {
         self
     }
 
+    #[must_use]
+    pub fn words(&self) -> &str {
+        &self.words
+    }
+
+    #[must_use]
+    pub fn is_enabled(&self) -> bool {
+        self.message.is_some()
+    }
+
     pub fn map<B>(self, change: impl FnOnce(Message) -> B) -> Entry<B> {
         Entry {
             icon: self.icon,
@@ -82,6 +92,7 @@ pub struct ContextMenu<'a, Message> {
     name: u64,
     entries: Entries<'a, Message>,
     marks: bool,
+    ready: bool,
 }
 
 /// Opens a menu at the pointer after a right-click on `content`.
@@ -101,6 +112,7 @@ pub fn context_menu<'a, Message>(
         name: hasher.finish(),
         entries: Box::new(entries),
         marks: true,
+        ready: true,
     }
 }
 
@@ -109,6 +121,14 @@ impl<Message> ContextMenu<'_, Message> {
     #[must_use]
     pub fn without_mark(mut self) -> Self {
         self.marks = false;
+        self
+    }
+
+    /// The menu waits until the app knows all commands, so no command comes later and
+    /// moves the others.
+    #[must_use]
+    pub fn ready(mut self, ready: bool) -> Self {
+        self.ready = ready;
         self
     }
 }
@@ -139,7 +159,9 @@ impl State {
     }
 }
 
-fn is_menu_key(event: &Event) -> bool {
+/// Whether the event is the key that opens the menu for the text cursor.
+#[must_use]
+pub fn is_menu_key(event: &Event) -> bool {
     let Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. }) = event else {
         return false;
     };
@@ -311,9 +333,12 @@ impl<Message> Widget<Message, Theme, Renderer> for ContextMenu<'_, Message> {
         let [content_tree, menu_tree] = tree.children.as_mut_slice() else {
             return None;
         };
-        let entries = state.anchor.map_or_default(|_| (self.entries)());
-        let Some(anchor) = state.anchor.filter(|_| !entries.is_empty()) else {
-            state.anchor = None;
+        let opens = state.anchor.filter(|_| self.ready);
+        let entries = opens.map_or_default(|_| (self.entries)());
+        let Some(anchor) = opens.filter(|_| !entries.is_empty()) else {
+            if self.ready {
+                state.anchor = None;
+            }
             return self.content.as_widget_mut().overlay(
                 content_tree,
                 layout,
@@ -749,6 +774,21 @@ mod tests {
         let mut page = page.showing(view(&[OTHER]));
 
         assert!(!page.has(MENU));
+    }
+
+    #[test]
+    fn the_menu_waits_until_all_its_commands_are_known() {
+        let menu = |ready| {
+            let row = container(space()).width(180).height(20).id(ROW);
+            context_menu(row, ROW, || entries(ROW)).ready(ready).into()
+        };
+        let mut page = Page::new(menu(false)).resized(Size::new(600.0, 400.0));
+        right_click(&mut page, ROW);
+        assert!(!page.has(MENU));
+
+        let mut page = page.showing(menu(true));
+
+        assert!(page.has(MENU));
     }
 
     #[test]
