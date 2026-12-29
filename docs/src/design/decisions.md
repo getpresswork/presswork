@@ -4692,3 +4692,30 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The tests that measure the other schemes measure this scheme also, with the same limits.
 - **Reason:** Islands and Adwaita are neutral gray with a blue accent, so they look almost the same. A person who writes for many hours can prefer a surface with a color.
 - **Other options:** A green scheme with the colors of library cloth. The project owner saw both and selected Cyanotype. A cream page with a red or brown accent. D275 removed such colors.
+
+## D470. Analytics for administrators, with the agreement of each person
+
+- **Status:** Accepted, 2026-12-29. **Origin:** Project owner (the page, the agreement, the content, and the time). Default (the details). This adds to the closed list of D464.
+- **Decision:**
+  - An administrator of an organization gets a page with analytics. It shows three subjects, and no others.
+  - The first subject is who is active: the last time that a person was there, the days, and the projects.
+  - The second subject is downloads and exports: who downloaded the source, a PDF file, or a file of the library, and when.
+  - The third subject is versions and errors: which version of Presswork each person uses, and which errors the person got.
+  - Before a person joins a server, Presswork shows what the server records and who can see it. A person who does not agree cannot join. A person who is already a member gets the same question at the next connection.
+  - The agreement has a version. If the server records something new, each person must agree again.
+  - The server keeps the records until an administrator deletes them. An administrator can delete the records of one person or all records before a date.
+  - Each person can see the records about that person.
+- **Reason:** An administrator must know who works on a book, whether files left the server, and why Presswork does not work for a person. A person can agree only to a short and exact list.
+- **Not in this version:** The quantity of work of each person, such as words, comments, and completed tasks. An editor who removes 2,000 words does good work, but such a number shows the opposite.
+- **Other options:** To delete the records after 90 days or after one year. The project owner wants to see all of the time of a book. Analytics only as totals. Then an administrator cannot help one person with an error.
+
+## D471. Roles that see only their own projects
+
+- **Status:** Accepted, 2026-12-29. **Origin:** Project owner. This adds to D465.
+- **Decision:**
+  - A role has one more switch: it sees all projects of the organization, or only the projects to which an administrator or a manager of the project assigned the person.
+  - For such a person, the server does not send the other projects. The list, the search, the chat, the tasks, the library, and the notifications do not show their names.
+  - If a person must not see a project, the server gives the same answer as for a project that does not exist.
+  - An assignment applies at once. If a person loses it while the project is open, the window tells this and closes the project. Edits that the server does not have stay on the computer of the person.
+- **Reason:** A freelancer or an outside proofreader works on one book. The titles of the other books can be confidential.
+- **Other options:** A mark for confidential projects. Then each new project is open to all until a person remembers the mark.
