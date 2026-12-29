@@ -1,0 +1,81 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: The Presswork Authors <presswork@localhost>
+Date: Tue, 29 Dec 2026 08:27:06 +0000
+Subject: [PATCH] Start a program without capabilities on Windows 11
+
+A container without capabilities is the most closed one, and it has an empty list of them.
+The pointer of an empty list in Rust is not null, but it points to no memory. Windows Server
+2025 ignores it. Windows 11 refuses to start the program with "The parameter is incorrect".
+An empty list now has a null pointer.
+
+diff --git a/src/ffi/sec_caps.rs b/src/ffi/sec_caps.rs
+index a1710fc..4075a0c 100644
+--- a/src/ffi/sec_caps.rs
++++ b/src/ffi/sec_caps.rs
+@@ -26,9 +26,15 @@ impl OwnedSecurityCapabilities {
+             })
+             .collect();
+         let caps = caps_vec.into_boxed_slice();
++        // The pointer of an empty slice points to no memory, and Windows 11 refuses it.
++        let caps_ptr = if caps.is_empty() {
++            std::ptr::null_mut()
++        } else {
++            caps.as_ptr() as *mut _
++        };
+         let sc = SECURITY_CAPABILITIES {
+             AppContainerSid: app_sid.as_psid(),
+-            Capabilities: caps.as_ptr() as *mut _,
++            Capabilities: caps_ptr,
+             CapabilityCount: caps.len() as u32,
+             Reserved: 0,
+         };
+@@ -70,4 +76,20 @@ mod tests {
+             let _p = sc.as_ptr();
+         }
+     }
++
++    #[test]
++    fn no_capabilities_have_a_null_pointer() {
++        // SAFETY: The SDDL string is valid; the resulting PSID is converted into an owned SID.
++        unsafe {
++            let s_app = crate::ffi::wstr::WideString::from_str("S-1-5-32-544");
++            let mut app_sid = windows::Win32::Security::PSID::default();
++            ConvertStringSidToSidW(PCWSTR(s_app.as_pcwstr().0), &mut app_sid).unwrap();
++            let app_owned = OwnedSid::from_localfree_psid(app_sid.0);
++
++            let sc = OwnedSecurityCapabilities::new(app_owned, []);
++
++            assert_eq!((*sc.as_ptr()).CapabilityCount, 0);
++            assert!((*sc.as_ptr()).Capabilities.is_null());
++        }
++    }
+ }
+diff --git a/tests/windows_launch.rs b/tests/windows_launch.rs
+index aeb5be2..7090ef2 100644
+--- a/tests/windows_launch.rs
++++ b/tests/windows_launch.rs
+@@ -52,6 +52,24 @@ fn launch_ac_cmd_exits() {
+     prof.delete().ok();
+ }
+ 
++#[cfg(windows)]
++#[test]
++fn launch_without_capabilities_exits() {
++    let name = format!("rappct.test.launch.none.{}", std::process::id());
++    let prof = AppContainerProfile::ensure(&name, &name, Some("rappct test")).expect("ensure");
++    let caps = SecurityCapabilitiesBuilder::new(&prof.sid)
++        .build()
++        .expect("build caps");
++    let opts = LaunchOptions {
++        exe: cmd_exe(),
++        cmdline: Some(" /C exit 0".to_string()),
++        ..Default::default()
++    };
++    let child = launch_in_container(&caps, &opts).expect("launch ac");
++    assert!(child.pid > 0);
++    prof.delete().ok();
++}
++
+ #[cfg(windows)]
+ #[test]
+ fn launch_lpac_cmd_exits_if_supported() {

@@ -170,6 +170,7 @@ comemo = { path = "third-party/comemo/comemo" }
 iced_widget = { path = "third-party/iced/iced_widget" }
 iced_winit = { path = "third-party/iced/iced_winit" }
 krilla = { path = "third-party/krilla/krilla" }
+rappct = { path = "third-party/rappct/rappct" }
 typst-eval = { path = "third-party/typst/typst-eval" }
 typst-html = { path = "third-party/typst/typst-html" }
 typst-layout = { path = "third-party/typst/typst-layout" }

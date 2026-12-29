@@ -1,0 +1,48 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: The Presswork Authors <presswork@localhost>
+Date: Tue, 29 Dec 2026 08:27:49 +0000
+Subject: [PATCH] Compile without a warning
+
+The context of the attributes wrote a structure that nothing read. A build of a program with
+this crate as a local dependency shows these warnings, so the structure is gone.
+
+diff --git a/src/launch/mod.rs b/src/launch/mod.rs
+index 83af967..ff9c9ff 100644
+--- a/src/launch/mod.rs
++++ b/src/launch/mod.rs
+@@ -320,16 +320,12 @@ impl AttributeContext {
+         tracing::debug!("AttrList: count={}", attr_count);
+         let mut attr_list = FAttrList::with_capacity(attr_count as u32)?;
+ 
+-        let mut si_ex: STARTUPINFOEXW = std::mem::zeroed();
+-        si_ex.StartupInfo.cb = std::mem::size_of::<STARTUPINFOEXW>() as u32;
+-        si_ex.lpAttributeList = attr_list.as_mut_ptr();
+-
+         // Attach security capabilities using wrapper
+         attr_list.set_security_capabilities(&sc_owned)?;
+         #[cfg(feature = "tracing")]
+         tracing::trace!(
+             "UpdateProcThreadAttribute(security): attr_list_ptr={:p}, value_ptr={:p}, value_size={}",
+-            si_ex.lpAttributeList.0,
++            attr_list.as_mut_ptr().0,
+             sc_owned.as_ptr(),
+             std::mem::size_of::<SECURITY_CAPABILITIES>()
+         );
+@@ -344,7 +340,7 @@ impl AttributeContext {
+             #[cfg(feature = "tracing")]
+             tracing::trace!(
+                 "UpdateProcThreadAttribute(AAPolicy via wrapper): attr_list_ptr={:p}, policy_ptr={:p}, size={}",
+-                si_ex.lpAttributeList.0,
++                attr_list.as_mut_ptr().0,
+                 &**p as *const u32,
+                 std::mem::size_of::<u32>()
+             );
+@@ -356,7 +352,7 @@ impl AttributeContext {
+             {
+                 tracing::trace!(
+                     "UpdateProcThreadAttribute(handles via wrapper): attr_list_ptr={:p}, count={}, bytes={}",
+-                    si_ex.lpAttributeList.0,
++                    attr_list.as_mut_ptr().0,
+                     handles.len(),
+                     std::mem::size_of::<HANDLE>() * handles.len()
+                 );

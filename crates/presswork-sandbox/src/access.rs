@@ -126,13 +126,7 @@ fn fixed() -> Vec<(OsString, OsString)> {
 fn fixed() -> Vec<(OsString, OsString)> {
     let mut path = std::env::var_os("SystemRoot").unwrap_or_default();
     path.push("\\System32");
-    vec![
-        ("PATH".into(), path),
-        ("USERNAME".into(), "sandbox".into()),
-        // `rappct` tells why a program did not start only with this variable. The error that
-        // it returns always has the number 203, which is not the reason.
-        ("RAPPCT_DEBUG_LAUNCH".into(), "1".into()),
-    ]
+    vec![("PATH".into(), path), ("USERNAME".into(), "sandbox".into())]
 }
 
 #[cfg(test)]

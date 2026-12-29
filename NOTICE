@@ -35,6 +35,11 @@ Copyright 2019 Héctor Ramón, Iced contributors.
 Licensed under the MIT License.
 Refer to third-party/iced/README.md for the changes, and to third-party/iced/LICENSE for the license of iced.
 
+This product includes rappct (https://github.com/cpjet64/rappct), and it changes parts of it.
+Copyright (c) 2025 cpjet64.
+Licensed under the MIT License.
+Refer to third-party/rappct/README.md for the changes, and to third-party/rappct/LICENSE for the license of rappct.
+
 This product includes parts of Ruff and ty (https://github.com/astral-sh/ruff).
 Copyright (c) 2022 Charles Marsh, 2025-2026 Astral Software Inc., and 2026 OpenAI.
 Licensed under the MIT License.

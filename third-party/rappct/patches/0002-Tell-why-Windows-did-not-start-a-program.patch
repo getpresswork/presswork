@@ -1,0 +1,100 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: The Presswork Authors <presswork@localhost>
+Date: Tue, 29 Dec 2026 08:27:23 +0000
+Subject: [PATCH] Tell why Windows did not start a program
+
+After a failed CreateProcessW, the code reads an environment variable and closes handles. These
+calls change the last error of the thread, and the code then took this last error as the reason.
+So each failure had the number 203, "The system could not find the environment option that was
+entered". The error now has the reason that CreateProcessW gave.
+
+diff --git a/EXAMPLES.md b/EXAMPLES.md
+index bd2e821..7369c02 100644
+--- a/EXAMPLES.md
++++ b/EXAMPLES.md
+@@ -96,6 +96,7 @@ cargo run --example advanced_features --features "net,introspection"
+ ## Common Issues and Solutions
+ 
+ ### ❌ "The system could not find the environment option that was entered" (Error 203)
++**Older versions**: Up to version 0.13.3, each failed `CreateProcessW` has this number, whatever the reason is. The error now has the real reason.
+ **Cause**: When passing custom environment via `LaunchOptions::env`, it **completely replaces** the parent environment. Windows processes require essential system variables (SystemRoot, ComSpec, PATHEXT, TEMP, TMP) to function.
+ **Solution**: When using custom environments, always include essential Windows variables:
+ ```rust
+diff --git a/src/launch/mod.rs b/src/launch/mod.rs
+index 5b82622..83af967 100644
+--- a/src/launch/mod.rs
++++ b/src/launch/mod.rs
+@@ -616,17 +616,12 @@ unsafe fn launch_impl(sec: &SecurityCapabilities, opts: &LaunchOptions) -> Resul
+         &mut si_ex as *mut STARTUPINFOEXW as *mut STARTUPINFOW,
+         &mut pi,
+     );
+-    let ok = cp_res.is_ok();
+-
+-    if !ok {
++    if let Err(error) = cp_res {
+         #[cfg(feature = "tracing")]
+         {
+             use windows::Win32::Foundation::GetLastError;
+             let gle = unsafe { GetLastError().0 };
+-            let (hr, msg) = match &cp_res {
+-                Ok(_) => (0, String::new()),
+-                Err(e) => (e.code().0, format!("{}", e)),
+-            };
++            let (hr, msg) = (error.code().0, error.to_string());
+             tracing::error!(
+                 "CreateProcessW failed: GLE={}, hr=0x{:X}, msg={}",
+                 gle,
+@@ -638,10 +633,7 @@ unsafe fn launch_impl(sec: &SecurityCapabilities, opts: &LaunchOptions) -> Resul
+         if std::env::var_os("RAPPCT_DEBUG_LAUNCH").is_some() {
+             use windows::Win32::Foundation::GetLastError;
+             let gle = unsafe { GetLastError().0 };
+-            let (hr, msg) = match &cp_res {
+-                Ok(_) => (0, String::new()),
+-                Err(e) => (e.code().0, format!("{}", e)),
+-            };
++            let (hr, msg) = (error.code().0, error.to_string());
+             eprintln!(
+                 "[rappct] CreateProcessW failed: GLE={} hr=0x{:X} msg={} exe={:?} args_present={} cwd_present={} inherit_handles={} flags=0x{:X}",
+                 gle,
+@@ -669,7 +661,8 @@ unsafe fn launch_impl(sec: &SecurityCapabilities, opts: &LaunchOptions) -> Resul
+         return Err(AcError::LaunchFailed {
+             stage: "CreateProcessW",
+             hint: "extended startup with AC/LPAC",
+-            source: Box::new(std::io::Error::last_os_error()),
++            // The calls above change the last error of the thread.
++            source: Box::new(error),
+         });
+     }
+ 
+diff --git a/tests/windows_launch.rs b/tests/windows_launch.rs
+index 7090ef2..7557e19 100644
+--- a/tests/windows_launch.rs
++++ b/tests/windows_launch.rs
+@@ -70,6 +70,27 @@ fn launch_without_capabilities_exits() {
+     prof.delete().ok();
+ }
+ 
++#[cfg(windows)]
++#[test]
++fn a_failed_launch_tells_the_reason() {
++    use std::error::Error;
++
++    let name = format!("rappct.test.launch.missing.{}", std::process::id());
++    let prof = AppContainerProfile::ensure(&name, &name, Some("rappct test")).expect("ensure");
++    let caps = SecurityCapabilitiesBuilder::new(&prof.sid)
++        .build()
++        .expect("build caps");
++    let opts = LaunchOptions {
++        exe: "C:/Windows/System32/no-such-program.exe".into(),
++        ..Default::default()
++    };
++    let error = launch_in_container(&caps, &opts).expect_err("no program");
++    prof.delete().ok();
++    let reason = error.source().expect("source").to_string();
++    // ERROR_FILE_NOT_FOUND
++    assert!(reason.contains("0x80070002"), "{reason}");
++}
++
+ #[cfg(windows)]
+ #[test]
+ fn launch_lpac_cmd_exits_if_supported() {

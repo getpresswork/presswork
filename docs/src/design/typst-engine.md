@@ -44,6 +44,7 @@ Presswork corrects some faults of Typst and makes it faster (D373). It also adds
 - A patch does not change the Typst language. So each document also compiles with the official Typst.
 - CI makes sure that the crates agree with the patches. If a patch changes, CI also runs all tests of Typst.
 - iced, the library of the interface, also has patches (D447). They are in the folder `third-party/iced`, with the same structure and the same rules.
+- rappct, the library that starts the Python tests in a sandbox on Windows, has patches in `third-party/rappct`, also with the same rules.
 
 ## The Typst world
 

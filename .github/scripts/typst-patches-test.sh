@@ -272,6 +272,39 @@ bash "${script}" check > /dev/null || fail "the crates of a release can have dif
 printf '\n[[package]]\nname = "iced_widget"\nversion = "1.0.0"\n' >> "${root}/Cargo.lock"
 if bash "${script}" build 2> /dev/null; then fail "a changed crate of iced that is not in the list is an error"; fi
 
+lock ""
+
+# The fifth project is one crate, and only its source code comes into the repository.
+rappct="${work}/rappct"
+mkdir -p "${rappct}/src" "${rappct}/tests"
+git init --quiet "${rappct}"
+printf 'one\ntwo\n' > "${rappct}/src/lib.rs"
+echo 'test' | tee "${rappct}/tests/one.rs" "${rappct}/AGENTS.md" "${rappct}/LICENSE" > "${rappct}/README.md"
+echo '[package]' > "${rappct}/Cargo.toml"
+git -C "${rappct}" add --all
+git -C "${rappct}" commit --quiet --message "Version 1.0.0"
+git -C "${rappct}" tag rappct-v1.0.0
+git -C "${rappct}" archive --prefix rappct-1.0.0/ --output "${work}/files/rappct-1.0.0.tar.gz" HEAD
+mv "${work}/files/rappct-1.0.0.tar.gz" "${work}/files/rappct-1.0.0.crate"
+export GIT_CONFIG_COUNT=5
+export GIT_CONFIG_KEY_4="url.file://${rappct}.insteadOf"
+export GIT_CONFIG_VALUE_4="https://github.com/cpjet64/rappct"
+fifth="${root}/third-party/rappct"
+mkdir -p "${fifth}/patches"
+echo "rappct 1.0.0 $(sha256sum "${work}/files/rappct-1.0.0.crate" | cut -d ' ' -f 1)" > "${fifth}/crates.txt"
+echo "| Change the source and the test | The effect. |" > "${fifth}/README.md"
+git -c advice.detachedHead=false clone --quiet --branch rappct-v1.0.0 "${rappct}" "${work}/fifth"
+echo 'changed' | tee -a "${work}/fifth/tests/one.rs" "${work}/fifth/README.md" >> "${work}/fifth/src/lib.rs"
+git -C "${work}/fifth" commit --quiet --all --message "Change the source and the test"
+bash "${script}" save rappct "${work}/fifth"
+[[ "$(cat "${fifth}/rappct/src/lib.rs")" == "$(printf '%s\none\ntwo\nchanged' "${notice/typst/rappct}")" ]] \
+  || fail "a repository with one crate gets its patch"
+[[ "$(find "${fifth}/rappct" -type f -printf '%P\n' | sort | paste -sd ' ')" == "Cargo.toml LICENSE src/lib.rs" ]] \
+  || fail "the tests and the documents of rappct stay outside"
+bash "${script}" open rappct "${work}/fifth-again"
+[[ "$(tail -n 1 "${work}/fifth-again/tests/one.rs")" == "changed" ]] || fail "a clone has the changed tests"
+bash "${script}" check > /dev/null || fail "a repository with one crate agrees with its patch"
+
 if bash "${script}" 2> /dev/null; then fail "the script needs a command"; fi
 if bash "${script}" open typst 2> /dev/null; then fail "the command needs a folder"; fi
 if bash "${script}" open other "${work}/other" 2> /dev/null; then fail "a project that is not known is an error"; fi

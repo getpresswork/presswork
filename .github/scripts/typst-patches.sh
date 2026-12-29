@@ -13,7 +13,7 @@ Usage: typst-patches.sh COMMAND
   check                Make sure that the crates and the README agree with the patches.
   open PROJECT FOLDER  Clone PROJECT into FOLDER, with one commit for each patch.
   save PROJECT FOLDER  Write the patches from the commits in FOLDER, then build.
-PROJECT is typst, krilla, comemo, or iced.
+PROJECT is typst, krilla, comemo, iced, or rappct.
 EOF
   exit 1
 }
@@ -25,6 +25,7 @@ use() {
     krilla) upstream="https://github.com/LaurenzV/krilla" prefix="krilla-v" ;;
     comemo) upstream="https://github.com/typst/comemo" prefix="v" ;;
     iced) upstream="https://github.com/iced-rs/iced" prefix="" ;;
+    rappct) upstream="https://github.com/cpjet64/rappct" prefix="rappct-v" ;;
     *) usage ;;
   esac
   folder="${root}/third-party/$1"
@@ -49,13 +50,16 @@ names() {
 
 # The files that the patches change, each with the name of its crate and its path in the crate.
 # The crate comemo is at the top of its repository, and its macros are in a folder. The crate iced
-# is also at the top, and the crate iced_winit is in the folder winit.
+# is also at the top, and the crate iced_winit is in the folder winit. The repository of rappct is
+# one crate.
 changed_files() {
   local rules='s|^+++ b/crates/||p'
   if [[ "${folder}" == */comemo ]]; then
     rules='s|^+++ b/macros/|comemo-macros/|p; t; s|^+++ b/|comemo/|p'
   elif [[ "${folder}" == */iced ]]; then
     rules='s|^+++ b/src/|iced/src/|p; t; s|^+++ b/\([^/]*\)/|iced_\1/|p'
+  elif [[ "${folder}" == */rappct ]]; then
+    rules='s|^+++ b/src/|rappct/src/|p'
   fi
   cat /dev/null "${folder}"/patches/*.patch | sed -n "${rules}" | sort -u
 }
@@ -66,6 +70,7 @@ write_crates() {
   local place=(-p2)
   [[ "${folder}" != */comemo ]] || place=(-p1 --directory=comemo)
   [[ "${folder}" != */iced ]] || place=(-p1 --directory=iced)
+  [[ "${folder}" != */rappct ]] || place=(-p1 --directory=rappct)
   local name version digest file patch crate
   while read -r name version digest; do
     [[ "${name}" == "#" ]] && continue
@@ -80,6 +85,12 @@ write_crates() {
     mkdir -p "$(dirname "${work}/${crate}")"
     mv "${work}/${name}-${version}" "${work}/${crate}"
     rm -f "${file}" "${work}/${crate}"/{.cargo-ok,.cargo_vcs_info.json,Cargo.lock,Cargo.toml.orig,README.md}
+    if [[ "${folder}" == */rappct ]]; then
+      # This crate also has its tests, its examples, and rules for the agents of its project.
+      find "${work}/${crate}" -mindepth 1 -maxdepth 1 \
+        ! -name src ! -name Cargo.toml ! -name LICENSE -exec rm -r {} +
+      crate="${crate}/src"
+    fi
     includes+=("--include=${crate}/*")
   done < "${crates}"
 
