@@ -1,0 +1,13 @@
+[package]
+name = "presswork-price"
+description = "The cost of one printed copy at companies that print on demand"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
