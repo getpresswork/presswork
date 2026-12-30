@@ -5081,3 +5081,42 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** White text on each line gives nothing more weight than the rest, so a person has to read to find a thing. If the text, the panels, and the window have nearly the same grey, the edges between them disappear. With different levels, the eye finds the text first and the panels second.
 - **Not in this version:** The accent color of the GNOME settings, and colors that a person can set.
 - **Other options:** The exact colors of the Adwaita theme of GNOME. Its applications have few areas on the screen at the same time, so they need fewer levels. Lines between the areas in place of different levels. D275 does not permit a line between two islands.
+
+## D500. Home shows how each book stands, the work of the person, and the news
+
+- **Status:** Accepted, 2026-12-30. This changes D214 and D304. **Origin:** Project owner (an overview of the status, and the news of Presswork, both on Home and with a good design). Default (the details).
+- **Decision:**
+  - A wide window has two columns. The projects are on the left. **For you** and **New in Presswork** are on the right. A narrow window has one column with the projects first.
+  - The row of a server project shows who changed the book last and when, its stage, the finished tasks, the open tickets, and the next date. The next date is the first date of an open task or the date of the stage. Only a late date has the color of a warning.
+  - The server gives all of this for all books of the person in one answer, `GET /api/v1/book-status`. The app sends its date with the request, because a task is late from midnight at the place of the person.
+  - **For you** has the unread messages, then the tasks and tickets that belong to the person. It always has the height of five rows. The rows of the projects keep their height too. So nothing moves when the data comes.
+  - The news of all versions are in `crates/presswork/news`, one file for each language. The app and the front page of the website show the same file. The release train stops if a new version has no news.
+  - With an older server, the row shows the number of documents, as before.
+- **Reason:** A person who starts Presswork asks two questions: what must I do, and where does each book stand. Before, the answers were in the Plan workspace, one project at a time. The news show new functions to a person who does not read a list of changes.
+- **Not in this version:** The activity of a team as a list, and an overview for local projects, which have no tasks.
+- **Other options:** A page of its own for the overview. Then a person has to go there first. Charts of the finished work. With a small number of tasks for each book, a number shows the same in less space. A window with the news after an update. It stops the person at the wrong moment.
+
+## D501. Each action has a time limit
+
+- **Status:** Accepted, 2026-12-30. This adds to D272. **Origin:** Project owner (each action has a performance standard). Default (the limits and the measurement).
+- **Decision:**
+  - An action that follows the hand ends within 16 ms, one frame at 60 frames in a second. Each other action shows its result within 100 ms. Longer work, such as a compilation or an answer of the server, runs in the background, and the window shows that it runs.
+  - `App::update` measures each action. An action without an entry in `pace.rs` has the limit of one frame. An entry needs a reason.
+  - The CI job "Performance" fails if an action is over its limit. It uses all tests of the app, and a test with a book of 300 pages.
+  - An action over its limit writes one line to the log of the person, without a text of the book. The same action writes again only when it takes two times as long.
+- **Reason:** D272 has limits only for the long work. Slow keystrokes and slow pane edges came into a release, and a person found them, not a test. A limit that needs no entry is there for each new action too.
+- **Not in this version:** The time that the graphics card needs for a frame, and the start of the window. The computers of the CI have no graphics card.
+- **Other options:** A limit only for a list of important actions. The list is never complete, and the slow actions were not on such a list. A test for each action by hand. There are more than 300 actions.
+
+## D502. Many persons in one file
+
+- **Status:** Accepted, 2026-12-30. This adds to D123 and D221. **Origin:** Project owner (20 persons edit a book at the same time without a fault). Default (the details).
+- **Decision:**
+  - A remote update becomes a change set from the event that Loro sends during the import. Presswork compares two versions of the document only when Loro sends more than one event for one update.
+  - A cursor can be at a letter that a person deleted. Presswork keeps the place of such a cursor, and a cursor at a letter near it, until the text changes again.
+  - The undo history keeps the remote changes in layers. It moves an old step only when the person goes back to it.
+  - With more than three other persons, the status bar has one button with a list of all persons.
+  - A short number at the end of a name stays complete in the initials. "Reader 17" becomes "R17".
+  - A test connects 20 persons to a server. They write in the same files at the same time, some of them with a bad connection. At the end, all persons have the same text, and each word is there one time.
+- **Reason:** With 20 persons, about 100 updates arrive in a second. In a real chapter with 2,600 updates, one import took 16 ms, because the comparison read the history again. The event of Loro has the same content, and the import takes less than 0.1 ms. The names of 19 persons also pushed all other data out of the status bar.
+- **Other options:** One comparison for many updates together. This hides the cost, but a long history makes each comparison slower. A smaller picture for each person without a list. The initials of two persons can be equal.
