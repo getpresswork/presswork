@@ -127,7 +127,7 @@ A maintainer can start the release train by hand, for example for an urgent corr
 
 ## Nightly builds
 
-Each night, the nightly workflow looks for new commits on `main`. If there are new commits, it builds the packages for all platforms. It puts them into the `nightly` prerelease on GitHub, in place of the previous nightly packages. It also publishes the server image with the tag `nightly`. Testers use the nightly builds. The updater does not install them unless the user selects the nightly builds.
+Each night, the nightly workflow looks for new commits on `main`. If there are new commits, it builds the packages for all platforms. It puts them into the `nightly` prerelease on GitHub, in place of the previous nightly packages. It also publishes the server image with the tag `nightly`. The order is the same as in a release: the server first, then Windows and Linux, and macOS last (D497). Testers use the nightly builds. The updater does not install them unless the user selects the nightly builds.
 
 ## Versions
 
