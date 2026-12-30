@@ -154,7 +154,7 @@ where
             }
         }
     }
-    PageText::new(text, letters)
+    PageText::new(text, letters).recognized()
 }
 
 impl OcrEngine for Ocrs {

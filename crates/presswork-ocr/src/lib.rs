@@ -22,5 +22,5 @@ pub use ocrmypdf::OcrMyPdf;
 #[cfg(feature = "ocrs")]
 pub use ocrs_engine::{DETECTION_MODEL, ModelFile, Ocrs, RECOGNITION_MODEL};
 pub use paragraphs::PageParagraphs;
-pub use reader::{Area, PageImage, PageText, PdfReader};
+pub use reader::{Area, PageImage, PageText, PdfReader, Word};
 pub use text_layer::{PdfPages, ReadError, page_count, read_pages, text_layer};

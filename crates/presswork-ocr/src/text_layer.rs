@@ -69,7 +69,13 @@ pub(crate) fn texts(pdf: &Pdf) -> Vec<String> {
 
 pub(crate) fn read_page<'a>(page: &Page<'a>, cache: &InterpreterCache<'a>) -> PageText {
     let device = read_with(page, cache);
-    PageText::new(device.text, device.letters)
+    let is_recognized = 2 * device.invisible > device.letters.len();
+    let text = PageText::new(device.text, device.letters);
+    if is_recognized {
+        text.recognized()
+    } else {
+        text
+    }
 }
 
 fn read_with<'a>(page: &Page<'a>, cache: &InterpreterCache<'a>) -> TextDevice {
@@ -97,6 +103,12 @@ struct Placed {
 }
 
 impl Placed {
+    /// The free space between two letters of a line. The second one can also be on the left, for
+    /// example after a cell at the end of a row.
+    fn gap_to(self, last: Self) -> f64 {
+        (self.origin.x - last.end.x).max(last.origin.x - self.end.x)
+    }
+
     fn area(self) -> Area {
         let width = (self.end.x - self.origin.x).abs();
         let width = if width > 0.0 {
@@ -125,8 +137,11 @@ fn small(value: f64) -> f32 {
 struct TextDevice {
     text: String,
     letters: Vec<Letter>,
+    /// The letters that a text recognition put below the picture of a page.
+    invisible: usize,
     last: Option<Placed>,
 }
+
 impl TextDevice {
     fn add(&mut self, text: &str, placed: Placed) {
         if let Some(last) = self.last {
@@ -137,7 +152,7 @@ impl TextDevice {
             }
             if (placed.origin.y - last.origin.y).abs() > NEW_LINE * size {
                 self.new_line();
-            } else if placed.origin.x - last.end.x > WORD_GAP * size {
+            } else if placed.gap_to(last) > WORD_GAP * size {
                 self.space();
             }
         }
@@ -184,13 +199,16 @@ impl<'a> Device<'a> for TextDevice {
         transform: Affine,
         glyph_transform: Affine,
         _: &Paint<'a>,
-        _: &GlyphDrawMode,
+        mode: &GlyphDrawMode,
     ) {
         let text = match glyph.as_unicode() {
             Some(BfString::Char(character)) => character.to_string(),
             Some(BfString::String(text)) => text,
             None => return,
         };
+        if matches!(mode, GlyphDrawMode::Invisible) && !text.trim().is_empty() {
+            self.invisible += 1;
+        }
         let full = transform * glyph_transform;
         let [_, _, c, d, _, _] = full.as_coeffs();
         let advance = match glyph {
@@ -246,6 +264,21 @@ mod tests {
         let file = pdf(&["BT /F1 12 Tf 72 770 Td [(Good) -300 (paper)] TJ ET".to_owned()]);
 
         assert_eq!(text_layer(file).unwrap(), ["Good paper"]);
+    }
+
+    #[test]
+    fn a_text_on_the_left_of_the_text_before_it_starts_a_new_word() {
+        let file = pdf(&["BT /F1 12 Tf 200 770 Td (Sheets) Tj -128 0 Td (Paper) Tj ET".to_owned()]);
+
+        assert_eq!(text_layer(file).unwrap(), ["Sheets Paper"]);
+    }
+
+    #[test]
+    fn letters_from_right_to_left_stay_one_word() {
+        let file =
+            pdf(&["BT /F1 12 Tf 96 770 Td (a) Tj -6.7 0 Td (b) Tj -6.7 0 Td (c) Tj ET".to_owned()]);
+
+        assert_eq!(text_layer(file).unwrap(), ["abc"]);
     }
 
     #[test]

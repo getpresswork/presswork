@@ -34,6 +34,10 @@ impl Area {
         self.y + self.height
     }
 
+    fn middle(self) -> (f32, f32) {
+        (self.x + self.width / 2.0, self.y + self.height / 2.0)
+    }
+
     fn joined(self, other: Self) -> Self {
         let (x, y) = (self.x.min(other.x), self.y.min(other.y));
         Self {
@@ -64,15 +68,103 @@ pub(crate) struct Letter {
     pub(crate) area: Area,
 }
 
+/// Words with more space than this between them, in parts of their height, are in two columns.
+const COLUMN_GAP: f32 = 0.9;
+
+/// A word and its place on the page.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Word {
+    pub text: String,
+    pub area: Area,
+}
+
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct PageText {
     text: String,
     letters: Vec<Letter>,
+    recognized: bool,
 }
 
 impl PageText {
     pub(crate) fn new(text: String, letters: Vec<Letter>) -> Self {
-        Self { text, letters }
+        Self {
+            text,
+            letters,
+            recognized: false,
+        }
+    }
+
+    /// The text comes from the recognition of a picture, so it can have errors.
+    pub(crate) fn recognized(self) -> Self {
+        Self {
+            recognized: true,
+            ..self
+        }
+    }
+
+    #[must_use]
+    pub fn is_recognized(&self) -> bool {
+        self.recognized
+    }
+
+    /// The words with their middle in the area, line by line.
+    #[must_use]
+    pub fn lines_in(&self, area: Area) -> Vec<Vec<Word>> {
+        let mut words: Vec<(usize, Word)> = Vec::new();
+        for letter in &self.letters {
+            let (x, y) = letter.area.middle();
+            if area.distance_to(x, y) != (0.0, 0.0) {
+                continue;
+            }
+            let text = &self.text[letter.range.clone()];
+            match words.last_mut() {
+                Some((end, word)) if *end == letter.range.start => {
+                    word.text.push_str(text);
+                    word.area = word.area.joined(letter.area);
+                    *end = letter.range.end;
+                }
+                _ => words.push((
+                    letter.range.end,
+                    Word {
+                        text: text.to_owned(),
+                        area: letter.area,
+                    },
+                )),
+            }
+        }
+        let mut words: Vec<Word> = words.into_iter().map(|(_, word)| word).collect();
+        words.sort_by(|first, second| first.area.middle().1.total_cmp(&second.area.middle().1));
+        let mut lines: Vec<Vec<Word>> = Vec::new();
+        for word in words {
+            match lines.last_mut() {
+                Some(line) if line[0].area.shares_line_with(word.area) => line.push(word),
+                _ => lines.push(vec![word]),
+            }
+        }
+        for line in &mut lines {
+            line.sort_by(|first, second| first.area.x.total_cmp(&second.area.x));
+        }
+        lines
+    }
+
+    /// The text of the area, with a tab where a column can start.
+    #[must_use]
+    pub fn columns_in(&self, area: Area) -> String {
+        let mut text = String::new();
+        for line in self.lines_in(area) {
+            let mut last: Option<Area> = None;
+            for word in line {
+                if let Some(last) = last {
+                    let gap = word.area.x - last.right();
+                    let is_wide = gap > COLUMN_GAP * last.height.max(word.area.height);
+                    text.push(if is_wide { '\t' } else { ' ' });
+                }
+                text.push_str(&word.text);
+                last = Some(word.area);
+            }
+            text.push('\n');
+        }
+        text
     }
 
     #[must_use]
@@ -432,6 +524,45 @@ mod tests {
         assert_eq!(text.selected(last, 0), text.selected(0, last));
         assert_eq!(text.areas(0, last).len(), 2);
         assert_eq!(text.selected(0, 9999), "");
+    }
+
+    fn table() -> PageText {
+        let reader = PdfReader::open(pdf(&["BT /F1 12 Tf 72 770 Td (Title) Tj ET \
+             BT /F1 12 Tf 200 700 Td (90) Tj ET BT /F1 12 Tf 200 680 Td (250) Tj ET \
+             BT /F1 12 Tf 72 700 Td (Book paper) Tj ET BT /F1 12 Tf 72 680 Td (Cover) Tj ET"
+            .to_owned()]))
+        .unwrap();
+        text_of(&reader, 0)
+    }
+
+    #[test]
+    fn an_area_gives_its_lines_in_the_order_of_the_page() {
+        let area = Area {
+            x: 60.0,
+            y: 120.0,
+            width: 300.0,
+            height: 60.0,
+        };
+
+        let lines = table().lines_in(area);
+
+        let words: Vec<Vec<&str>> = lines
+            .iter()
+            .map(|line| line.iter().map(|word| word.text.as_str()).collect())
+            .collect();
+        assert_eq!(words, [vec!["Book", "paper", "90"], vec!["Cover", "250"]]);
+        assert_eq!(table().columns_in(area), "Book paper\t90\nCover\t250\n");
+        assert_eq!(table().columns_in(Area::default()), "");
+    }
+
+    #[test]
+    fn a_file_knows_its_printed_text_from_recognized_text() {
+        let page = |mode: u8| format!("BT /F1 12 Tf {mode} Tr 72 770 Td (Scanned page) Tj ET");
+        let reader = PdfReader::open(pdf(&[page(0), page(3), String::new()])).unwrap();
+
+        assert!(!text_of(&reader, 0).is_recognized());
+        assert!(text_of(&reader, 1).is_recognized());
+        assert!(!text_of(&reader, 2).is_recognized());
     }
 
     #[test]
