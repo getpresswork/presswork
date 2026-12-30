@@ -427,6 +427,8 @@ your-tasks-empty = You have no open tasks or tickets.
 your-tasks-tickets = Tickets
 your-tasks-late = Late · { $date }
 your-tasks-today = Due today
+your-tasks-finish = Mark as done
+your-tasks-open-again = Mark as not done
 your-tasks-due = Due { $date }
 your-tasks-old-server = This server cannot list your tasks. Update the server to the newest version.
 tasks-title = Tasks · { $project }
@@ -1564,6 +1566,7 @@ typeset-characters = { $count ->
    *[other] { $count } characters
 }
 typeset-lines = { $count } lines
+typeset-show = Show on the page
 typeset-source = Show the source in the Write workspace
 typeset-repair = Try other letterspacings for this paragraph
 typeset-room-after-italics = Add room after italic letters
@@ -1921,6 +1924,9 @@ text-menu-comment = Comment the lines
 text-menu-definition = Go to the definition
 text-menu-index = Mark for the index
 text-menu-ticket = New ticket
+right-click-open = Open
+right-click-go = Go to this place
+right-click-copy = Copy the text
 right-click-copy-path = Copy the path
 right-click-show-folder = Show in folder
 search-recent-files = Recent files

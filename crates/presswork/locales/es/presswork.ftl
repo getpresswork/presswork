@@ -427,6 +427,8 @@ your-tasks-empty = No tiene tareas ni tickets abiertos.
 your-tasks-tickets = Tickets
 your-tasks-late = Atrasada · { $date }
 your-tasks-today = Vence hoy
+your-tasks-finish = Marcar como hecha
+your-tasks-open-again = Marcar como pendiente
 your-tasks-due = Vence el { $date }
 your-tasks-old-server = Este servidor no puede mostrar la lista de sus tareas. Actualice el servidor a la versión más reciente.
 tasks-title = Tareas · { $project }
@@ -1564,6 +1566,7 @@ typeset-characters = { $count ->
    *[other] { $count } caracteres
 }
 typeset-lines = { $count } líneas
+typeset-show = Mostrar en la página
 typeset-source = Mostrar el código en el espacio de trabajo Escribir
 typeset-repair = Probar otros interletrados en este párrafo
 typeset-room-after-italics = Añadir espacio después de las letras cursivas
@@ -1921,6 +1924,9 @@ text-menu-comment = Comentar las líneas
 text-menu-definition = Ir a la definición
 text-menu-index = Marcar para el índice
 text-menu-ticket = Nuevo ticket
+right-click-open = Abrir
+right-click-go = Ir a este lugar
+right-click-copy = Copiar el texto
 right-click-copy-path = Copiar la ruta
 right-click-show-folder = Mostrar en la carpeta
 search-recent-files = Archivos recientes

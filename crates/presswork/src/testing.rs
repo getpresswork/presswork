@@ -365,3 +365,27 @@ pub(crate) fn right_click<Message>(
     ui.simulate([iced::Event::Mouse(press)]);
     ui.find(iced_test::selector::id(context_menu::MENU)).is_ok()
 }
+
+/// The messages after a right-click on a row and a click on a command of its menu.
+pub(crate) fn from_menu<Message>(
+    mut ui: iced_test::Simulator<'_, Message>,
+    row: &str,
+    command: &str,
+) -> Vec<Message> {
+    assert!(right_click(&mut ui, row), "{row} has no menu");
+    // A button of the row can have the same words, but the menu comes after the row.
+    let mut reached = false;
+    let in_menu = move |candidate: Candidate<'_>| {
+        reached |= candidate.id() == Some(&Id::new(context_menu::MENU));
+        match candidate {
+            Candidate::Text {
+                content, bounds, ..
+            } if reached && content == command => Some(bounds.center()),
+            _ => None,
+        }
+    };
+    let place = ui.find(in_menu).unwrap();
+    ui.point_at(place);
+    ui.simulate(simulator::click());
+    ui.into_messages().collect()
+}

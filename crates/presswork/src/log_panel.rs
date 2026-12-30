@@ -18,7 +18,7 @@ use presswork_ui::{font, font_size, line_height, size, space as gap};
 
 use crate::i18n::Localizer;
 use crate::test_output::TestOutput;
-use crate::tool_header;
+use crate::{right_click, tool_header};
 
 const TABS: [(Option<Level>, &str); 3] = [
     (None, "logs-tab-all"),
@@ -60,6 +60,7 @@ pub(crate) enum Message {
     LevelSelected(Option<Level>),
     SearchChanged(String),
     Copy,
+    CopyLine(String),
     TestsSelected,
     /// Opens the output of the Python tests, at the part about this test.
     ShowTests(Option<String>),
@@ -203,6 +204,7 @@ impl LogPanel {
             Message::OutputScrolled(top) => self.tests.as_mut()?.scrolled(top),
             Message::SearchChanged(text) => self.filter.text = text,
             Message::Copy => return self.copied(),
+            Message::CopyLine(words) => return Some(words),
         }
         None
     }
@@ -261,7 +263,20 @@ impl LogPanel {
             .center(Fill)
             .into()
         } else {
-            let rows = rows.iter().map(|row| entry_row(row, &self.time_zone));
+            let rows = rows.iter().map(|row| {
+                let words = row.line(&self.time_zone);
+                right_click::row_menu(
+                    entry_row(row, &self.time_zone),
+                    row.entry.sequence,
+                    localizer,
+                    move |localizer| {
+                        vec![right_click::copy(
+                            localizer,
+                            Message::CopyLine(words.clone()),
+                        )]
+                    },
+                )
+            });
             scrollable(column(rows).spacing(gap::XS))
                 .anchor_bottom()
                 .height(Fill)
@@ -454,6 +469,7 @@ mod tests {
     use presswork_ui::color::LIGHT;
 
     use super::*;
+    use crate::testing::from_menu;
 
     fn entry(level: Level, message: &str) -> LogEntry {
         LogEntry {
@@ -956,5 +972,24 @@ mod tests {
         for id in ids {
             assert_ne!(localizer.text(id), id);
         }
+    }
+
+    #[test]
+    fn the_menu_of_a_line_copies_only_that_line() {
+        let mut panel = one_of_each_level();
+        let localizer = Localizer::english();
+
+        let messages = from_menu(
+            simulator(panel.view(&localizer, &LIGHT)),
+            "Font not found",
+            "Copy the text",
+        );
+
+        let copied = messages
+            .into_iter()
+            .find_map(|message| panel.update(message))
+            .unwrap();
+        assert!(copied.ends_with("Font not found"), "{copied}");
+        assert_eq!(copied.lines().count(), 1);
     }
 }

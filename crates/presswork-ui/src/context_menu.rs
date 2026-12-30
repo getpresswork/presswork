@@ -134,7 +134,7 @@ impl<Message> ContextMenu<'_, Message> {
     }
 }
 
-struct State {
+pub(crate) struct State {
     name: u64,
     /// The menu goes below or above this area. For the pointer, it is a point.
     anchor: Option<Rectangle>,
@@ -145,7 +145,7 @@ struct State {
 }
 
 impl State {
-    fn new(name: u64) -> Self {
+    pub(crate) fn new(name: u64) -> Self {
         Self {
             name,
             anchor: None,
@@ -154,9 +154,40 @@ impl State {
         }
     }
 
-    fn open(&mut self, anchor: Rectangle) {
+    pub(crate) fn open(&mut self, anchor: Rectangle) {
         self.anchor = Some(anchor);
         self.selected = None;
+    }
+}
+
+impl State {
+    pub(crate) fn follow_text_cursor(&mut self, event: &Event, method: &InputMethod) {
+        if let Event::Window(window::Event::RedrawRequested(_)) = event {
+            self.text_cursor = match method {
+                InputMethod::Enabled { cursor, .. } => Some(*cursor),
+                InputMethod::Disabled => None,
+            };
+        }
+    }
+
+    /// The place for the menu, if the event opens it.
+    pub(crate) fn anchor_of(
+        &self,
+        event: &Event,
+        bounds: Rectangle,
+        cursor: mouse::Cursor,
+    ) -> Option<Rectangle> {
+        match event {
+            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Right)) => cursor
+                .position_over(bounds)
+                .map(|pointer| Rectangle::new(pointer, Size::ZERO)),
+            _ if is_menu_key(event) => self.text_cursor,
+            _ => None,
+        }
+    }
+
+    pub(crate) fn is_open(&self) -> bool {
+        self.anchor.is_some()
     }
 }
 
@@ -247,23 +278,11 @@ impl<Message> Widget<Message, Theme, Renderer> for ContextMenu<'_, Message> {
             viewport,
         );
         let state = tree.state.downcast_mut::<State>();
-        if let Event::Window(window::Event::RedrawRequested(_)) = event {
-            state.text_cursor = match shell.input_method() {
-                InputMethod::Enabled { cursor, .. } => Some(*cursor),
-                InputMethod::Disabled => None,
-            };
-        }
+        state.follow_text_cursor(event, shell.input_method());
         if shell.is_event_captured() {
             return;
         }
-        let anchor = match event {
-            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Right)) => cursor
-                .position_over(layout.bounds())
-                .map(|pointer| Rectangle::new(pointer, Size::ZERO)),
-            _ if is_menu_key(event) => state.text_cursor,
-            _ => None,
-        };
-        if let Some(anchor) = anchor {
+        if let Some(anchor) = state.anchor_of(event, layout.bounds(), cursor) {
             state.open(anchor);
             tree.children[1] = Tree::empty();
             shell.capture_event();
@@ -348,17 +367,8 @@ impl<Message> Widget<Message, Theme, Renderer> for ContextMenu<'_, Message> {
                 translation,
             );
         };
-        let rows = rows(&entries);
-        let card = card(&entries, &rows, state.selected);
-        menu_tree.diff(&card);
-        Some(overlay::Element::new(Box::new(Menu {
-            card,
-            rows,
-            messages: entries.into_iter().map(|entry| entry.message).collect(),
-            anchor: anchor + translation,
-            state,
-            tree: menu_tree,
-        })))
+        let menu = Menu::new(entries, anchor + translation, state, menu_tree);
+        Some(overlay::Element::new(Box::new(menu)))
     }
 }
 
@@ -438,13 +448,45 @@ fn card<'a, Message>(
     entrance(card, Ground::Dialog).into()
 }
 
-struct Menu<'b, Message> {
+pub(crate) struct Menu<'b, Message> {
     card: Element<'b, usize>,
     rows: Vec<Option<usize>>,
     messages: Vec<Option<Message>>,
     anchor: Rectangle,
     state: &'b mut State,
     tree: &'b mut Tree,
+}
+
+impl<'b, Message> Menu<'b, Message> {
+    /// The menu at the place that opened it.
+    pub(crate) fn of(
+        entries: Vec<Entry<Message>>,
+        translation: Vector,
+        state: &'b mut State,
+        tree: &'b mut Tree,
+    ) -> Option<Self> {
+        let anchor = state.anchor?;
+        Some(Self::new(entries, anchor + translation, state, tree))
+    }
+
+    fn new(
+        entries: Vec<Entry<Message>>,
+        anchor: Rectangle,
+        state: &'b mut State,
+        tree: &'b mut Tree,
+    ) -> Self {
+        let rows = rows(&entries);
+        let card = card(&entries, &rows, state.selected);
+        tree.diff(&card);
+        Self {
+            card,
+            rows,
+            messages: entries.into_iter().map(|entry| entry.message).collect(),
+            anchor,
+            state,
+            tree,
+        }
+    }
 }
 
 impl<Message> Menu<'_, Message> {

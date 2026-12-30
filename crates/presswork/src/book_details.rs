@@ -11,6 +11,7 @@ use presswork_ui::widget::{text, text_input};
 use presswork_ui::{font, font_size, line_height, space as gap};
 
 use crate::i18n::Localizer;
+use crate::right_click;
 
 pub(crate) const PUBLISHER_INPUT: &str = "book-details-publisher";
 const DIALOG_WIDTH: f32 = 560.0;
@@ -145,11 +146,14 @@ impl BookDetails {
         let description = labelled(
             localizer.text("book-details-description"),
             column![
-                iced::widget::text_editor(&self.description)
-                    .on_action(Message::Description)
-                    .height(DESCRIPTION_HEIGHT)
-                    .padding(gap::S)
-                    .style(style::area_or_error(true)),
+                right_click::text_area(
+                    iced::widget::text_editor(&self.description)
+                        .on_action(Message::Description)
+                        .height(DESCRIPTION_HEIGHT)
+                        .padding(gap::S)
+                        .style(style::area_or_error(true)),
+                    &self.description
+                ),
                 muted(localizer.text("book-details-description-hint")),
             ]
             .spacing(gap::XXS)

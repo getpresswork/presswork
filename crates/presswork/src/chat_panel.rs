@@ -17,7 +17,7 @@ use crate::linked_text::{TextLink, linked_text};
 use crate::live_session::Chat;
 use crate::offline_queue::Unsent;
 use crate::server_dialog::Problem;
-use crate::tool_header;
+use crate::{right_click, tool_header};
 
 const CHANNELS_WIDTH: f32 = 200.0;
 const BACK: &str = "chat-thread-back-button";
@@ -68,6 +68,7 @@ pub(crate) enum Message {
     CloseThread,
     Attach,
     SaveFile(ChatFile),
+    Copy(String),
     Link(TextLink),
     Sent(Result<(), Problem>),
     Queued(Unsent),
@@ -177,7 +178,7 @@ impl ChatPanel {
                     .is_ready()
                     .then(|| Action::Send(self.draft.trim().to_owned()));
             }
-            Message::Sent(_) | Message::Queued(_) => {}
+            Message::Sent(_) | Message::Queued(_) | Message::Copy(_) => {}
             Message::Select(channel) => return Some(Action::Select(channel)),
             Message::ChannelDraft(draft) => self.channel_draft = draft,
             Message::AddChannel => {
@@ -625,7 +626,21 @@ fn entry<'a>(
             .on_press(Message::Thread(message.id)),
         );
     }
-    lines.into()
+    right_click::row_menu(lines.width(Fill), message.id, localizer, move |localizer| {
+        let reply = replies.then(|| {
+            let open = Message::Thread(message.id);
+            right_click::entry(localizer, Icon::Reply, "chat-reply", open)
+        });
+        let save = message.file.clone().map(|file| {
+            let save = Message::SaveFile(file);
+            right_click::entry(localizer, Icon::Download, "chat-save-file", save)
+        });
+        let copy = message
+            .file
+            .is_none()
+            .then(|| right_click::copy(localizer, Message::Copy(message.text.clone())));
+        reply.into_iter().chain(save).chain(copy).collect()
+    })
 }
 
 #[cfg(test)]
@@ -634,6 +649,7 @@ mod tests {
 
     use super::*;
     use crate::i18n::Localizer;
+    use crate::testing::from_menu;
 
     #[test]
     fn each_text_of_the_panel_is_in_the_english_messages() {
@@ -1029,5 +1045,23 @@ mod tests {
         args.set("count", 3);
         assert_eq!(localizer.format("chat-replies", &args), "3 replies");
         assert_eq!(chat.messages()[0].replies, 1);
+    }
+
+    #[test]
+    fn the_menu_of_a_message_opens_the_thread_and_copies_the_words() {
+        let localizer = Localizer::english();
+        let chat = crate::live_session::tests::chat_with_channels();
+        let panel = ChatPanel::default();
+        let message = &chat.messages()[0];
+        let chosen = |command| {
+            let ui = simulator(panel.view(&chat, &localizer));
+            from_menu(ui, &message.author_name, command)
+        };
+
+        assert!(matches!(chosen("Reply")[..], [Message::Thread(id)] if id == message.id));
+        assert!(matches!(
+            &chosen("Copy the text")[..],
+            [Message::Copy(words)] if *words == message.text
+        ));
     }
 }

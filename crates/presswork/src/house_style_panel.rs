@@ -15,6 +15,7 @@ use uuid::Uuid;
 
 use crate::i18n::{FluentArgs, Localizer};
 use crate::proofreading;
+use crate::right_click;
 use crate::server_dialog::{self, Connection, Problem};
 
 const FIELD_HEIGHT: f32 = 360.0;
@@ -150,7 +151,7 @@ impl HouseStylePanel {
         if let Some(saved) = &self.saved {
             content =
                 content
-                    .push(
+                    .push(right_click::text_area(
                         iced::widget::text_editor(&self.content)
                             .placeholder(EXAMPLE)
                             .on_action(Message::Edit)
@@ -158,7 +159,8 @@ impl HouseStylePanel {
                             .height(FIELD_HEIGHT)
                             .padding(gap::S)
                             .style(style::area_or_error(self.error.is_none())),
-                    )
+                        &self.content,
+                    ))
                     .push(self.error.as_ref().map(|error| {
                         danger(proofreading::shared_style_error_text(localizer, error))
                     }))

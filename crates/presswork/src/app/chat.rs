@@ -16,6 +16,7 @@ impl App {
                 self.chat.sent();
                 None
             }
+            chat_panel::Message::Copy(words) => return iced::clipboard::write(words),
             chat_panel::Message::Sent(Ok(())) => {
                 self.chat.sent();
                 None

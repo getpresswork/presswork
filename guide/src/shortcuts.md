@@ -102,7 +102,7 @@ The numbers are the same as in the JetBrains IDEs. Each button on the side strip
 | Ctrl+click | Go to the definition. |
 | Alt+click | Add or remove a cursor. |
 | Click on a page | Go to the source of that point. |
-| Right-click | Open the commands for the file, the tab, the text, the page, the task, the ticket, or the work in the library. The Menu key and Shift+F10 do the same in the text. |
+| Right-click | Open the commands for the thing at the pointer: a file, a tab, a page, the text, a text field, or a row of a list. The Menu key and Shift+F10 do the same in the text and in a text field. |
 
 ## macOS exceptions
 

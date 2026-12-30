@@ -141,6 +141,7 @@ All actions are commands. A command has an identifier, a title, an optional shor
 
 - The command palette finds and runs all commands. Open it with Ctrl+K, or with Cmd+K on macOS. In this version, Ctrl+K opens Search everywhere, which also finds the commands. It shows the keys of each command (D379).
 - Menus, toolbars, and shortcuts run the same commands.
+- A right-click opens the commands for the thing at the pointer (D461). Each file, tab, page, text field, and row of a list has this menu (D491).
 - **Search everywhere** finds files, commands, workspaces, and recent projects (D306). It also finds the headings and the figures of the document (D343). Shift two times or the search icon in the top bar opens it. The arrow keys select a result, and Enter runs it. The list scrolls with the selection. The group with the best result comes first (D379).
 - You can change all shortcuts.
 

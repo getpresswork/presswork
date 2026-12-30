@@ -18,6 +18,7 @@ use crate::files::folder_text;
 use crate::i18n::{FluentArgs, Localizer};
 use crate::menu;
 use crate::recent::RecentProject;
+use crate::right_click;
 use crate::server_dialog::{self, Problem, Shelf, Shelves, problem_text};
 
 const CONTENT_WIDTH: f32 = 880.0;
@@ -50,6 +51,8 @@ pub(crate) const TEXT_IDS: [&str; 12] = [
 pub(crate) enum Action {
     Search(String),
     Forget(PathBuf),
+    ShowFolder(PathBuf),
+    CopyPath(PathBuf),
 }
 
 pub(crate) struct Server<'a> {
@@ -357,10 +360,26 @@ fn recent_row<'a>(
         tooltip::Position::Left,
     ))
     .id(format!("recent-remove-{index}"));
-    row![open, remove]
+    let row = row![open, remove]
         .spacing(gap::XS)
-        .align_y(Vertical::Center)
-        .into()
+        .align_y(Vertical::Center);
+    let folder = project.folder.clone();
+    right_click::row_menu(row, folder.clone(), localizer, move |localizer| {
+        let mut entries = vec![right_click::open(
+            localizer,
+            Message::OpenRecent(folder.clone()),
+        )];
+        entries.extend(right_click::path_entries(
+            localizer,
+            &folder,
+            folder.is_dir(),
+            |folder| Message::Home(Action::CopyPath(folder)),
+            |folder| Message::Home(Action::ShowFolder(folder)),
+        ));
+        let forget = Message::Home(Action::Forget(folder.clone()));
+        entries.push(right_click::entry(localizer, Icon::X, "home-remove", forget).group());
+        entries
+    })
 }
 
 fn opened_text(
@@ -386,6 +405,7 @@ mod tests {
     use uuid::Uuid;
 
     use super::*;
+    use crate::testing::from_menu;
 
     const ATLAS: Uuid = Uuid::from_u128(3);
 
@@ -655,5 +675,42 @@ mod tests {
         let mut ui = simulator(local(&[], ""));
 
         assert!(ui.find("Make a new project, or open a folder that has Typst files. To try Typst without a project, open the Scratchpad.").is_ok());
+    }
+
+    #[test]
+    fn the_menu_of_a_project_has_its_commands() {
+        let projects = projects();
+        let folder = PathBuf::from("books/press");
+        let chosen = |command| from_menu(simulator(local(&projects, "")), "The Press", command);
+
+        assert!(matches!(&chosen("Open")[..], [Message::OpenRecent(opened)] if *opened == folder));
+        assert!(matches!(
+            &chosen("Copy the path")[..],
+            [Message::Home(Action::CopyPath(copied))] if *copied == folder
+        ));
+        assert!(matches!(
+            &chosen("Remove from the list")[..],
+            [Message::Home(Action::Forget(removed))] if *removed == folder
+        ));
+    }
+
+    #[test]
+    fn only_a_folder_that_exists_can_show() {
+        let place = tempfile::tempdir().unwrap();
+        for (folder, shows) in [
+            (place.path().to_path_buf(), true),
+            (place.path().join("gone"), false),
+        ] {
+            let projects = [RecentProject {
+                name: "The Press".to_owned(),
+                folder,
+                opened: None,
+            }];
+            let mut ui = simulator(local(&projects, ""));
+
+            assert!(crate::testing::right_click(&mut ui, "The Press"));
+
+            assert_eq!(ui.find("Show in folder").is_ok(), shows);
+        }
     }
 }

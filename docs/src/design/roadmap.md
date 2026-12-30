@@ -11,7 +11,6 @@ The list below is closed (D464). A new idea goes to the list for the time after 
 New functions:
 
 - Claude lifts a table from a book into Typst. An administrator selects who can use it, and sets a limit for the costs of a month.
-- A menu for a right-click in all lists and text fields.
 - The pool of the International Standard Book Numbers (ISBN) of a publisher.
 - ONline Information eXchange (ONIX) export for shops and distributors.
 - Checklists, and templates for the tasks and the due dates of a new publication.
@@ -126,6 +125,7 @@ These parts have no version yet. The needs of the users set their sequence.
 - Hover cards, web push notifications, and the email bridge.
 - The web portal for queries, also on phones, with watermarked proofs. Proof collation.
 - Teams and co-publishing.
+- A wiki for each organization. Its pages connect with the publications, the tasks, the library, and the chat.
 
 **Library and research**
 

@@ -534,7 +534,7 @@ impl ServerPanel {
     }
 }
 
-fn field<'a>(placeholder: &str, value: &str) -> iced::widget::TextInput<'a, Message> {
+fn field<'a>(placeholder: &str, value: &str) -> presswork_ui::field::TextInput<'a, Message> {
     text_input(placeholder, value)
         .padding([gap::XS + gap::XXS, gap::S])
         .style(style::field)

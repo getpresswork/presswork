@@ -4,6 +4,7 @@ pub mod confirm;
 pub mod context_menu;
 pub mod control;
 pub mod entrance;
+pub mod field;
 pub mod focus;
 pub mod font;
 pub mod font_size;

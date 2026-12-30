@@ -21,7 +21,7 @@ use uuid::Uuid;
 use crate::chrome;
 use crate::confirm::{self, Asked};
 use crate::i18n::{FluentArgs, Localizer};
-use crate::right_click::entry;
+use crate::right_click::{self, entry};
 use crate::server_dialog::{Connection, Problem, problem, problem_text};
 
 pub(crate) const PANEL_WIDTH: f32 = 320.0;
@@ -779,13 +779,16 @@ fn field<'a>(editing: &'a Editing, localizer: &Localizer) -> Element<'a, Message
     .spacing(gap::XS)
     .align_y(Vertical::Center);
     column![
-        iced::widget::text_editor(&editing.content)
-            .id(Id::new(NOTE_FIELD))
-            .placeholder(localizer.text("notes-placeholder"))
-            .on_action(Message::Text)
-            .height(FIELD_HEIGHT)
-            .padding(gap::S)
-            .style(style::area_or_error(true)),
+        right_click::text_area(
+            iced::widget::text_editor(&editing.content)
+                .id(Id::new(NOTE_FIELD))
+                .placeholder(localizer.text("notes-placeholder"))
+                .on_action(Message::Text)
+                .height(FIELD_HEIGHT)
+                .padding(gap::S)
+                .style(style::area_or_error(true)),
+            &editing.content
+        ),
         buttons,
     ]
     .spacing(gap::XS)

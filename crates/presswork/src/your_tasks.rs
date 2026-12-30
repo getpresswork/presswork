@@ -7,6 +7,8 @@ use presswork_api::{
     TicketState,
 };
 use presswork_i18n::dates;
+use presswork_ui::context_menu::Entry;
+use presswork_ui::icon::Icon;
 use presswork_ui::line::line;
 use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::{self, Tone};
@@ -17,6 +19,7 @@ use uuid::Uuid;
 
 use crate::i18n::{FluentArgs, Localizer};
 use crate::offline_queue::{self, Change, Sent, Unsent};
+use crate::right_click;
 use crate::server_dialog::{Connection, Problem, problem, problem_text};
 use crate::task_list::LIST_WIDTH;
 
@@ -40,6 +43,7 @@ pub(crate) enum Message {
     Changed(Uuid, TaskState, Result<ProjectTask, Problem>),
     ToggleTicket(Uuid),
     OpenTicket(Uuid),
+    Copy(String),
     TicketChanged(Uuid, TicketState, Result<Ticket, Problem>),
     Queued(Unsent),
 }
@@ -115,6 +119,7 @@ impl YourTasks {
                 }
                 self.problem = Some(problem);
             }
+            Message::Copy(words) => return (iced::clipboard::write(words), None),
             Message::Queued(_) => {}
         }
         (Task::none(), None)
@@ -285,7 +290,7 @@ impl YourTasks {
                         .extend(
                             tickets
                                 .iter()
-                                .map(|assigned| ticket_entry(assigned, several)),
+                                .map(|assigned| ticket_entry(assigned, several, localizer)),
                         );
                 }
                 content = content.push(scrollable(list).height(Fill));
@@ -334,7 +339,7 @@ impl YourTasks {
         if let Some((words, tone)) = due_text(task, self.today, localizer) {
             line = line.push(text(words).size(font_size::SMALL).style(style::tone(tone)));
         }
-        row![
+        let row = row![
             checkbox(task.state == TaskState::Done).on_toggle(move |_| Message::Toggle(id)),
             button(line)
                 .padding([gap::XS, gap::S])
@@ -344,12 +349,33 @@ impl YourTasks {
             space::horizontal().width(gap::S),
         ]
         .spacing(gap::XS)
-        .align_y(Vertical::Center)
-        .into()
+        .align_y(Vertical::Center);
+        let is_done = task.state == TaskState::Done;
+        right_click::row_menu(row, id, localizer, move |localizer| {
+            vec![
+                right_click::open(localizer, Message::Open(id)),
+                done(localizer, is_done, Message::Toggle(id)),
+                right_click::copy(localizer, Message::Copy(task.title.clone())),
+            ]
+        })
     }
 }
 
-fn ticket_entry(assigned: &AssignedTicket, several: bool) -> Element<'_, Message> {
+/// The command does the same as the box at the start of the row.
+fn done(localizer: &Localizer, is_done: bool, toggle: Message) -> Entry<Message> {
+    let (icon, words) = if is_done {
+        (Icon::Circle, "your-tasks-open-again")
+    } else {
+        (Icon::CircleCheck, "your-tasks-finish")
+    };
+    right_click::entry(localizer, icon, words, toggle)
+}
+
+fn ticket_entry<'a>(
+    assigned: &'a AssignedTicket,
+    several: bool,
+    localizer: &Localizer,
+) -> Element<'a, Message> {
     let ticket = &assigned.ticket;
     let id = ticket.id;
     let mut place = format!("{} · {}", assigned.project_name, assigned.path);
@@ -366,9 +392,9 @@ fn ticket_entry(assigned: &AssignedTicket, several: bool) -> Element<'_, Message
             comment.text.as_str()
         });
     let first_line = words.lines().next().unwrap_or_default();
-    row![
-        checkbox(ticket.state == TicketState::Resolved)
-            .on_toggle(move |_| Message::ToggleTicket(id)),
+    let is_done = ticket.state == TicketState::Resolved;
+    let row = row![
+        checkbox(is_done).on_toggle(move |_| Message::ToggleTicket(id)),
         button(
             column![
                 line(first_line).width(Fill),
@@ -386,8 +412,14 @@ fn ticket_entry(assigned: &AssignedTicket, several: bool) -> Element<'_, Message
         space::horizontal().width(gap::S),
     ]
     .spacing(gap::XS)
-    .align_y(Vertical::Center)
-    .into()
+    .align_y(Vertical::Center);
+    right_click::row_menu(row, id, localizer, move |localizer| {
+        vec![
+            right_click::open(localizer, Message::OpenTicket(id)),
+            done(localizer, is_done, Message::ToggleTicket(id)),
+            right_click::copy(localizer, Message::Copy(words.to_owned())),
+        ]
+    })
 }
 
 pub(crate) fn due_text(
@@ -416,7 +448,7 @@ mod tests {
     use presswork_client::Api;
 
     use super::*;
-    use crate::testing::{Route, run_task, serve, waits};
+    use crate::testing::{Route, from_menu, run_task, serve, waits};
 
     const COVER: Uuid = Uuid::from_u128(5);
     const SHEETS: Uuid = Uuid::from_u128(6);
@@ -802,5 +834,36 @@ mod tests {
         }
 
         assert!(shows(&list, "Find a title"));
+    }
+
+    #[test]
+    fn the_menu_of_a_ticket_has_the_commands_of_its_row() {
+        let list = with_a_ticket(sample());
+        let localizer = Localizer::english();
+        let chosen = |command| from_menu(simulator(list.view(&localizer)), "Which width?", command);
+
+        assert!(matches!(chosen("Open")[..], [Message::OpenTicket(QUERY)]));
+        assert!(matches!(
+            chosen("Mark as done")[..],
+            [Message::ToggleTicket(QUERY)]
+        ));
+        assert!(matches!(
+            &chosen("Copy the text")[..],
+            [Message::Copy(words)] if words == "Which width?\nAsk the printer."
+        ));
+    }
+
+    #[test]
+    fn the_menu_of_a_done_task_opens_the_task_again() {
+        let mut tasks = sample();
+        tasks[0].task.state = TaskState::Done;
+        let (id, title) = (tasks[0].task.id, tasks[0].task.title.clone());
+        let mut list = loaded(date(2026, 12, 24));
+        list.assigned = Some(only_tasks(tasks));
+        let localizer = Localizer::english();
+
+        let chosen = from_menu(simulator(list.view(&localizer)), &title, "Mark as not done");
+
+        assert!(matches!(chosen[..], [Message::Toggle(toggled)] if toggled == id));
     }
 }

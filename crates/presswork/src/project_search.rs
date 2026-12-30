@@ -17,7 +17,7 @@ use presswork_ui::{font, font_size, radius, space as gap};
 use crate::files::display_path;
 use crate::find_bar::toggle;
 use crate::i18n::{FluentArgs, Localizer};
-use crate::tool_header;
+use crate::{right_click, tool_header};
 
 #[cfg(test)]
 pub(crate) const TEXT_IDS: [&str; 5] = [
@@ -50,6 +50,8 @@ pub(crate) enum Message {
     Submit,
     Open(PathBuf, Range<usize>),
     ReplaceAll,
+    Copy(String),
+    CopyPath(PathBuf),
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -116,7 +118,11 @@ impl ProjectSearch {
                 self.replacement = text;
                 return;
             }
-            Message::Toggle | Message::Open(..) | Message::ReplaceAll => return,
+            Message::Toggle
+            | Message::Open(..)
+            | Message::ReplaceAll
+            | Message::Copy(_)
+            | Message::CopyPath(_) => return,
         }
         self.compile();
     }
@@ -336,7 +342,7 @@ impl ProjectSearch {
             );
             for line in file.lines.iter().take(left) {
                 left -= 1;
-                results = results.push(line_view(&file.path, line, colors));
+                results = results.push(line_view(&file.path, line, localizer, colors));
             }
         }
         if self
@@ -357,7 +363,12 @@ impl ProjectSearch {
     }
 }
 
-fn line_view<'a>(path: &Path, line: &'a Line, colors: &Colors) -> Element<'a, Message> {
+fn line_view<'a>(
+    path: &Path,
+    line: &'a Line,
+    localizer: &Localizer,
+    colors: &Colors,
+) -> Element<'a, Message> {
     let found = Border {
         color: colors.warning,
         width: 1.0,
@@ -370,7 +381,7 @@ fn line_view<'a>(path: &Path, line: &'a Line, colors: &Colors) -> Element<'a, Me
             .border(found),
         span(line.after.as_str()),
     ];
-    button(
+    let row = button(
         row![
             text(line.number)
                 .size(font_size::SMALL)
@@ -385,8 +396,26 @@ fn line_view<'a>(path: &Path, line: &'a Line, colors: &Colors) -> Element<'a, Me
     .padding([gap::XXS, gap::S])
     .width(Fill)
     .style(style::list_item(false))
-    .on_press(Message::Open(path.to_path_buf(), line.range.clone()))
-    .into()
+    .on_press(Message::Open(path.to_path_buf(), line.range.clone()));
+    let path = path.to_path_buf();
+    right_click::row_menu(
+        row,
+        (path.clone(), line.range.start),
+        localizer,
+        move |localizer| {
+            let words = format!("{}{}{}", line.before, line.found, line.after);
+            vec![
+                right_click::go(localizer, Message::Open(path.clone(), line.range.clone())),
+                right_click::copy(localizer, Message::Copy(words)),
+                right_click::entry(
+                    localizer,
+                    Icon::Link,
+                    right_click::COPY_PATH,
+                    Message::CopyPath(path.clone()),
+                ),
+            ]
+        },
+    )
 }
 
 fn is_searched(path: &Path) -> bool {
@@ -450,6 +479,7 @@ mod tests {
     use presswork_ui::color::LIGHT;
 
     use super::*;
+    use crate::testing::from_menu;
 
     const ONE: &str = "= One\n  The cat sat.\nA cat and a cat.\n";
 
@@ -609,5 +639,25 @@ mod tests {
         }
         let args = search("cat").counts();
         assert_ne!(localizer.format("search-count", &args), "search-count");
+    }
+
+    #[test]
+    fn the_menu_of_a_result_goes_to_it_and_copies_the_line_or_the_path() {
+        let localizer = Localizer::english();
+        let mut search = search("sat");
+        search.set_text(Path::new("one.typ"), ONE);
+        let line = ONE.lines().nth(1).unwrap().trim().to_owned();
+        let start = ONE.find("sat").unwrap();
+        let chosen = |command| from_menu(simulator(search.view(&localizer, &LIGHT)), "2", command);
+
+        assert_eq!(
+            chosen("Go to this place"),
+            [Message::Open(PathBuf::from("one.typ"), start..start + 3)]
+        );
+        assert_eq!(chosen("Copy the text"), [Message::Copy(line)]);
+        assert_eq!(
+            chosen("Copy the path"),
+            [Message::CopyPath(PathBuf::from("one.typ"))]
+        );
     }
 }

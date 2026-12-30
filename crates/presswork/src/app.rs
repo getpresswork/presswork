@@ -641,7 +641,7 @@ impl App {
         app.beside.panes = Panes::load(panes::panes_file());
         app.server_folder = server_project::projects_folder();
         app.appearance = Appearance::load(appearance::appearance_file());
-        app.localizer = app.appearance.localizer();
+        app.set_localizer(app.appearance.localizer());
         app.vim = app.appearance.vim().then(Vim::default);
         app.offline = OfflineQueue::load(offline_queue::offline_queue_file());
         app.log_folder = crate::logging::log_directory();
@@ -1132,6 +1132,7 @@ impl App {
             typeset_view::Message::FindRepair(index) => self.start_repair(index),
             typeset_view::Message::Repair(message) => self.repair_message(message),
             typeset_view::Message::RoomAfterItalics(on) => self.use_room_after_italics(on),
+            typeset_view::Message::Copy(words) => iced::clipboard::write(words),
         }
     }
 
@@ -2840,6 +2841,8 @@ impl App {
                 return Task::batch([workspace, compile, select, operation::focus(EDITOR)]);
             }
             project_search::Message::ReplaceAll => return self.replace_in_project(),
+            project_search::Message::Copy(words) => return iced::clipboard::write(words),
+            project_search::Message::CopyPath(path) => return tabs::copy_path(&path),
             message => self.project_search.update(message),
         }
         Task::none()
@@ -3103,6 +3106,7 @@ impl App {
                 self.outline.scrolled(top);
                 Task::none()
             }
+            outline_panel::Message::Copy(words) => iced::clipboard::write(words),
         }
     }
 
@@ -5917,7 +5921,7 @@ impl App {
             Message::NewProjectPicked(Some(root)) => return self.make_project(root),
             Message::FolderPicked(None) | Message::NewProjectPicked(None) => {}
             Message::OpenRecent(folder) => return self.open_recent(folder),
-            Message::Home(action) => self.home_action(action),
+            Message::Home(action) => return self.home_action(action),
             Message::OpenScratchpad => return self.after_question(Pending::Scratchpad),
             Message::NoticeEnds(number) => self.end_notice(number),
             Message::DismissNotice => self.dismiss_notice(),
@@ -6327,7 +6331,7 @@ impl App {
         Task::batch([edited, operation::focus(EDITOR)])
     }
 
-    fn home_action(&mut self, action: home_view::Action) {
+    fn home_action(&mut self, action: home_view::Action) -> Task<Message> {
         match action {
             home_view::Action::Search(words) => self.home_search = words,
             home_view::Action::Forget(folder) => {
@@ -6336,7 +6340,12 @@ impl App {
                     self.notice = None;
                 }
             }
+            home_view::Action::ShowFolder(folder) => {
+                self.show_place(&folder, files::folder_text(&folder));
+            }
+            home_view::Action::CopyPath(folder) => return tabs::copy_path(&folder),
         }
+        Task::none()
     }
 
     fn is_signed_in(&self) -> bool {

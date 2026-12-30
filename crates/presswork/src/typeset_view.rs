@@ -15,7 +15,7 @@ use crate::chrome;
 use crate::i18n::{FluentArgs, Localizer};
 use crate::problems::{problem_sentence, problem_text};
 use crate::repair_search::{self, RepairSearch};
-use crate::tool_header;
+use crate::{right_click, tool_header};
 
 #[derive(Debug, Clone)]
 pub(crate) enum Message {
@@ -24,6 +24,7 @@ pub(crate) enum Message {
     FindRepair(usize),
     Repair(repair_search::Message),
     RoomAfterItalics(bool),
+    Copy(String),
 }
 
 pub(crate) fn view<'a>(
@@ -252,7 +253,23 @@ fn problem_row<'a>(
         .height(size::ROW)
         .style(style::list_item(shown))
         .on_press(Message::Show(index));
-    container(row).id(format!("qa-problem-{index}")).into()
+    let row = container(row).id(format!("qa-problem-{index}"));
+    let is_repairable = has_source && problem.kind.is_repairable();
+    let sentence = problem_sentence(problem, localizer);
+    right_click::row_menu(row, index, localizer, move |localizer| {
+        let command = |icon, id, message| right_click::entry(localizer, icon, id, message);
+        vec![
+            command(Icon::Eye, "typeset-show", Message::Show(index)),
+            command(Icon::SquarePen, "typeset-source", Message::Source(index)).enabled(has_source),
+            command(
+                Icon::WandSparkles,
+                "typeset-repair",
+                Message::FindRepair(index),
+            )
+            .enabled(is_repairable),
+            right_click::copy(localizer, Message::Copy(sentence.clone())).group(),
+        ]
+    })
 }
 
 #[cfg(test)]
@@ -262,6 +279,7 @@ mod tests {
     use presswork_typst::SourceRange;
 
     use super::*;
+    use crate::testing::from_menu;
 
     const ROW: &str = "3 characters · page 1";
 
@@ -414,5 +432,26 @@ mod tests {
         let localizer = Localizer::english();
 
         assert_ne!(localizer.text("typeset-source"), "typeset-source");
+    }
+
+    #[test]
+    fn the_menu_of_a_problem_has_the_commands_of_its_row() {
+        let localizer = Localizer::english();
+        let problems = [short_line(Some(SourceRange::Main(17..20)))];
+        let chosen = |command| {
+            let ui = simulator(panel(&localizer, &problems));
+            from_menu(ui, ROW, command)
+        };
+
+        assert!(matches!(chosen("Show on the page")[..], [Message::Show(0)]));
+        assert!(matches!(
+            chosen("Show the source in the Write workspace")[..],
+            [Message::Source(0)]
+        ));
+        let sentence = problem_sentence(&problems[0], &localizer);
+        assert!(matches!(
+            &chosen("Copy the text")[..],
+            [Message::Copy(words)] if *words == sentence
+        ));
     }
 }

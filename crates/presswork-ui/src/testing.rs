@@ -32,6 +32,21 @@ pub(crate) struct Page<Message: 'static> {
     size: Size,
     cursor: mouse::Cursor,
     state: State,
+    pub(crate) clipboard: Memory,
+}
+
+/// A clipboard that only the test sees.
+#[derive(Debug, Default)]
+pub(crate) struct Memory(pub(crate) Option<String>);
+
+impl clipboard::Clipboard for Memory {
+    fn read(&self, _kind: clipboard::Kind) -> Option<String> {
+        self.0.clone()
+    }
+
+    fn write(&mut self, _kind: clipboard::Kind, contents: String) {
+        self.0 = Some(contents);
+    }
 }
 
 impl<Message: 'static> Page<Message> {
@@ -49,6 +64,7 @@ impl<Message: 'static> Page<Message> {
             size: SIZE,
             cursor: mouse::Cursor::Unavailable,
             state: State::Outdated,
+            clipboard: Memory::default(),
         }
     }
 
@@ -126,7 +142,7 @@ impl<Message: 'static> Page<Message> {
             events,
             self.cursor,
             &mut self.renderer,
-            &mut clipboard::Null,
+            &mut self.clipboard,
             &mut messages,
         );
         self.state = state;
@@ -148,6 +164,19 @@ impl<Message: 'static> Page<Message> {
         self.send(&[Event::Mouse(mouse::Event::ButtonReleased(
             mouse::Button::Left,
         ))])
+    }
+
+    pub(crate) fn right_press(&mut self) -> Vec<Message> {
+        self.send(&[Event::Mouse(mouse::Event::ButtonPressed(
+            mouse::Button::Right,
+        ))])
+    }
+
+    /// The area of a text in the page or in its open menu.
+    pub(crate) fn words(&mut self, words: &'static str) -> Option<Rectangle> {
+        let mut found = Words { words, area: None };
+        self.ui.operate(&self.renderer, &mut found);
+        found.area
     }
 
     pub(crate) fn drag(&mut self, from: Point, to: Point) -> Vec<Message> {
@@ -187,6 +216,23 @@ impl<Message: 'static> Page<Message> {
         self.ui
             .draw(&mut self.renderer, &light(), &style, self.cursor);
         self.renderer.screenshot(PICTURE, 1.0, Color::WHITE)
+    }
+}
+
+struct Words {
+    words: &'static str,
+    area: Option<Rectangle>,
+}
+
+impl Operation for Words {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation)) {
+        operate(self);
+    }
+
+    fn text(&mut self, _id: Option<&Id>, bounds: Rectangle, text: &str) {
+        if text == self.words {
+            self.area = Some(bounds);
+        }
     }
 }
 

@@ -19,6 +19,7 @@ use presswork_ui::{font, font_size, line_height, space as gap};
 use crate::admin_panel::Choice;
 use crate::files::display_path;
 use crate::i18n::{FluentArgs, Localizer};
+use crate::right_click;
 
 pub(crate) const TITLE_INPUT: &str = "cover-title-input";
 const DIALOG_WIDTH: f32 = 940.0;
@@ -320,13 +321,14 @@ impl CoverDialog {
         let line = |field, hint| self.line(field, hint, &problems, localizer);
         let blurb = labelled(
             localizer.text("cover-blurb"),
-            column![
+            column![right_click::text_area(
                 iced::widget::text_editor(&self.blurb)
                     .on_action(Message::Blurb)
                     .height(BLURB_HEIGHT)
                     .padding(gap::S)
                     .style(style::area_or_error(!problems.contains(&CoverField::Blurb))),
-            ]
+                &self.blurb
+            ),]
             .push(if problems.contains(&CoverField::Blurb) {
                 danger(localizer.text("cover-problem-blurb"))
             } else {

@@ -26,6 +26,7 @@ impl App {
                 }
                 self.show_index();
             }
+            index_panel::Message::Copy(words) => return iced::clipboard::write(words),
             index_panel::Message::Mark => return self.mark_for_index(),
             index_panel::Message::Print => return self.print_index(),
             index_panel::Message::Go(place) => {

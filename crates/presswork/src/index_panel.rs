@@ -12,7 +12,7 @@ use presswork_ui::{font_size, size, space as gap};
 
 use crate::chrome;
 use crate::i18n::{FluentArgs, Localizer};
-use crate::tool_header;
+use crate::{right_click, tool_header};
 
 pub(crate) const NAME_INPUT: &str = "index-name-input";
 const MAX_INDENT: u16 = 6;
@@ -43,6 +43,7 @@ pub(crate) enum Message {
     Name(String),
     SubmitName,
     CancelName,
+    Copy(String),
 }
 
 #[derive(Debug, Default)]
@@ -228,11 +229,20 @@ impl IndexPanel {
                 tooltip::Position::Left,
             )
         });
-        row![entry]
+        let row = row![entry]
             .push(rename)
             .spacing(gap::XXS)
-            .align_y(Vertical::Center)
-            .into()
+            .align_y(Vertical::Center);
+        let has_marks = !term.marks.is_empty();
+        right_click::row_menu(row, &term.path, localizer, move |localizer| {
+            let rename = Message::Rename(place);
+            vec![
+                right_click::go(localizer, Message::Go(place)),
+                right_click::entry(localizer, Icon::Pencil, "index-rename", rename)
+                    .enabled(has_marks),
+                right_click::copy(localizer, Message::Copy(name.to_owned())),
+            ]
+        })
     }
 }
 
@@ -263,6 +273,7 @@ mod tests {
     use presswork_typst::{IndexPage, PagePoint};
 
     use super::*;
+    use crate::testing::from_menu;
 
     fn term(path: &[&str], pages: &[&str], marks: &[usize]) -> IndexTerm {
         IndexTerm {
@@ -406,5 +417,19 @@ mod tests {
                 .find("No engine")
                 .is_ok()
         );
+    }
+
+    #[test]
+    fn the_menu_of_a_term_has_its_commands() {
+        let panel = panel();
+        let localizer = Localizer::english();
+        let chosen = |command| {
+            let ui = simulator(panel.view(&localizer, None, true));
+            from_menu(ui, "grain", command)
+        };
+
+        assert_eq!(chosen("Go to this place"), [Message::Go(1)]);
+        assert_eq!(chosen("Change the name of the term"), [Message::Rename(1)]);
+        assert_eq!(chosen("Copy the text"), [Message::Copy("grain".to_owned())]);
     }
 }

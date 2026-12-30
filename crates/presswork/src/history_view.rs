@@ -21,7 +21,7 @@ use crate::i18n::{FluentArgs, Localizer};
 use crate::newest::Newest;
 use crate::page_compare_view::{self, MarkRequest, PageCompare};
 use crate::server_dialog::{Connection, Problem, problem, problem_text};
-use crate::tool_header;
+use crate::{right_click, tool_header};
 use presswork_typst::PagedDocument;
 
 const CONTEXT: usize = 2;
@@ -53,6 +53,7 @@ pub(crate) enum Message {
     Save,
     Saved(Result<Revision, Problem>),
     Select(Uuid),
+    Copy(String),
     TextLoaded(Result<RevisionText, Problem>),
     Back,
     OpenEdits,
@@ -214,6 +215,7 @@ impl HistoryView {
             Message::Loaded(Err(problem))
             | Message::Saved(Err(problem))
             | Message::TextLoaded(Err(problem)) => self.problem = Some(problem),
+            Message::Copy(words) => return iced::clipboard::write(words),
             Message::Draft(draft) => self.draft = draft,
             Message::Save => return self.save(connection),
             Message::Saved(Ok(revision)) => {
@@ -436,7 +438,7 @@ impl HistoryView {
             Some(revisions) => scrollable(
                 column(revisions.iter().map(|revision| {
                     let when = self.time(revision.created_at, localizer);
-                    button(
+                    let row = button(
                         column![
                             text(revision.message.as_str()).font(font::UI_SEMIBOLD),
                             text(format!("{} · {when}", revision.author_name))
@@ -448,8 +450,14 @@ impl HistoryView {
                     .padding([gap::XS, gap::S])
                     .width(Fill)
                     .style(style::list_item(false))
-                    .on_press(Message::Select(revision.id))
-                    .into()
+                    .on_press(Message::Select(revision.id));
+                    right_click::row_menu(row, revision.id, localizer, move |localizer| {
+                        let words = revision.message.clone();
+                        vec![
+                            right_click::open(localizer, Message::Select(revision.id)),
+                            right_click::copy(localizer, Message::Copy(words)),
+                        ]
+                    })
                 }))
                 .spacing(gap::XXS),
             )
@@ -722,6 +730,7 @@ mod tests {
     use presswork_ui::color::LIGHT;
 
     use super::*;
+    use crate::testing::from_menu;
 
     const NOTES: Uuid = Uuid::from_u128(2);
     const MAIN: Uuid = Uuid::from_u128(3);
@@ -1012,5 +1021,22 @@ mod tests {
                 "⋯", "line 8", "line 9", "line 10", "changed", "line 11", "line 12", "⋯"
             ]
         );
+    }
+
+    #[test]
+    fn the_menu_of_a_revision_opens_it_and_copies_its_words() {
+        let view = loaded();
+        let revision = revision(PROOFS, "First proofs");
+        let localizer = Localizer::english();
+        let chosen = |command| {
+            let ui = simulator(view.view(&localizer, &LIGHT));
+            from_menu(ui, &revision.message, command)
+        };
+
+        assert!(matches!(chosen("Open")[..], [Message::Select(id)] if id == revision.id));
+        assert!(matches!(
+            &chosen("Copy the text")[..],
+            [Message::Copy(words)] if *words == revision.message
+        ));
     }
 }

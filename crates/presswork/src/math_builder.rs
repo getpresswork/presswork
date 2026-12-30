@@ -17,6 +17,7 @@ use presswork_ui::{font, font_size, line_height, space as gap};
 use crate::chrome;
 use crate::examples::{Examples, Rendered};
 use crate::i18n::Localizer;
+use crate::right_click;
 
 const DIALOG_WIDTH: f32 = 620.0;
 const FIELD_HEIGHT: f32 = 72.0;
@@ -328,12 +329,15 @@ impl MathBuilder {
             ("math-title-new", "math-insert")
         };
         let correct = is_math(&self.math());
-        let field = iced::widget::text_editor(&self.content)
-            .on_action(Message::Edit)
-            .font(font::MONO)
-            .height(FIELD_HEIGHT)
-            .padding(gap::S)
-            .style(style::area_or_error(correct || self.content.is_empty()));
+        let field = right_click::text_area(
+            iced::widget::text_editor(&self.content)
+                .on_action(Message::Edit)
+                .font(font::MONO)
+                .height(FIELD_HEIGHT)
+                .padding(gap::S)
+                .style(style::area_or_error(correct || self.content.is_empty())),
+            &self.content,
+        );
         let buttons = row![
             checkbox(self.block)
                 .label(localizer.text("math-block"))

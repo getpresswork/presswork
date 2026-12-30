@@ -13,7 +13,7 @@ use crate::scratchpad::Scratchpad;
 use crate::search_everywhere;
 use crate::windows::{Opened, Request};
 use crate::workspace::Workspace;
-use crate::{chrome, double_shift, file_panel, index_panel, menu, unsaved};
+use crate::{chrome, double_shift, file_panel, index_panel, menu, right_click, unsaved};
 
 impl App {
     pub(crate) fn another(store: LogStore) -> Self {
@@ -136,6 +136,11 @@ impl App {
         window::size(id).map(move |size| Message::WindowResized(id, size))
     }
 
+    pub(super) fn set_localizer(&mut self, localizer: Localizer) {
+        right_click::name_field_commands(&localizer);
+        self.localizer = localizer;
+    }
+
     pub(super) fn change_appearance(&mut self, item: menu::Item) {
         match item {
             menu::Item::Brightness(brightness) => self.appearance.set_brightness(brightness),
@@ -144,7 +149,7 @@ impl App {
             menu::Item::Autosave => self.appearance.set_autosave(!self.appearance.autosave()),
             menu::Item::Language(language) => {
                 self.appearance.set_language(language);
-                self.localizer = self.appearance.localizer();
+                self.set_localizer(self.appearance.localizer());
             }
             _ => {}
         }
@@ -155,7 +160,7 @@ impl App {
             self.vim = appearance.vim().then(Vim::default);
         }
         if appearance.language() != self.appearance.language() {
-            self.localizer = appearance.localizer();
+            self.set_localizer(appearance.localizer());
         }
         self.appearance = appearance.clone();
     }

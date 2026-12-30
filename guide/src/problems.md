@@ -8,7 +8,7 @@ The panel shows the last 1,000 entries live, with the time, the level, the area,
 
 - **All** shows all entries, **Warnings** shows only warnings, and **Errors** shows only errors.
 - **Find in the logs** shows only the entries that contain your words.
-- The **Copy these entries** icon at the top of the panel copies the rows that the panel shows. The oldest row is first. Paste the text into an issue or an email.
+- The **Copy these entries** icon at the top of the panel copies the rows that the panel shows. The oldest row is first. Paste the text into an issue or an email. To copy only one row, right-click it.
 - **Python tests** shows what the tests of the project printed. This tab is there after the first run. Refer to [Python tests](tests.md#run-the-tests).
 
 Presswork also writes its logs to files in the `logs` folder of its data folder. It starts a new file each day and keeps the files of the last 14 days. Refer to [Folders and network access](folders.md). The logs never contain your document text, passwords, or tokens.

@@ -3,13 +3,14 @@ use std::ops::RangeInclusive;
 use iced::advanced::layout::{self, Layout};
 use iced::advanced::renderer;
 use iced::advanced::widget::{Operation, Tree, Widget, tree};
-use iced::advanced::{Clipboard, Shell, mouse, text};
+use iced::advanced::{Clipboard, Shell, mouse, overlay, text};
 use iced::alignment::Horizontal;
 use iced::keyboard::{self, key};
-use iced::widget::text_input::{self, State as InputState, TextInput};
-use iced::{Element, Event, Length, Rectangle, Renderer, Size, Theme, window};
+use iced::widget::text_input::{self, State as InputState};
+use iced::{Element, Event, Length, Rectangle, Renderer, Size, Theme, Vector, window};
 
-use crate::{font_size, space, widget};
+use crate::field::{FieldMenu, text_input as text_field};
+use crate::{font_size, space};
 
 pub type FieldLook = fn(&Theme, text_input::Status) -> text_input::Style;
 
@@ -38,7 +39,7 @@ pub fn number_field<'a, Message: 'a>(
 }
 
 struct NumberField<'a, Message> {
-    input: TextInput<'a, Edit>,
+    input: FieldMenu<'a, Edit>,
     shown: String,
     limits: RangeInclusive<u16>,
     width: f32,
@@ -60,8 +61,8 @@ struct State {
     enters: bool,
 }
 
-fn field<'a>(value: &str, width: f32, look: FieldLook) -> TextInput<'a, Edit> {
-    widget::text_input("", value)
+fn field<'a>(value: &str, width: f32, look: FieldLook) -> FieldMenu<'a, Edit> {
+    text_field("", value)
         .on_input(Edit::Text)
         .on_submit(Edit::Enter)
         .align_x(Horizontal::Center)
@@ -69,6 +70,7 @@ fn field<'a>(value: &str, width: f32, look: FieldLook) -> TextInput<'a, Edit> {
         .padding([space::XS, space::XS])
         .width(width)
         .style(look)
+        .with_menu()
 }
 
 /// The number at the start of the text. A sign after it, such as %, does not matter.
@@ -210,7 +212,7 @@ impl<Message> Widget<Message, Theme, Renderer> for NumberField<'_, Message> {
             }
         }
 
-        let input = tree.children[0]
+        let input = tree.children[0].children[0]
             .state
             .downcast_mut::<InputState<Paragraph>>();
         state.focused = input.is_focused();
@@ -268,6 +270,18 @@ impl<Message> Widget<Message, Theme, Renderer> for NumberField<'_, Message> {
             viewport,
             renderer,
         )
+    }
+
+    fn overlay<'b>(
+        &'b mut self,
+        tree: &'b mut Tree,
+        _layout: Layout<'b>,
+        _renderer: &Renderer,
+        _viewport: &Rectangle,
+        translation: Vector,
+    ) -> Option<overlay::Element<'b, Message, Theme, Renderer>> {
+        let menu = self.input.menu(&mut tree.children[0], translation)?;
+        Some(overlay::Element::new(Box::new(menu)))
     }
 
     fn operate(

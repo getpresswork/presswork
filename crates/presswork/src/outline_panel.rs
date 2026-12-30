@@ -13,19 +13,20 @@ use presswork_ui::widget::text;
 use presswork_ui::{font, font_size, size, space as gap, style};
 
 use crate::i18n::Localizer;
-use crate::tool_header;
+use crate::{right_click, tool_header};
 
 const MAX_INDENT_LEVEL: u16 = 6;
 pub(crate) const LIST: &str = "outline-list";
 const CURRENT_CRUMB: f32 = 0.5;
 const WAITING_ROWS: usize = 6;
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Message {
     Toggle,
     Select(usize),
     SelectFigure(usize),
     Scrolled(f32),
+    Copy(String),
 }
 
 #[derive(PartialEq)]
@@ -219,9 +220,12 @@ impl OutlinePanel {
         let above = all.offset(visible.start);
         let below = all.below(&visible);
         let shown = rows[visible].iter().map(|row| match *row {
-            Row::Heading(index) => {
-                heading_row(index, &self.headings[index], current == Some(index))
-            }
+            Row::Heading(index) => heading_row(
+                index,
+                &self.headings[index],
+                current == Some(index),
+                localizer,
+            ),
             Row::Figure(index, level) => figure_row(index, &self.figures[index], level, localizer),
         });
         scrollable(column![
@@ -326,7 +330,7 @@ fn figure_row<'a>(
     ]
     .spacing(gap::S)
     .align_y(Vertical::Center);
-    button(content)
+    let row = button(content)
         .padding(
             padding::left(gap::S + f32::from(depth) * gap::M)
                 .right(gap::S)
@@ -336,11 +340,22 @@ fn figure_row<'a>(
         .width(Fill)
         .height(size::ROW)
         .style(style::list_item(false))
-        .on_press(Message::SelectFigure(index))
-        .into()
+        .on_press(Message::SelectFigure(index));
+    with_menu(
+        row.into(),
+        ("figure", index),
+        Message::SelectFigure(index),
+        figure_text(figure, localizer).1,
+        localizer,
+    )
 }
 
-fn heading_row(index: usize, heading: &Heading, current: bool) -> Element<'_, Message> {
+fn heading_row<'a>(
+    index: usize,
+    heading: &'a Heading,
+    current: bool,
+    localizer: &Localizer,
+) -> Element<'a, Message> {
     let title = heading_text(heading);
     let depth = u16::try_from(heading.level.saturating_sub(1))
         .unwrap_or(MAX_INDENT_LEVEL)
@@ -354,7 +369,7 @@ fn heading_row(index: usize, heading: &Heading, current: bool) -> Element<'_, Me
     ]
     .spacing(gap::S)
     .align_y(Vertical::Center);
-    button(content)
+    let row = button(content)
         .padding(
             padding::left(gap::S + f32::from(depth) * gap::M)
                 .right(gap::S)
@@ -364,8 +379,29 @@ fn heading_row(index: usize, heading: &Heading, current: bool) -> Element<'_, Me
         .width(Fill)
         .height(size::ROW)
         .style(style::list_item(current))
-        .on_press(Message::Select(index))
-        .into()
+        .on_press(Message::Select(index));
+    with_menu(
+        row.into(),
+        ("heading", index),
+        Message::Select(index),
+        heading_text(heading),
+        localizer,
+    )
+}
+
+fn with_menu<'a>(
+    row: Element<'a, Message>,
+    name: (&'static str, usize),
+    select: Message,
+    words: String,
+    localizer: &Localizer,
+) -> Element<'a, Message> {
+    right_click::row_menu(row, name, localizer, move |localizer| {
+        vec![
+            right_click::go(localizer, select.clone()),
+            right_click::copy(localizer, Message::Copy(words.clone())),
+        ]
+    })
 }
 
 #[cfg(test)]
@@ -373,6 +409,7 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
+    use crate::testing::from_menu;
     use iced::{Event, Point, mouse};
     use iced_test::simulator;
 
@@ -678,6 +715,38 @@ mod tests {
         assert!(
             ui.find(iced_test::selector::id(presswork_ui::skeleton::ID))
                 .is_ok()
+        );
+    }
+
+    #[test]
+    fn the_menu_of_a_heading_goes_to_it_and_copies_its_words() {
+        let panel = panel();
+        let localizer = Localizer::english();
+        let ui = || simulator(panel.view(&localizer, Some(0), None));
+
+        assert_eq!(
+            from_menu(ui(), "Two", "Go to this place"),
+            [Message::Select(2)]
+        );
+        assert_eq!(
+            from_menu(ui(), "Two", "Copy the text"),
+            [Message::Copy("Two".to_owned())]
+        );
+    }
+
+    #[test]
+    fn the_menu_of_a_figure_copies_its_caption() {
+        let mut panel = panel();
+        panel.figures = vec![figure(LabelKind::Figure, "A candle", 0)];
+        let localizer = Localizer::english();
+
+        assert_eq!(
+            from_menu(
+                simulator(panel.view(&localizer, Some(0), None)),
+                "A candle",
+                "Copy the text"
+            ),
+            [Message::Copy("A candle".to_owned())]
         );
     }
 }

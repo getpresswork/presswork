@@ -14,7 +14,7 @@ use uuid::Uuid;
 
 use crate::i18n::{FluentArgs, Localizer};
 use crate::server_dialog::{Connection, Problem, problem, problem_text};
-use crate::tool_header;
+use crate::{right_click, tool_header};
 
 const QUOTE_CHARACTERS: usize = 80;
 const READ_ALL: &str = "inbox-read-all-button";
@@ -46,6 +46,7 @@ pub(crate) enum Message {
     Loaded(Result<Vec<Notification>, Problem>),
     Open(Uuid),
     ReadAll,
+    Copy(String),
     Marked(Result<(), Problem>),
 }
 
@@ -132,6 +133,7 @@ impl InboxPanel {
             Message::Loaded(Err(problem)) | Message::Marked(Err(problem)) => {
                 self.problem = Some(problem);
             }
+            Message::Copy(words) => return (iced::clipboard::write(words), None),
             Message::Marked(Ok(())) => {}
             Message::Open(id) => {
                 let opened = self
@@ -272,12 +274,19 @@ impl InboxPanel {
         if !notification.excerpt.is_empty() {
             lines = lines.push(text(notification.excerpt.as_str()).size(font_size::SMALL));
         }
-        button(lines)
+        let row = button(lines)
             .padding([gap::XS, gap::S])
             .width(Fill)
             .style(style::list_item(!notification.read))
-            .on_press(Message::Open(notification.id))
-            .into()
+            .on_press(Message::Open(notification.id));
+        right_click::row_menu(row, notification.id, localizer, move |localizer| {
+            let words = notification.excerpt.clone();
+            vec![
+                right_click::open(localizer, Message::Open(notification.id)),
+                right_click::copy(localizer, Message::Copy(words))
+                    .enabled(!notification.excerpt.is_empty()),
+            ]
+        })
     }
 
     fn time(&self, at: jiff::Timestamp, localizer: &Localizer) -> String {
@@ -343,6 +352,7 @@ mod tests {
     use presswork_client::Api;
 
     use super::*;
+    use crate::testing::from_menu;
 
     const MAIN: Uuid = Uuid::from_u128(3);
     const NOTES: Uuid = Uuid::from_u128(4);
@@ -626,5 +636,21 @@ mod tests {
         );
 
         assert!(shows(&panel, "Sign in to use this function."));
+    }
+
+    #[test]
+    fn the_menu_of_a_notification_opens_it_and_copies_the_words() {
+        let panel = loaded();
+        let localizer = Localizer::english();
+        let chosen = |command| {
+            let ui = simulator(panel.view(&localizer));
+            from_menu(ui, "@Ann which number?", command)
+        };
+
+        assert!(matches!(chosen("Open")[..], [Message::Open(id)] if id == Uuid::from_u128(2)));
+        assert!(matches!(
+            &chosen("Copy the text")[..],
+            [Message::Copy(words)] if words == "@Ann which number?"
+        ));
     }
 }

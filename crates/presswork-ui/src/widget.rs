@@ -2,12 +2,11 @@ use std::borrow::Borrow;
 
 use iced::widget::scrollable::{Direction, Scrollbar};
 use iced::widget::text::IntoFragment;
-use iced::widget::{
-    Button, Checkbox, PickList, Scrollable, Text, TextInput, button, container, opaque,
-};
+use iced::widget::{Button, Checkbox, PickList, Scrollable, Text, button, container, opaque};
 use iced::{Element, Theme};
 
 use crate::entrance::{Ground, entrance};
+pub use crate::field::text_input;
 use crate::movable::movable;
 use crate::{focus, font_size, line_height, size, space, style};
 
@@ -15,11 +14,6 @@ pub type Look = fn(&Theme, button::Status) -> button::Style;
 
 pub fn text<'a>(words: impl IntoFragment<'a>) -> Text<'a> {
     Text::new(words).line_height(line_height::BODY)
-}
-
-#[must_use]
-pub fn text_input<'a, Message: Clone>(placeholder: &str, value: &str) -> TextInput<'a, Message> {
-    TextInput::new(placeholder, value).line_height(line_height::BODY)
 }
 
 pub fn pick_list<'a, T, L, V, Message>(

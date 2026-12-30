@@ -4965,3 +4965,15 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** A person sees the correct size on the page, not in a number. In the test books, 265 of 268 pictures have a size in their call, so the change has a clear place.
 - **Not in this version:** A change from the keyboard on the page. The keyboard changes the number in the source.
 - **Other options:** New pages during the movement. In a long book, the picture then stays behind the pointer. A setting in the project file for each picture. The book then needs Presswork to be correct.
+
+## D491. All text fields and all rows of lists have a menu for a right-click
+
+- **Status:** Accepted, 2026-12-30. **Origin:** Project owner (menus with a right-click, D464). Default (the details). This adds to D461.
+- **Decision:**
+  - Each text field has the commands Cut, Copy, Paste, and Select all. The menu sends the keys of the command to the field, so the field does the same as for a key.
+  - A right-click in a field without a selection first moves the cursor to the pointer. A selection stays. The other fields lose the focus.
+  - A field for a password has no Cut and no Copy.
+  - A row has the command of a click first, then the other commands of the row, then Copy the text. A command that has a button in the row has the same words as the button.
+  - The rows of the Structure panel, the search in the project, the problems of the layout, the Logs panel, the chat, the inbox, the tasks of a person, the projects on the Home page, the history, and the book index now have a menu.
+- **Reason:** Persons expect these commands in each application. A menu also makes text available that a person cannot select, such as a problem or a line of the logs.
+- **Other options:** The menu of the system. It is different on each platform, and a Linux system has no menu that all applications share. A menu only for the fields with long text. A person then does not know which fields have one.
