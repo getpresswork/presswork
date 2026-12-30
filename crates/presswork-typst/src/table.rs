@@ -91,12 +91,28 @@ impl TableCell {
     }
 }
 
+/// A horizontal line above the row with this index, or below the last row.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Line {
+    row: usize,
+    options: String,
+}
+
+impl Line {
+    fn to_typst(&self) -> String {
+        format!("table.hline({})", self.options)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Table {
     columns: Vec<TableColumn>,
     rows: Vec<Vec<TableCell>>,
     options: Vec<String>,
+    lines: Vec<Line>,
     pub header: bool,
+    /// The number of rows of the header, also while the table has none.
+    header_rows: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -113,8 +129,35 @@ impl Table {
             columns: vec![TableColumn::default(); columns],
             rows: vec![vec![TableCell::default(); columns]; rows.max(1)],
             options: Vec::new(),
+            lines: Vec::new(),
             header: true,
+            header_rows: 1,
         }
+    }
+
+    /// Gives the table a header with this number of rows. Zero removes it.
+    pub fn set_header_rows(&mut self, rows: usize) {
+        self.header_rows = rows.clamp(1, self.rows.len());
+        self.header = rows > 0 && self.can_have_header();
+    }
+
+    #[must_use]
+    pub fn is_header(&self, row: usize) -> bool {
+        self.header && row < self.header_rows
+    }
+
+    /// Adds an argument of the table in Typst code, for example `stroke: none`.
+    pub fn add_option(&mut self, option: &str) {
+        self.options.push(option.to_owned());
+    }
+
+    /// Adds a horizontal line above the row, or below the last row. The options are Typst code.
+    pub fn add_line(&mut self, row: usize, options: &str) {
+        self.lines.push(Line {
+            row: row.min(self.rows.len()),
+            options: options.to_owned(),
+        });
+        self.lines.sort_by_key(|line| line.row);
     }
 
     #[must_use]
@@ -135,7 +178,10 @@ impl Table {
 
     #[must_use]
     pub fn can_have_header(&self) -> bool {
-        self.rows[0].iter().all(|cell| cell.down == 1)
+        self.rows[..self.header_rows]
+            .iter()
+            .enumerate()
+            .all(|(row, cells)| cells.iter().all(|cell| row + cell.down <= self.header_rows))
     }
 
     #[must_use]
@@ -166,7 +212,7 @@ impl Table {
                 break;
             }
         }
-        if self.header && top == 0 && bottom > 1 {
+        if self.header && top < self.header_rows && bottom > self.header_rows {
             return;
         }
         let options = std::mem::take(&mut self.rows[top][left].options);
@@ -239,7 +285,16 @@ impl Table {
     }
 
     pub fn insert_row(&mut self, at: usize) {
-        let at = at.min(self.rows.len());
+        let count = self.rows.len();
+        let at = at.min(count);
+        for line in &mut self.lines {
+            if line.row > at || (line.row == at && at == count) {
+                line.row += 1;
+            }
+        }
+        if self.header_rows > 1 && at < self.header_rows {
+            self.header_rows += 1;
+        }
         for (index, row) in self.rows[..at].iter_mut().enumerate() {
             for cell in row.iter_mut().filter(|cell| index + cell.down > at) {
                 cell.down += 1;
@@ -266,6 +321,16 @@ impl Table {
             }
         }
         self.cover();
+        for line in &mut self.lines {
+            if line.row > at {
+                line.row -= 1;
+            }
+        }
+        self.lines.dedup();
+        if self.header_rows > 1 && at < self.header_rows {
+            self.header_rows -= 1;
+        }
+        self.header_rows = self.header_rows.min(self.rows.len());
         self.header &= self.can_have_header();
     }
 
@@ -311,27 +376,56 @@ impl Table {
         let mut lines = vec![format!("columns: {}", self.widths())];
         lines.extend(self.alignment().map(|align| format!("align: {align}")));
         lines.extend(self.options.iter().cloned());
-        for (index, row) in self.rows.iter().enumerate() {
-            let cells: Vec<String> = row
-                .iter()
-                .filter(|cell| !cell.covered)
-                .map(TableCell::to_typst)
-                .collect();
-            if cells.is_empty() {
-                continue;
+        let header_rows = if self.header { self.header_rows } else { 0 };
+        let header: Vec<String> = (0..header_rows)
+            .flat_map(|row| self.row_to_typst(row))
+            .chain(self.lines_above(header_rows).filter(|_| self.header))
+            .collect();
+        match header.as_slice() {
+            [] => {}
+            [row] => lines.push(format!("table.header({row})")),
+            rows => {
+                let rows: String = rows
+                    .iter()
+                    .flat_map(|row| [indent, INDENT, INDENT, row.as_str(), ",\n"])
+                    .collect();
+                lines.push(format!("table.header(\n{rows}{indent}{INDENT})"));
             }
-            let cells = cells.join(", ");
-            lines.push(if self.header && index == 0 {
-                format!("table.header({cells})")
+        }
+        for row in header_rows..self.rows.len() {
+            let is_below_header = self.header && row == header_rows;
+            lines.extend(self.row_to_typst(row).skip(if is_below_header {
+                self.lines_above(row).count()
             } else {
-                cells
-            });
+                0
+            }));
+        }
+        if header_rows < self.rows.len() {
+            lines.extend(self.lines_above(self.rows.len()));
         }
         let lines: String = lines
             .iter()
             .flat_map(|line| [indent, INDENT, line.as_str(), ",\n"])
             .collect();
         format!("table(\n{lines}{indent})")
+    }
+
+    fn lines_above(&self, row: usize) -> impl Iterator<Item = String> {
+        self.lines
+            .iter()
+            .filter(move |line| line.row == row)
+            .map(Line::to_typst)
+    }
+
+    /// The lines above the row, and its cells.
+    fn row_to_typst(&self, row: usize) -> impl Iterator<Item = String> {
+        let cells: Vec<String> = self.rows[row]
+            .iter()
+            .filter(|cell| !cell.covered)
+            .map(TableCell::to_typst)
+            .collect();
+        self.lines_above(row)
+            .chain((!cells.is_empty()).then(|| cells.join(", ")))
     }
 
     fn widths(&self) -> String {
@@ -467,7 +561,7 @@ fn read(node: &LinkedNode<'_>, text: &str) -> Option<Table> {
     let mut widths = vec![None];
     let mut aligns = vec![None];
     let mut options = Vec::new();
-    let mut header = None;
+    let mut header: Option<Vec<Item>> = None;
     let mut cells = Vec::new();
     for part in arguments(node)? {
         match part.kind() {
@@ -485,20 +579,32 @@ fn read(node: &LinkedNode<'_>, text: &str) -> Option<Table> {
                     && cells.is_empty()
                     && callee(&part, text) == Some("table.header") =>
             {
-                header = Some(read_header(&part, text)?);
+                header = Some(read_items(&part, text)?);
             }
-            _ => cells.push(read_cell(&part, text)?),
+            _ => cells.push(read_item(&part, text)?),
         }
     }
     let count = widths.len();
     let has_header = header.is_some();
-    if let Some(header) = &header {
-        let across: usize = header.iter().map(|cell| cell.across).sum();
-        if across != count || header.iter().any(|cell| cell.down > 1) {
+    let (mut rows, mut lines) = (Vec::new(), Vec::new());
+    if let Some(header) = header {
+        let (cells, above) = place(header, count)?;
+        if cells.is_empty() || !cells.iter().flatten().all(Option::is_some) {
             return None;
         }
+        (rows, lines) = (cells, above);
     }
-    let mut rows = place(header.unwrap_or_default().into_iter().chain(cells), count)?;
+    let header_rows = rows.len();
+    let (below, others) = place(cells, count)?;
+    rows.extend(below);
+    lines.extend(others.into_iter().map(|line| Line {
+        row: line.row + header_rows,
+        ..line
+    }));
+    let mut rows: Vec<Vec<TableCell>> = rows
+        .into_iter()
+        .map(|row| row.into_iter().map(Option::unwrap_or_default).collect())
+        .collect();
     if rows.is_empty() {
         rows.push(vec![TableCell::default(); count]);
     }
@@ -511,7 +617,9 @@ fn read(node: &LinkedNode<'_>, text: &str) -> Option<Table> {
         columns,
         rows,
         options,
+        lines,
         header: has_header,
+        header_rows: header_rows.max(1),
     })
 }
 
@@ -541,11 +649,32 @@ fn content(block: &LinkedNode<'_>, text: &str) -> String {
     text[range.start + 1..range.end - 1].to_owned()
 }
 
-fn read_header(call: &LinkedNode<'_>, text: &str) -> Option<Vec<TableCell>> {
+enum Item {
+    Cell(TableCell),
+    /// A horizontal line with its options.
+    Line(String),
+}
+
+fn read_items(call: &LinkedNode<'_>, text: &str) -> Option<Vec<Item>> {
     arguments(call)?
         .iter()
-        .map(|part| read_cell(part, text))
+        .map(|part| read_item(part, text))
         .collect()
+}
+
+fn read_item(node: &LinkedNode<'_>, text: &str) -> Option<Item> {
+    if callee(node, text) != Some("table.hline") {
+        return read_cell(node, text).map(Item::Cell);
+    }
+    let mut options = Vec::new();
+    for part in arguments(node)? {
+        let name = part.children().next()?;
+        if part.kind() != SyntaxKind::Named || &text[name.range()] == "y" {
+            return None;
+        }
+        options.push(&text[part.range()]);
+    }
+    Some(Item::Line(options.join(", ")))
 }
 
 fn read_cell(node: &LinkedNode<'_>, text: &str) -> Option<TableCell> {
@@ -585,10 +714,36 @@ fn read_span(value: &LinkedNode<'_>, text: &str, most: usize) -> Option<usize> {
     (1..=most).contains(&count).then_some(count)
 }
 
-fn place(cells: impl Iterator<Item = TableCell>, count: usize) -> Option<Vec<Vec<TableCell>>> {
-    let mut grid: Vec<Vec<Option<TableCell>>> = Vec::new();
+type Grid = Vec<Vec<Option<TableCell>>>;
+
+fn place(items: Vec<Item>, count: usize) -> Option<(Grid, Vec<Line>)> {
+    let mut grid: Grid = Vec::new();
+    let mut lines = Vec::new();
     let mut index = 0;
-    for cell in cells {
+    for item in items {
+        let cell = match item {
+            Item::Cell(cell) => cell,
+            Item::Line(options) => {
+                // Typst puts the line below the row of the last cell, and below the rows after
+                // it that merged cells fill.
+                let mut row = if grid.is_empty() {
+                    0
+                } else {
+                    index / count + 1
+                };
+                if row > 0 && grid[row - 1].iter().any(Option::is_none) {
+                    return None;
+                }
+                while grid
+                    .get(row)
+                    .is_some_and(|row| row.iter().all(Option::is_some))
+                {
+                    row += 1;
+                }
+                lines.push(Line { row, options });
+                continue;
+            }
+        };
         while grid
             .get(index / count)
             .is_some_and(|row| row[index % count].is_some())
@@ -616,11 +771,7 @@ fn place(cells: impl Iterator<Item = TableCell>, count: usize) -> Option<Vec<Vec
         }
         grid[top][left] = Some(cell);
     }
-    let rows = grid
-        .into_iter()
-        .map(|row| row.into_iter().map(Option::unwrap_or_default).collect())
-        .collect();
-    Some(rows)
+    Some((grid, lines))
 }
 
 fn read_widths(value: &LinkedNode<'_>, text: &str) -> Option<Vec<Option<String>>> {
@@ -773,9 +924,12 @@ mod tests {
             "columns: 2, table.cell(rowspan: 9999999999)[A]",
             "columns: 2, table.cell(x: 1)[A]",
             "columns: 2, table.cell(colspan: wide)[A]",
-            "columns: 1, table.header(table.cell(rowspan: 2)[A]), [B]",
             "columns: 3, [A], table.cell(rowspan: 2)[B], [C], table.cell(colspan: 2)[D]",
             "columns: 2, [A], table.hline(), [B]",
+            "columns: 1, [A], table.hline(y: 0)",
+            "columns: 1, [A], table.hline(1pt)",
+            "columns: 1, [A], table.vline()",
+            "columns: 1, table.header(), [A]",
             "columns: 2, ..rows",
             "columns: (1fr,) * 2, [A]",
             "columns: 0, [A]",
@@ -813,6 +967,101 @@ mod tests {
         assert_eq!(table.owner(2, 0), Some((1, 0)));
         assert_eq!(table.owner(9, 0), None);
         assert_eq!(table.to_typst(""), MERGED);
+    }
+
+    const LINES: &str = "table(\n  columns: 3,\n  stroke: none,\n  table.header(\n    table.hline(),\n    table.cell(rowspan: 2)[Paper], table.cell(colspan: 2)[Weight],\n    table.hline(start: 1, end: 3),\n    [From], [To],\n    table.hline(stroke: 0.4pt),\n  ),\n  [Text], [80], [100],\n  table.hline(stroke: (dash: \"dotted\")),\n  [Cover], [200], [300],\n  table.hline(),\n)";
+
+    #[test]
+    fn lines_and_a_header_with_more_rows_keep_their_source_after_a_read_and_a_write() {
+        let table = table(&format!("#{LINES}"));
+
+        assert_eq!(
+            cells(&table),
+            [
+                ["Paper", "Weight", ""],
+                ["", "From", "To"],
+                ["Text", "80", "100"],
+                ["Cover", "200", "300"]
+            ]
+        );
+        assert!(table.header && table.can_have_header());
+        assert_eq!(table.to_typst(""), LINES);
+        let short = "table(\n  columns: 1,\n  table.hline(),\n  [A],\n  table.hline(),\n)";
+        assert_eq!(
+            super::tests::table(&format!("#{short}")).to_typst(""),
+            short
+        );
+        let header =
+            "table(\n  columns: 1,\n  table.header(\n    [A],\n    table.hline(),\n  ),\n)";
+        assert_eq!(
+            super::tests::table(&format!("#{header}")).to_typst(""),
+            header
+        );
+    }
+
+    #[test]
+    fn a_new_table_gets_its_header_its_lines_and_its_options() {
+        let mut built = Table::new(3, 4);
+        built.set_header_rows(2);
+        built.merge((0, 0), (1, 0));
+        built.merge((0, 1), (0, 2));
+        for (row, texts) in cells(&table(&format!("#{LINES}"))).into_iter().enumerate() {
+            for (column, text) in texts.into_iter().enumerate() {
+                built.set_cell(row, column, text.to_owned());
+            }
+        }
+        built.add_option("stroke: none");
+        built.add_line(9, "");
+        built.add_line(3, "stroke: (dash: \"dotted\")");
+        built.add_line(2, "stroke: 0.4pt");
+        built.add_line(1, "start: 1, end: 3");
+        built.add_line(0, "");
+
+        assert_eq!(built.to_typst(""), LINES);
+        built.set_header_rows(1);
+        assert!(!built.header);
+        assert!(
+            built
+                .to_typst("")
+                .contains("\n  table.hline(stroke: 0.4pt),\n  [Text]")
+        );
+    }
+
+    #[test]
+    fn a_line_stays_at_its_row_when_other_rows_come_and_go() {
+        let rows =
+            |table: &Table| -> Vec<usize> { table.lines.iter().map(|line| line.row).collect() };
+        let mut table = table(&format!("#{LINES}"));
+
+        table.insert_row(4);
+        table.insert_row(2);
+        assert_eq!(rows(&table), [0, 1, 2, 4, 6]);
+        assert_eq!(table.header_rows, 2);
+        table.insert_row(1);
+        assert_eq!(rows(&table), [0, 1, 3, 5, 7]);
+        assert_eq!(table.header_rows, 3);
+
+        table.remove_row(1);
+        table.remove_row(5);
+        table.remove_row(2);
+        assert_eq!(table.to_typst(""), LINES);
+        table.remove_row(0);
+        assert_eq!((table.header_rows, table.header), (1, true));
+        assert_eq!(rows(&table), [0, 0, 1, 2, 3]);
+    }
+
+    #[test]
+    fn a_cell_of_the_header_does_not_merge_with_the_rows_below_the_header() {
+        let mut table = table(&format!("#{LINES}"));
+
+        table.merge((1, 1), (2, 1));
+        assert_eq!(table.to_typst(""), LINES);
+        table.merge((0, 0), (1, 2));
+
+        assert_eq!(table.rows()[0][0].text, "Paper Weight From To");
+        assert!(table.header && table.can_have_header());
+        table.insert_row(2);
+        assert_eq!(table.rows()[0][0].down(), 2);
     }
 
     #[test]

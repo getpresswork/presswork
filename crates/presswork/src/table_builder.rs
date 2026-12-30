@@ -401,7 +401,7 @@ impl TableBuilder {
                     .with_keys(),
             );
         }
-        let is_header = self.table.header && row == 0;
+        let is_header = self.table.is_header(row);
         Some(
             text_input("", &cell.text)
                 .id(cell_id(row, column))
@@ -593,8 +593,8 @@ mod tests {
     }
 
     #[test]
-    fn a_table_with_lines_of_its_own_does_not_open() {
-        let text = "#table(columns: 2, table.hline(), [A])";
+    fn a_table_with_a_vertical_line_does_not_open() {
+        let text = "#table(columns: 2, table.vline(), [A])";
 
         assert!(TableBuilder::open(text, 3).is_none());
     }
