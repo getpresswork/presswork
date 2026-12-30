@@ -1,4 +1,114 @@
 # Changelog
+## 1.0.0-alpha.4 (2026-12-30)
+
+### New functions
+- **app:** mark a pre-release on the splash screen
+- **app:** color the code examples in the documentation
+- **ui:** add the color scheme Cyanotype
+- **app:** use packages from folders of the person
+- **app:** show the test that runs and copy its message
+- **app:** tell in the top bar where the open project is
+- **app:** show the output of the python tests in the logs
+- **ocr:** read the links and the table of contents of a PDF file
+- **library:** reply to notes, and follow links in the reader
+- **app:** separate the groups and the rows in the Packages tab
+- show the tickets of a person in Your tasks
+- **app:** add Spanish and a setting for the language
+- **app:** minimize the window with Cmd+M
+- **app:** type a number for the size and the zoom
+- **editor:** move with the Ctrl keys of macOS
+- **server:** keep the Typst packages of an organization
+- **app:** use and publish the packages of a team
+- **cli:** get and publish the packages of a team
+- **toolchain:** get the packages of a project from Git
+- **app:** add packages from a Git repository to a project
+- **app:** change the size of a picture on the page
+- **app:** add a menu to all text fields and rows of lists
+- **ui:** show when a button is pressed
+- add checklists to tasks, and task templates for a new book
+
+
+### Corrections
+- **app:** move the preview after each click in the structure
+- **app:** keep the state of the window when it is maximized
+- **typst:** give an error for a very long text and do not stop
+- **app:** report a compile thread that stops, and wait for no engine
+- **library:** show an ellipsis for long titles in the contents
+- **server:** end live connections with the session, and guard invites
+- **live:** find a dead connection with pings on both sides
+- send each change one time and lose no chat message
+- **server:** load a document without a stop for the others
+- **app:** leave nothing of a project in the scratchpad
+- keep a copy of an own file that has an error
+- **server:** put proof comments and note replies in summary emails
+- **app:** show only the answer to the newest question in a list
+- **app:** show all tools of the PDF reader in a narrow window
+- **app:** measure the labels of the top bar to keep the project state
+- **app:** give the subtitle and author full width
+- **editor:** delete to the line ends on macOS
+- **app:** write all macOS shortcuts in one form
+- **app:** end long quotations with an ellipsis
+- **typst:** keep letters and line starts correct after an edit
+- **app:** leave focus mode with Ctrl+Cmd+F
+- **app:** name the keys of focus mode in the Spanish text
+- **ui:** make the selected text of a field stand out
+- **app:** make markdown headings semibold and smaller than titles
+- **app:** put the close button of a task in line with its title
+- **app:** align the rows of the bottom panels with their titles
+- **app:** put the details of the tasks in columns
+- **editor:** fit the correction list to its words in the UI font
+- **app:** show a mark on unread notifications, not a selection
+- **app:** keep the spaces next to inline code clear
+- **app:** make the date column of the tasks fit its longest date
+- **app:** say that an older server cannot list your tickets
+
+
+### Performance
+- **editor:** keep the shaped text when the width changes
+- **app:** do less work on the thread of the window after an edit
+- **editor:** wrap a long text in parts at a new width
+- **editor:** read only the lines that a key press changes
+
+
+### Code structure
+- use exact verbs in place of tell in texts and comments
+
+
+### Documentation
+- close the list of functions for release 1.0
+- let administrators typeset on their computer or the server
+- set the conditions for persons with different roles
+- add the library to the switches of a role
+- add analytics and roles with assigned projects to 1.0
+- **site:** draw the pictures again with the new top bar
+- **design:** plan the view of an administrator as another role
+- plan the pages for readers and the rules of a server
+- show the new lists of tickets and packages in the guide
+- **design:** set the limits of a server and the screenshot notice
+- **site:** draw the screenshots again with the language setting
+- **site:** draw the pictures of the current program again
+- use exact verbs in place of tell
+- **site:** draw the pictures with checklists and new package pages
+
+
+### Tests
+- **app:** use the font of the app to look for labels in the bar
+
+
+### Build and CI
+- pass the package tests if only fonts are missing
+- update the install action and the database image
+- **deps:** update zbus and zvariant for two security advisories
+- **deps:** update lzma-rust2, loro, tokio, and seven others
+- bump taiki-e/install-action
+
+
+### Other changes
+- **toolchain:** update the results of the package tests
+- **toolchain:** merge the new results of the package tests
+- **toolchain:** update the results of the package tests
+- **toolchain:** update the results of the package tests
+
 ## 1.0.0-alpha.3 (2026-12-29)
 
 ### New functions
@@ -56,6 +166,7 @@
 - **toolchain:** update the results of the package tests
 - **toolchain:** update the results of the package tests
 - **toolchain:** update the results of the package tests
+- **release:** 1.0.0-alpha.3
 
 ## 1.0.0-alpha.2 (2026-12-29)
 
