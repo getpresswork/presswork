@@ -68,7 +68,7 @@ impl App {
 #[cfg(test)]
 mod tests {
     use iced::{Size, keyboard};
-    use iced_test::simulator;
+    use iced_test::Simulator;
 
     use super::super::send;
     use super::*;
@@ -78,7 +78,12 @@ mod tests {
     }
 
     fn shows(app: &App, words: &str) -> bool {
-        simulator(app.view()).find(words).is_ok()
+        // A narrow bar has no labels, and the width of a label comes from its font.
+        crate::testing::load_fonts();
+        let size = Size::new(1280.0, 800.0);
+        Simulator::with_size(iced::Settings::default(), size, app.view())
+            .find(words)
+            .is_ok()
     }
 
     #[test]
