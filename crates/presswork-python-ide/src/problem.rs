@@ -12,6 +12,8 @@ pub struct Problem {
     /// The words of the type checker, in English.
     pub text: String,
     pub is_error: bool,
+    /// The file uses a name that it does not define or import.
+    pub is_unknown_name: bool,
 }
 
 impl Engine {
@@ -27,13 +29,14 @@ impl Engine {
             .iter()
             .filter(|found| found.severity() >= Severity::Warning)
             // Before the setup, each import of a package is a problem.
-            .filter(|found| self.has_environment || !is_import(found.id()))
+            .filter(|found| self.has_environment || !is_lint(found.id(), "import-not-found"))
             .filter_map(|found| {
                 let range = found.primary_span()?.range()?;
                 Some(Problem {
                     range: range.start().to_usize()..range.end().to_usize(),
                     text: found.concise_message().to_string(),
                     is_error: found.severity() >= Severity::Error,
+                    is_unknown_name: is_lint(found.id(), "unresolved-reference"),
                 })
             })
             .collect();
@@ -42,8 +45,8 @@ impl Engine {
     }
 }
 
-fn is_import(id: DiagnosticId) -> bool {
-    matches!(id, DiagnosticId::Lint(name) if name.as_str() == "import-not-found")
+fn is_lint(id: DiagnosticId, lint: &str) -> bool {
+    matches!(id, DiagnosticId::Lint(name) if name.as_str() == lint)
 }
 
 #[cfg(test)]
@@ -89,6 +92,21 @@ mod tests {
                     .to_owned()
             )]
         );
+    }
+
+    #[test]
+    fn a_name_without_an_import_is_unknown() {
+        let book = Book::new();
+        let unknown = |text: &str| -> Vec<bool> {
+            let found = book.engine(text).problems(Book::file());
+            found
+                .iter()
+                .map(|problem| problem.is_unknown_name)
+                .collect()
+        };
+
+        assert_eq!(unknown("typst.par(\"Ink\")\n"), [true]);
+        assert_eq!(unknown("import json\njson.ink\n"), [false]);
     }
 
     #[test]
