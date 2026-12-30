@@ -24,6 +24,7 @@ pub mod mail;
 pub mod notifications;
 pub mod offsite;
 mod packages;
+mod permissions;
 mod project_file_routes;
 mod project_files;
 mod proof_page;

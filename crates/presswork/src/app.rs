@@ -166,6 +166,7 @@ mod page_tests;
 mod pane_tests;
 mod place;
 mod places;
+mod prices;
 mod project_tickets;
 mod proofs;
 mod python_files;
@@ -3138,6 +3139,7 @@ impl App {
             }
             publish_view::Message::Details => self.open_details(),
             publish_view::Message::Cover => self.open_cover(),
+            publish_view::Message::Price(message) => self.price_message(message),
             publish_view::Message::Exported { index, run, result } => {
                 match &result {
                     Ok(report) => tracing::info!(
@@ -4372,6 +4374,7 @@ impl App {
                 self.organizations_listed(),
                 self.reopen_server_project(),
                 self.teams_changed(),
+                self.load_price(),
             ]);
         }
         match opened {
@@ -4714,6 +4717,9 @@ impl App {
         if let Some(annotation) = &notification.annotation {
             return self.open_annotation(annotation);
         }
+        if let Some(permission) = &notification.permission {
+            return self.open_permission(notification.project_id, permission);
+        }
         if let Some(task) = &notification.task {
             return self.open_task(
                 notification.project_id,
@@ -4800,7 +4806,7 @@ impl App {
             }
             Workspace::Publish => {
                 self.show_own_proofs();
-                self.load_proofs()
+                Task::batch([self.load_proofs(), self.load_price()])
             }
             _ => Task::none(),
         }
@@ -5003,7 +5009,11 @@ impl App {
         if let live_session::Event::Received(ServerMessage::Notified { notification }) = event {
             let task = notification.task.as_ref().map(|notice| notice.task);
             let is_assigned = notification.kind == NotificationKind::Assigned;
+            let is_answer = notification.kind == NotificationKind::PermissionAnswered;
             self.inbox.arrived(*notification);
+            if is_answer {
+                return self.load_price();
+            }
             if is_assigned && self.workspace == Workspace::Plan && self.shows_your_tasks() {
                 return self.load_plan();
             }
@@ -5021,6 +5031,7 @@ impl App {
                 self.flush_queue(),
                 self.list_server_project(None),
                 self.refresh_annotations(None),
+                self.load_price(),
             ])
         } else {
             Task::none()
@@ -7334,7 +7345,7 @@ impl App {
         let ready = self.readiness_area();
         let waiting = self.waiting_exports();
         let sections = ready.into_iter().chain(waiting).chain([export]);
-        publish_view::page(sections.chain(proofs))
+        publish_view::page(sections.chain(self.price_area()).chain(proofs))
     }
 
     fn location(&self) -> String {
@@ -14042,6 +14053,7 @@ mod tests {
                     task: None,
                     proof: None,
                     annotation: None,
+                    permission: None,
                 }),
             })),
         );
@@ -14883,6 +14895,7 @@ mod tests {
                     task: None,
                     proof: None,
                     annotation: None,
+                    permission: None,
                 }),
             })),
         );
@@ -14940,6 +14953,7 @@ mod tests {
                         title: "Proof the cover".to_owned(),
                     }),
                     annotation: None,
+                    permission: None,
                 }),
             })),
         );
@@ -15612,6 +15626,7 @@ mod tests {
                 title: "Field Notes".to_owned(),
                 page: 3,
             }),
+            permission: None,
         }
     }
 

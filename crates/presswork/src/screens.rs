@@ -355,6 +355,7 @@ fn render_screens() {
     render_tasks(&mut app);
     render_library(&mut app);
     render_spreads(&mut app);
+    render_price(&mut app);
     render_publish(&mut app);
     render_typeset(&mut app);
     render_problem_marks(&mut app);
@@ -1220,8 +1221,26 @@ fn render_inbox(app: &mut App, document: Uuid, stamp: jiff::Timestamp) {
         task: None,
         proof: None,
         annotation: None,
+        permission: None,
     };
     let notifications = vec![
+        presswork_api::Notification {
+            permission: Some(presswork_api::PermissionNotice {
+                organization: Uuid::from_u128(1),
+                project_name: "Field Notes".to_owned(),
+                request: Uuid::from_u128(71),
+                permission: presswork_api::Permission::SeePrice,
+                answer: None,
+            }),
+            ..notification(
+                84,
+                presswork_api::NotificationKind::PermissionRequested,
+                "Bob",
+                "For the offer to the museum shop.",
+                1,
+                false,
+            )
+        },
         presswork_api::Notification {
             proof: Some(presswork_api::ProofNotice {
                 project_name: "Field Notes".to_owned(),
@@ -1695,6 +1714,22 @@ fn render_cover(app: &mut App) {
     send(app, Message::SelectWorkspace(Workspace::Publish));
 }
 
+fn render_price(app: &mut App) {
+    let manifest = concat!(
+        "[project]\nname = \"Field Notes\"\n\n",
+        "[[export]]\nname = \"print\"\nformat = \"pdf\"\n",
+    );
+    let text = concat!(
+        "#set page(width: 6in, height: 9in)\n",
+        "#for number in range(1, 141) [= Sheet #number\n#lorem(90)\n#pagebreak()\n#lorem(120)\n#pagebreak(weak: true)]\n",
+    );
+    let book = folder(&[("presswork.toml", manifest), ("main.typ", text)]);
+    open_folder(app, book.path());
+    app.compile_now();
+    send(app, Message::SelectWorkspace(Workspace::Publish));
+    render(app, "price");
+}
+
 fn render_publish_server(app: &mut App) {
     let made: Timestamp = "2026-12-21T09:00:00Z".parse().unwrap();
     let project = Uuid::from_u128(2);
@@ -1732,6 +1767,7 @@ fn render_publish_server(app: &mut App) {
             page: 3,
         }),
         annotation: None,
+        permission: None,
     };
     let id = notification.id;
     for message in [

@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use jiff::{SignedDuration, Timestamp};
 use jiff_sqlx::Timestamp as SqlTimestamp;
-use presswork_api::{Notification, NotificationKind, SummaryEmail};
+use presswork_api::{Notification, NotificationKind, Permission, PermissionAnswer, SummaryEmail};
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -123,6 +123,19 @@ fn item(notification: Notification, tickets: &HashMap<Uuid, TicketPlace>) -> Opt
             "{event} a note in the library. \"{}\", page {}",
             note.title, note.page
         )
+    } else if let Some(notice) = &notification.permission {
+        let function = match notice.permission {
+            Permission::SeePrice => "see the price of one copy",
+            Permission::Unknown => return None,
+        };
+        let words = match (kind, notice.answer) {
+            (NotificationKind::PermissionRequested, None) => format!("wants to {function}"),
+            (NotificationKind::PermissionRequested, Some(_)) | (_, None) => return None,
+            (_, Some(PermissionAnswer::Day)) => format!("lets you {function} for a day"),
+            (_, Some(PermissionAnswer::Week)) => format!("lets you {function} for a week"),
+            (_, Some(PermissionAnswer::Refused)) => format!("does not let you {function}"),
+        };
+        format!("{words}. {}", notice.project_name)
     } else {
         let TicketPlace { number, project } = tickets.get(&notification.ticket_id)?;
         let event = if is_given {
@@ -256,7 +269,8 @@ pub(crate) fn start(pool: PgPool, mailer: Arc<dyn Mailer>, public_url: Option<St
 #[cfg(test)]
 mod tests {
     use presswork_api::{
-        Anchor, AnnotationNotice, ChatNotice, NewTask, NewTicket, ProofNotice, Role, TaskNotice,
+        Anchor, AnnotationNotice, ChatNotice, NewTask, NewTicket, PermissionNotice, ProofNotice,
+        Role, TaskNotice,
     };
 
     use super::*;
@@ -294,6 +308,7 @@ mod tests {
             task: None,
             proof: None,
             annotation: None,
+            permission: None,
         }
     }
 
@@ -490,6 +505,39 @@ mod tests {
                 "Dev wrote a reply to a note in the library. \"Atlas of Presses\", page 87",
                 "Dev wrote your name in a note in the library. \"Atlas of Presses\", page 87",
             ]
+        );
+    }
+
+    #[test]
+    fn a_request_for_a_permission_and_its_answer_name_the_function() {
+        let about = |kind, answer| {
+            let notification = Notification {
+                permission: Some(PermissionNotice {
+                    organization: Uuid::nil(),
+                    project_name: "Field Notes".to_owned(),
+                    request: Uuid::nil(),
+                    permission: Permission::SeePrice,
+                    answer,
+                }),
+                ..notice(kind, "Bob", "")
+            };
+            item(notification, &HashMap::new()).map(|item| item.line)
+        };
+        let requested = NotificationKind::PermissionRequested;
+        let answered = NotificationKind::PermissionAnswered;
+
+        assert_eq!(
+            about(requested, None).as_deref(),
+            Some("Bob wants to see the price of one copy. Field Notes")
+        );
+        assert_eq!(about(requested, Some(PermissionAnswer::Day)), None);
+        assert_eq!(
+            about(answered, Some(PermissionAnswer::Week)).as_deref(),
+            Some("Bob lets you see the price of one copy for a week. Field Notes")
+        );
+        assert_eq!(
+            about(answered, Some(PermissionAnswer::Refused)).as_deref(),
+            Some("Bob does not let you see the price of one copy. Field Notes")
         );
     }
 

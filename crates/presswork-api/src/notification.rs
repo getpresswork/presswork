@@ -3,6 +3,8 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use crate::{Permission, PermissionAnswer};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum NotificationKind {
@@ -11,6 +13,8 @@ pub enum NotificationKind {
     Replied,
     ChatMentioned,
     TaskAssigned,
+    PermissionRequested,
+    PermissionAnswered,
 }
 
 impl NotificationKind {
@@ -22,6 +26,8 @@ impl NotificationKind {
             Self::Replied => "replied",
             Self::ChatMentioned => "chat_mentioned",
             Self::TaskAssigned => "task_assigned",
+            Self::PermissionRequested => "permission_requested",
+            Self::PermissionAnswered => "permission_answered",
         }
     }
 
@@ -33,6 +39,8 @@ impl NotificationKind {
             "replied" => Some(Self::Replied),
             "chat_mentioned" => Some(Self::ChatMentioned),
             "task_assigned" => Some(Self::TaskAssigned),
+            "permission_requested" => Some(Self::PermissionRequested),
+            "permission_answered" => Some(Self::PermissionAnswered),
             _ => None,
         }
     }
@@ -61,6 +69,8 @@ pub struct Notification {
     pub proof: Option<ProofNotice>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub annotation: Option<AnnotationNotice>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub permission: Option<PermissionNotice>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -100,6 +110,17 @@ pub struct AnnotationNotice {
     pub page: u32,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct PermissionNotice {
+    pub organization: Uuid,
+    pub project_name: String,
+    pub request: Uuid,
+    pub permission: Permission,
+    /// The answer of an administrator. Without it, the request waits.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answer: Option<PermissionAnswer>,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct ReadNotifications {
     pub ids: Vec<Uuid>,
@@ -117,6 +138,11 @@ mod tests {
             (NotificationKind::Replied, "replied"),
             (NotificationKind::ChatMentioned, "chat_mentioned"),
             (NotificationKind::TaskAssigned, "task_assigned"),
+            (
+                NotificationKind::PermissionRequested,
+                "permission_requested",
+            ),
+            (NotificationKind::PermissionAnswered, "permission_answered"),
         ] {
             assert_eq!(serde_json::to_value(kind).unwrap(), name);
             assert_eq!(kind.as_str(), name);
@@ -144,6 +170,7 @@ mod tests {
             task: None,
             proof: None,
             annotation: None,
+            permission: None,
         };
         let mention = Notification {
             kind: NotificationKind::ChatMentioned,

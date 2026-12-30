@@ -11,6 +11,9 @@ pub enum AuditAction {
     InviteAccepted,
     RoleChanged,
     MemberRemoved,
+    PermissionRequested,
+    PermissionAllowed,
+    PermissionRefused,
 }
 
 impl AuditAction {
@@ -22,6 +25,9 @@ impl AuditAction {
             Self::InviteAccepted => "invite_accepted",
             Self::RoleChanged => "role_changed",
             Self::MemberRemoved => "member_removed",
+            Self::PermissionRequested => "permission_requested",
+            Self::PermissionAllowed => "permission_allowed",
+            Self::PermissionRefused => "permission_refused",
         }
     }
 
@@ -33,9 +39,21 @@ impl AuditAction {
             Self::InviteAccepted,
             Self::RoleChanged,
             Self::MemberRemoved,
+            Self::PermissionRequested,
+            Self::PermissionAllowed,
+            Self::PermissionRefused,
         ]
         .into_iter()
         .find(|action| action.as_str() == text)
+    }
+
+    /// The releases before 1.0.0-alpha.5 refuse a list with one of these events.
+    #[must_use]
+    pub fn is_about_permission(self) -> bool {
+        matches!(
+            self,
+            Self::PermissionRequested | Self::PermissionAllowed | Self::PermissionRefused
+        )
     }
 }
 
@@ -63,6 +81,9 @@ mod tests {
             AuditAction::InviteAccepted,
             AuditAction::RoleChanged,
             AuditAction::MemberRemoved,
+            AuditAction::PermissionRequested,
+            AuditAction::PermissionAllowed,
+            AuditAction::PermissionRefused,
         ] {
             assert_eq!(
                 serde_json::to_value(action).unwrap(),

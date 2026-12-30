@@ -28,6 +28,7 @@ use presswork_api::{
 };
 use presswork_api::{HouseStyleChange, HouseStyleText, Quotation, QuotationCheck};
 use presswork_api::{IDEMPOTENCY_KEY, ProjectStage, StageChange, TeamPackage};
+use presswork_api::{NewPermissionRequest, PermissionAnswer, PermissionDecision, PermissionState};
 use reqwest::header::CONTENT_TYPE;
 use reqwest::{IntoUrl, RequestBuilder, Url};
 use serde::de::DeserializeOwned;
@@ -734,6 +735,41 @@ impl Api {
         answer(self.http.delete(self.url(&path)).bearer_auth(token)).await
     }
 
+    /// What the person can do in the project, for each function that needs a permission.
+    pub async fn permissions(
+        &self,
+        token: &str,
+        project: Uuid,
+    ) -> Result<Vec<PermissionState>, ClientError> {
+        let path = format!("/api/v1/projects/{project}/permissions");
+        answer(self.http.get(self.url(&path)).bearer_auth(token)).await
+    }
+
+    pub async fn request_permission(
+        &self,
+        token: &str,
+        project: Uuid,
+        new: &NewPermissionRequest,
+    ) -> Result<PermissionState, ClientError> {
+        let path = format!("/api/v1/projects/{project}/permission-requests");
+        answer(self.post(self.url(&path)).bearer_auth(token).json(new)).await
+    }
+
+    pub async fn answer_permission_request(
+        &self,
+        token: &str,
+        request: Uuid,
+        answer: PermissionAnswer,
+    ) -> Result<(), ClientError> {
+        let path = format!("/api/v1/permission-requests/{request}/answer");
+        nothing(
+            self.post(self.url(&path))
+                .bearer_auth(token)
+                .json(&PermissionDecision { answer }),
+        )
+        .await
+    }
+
     pub async fn task_templates(
         &self,
         token: &str,
@@ -940,7 +976,7 @@ impl Api {
         token: &str,
         organization: Uuid,
     ) -> Result<Vec<AuditEvent>, ClientError> {
-        let path = format!("/api/v1/organizations/{organization}/audit");
+        let path = format!("/api/v1/organizations/{organization}/audit?permissions=true");
         answer(self.http.get(self.url(&path)).bearer_auth(token)).await
     }
 
@@ -1188,7 +1224,7 @@ impl Api {
         answer(
             self.http
                 .get(
-                    self.url("/api/v1/notifications?chat=true&tasks=true&proofs=true&library=true"),
+                    self.url("/api/v1/notifications?chat=true&tasks=true&proofs=true&library=true&permissions=true"),
                 )
                 .bearer_auth(token),
         )
@@ -2147,6 +2183,7 @@ mod tests {
             task: None,
             proof: None,
             annotation: None,
+            permission: None,
         }
     }
 
@@ -2731,6 +2768,80 @@ mod tests {
         let found = api.reference("pws_ann", PRESS, 12).await.unwrap();
         assert_eq!(found.number, 12);
         assert!(api.reference("pws_ann", PRESS, 13).await.is_err());
+    }
+
+    fn permissions_press() -> Router {
+        let state = |requested| PermissionState {
+            permission: presswork_api::Permission::SeePrice,
+            allowed: false,
+            until: None,
+            requested,
+        };
+        Router::new()
+            .route(
+                "/api/v1/projects/{id}/permissions",
+                get(move |headers: HeaderMap, Path(id): Path<Uuid>| async move {
+                    if signed_in(&headers) && id == NOTES {
+                        Ok(Json(vec![state(false)]))
+                    } else {
+                        Err(refused())
+                    }
+                }),
+            )
+            .route(
+                "/api/v1/projects/{id}/permission-requests",
+                post(
+                    move |headers: HeaderMap,
+                          Path(id): Path<Uuid>,
+                          Json(new): Json<NewPermissionRequest>| async move {
+                        if signed_in(&headers) && id == NOTES && new.reason == "For the offer" {
+                            Ok(Json(state(true)))
+                        } else {
+                            Err(refused())
+                        }
+                    },
+                ),
+            )
+            .route(
+                "/api/v1/permission-requests/{id}/answer",
+                post(
+                    |headers: HeaderMap,
+                     Path(id): Path<Uuid>,
+                     Json(decision): Json<PermissionDecision>| async move {
+                        let is_right = decision.answer == PermissionAnswer::Week;
+                        if signed_in(&headers) && id == Uuid::from_u128(70) && is_right {
+                            Ok(StatusCode::NO_CONTENT)
+                        } else {
+                            Err(refused())
+                        }
+                    },
+                ),
+            )
+    }
+
+    #[tokio::test]
+    async fn a_person_asks_for_a_permission_and_an_administrator_answers() {
+        let api = Api::new(&serve(permissions_press()).await).unwrap();
+        let request = NewPermissionRequest {
+            permission: presswork_api::Permission::SeePrice,
+            reason: "For the offer".to_owned(),
+        };
+        let id = Uuid::from_u128(70);
+
+        let before = api.permissions("pws_ann", NOTES).await.unwrap();
+        let after = api
+            .request_permission("pws_ann", NOTES, &request)
+            .await
+            .unwrap();
+
+        assert!(!before[0].requested);
+        assert!(after.requested);
+        let week = PermissionAnswer::Week;
+        api.answer_permission_request("pws_ann", id, week)
+            .await
+            .unwrap();
+        let wrong = api.answer_permission_request("pws_bob", id, week).await;
+        assert!(wrong.is_err());
     }
 
     #[tokio::test]

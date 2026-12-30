@@ -207,6 +207,18 @@ audit-invite-revoked = { $actor } revoked the invite for { $subject }.
 audit-invite-accepted = { $subject } accepted an invite as { $role }.
 audit-role-changed = { $actor } changed the role of { $subject } to { $role }.
 audit-member-removed = { $actor } removed { $subject }.
+audit-permission-requested = { $permission ->
+    [see_price] { $actor } asked to see the price of one copy of { $project }.
+   *[other] { $actor } asked for a permission in { $project }.
+}
+audit-permission-allowed = { $permission ->
+    [see_price] { $actor } let { $subject } see the price of one copy of { $project }.
+   *[other] { $actor } gave { $subject } a permission in { $project }.
+}
+audit-permission-refused = { $permission ->
+    [see_price] { $actor } did not let { $subject } see the price of one copy of { $project }.
+   *[other] { $actor } refused { $subject } a permission in { $project }.
+}
 support-title = Make a support bundle
 support-intro = The bundle contains this summary and the last log files. Presswork replaced the path of your home folder, the paths of your projects, and email addresses. Look at the content before you send the file to a person.
 support-logs = Log files
@@ -987,6 +999,27 @@ inbox-proof-place = { $project } · { $proof }, page { $page }
 inbox-task-assigned = { $name } gave a task to you
 inbox-task-mentioned = { $name } wrote your name in a task
 inbox-task-commented = { $name } wrote a comment on a task
+inbox-permission-requested = { $permission ->
+    [see_price] { $name } wants to see the price of one copy
+   *[other] { $name } asks for a permission that this version of Presswork does not know
+}
+inbox-permission-day = { $permission ->
+    [see_price] { $name } lets you see the price of one copy for a day
+   *[other] { $name } gave you a permission for a day
+}
+inbox-permission-week = { $permission ->
+    [see_price] { $name } lets you see the price of one copy for a week
+   *[other] { $name } gave you a permission for a week
+}
+inbox-permission-refused = { $permission ->
+    [see_price] { $name } does not let you see the price of one copy
+   *[other] { $name } refused a permission
+}
+inbox-allow-day = Allow for a day
+inbox-allow-week = Allow for a week
+inbox-refuse = Refuse
+inbox-answered = This request has an answer.
+inbox-project-gone = The project is not on the server, or you cannot see it.
 
 open-folder = Open folder…
 open-folder-title = Open a project folder
@@ -1544,6 +1577,32 @@ readiness-tickets = { $count ->
 readiness-isbn = The book has a cover and no ISBN
 readiness-cover = The book has an ISBN and no cover
 
+price-title = Price of one copy
+price-paperback = Paperback
+price-hardcover = Hardcover
+price-black = Black and white
+price-standard-color = Standard color
+price-premium-color = Premium color
+price-us-dollar = US dollar
+price-euro = Euro
+price-pound-sterling = Pound sterling
+price-canadian-dollar = Canadian dollar
+price-australian-dollar = Australian dollar
+price-no-kind = Not in this color and binding
+price-no-size = Not in this page size
+price-few-pages = { $limit } pages or more
+price-many-pages = { $limit } pages or fewer
+price-no-currency = Not in this currency
+price-no-pages = The prices need the pages of the book.
+price-needs-engine = The prices are available only with the built-in Typst engine.
+price-basis = { $pages } pages, { $width } × { $height } mm. Without shipping and tax. Rates of { $date }.
+price-until = You can see the price until { $time }.
+price-locked = Only administrators see the price. You can ask for it.
+price-reason = Reason (optional)
+price-ask = Ask an administrator
+price-asked = An administrator has your request. The answer comes to your inbox.
+price-old-server = Only administrators see the price. This server is too old for a request.
+
 publish-title = Export
 publish-problems-above = { $count ->
     [one] 1 problem
@@ -1839,6 +1898,9 @@ key-publication-published = The date of publication: a year, a month, or a day, 
 key-publication-subjects = The subjects of the book.
 key-publication-description = The text about the book for shops.
 key-publication-rights = The copyright line of the book.
+key-publication-binding = The binding of the printed book. The price of one copy depends on it.
+key-publication-ink = The ink of the pages. The price of one copy depends on it.
+key-publication-currency = The currency for the price of one copy.
 key-pages = The settings for the look of the pages.
 key-pages-room-after-italics = true adds room after an italic letter that leans into the next character.
 key-typeset = The limits of the typesetting report.

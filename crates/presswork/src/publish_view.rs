@@ -19,6 +19,7 @@ use crate::export_check::{self, CheckState};
 use crate::export_form::{self, ExportForm};
 use crate::i18n::{FluentArgs, Localizer};
 use crate::lock_dialog::pages_text;
+use crate::price_view;
 use crate::problem_groups::{Group, groups};
 use crate::problems::problem_text;
 use crate::toolchain_panel::sentence;
@@ -30,6 +31,7 @@ pub(crate) const PAGE: &str = "publish-page";
 pub(crate) enum Message {
     Details,
     Cover,
+    Price(price_view::Message),
     AddProfile(Box<ExportProfile>),
     Export(usize),
     /// Exports only the pages that changed after the last complete export.
@@ -311,6 +313,7 @@ impl PublishView {
             Message::Details
             | Message::ShowList
             | Message::Cover
+            | Message::Price(_)
             | Message::Export(_)
             | Message::ExportChanged(_)
             | Message::ExportAll

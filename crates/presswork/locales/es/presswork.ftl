@@ -207,6 +207,18 @@ audit-invite-revoked = { $actor } revocó la invitación de { $subject }.
 audit-invite-accepted = { $subject } aceptó una invitación como { $role }.
 audit-role-changed = { $actor } cambió el rol de { $subject } a { $role }.
 audit-member-removed = { $actor } quitó a { $subject }.
+audit-permission-requested = { $permission ->
+    [see_price] { $actor } solicitó ver el precio de un ejemplar de { $project }.
+   *[other] { $actor } solicitó un permiso en { $project }.
+}
+audit-permission-allowed = { $permission ->
+    [see_price] { $actor } permitió a { $subject } ver el precio de un ejemplar de { $project }.
+   *[other] { $actor } dio a { $subject } un permiso en { $project }.
+}
+audit-permission-refused = { $permission ->
+    [see_price] { $actor } no permitió a { $subject } ver el precio de un ejemplar de { $project }.
+   *[other] { $actor } denegó a { $subject } un permiso en { $project }.
+}
 support-title = Crear un paquete de soporte
 support-intro = El paquete contiene este resumen y los últimos archivos de registro. Presswork sustituyó la ruta de su carpeta personal, las rutas de sus proyectos y las direcciones de correo electrónico. Revise el contenido antes de enviar el archivo a otra persona.
 support-logs = Archivos de registro
@@ -987,6 +999,27 @@ inbox-proof-place = { $project } · { $proof }, página { $page }
 inbox-task-assigned = { $name } le asignó una tarea
 inbox-task-mentioned = { $name } le mencionó en una tarea
 inbox-task-commented = { $name } comentó una tarea
+inbox-permission-requested = { $permission ->
+    [see_price] { $name } quiere ver el precio de un ejemplar
+   *[other] { $name } solicita un permiso que esta versión de Presswork no conoce
+}
+inbox-permission-day = { $permission ->
+    [see_price] { $name } le permite ver el precio de un ejemplar durante un día
+   *[other] { $name } le dio un permiso durante un día
+}
+inbox-permission-week = { $permission ->
+    [see_price] { $name } le permite ver el precio de un ejemplar durante una semana
+   *[other] { $name } le dio un permiso durante una semana
+}
+inbox-permission-refused = { $permission ->
+    [see_price] { $name } no le permite ver el precio de un ejemplar
+   *[other] { $name } denegó un permiso
+}
+inbox-allow-day = Permitir un día
+inbox-allow-week = Permitir una semana
+inbox-refuse = Denegar
+inbox-answered = Esta solicitud ya tiene respuesta.
+inbox-project-gone = El proyecto no está en el servidor o usted no puede verlo.
 
 open-folder = Abrir carpeta…
 open-folder-title = Abrir la carpeta de un proyecto
@@ -1544,6 +1577,32 @@ readiness-tickets = { $count ->
 readiness-isbn = El libro tiene cubierta, pero no ISBN
 readiness-cover = El libro tiene ISBN, pero no cubierta
 
+price-title = Precio de un ejemplar
+price-paperback = Tapa blanda
+price-hardcover = Tapa dura
+price-black = Blanco y negro
+price-standard-color = Color estándar
+price-premium-color = Color prémium
+price-us-dollar = Dólar estadounidense
+price-euro = Euro
+price-pound-sterling = Libra esterlina
+price-canadian-dollar = Dólar canadiense
+price-australian-dollar = Dólar australiano
+price-no-kind = No en este color y encuadernación
+price-no-size = No en este tamaño de página
+price-few-pages = { $limit } páginas o más
+price-many-pages = { $limit } páginas o menos
+price-no-currency = No en esta moneda
+price-no-pages = Los precios necesitan las páginas del libro.
+price-needs-engine = Los precios solo están disponibles con el motor de Typst integrado.
+price-basis = { $pages } páginas, { $width } × { $height } mm. Sin envío ni impuestos. Tarifas del { $date }.
+price-until = Puede ver el precio hasta el { $time }.
+price-locked = Solo los administradores ven el precio. Usted puede solicitarlo.
+price-reason = Motivo (opcional)
+price-ask = Preguntar a un administrador
+price-asked = Un administrador tiene su solicitud. La respuesta llega a su bandeja de entrada.
+price-old-server = Solo los administradores ven el precio. Este servidor es demasiado antiguo para una solicitud.
+
 publish-title = Exportar
 publish-problems-above = { $count ->
     [one] 1 problema
@@ -1839,6 +1898,9 @@ key-publication-published = La fecha de publicación: un año, un mes o un día,
 key-publication-subjects = Las materias del libro.
 key-publication-description = El texto sobre el libro para las tiendas.
 key-publication-rights = La línea de derechos de autor del libro.
+key-publication-binding = La encuadernación del libro impreso. El precio de un ejemplar depende de ella.
+key-publication-ink = La tinta de las páginas. El precio de un ejemplar depende de ella.
+key-publication-currency = La moneda del precio de un ejemplar.
 key-pages = Los ajustes del aspecto de las páginas.
 key-pages-room-after-italics = true añade espacio después de una letra cursiva que se inclina sobre el carácter siguiente.
 key-typeset = Los límites del informe de composición.

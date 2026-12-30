@@ -96,6 +96,7 @@ mod pdf_page;
 mod pdf_view;
 mod people;
 mod picture_view;
+mod price_view;
 mod problem_groups;
 mod problems;
 mod project_search;

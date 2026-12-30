@@ -10,6 +10,7 @@ pub mod live;
 mod notification;
 mod organization;
 mod package;
+mod permission;
 mod proof;
 mod reference;
 mod revision;
@@ -33,14 +34,18 @@ pub use library::{
     Quotation, QuotationCheck, QuotationState, SearchHit, Work,
 };
 pub use notification::{
-    AnnotationNotice, ChatNotice, Notification, NotificationKind, ProofNotice, ReadNotifications,
-    TaskNotice,
+    AnnotationNotice, ChatNotice, Notification, NotificationKind, PermissionNotice, ProofNotice,
+    ReadNotifications, TaskNotice,
 };
 pub use organization::{
     AcceptInvite, CreatedInvite, Joined, NewInvite, NewPassword, OrganizationMember,
     OrganizationOverview, PendingInvite, ResetRequest, Role, RoleChange,
 };
 pub use package::TeamPackage;
+pub use permission::{
+    MAX_REASON_CHARACTERS, NewPermissionRequest, Permission, PermissionAnswer, PermissionDecision,
+    PermissionState,
+};
 pub use proof::{CreatedProof, NewProof, PROOF_DAYS, Proof, ProofComment};
 pub use reference::{Backlink, Reference, ReferenceTarget, numbers_in};
 pub use revision::{EditStep, EditText, NewRevision, Revision, RevisionText};

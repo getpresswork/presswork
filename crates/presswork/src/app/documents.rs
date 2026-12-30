@@ -23,6 +23,7 @@ use crate::i18n::{FluentArgs, Localizer};
 use crate::panes::Panes;
 use crate::pdf_view::PdfView;
 use crate::picture_view::PictureView;
+use crate::price_view::PriceView;
 use crate::reading_places::ReadingPlaces;
 use crate::test_panel::TestPanel;
 use crate::text_recognition::TextRecognition;
@@ -61,6 +62,7 @@ pub(super) struct Beside {
     pub(super) git: GitSource,
     pub(super) team: TeamSource,
     pub(super) waiting: WaitingExports,
+    pub(super) price: PriceView,
     /// The notice about a save that failed.
     pub(super) save_problem: Option<String>,
     pub(super) panes: Panes,

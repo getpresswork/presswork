@@ -176,6 +176,22 @@ ISBN #book.isbn
 | `subjects` | A list of subjects, for example `["Printing", "Paper"]`. |
 | `description` | The text that shops show next to the book. |
 | `rights` | The copyright line, for example `"© 2027 Ann Field"`. |
+| `binding` | The binding for the [price of one copy](#the-price-of-one-copy): `"paperback"` or `"hardcover"`. |
+| `ink` | The ink of the pages for that price: `"black"`, `"standard-color"`, or `"premium-color"`. |
+| `currency` | The currency of that price: `"USD"`, `"EUR"`, `"GBP"`, `"CAD"`, or `"AUD"`. |
+
+## The price of one copy
+
+The **Publish** workspace shows what one printed copy costs at Amazon KDP, IngramSpark, and Lulu. The price follows your book: when the number of pages changes, the price changes too.
+
+![The price of one copy at three printers](../images/price.png)
+
+1. Select the binding, the ink of the pages, and the currency. Presswork writes them to `presswork.toml`.
+2. Read the price of each printer. If a printer cannot make the book, its line shows the reason, for example **Not in this page size**.
+
+The line below the prices shows the number of pages, the page size, and the day of the rates. A sheet has two sides, so an odd number of pages counts as one page more. The prices do not include the shipment and the taxes.
+
+In a project on a server, only administrators see the price. Other members can write a reason and click **Ask an administrator**. The administrators get the request in the [inbox](tickets.md#the-inbox), and allow it for a day or a week. The answer comes to your inbox too.
 
 ### Accessibility
 

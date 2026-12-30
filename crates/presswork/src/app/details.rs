@@ -2,6 +2,7 @@ use std::path::Path;
 
 use iced::Task;
 use iced::widget::operation;
+use presswork_project::Publication;
 
 use super::forms::show_problem;
 use super::{App, Message};
@@ -35,39 +36,55 @@ impl App {
     }
 
     fn save_details(&mut self) -> Task<Message> {
-        if self.server_project.is_some() {
-            self.keep_server_files();
-        }
-        let manifest = Path::new(presswork_project::MANIFEST);
-        let unsaved = self.changed_files().iter().any(|file| file == manifest);
-        let (Some(details), Some(project)) = (&mut self.dialogs.details, &mut self.project) else {
+        let Some(details) = &self.dialogs.details else {
             return Task::none();
         };
         let Some(publication) = details.finished() else {
             return show_problem();
         };
-        if unsaved {
-            details.refuse(self.localizer.text("publish-profiles-unsaved"));
-            return Task::none();
+        match self.write_publication(&publication) {
+            Ok(written) => {
+                self.dialogs.details = None;
+                written
+            }
+            Err(words) => {
+                if let Some(details) = &mut self.dialogs.details {
+                    details.refuse(words);
+                }
+                Task::none()
+            }
         }
-        if let Err(error) = project.change_publication(&publication) {
+    }
+
+    /// Gives the reason in words if the manifest does not change.
+    pub(super) fn write_publication(
+        &mut self,
+        publication: &Publication,
+    ) -> Result<Task<Message>, String> {
+        if self.server_project.is_some() {
+            self.keep_server_files();
+        }
+        let manifest = Path::new(presswork_project::MANIFEST);
+        if self.changed_files().iter().any(|file| file == manifest) {
+            return Err(self.localizer.text("publish-profiles-unsaved"));
+        }
+        let Some(project) = &mut self.project else {
+            return Ok(Task::none());
+        };
+        if let Err(error) = project.change_publication(publication) {
             tracing::warn!(%error, "The details of the book did not change");
             let mut args = FluentArgs::new();
             args.set("error", sentence(&error.to_string()));
-            details.refuse(self.localizer.format("book-details-failed", &args));
-            return Task::none();
+            return Err(self.localizer.format("book-details-failed", &args));
         }
         tracing::info!("Details of the book changed");
-        self.dialogs.details = None;
-        self.manifest_written()
+        Ok(self.manifest_written())
     }
 }
 
 #[cfg(test)]
 mod tests {
     use std::fs;
-
-    use presswork_project::Publication;
 
     use super::super::send;
     use super::*;

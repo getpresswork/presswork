@@ -65,7 +65,7 @@ use crate::{
     notifications, references, revisions, server_admin, sessions, task_comments, tickets,
     two_factor, work,
 };
-use crate::{checklists, task_templates};
+use crate::{checklists, permissions, task_templates};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const MAX_READ: usize = 200;
@@ -142,6 +142,9 @@ const MAX_READ: usize = 200;
         task_templates::replace_task_template,
         task_templates::delete_task_template,
         task_templates::create_tasks,
+        permissions::list_permissions,
+        permissions::request_permission,
+        permissions::answer_permission_request,
         house_styles::read_house_style,
         house_styles::write_house_style,
         packages::list_packages,
@@ -444,6 +447,7 @@ fn library_routes() -> Router<AppState> {
     Router::new()
         .merge(checklists::routes())
         .merge(task_templates::routes())
+        .merge(permissions::routes())
         .merge(house_styles::routes())
         .merge(quotations::routes())
         .merge(annotations::routes())
@@ -1950,7 +1954,8 @@ async fn find_number(
         ("chat" = Option<bool>, Query, description = "With true, the list also has the chat mentions. Older clients do not know them."),
         ("tasks" = Option<bool>, Query, description = "With true, the list also has the tasks that a person gave to the user. Older clients do not know them."),
         ("proofs" = Option<bool>, Query, description = "With true, the list also has the comments on the proofs of the user."),
-        ("library" = Option<bool>, Query, description = "With true, the list also has the replies to annotations in the library.")
+        ("library" = Option<bool>, Query, description = "With true, the list also has the replies to annotations in the library."),
+        ("permissions" = Option<bool>, Query, description = "With true, the list also has the requests for a permission and their answers. Older clients do not know them.")
     ),
     responses(
         (status = 200, description = "The newest 200 notifications of the user, the newest first.", body = [Notification])
@@ -2343,11 +2348,20 @@ async fn organization_overview(
     Ok(Json(admin::overview(&state.database, id).await?))
 }
 
+#[derive(Debug, Clone, Copy, Default, Deserialize)]
+struct AuditQuery {
+    #[serde(default)]
+    permissions: bool,
+}
+
 #[utoipa::path(
     get,
     path = "/api/v1/organizations/{id}/audit",    tag = "administration",
     security(("bearer" = [])),
-    params(("id" = Uuid, Path, description = "The ID of the organization.")),
+    params(
+        ("id" = Uuid, Path, description = "The ID of the organization."),
+        ("permissions" = Option<bool>, Query, description = "With true, the list also has the requests for a permission and their answers. Older clients do not know them.")
+    ),
     responses(
         (status = 200, description = "The last 200 administration events of the organization, newest first.", body = [AuditEvent]),
         (status = 403, description = "Only administrators see the audit log.", body = ApiError)
@@ -2357,15 +2371,17 @@ async fn list_audit(
     State(state): State<AppState>,
     Caller(signed): Caller,
     Path(id): Path<Uuid>,
+    Query(query): Query<AuditQuery>,
 ) -> Result<Json<Vec<AuditEvent>>, HttpError> {
     authorize(&state, id, signed.user_id, Action::ManageMembers).await?;
-    let events = audit::events(&state.database, id)
+    let mut events = audit::events(&state.database, id)
         .await
         .map_err(|error| HttpError::Internal(error.to_string()))?;
+    events.retain(|event| query.permissions || !event.action.is_about_permission());
     Ok(Json(events))
 }
 
-async fn note(
+pub(crate) async fn note(
     state: &AppState,
     organization: Uuid,
     actor: Option<Uuid>,
@@ -4471,6 +4487,169 @@ mod tests {
         body["id"].as_str().unwrap().to_owned()
     }
 
+    /// The kinds of the notifications in the inbox, and the ID of the newest request.
+    async fn permission_inbox(pool: &PgPool, token: &str) -> (Vec<Value>, Option<String>) {
+        let path = "/api/v1/notifications?permissions=true";
+        let (_, inbox) = send(app(pool), "GET", path, Some(token), None).await;
+        let found: Vec<Value> = inbox.as_array().unwrap().clone();
+        let request = found
+            .first()
+            .and_then(|notice| notice["permission"]["request"].as_str())
+            .map(str::to_owned);
+        let kinds = found.into_iter().map(|notice| notice["kind"].clone());
+        (kinds.collect(), request)
+    }
+
+    #[tokio::test]
+    async fn a_member_sees_the_price_after_an_administrator_permits_it() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let pool = &database.pool;
+        let team = team(pool).await;
+        let project = project(pool, &team).await;
+        let permissions = format!("/api/v1/projects/{project}/permissions");
+        let requests = format!("/api/v1/projects/{project}/permission-requests");
+        let member = Some(team.member.as_str());
+        let administrator = Some(team.administrator.as_str());
+        let ask = json!({ "permission": "see_price", "reason": " For the offer " });
+
+        let (_, before) = send(app(pool), "GET", &permissions, member, None).await;
+        let (status, asked) = send(app(pool), "POST", &requests, member, Some(ask.clone())).await;
+        send(app(pool), "POST", &requests, member, Some(ask)).await;
+
+        assert_eq!(
+            before,
+            json!([{ "permission": "see_price", "allowed": false, "requested": false }])
+        );
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(asked["requested"], true);
+        let (kinds, request) = permission_inbox(pool, &team.administrator).await;
+        assert_eq!(kinds, ["permission_requested"]);
+        let answer = format!("/api/v1/permission-requests/{}/answer", request.unwrap());
+        let week = Some(json!({ "answer": "week" }));
+        let (own, _) = send(app(pool), "POST", &answer, member, week.clone()).await;
+        let (first, _) = send(app(pool), "POST", &answer, administrator, week.clone()).await;
+        let (second, _) = send(app(pool), "POST", &answer, administrator, week).await;
+        assert_eq!(own, StatusCode::FORBIDDEN);
+        assert_eq!(first, StatusCode::NO_CONTENT);
+        assert_eq!(second, StatusCode::CONFLICT);
+        let (_, after) = send(app(pool), "GET", &permissions, member, None).await;
+        assert_eq!(after[0]["allowed"], true);
+        assert!(after[0]["until"].is_string());
+        let (kinds, _) = permission_inbox(pool, &team.member).await;
+        assert_eq!(kinds, ["permission_answered"]);
+    }
+
+    #[tokio::test]
+    async fn a_refusal_and_the_end_of_the_time_permit_nothing() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let pool = &database.pool;
+        let team = team(pool).await;
+        let project = project(pool, &team).await;
+        let permissions = format!("/api/v1/projects/{project}/permissions");
+        let requests = format!("/api/v1/projects/{project}/permission-requests");
+        let member = Some(team.member.as_str());
+        for (answer, ends) in [("refused", ""), ("day", ", ends_at = now()")] {
+            let ask = json!({ "permission": "see_price" });
+            send(app(pool), "POST", &requests, member, Some(ask)).await;
+            let (_, request) = permission_inbox(pool, &team.administrator).await;
+            let request = request.unwrap();
+            let path = format!("/api/v1/permission-requests/{request}/answer");
+            let decision = Some(json!({ "answer": answer }));
+            let (status, _) = send(
+                app(pool),
+                "POST",
+                &path,
+                Some(&team.administrator),
+                decision,
+            )
+            .await;
+            assert_eq!(status, StatusCode::NO_CONTENT);
+            sqlx::query(sqlx::AssertSqlSafe(format!(
+                "UPDATE permission_requests SET answer = answer{ends}"
+            )))
+            .execute(pool)
+            .await
+            .unwrap();
+
+            let (_, state) = send(app(pool), "GET", &permissions, member, None).await;
+
+            assert_eq!(
+                state,
+                json!([{ "permission": "see_price", "allowed": false, "requested": false }]),
+                "{answer}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn an_administrator_has_each_permission_and_a_stranger_sees_no_project() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let pool = &database.pool;
+        let team = team(pool).await;
+        let project = project(pool, &team).await;
+        let permissions = format!("/api/v1/projects/{project}/permissions");
+        let requests = format!("/api/v1/projects/{project}/permission-requests");
+        let ask = |permission: &str, reason: &str| {
+            Some(json!({ "permission": permission, "reason": reason }))
+        };
+        let administrator = Some(team.administrator.as_str());
+
+        let (_, own) = send(app(pool), "GET", &permissions, administrator, None).await;
+        let price = ask("see_price", "");
+        let (_, asked) = send(app(pool), "POST", &requests, administrator, price).await;
+        let (stranger, _) = send(app(pool), "GET", &permissions, Some(&team.outsider), None).await;
+        let other = ask("print_money", "");
+        let (unknown, _) = send(app(pool), "POST", &requests, Some(&team.member), other).await;
+        let long = ask("see_price", &"a".repeat(501));
+        let (too_long, _) = send(app(pool), "POST", &requests, Some(&team.member), long).await;
+
+        assert_eq!(own[0], asked);
+        assert_eq!(asked["allowed"], true);
+        assert_eq!(asked["requested"], false);
+        assert_eq!(stranger, StatusCode::NOT_FOUND);
+        assert_eq!(unknown, StatusCode::BAD_REQUEST);
+        assert_eq!(too_long, StatusCode::BAD_REQUEST);
+        assert_eq!(permission_inbox(pool, &team.administrator).await.0, [""; 0]);
+    }
+
+    #[tokio::test]
+    async fn an_older_client_gets_no_events_about_permissions() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let pool = &database.pool;
+        let team = team(pool).await;
+        let project = project(pool, &team).await;
+        let requests = format!("/api/v1/projects/{project}/permission-requests");
+        let ask = Some(json!({ "permission": "see_price" }));
+        send(app(pool), "POST", &requests, Some(&team.member), ask).await;
+        let audit = format!("/api/v1/organizations/{}/audit", team.organization);
+        let new_audit = format!("{audit}?permissions=true");
+        let administrator = Some(team.administrator.as_str());
+
+        let (_, old) = send(app(pool), "GET", &audit, administrator, None).await;
+        let (_, new) = send(app(pool), "GET", &new_audit, administrator, None).await;
+        let (_, inbox) = send(
+            app(pool),
+            "GET",
+            "/api/v1/notifications",
+            administrator,
+            None,
+        )
+        .await;
+
+        assert_eq!(old, json!([]));
+        assert_eq!(new[0]["action"], "permission_requested");
+        assert_eq!(new[0]["detail"], "see_price: Field Notes");
+        assert_eq!(inbox, json!([]));
+    }
+
     async fn open_page(router: Router, request: Request<Body>) -> (StatusCode, HeaderMap, Bytes) {
         let response = router.oneshot(request).await.unwrap();
         let (status, headers) = (response.status(), response.headers().clone());
@@ -5039,6 +5218,9 @@ mod tests {
             ("/api/v1/organizations/{id}/task-templates", "post"),
             ("/api/v1/task-templates/{id}", "put"),
             ("/api/v1/task-templates/{id}", "delete"),
+            ("/api/v1/projects/{id}/permissions", "get"),
+            ("/api/v1/projects/{id}/permission-requests", "post"),
+            ("/api/v1/permission-requests/{id}/answer", "post"),
         ] {
             assert!(body["paths"][path][method].is_object(), "{method} {path}");
         }

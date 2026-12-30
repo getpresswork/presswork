@@ -25,6 +25,13 @@ weekday-6 = sáb
 weekday-7 = dom
 
 percent = { $number }{ "\u00A0" }%
+money = { $currency ->
+    [USD] { $number }{ "\u00A0" }US$
+    [GBP] { $number }{ "\u00A0" }£
+    [CAD] { $number }{ "\u00A0" }CA$
+    [AUD] { $number }{ "\u00A0" }AU$
+   *[EUR] { $number }{ "\u00A0" }€
+}
 decimal-mark = ,
 thousands-mark = { "\u00A0" }
 list-and = { $items } y { $last }

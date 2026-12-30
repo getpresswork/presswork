@@ -4,7 +4,8 @@ use jiff::Timestamp;
 use jiff_sqlx::Timestamp as SqlTimestamp;
 use presswork_api::live::ChatMessage;
 use presswork_api::{
-    AnnotationNotice, ChatNotice, Notification, NotificationKind, ProofNotice, TaskNotice, Ticket,
+    AnnotationNotice, ChatNotice, Notification, NotificationKind, Permission, PermissionAnswer,
+    PermissionNotice, ProofNotice, TaskNotice, Ticket,
 };
 use serde::Deserialize;
 use sqlx::PgPool;
@@ -76,6 +77,7 @@ fn notification(row: NotificationRow) -> Option<Notification> {
         task: None,
         proof: None,
         annotation: None,
+        permission: None,
     })
 }
 
@@ -260,6 +262,7 @@ fn chat_notification(row: ChatRow) -> Option<Notification> {
         task: None,
         proof: None,
         annotation: None,
+        permission: None,
     })
 }
 
@@ -377,6 +380,7 @@ fn task_notification(row: TaskNoticeRow) -> Option<Notification> {
         chat: None,
         proof: None,
         annotation: None,
+        permission: None,
         task: Some(TaskNotice {
             organization,
             project_name,
@@ -461,6 +465,7 @@ fn proof_notification(row: ProofNoticeRow) -> Notification {
             page,
         }),
         annotation: None,
+        permission: None,
     }
 }
 
@@ -568,7 +573,114 @@ fn annotation_notification(row: AnnotationNoticeRow) -> Option<Notification> {
             title,
             page: u32::try_from(page).unwrap_or(1),
         }),
+        permission: None,
     })
+}
+
+const PERMISSION_SELECT: &str = "SELECT notifications.id, notifications.kind, \
+     notifications.actor_id, COALESCE(actor.name, ''), notifications.created_at, \
+     notifications.read_at IS NOT NULL, projects.id, projects.organization_id, projects.name, \
+     permission_requests.id, permission_requests.permission, permission_requests.reason, \
+     permission_requests.answer \
+     FROM notifications \
+     JOIN permission_requests ON permission_requests.id = notifications.permission_request_id \
+     JOIN projects ON projects.id = permission_requests.project_id \
+     JOIN memberships ON memberships.organization_id = projects.organization_id \
+     AND memberships.user_id = notifications.user_id \
+     AND (notifications.kind = 'permission_answered' OR memberships.role = 'administrator') \
+     LEFT JOIN users actor ON actor.id = notifications.actor_id";
+
+type PermissionNoticeRow = (
+    Uuid,
+    String,
+    Option<Uuid>,
+    String,
+    SqlTimestamp,
+    bool,
+    Uuid,
+    Uuid,
+    String,
+    Uuid,
+    String,
+    String,
+    Option<String>,
+);
+
+fn permission_notification(row: PermissionNoticeRow) -> Option<Notification> {
+    let (
+        id,
+        kind,
+        actor_id,
+        actor_name,
+        at,
+        read,
+        project_id,
+        organization,
+        project_name,
+        request,
+        permission,
+        reason,
+        answer,
+    ) = row;
+    Some(Notification {
+        id,
+        kind: NotificationKind::parse(&kind)?,
+        ticket_id: Uuid::nil(),
+        document_id: Uuid::nil(),
+        project_id,
+        path: String::new(),
+        quote: String::new(),
+        actor_id,
+        actor_name,
+        excerpt: excerpt(&reason),
+        created_at: at.to_jiff(),
+        read,
+        chat: None,
+        task: None,
+        proof: None,
+        annotation: None,
+        permission: Some(PermissionNotice {
+            organization,
+            project_name,
+            request,
+            permission: Permission::parse(&permission),
+            answer: answer.as_deref().and_then(PermissionAnswer::parse),
+        }),
+    })
+}
+
+pub(crate) async fn notify_permission(
+    pool: &PgPool,
+    request: Uuid,
+    actor: Uuid,
+    kind: NotificationKind,
+    recipients: &[Uuid],
+) -> Result<Vec<(Uuid, Notification)>, sqlx::Error> {
+    let new: Vec<Uuid> = recipients.iter().map(|_| Uuid::now_v7()).collect();
+    sqlx::query(
+        "INSERT INTO notifications (id, user_id, kind, permission_request_id, actor_id) \
+         SELECT new.id, new.user_id, $3, $4, $5 \
+         FROM unnest($1::uuid[], $2::uuid[]) AS new (id, user_id)",
+    )
+    .bind(&new)
+    .bind(recipients)
+    .bind(kind.as_str())
+    .bind(request)
+    .bind(actor)
+    .execute(pool)
+    .await?;
+    let rows: Vec<PermissionNoticeRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{PERMISSION_SELECT} WHERE notifications.id = ANY($1) ORDER BY notifications.id"
+    )))
+    .bind(&new)
+    .fetch_all(pool)
+    .await?;
+    let users: HashMap<Uuid, Uuid> = new.into_iter().zip(recipients.iter().copied()).collect();
+    Ok(rows
+        .into_iter()
+        .filter_map(permission_notification)
+        .filter_map(|found| Some((*users.get(&found.id)?, found)))
+        .collect())
 }
 
 pub(crate) async fn notify_annotation(
@@ -619,6 +731,8 @@ pub struct InboxQuery {
     pub proofs: bool,
     #[serde(default)]
     pub library: bool,
+    #[serde(default)]
+    pub permissions: bool,
 }
 
 pub async fn inbox(
@@ -642,6 +756,7 @@ pub(crate) async fn waiting(
         tasks: true,
         proofs: true,
         library: true,
+        permissions: true,
     };
     let mut found = select(pool, user, all, Some(before)).await?;
     found.reverse();
@@ -677,6 +792,10 @@ async fn select(
     if query.library {
         let rows = of.rows(ANNOTATION_SELECT).await?;
         found.extend(rows.into_iter().filter_map(annotation_notification));
+    }
+    if query.permissions {
+        let rows = of.rows(PERMISSION_SELECT).await?;
+        found.extend(rows.into_iter().filter_map(permission_notification));
     }
     found.sort_by_key(|found| std::cmp::Reverse((found.created_at, found.id)));
     Ok(found)

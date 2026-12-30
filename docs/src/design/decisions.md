@@ -5054,3 +5054,17 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** The server got a new version only after all packages. The build for a Mac with an Intel processor needs 50 minutes, and GitHub frequently has no free Mac. The application of a new release then met a server without the new functions.
 - **Other options:** A release without packages for a Mac with an Intel processor. These persons then get no new version. A server that gets each commit of `main`. The server of a team then has functions that no release has.
 
+## D498. The price of one copy, and the first permission to ask for
+
+- **Status:** Accepted, 2026-12-30. **Origin:** Project owner (the price, only for administrators, with a request). Default (the details).
+- **Decision:**
+  - The Publish workspace shows the print cost of one copy at Amazon KDP, IngramSpark, and Lulu, from the pages of the last typesetting.
+  - The rates are a part of the application, in the crate `presswork-price`, with the day of the last check. The interface shows that day. No request goes to a printer, so no printer gets data about a book.
+  - The size is the size that most pages have. The manifest keeps the binding, the ink, and the currency.
+  - On this computer, each person sees the price of a local project. In a project on a server, only administrators see it.
+  - A member can ask for the price of one project, with a reason. All administrators of the organization get the request in the inbox. The first answer counts: for a day, for a week, or no.
+  - The list of activities keeps each request and each answer.
+  - A server gives these notifications only to an application that knows them (version 13 of the live protocol).
+- **Reason:** The cost of a copy changes with each page, so a publisher wants to see it during the work and not after it. A person looks at a number again and again, so a permission for one time has no clear end. A day or a week has one. D465 needs the same requests for all other permissions.
+- **Not in this version:** The list price and the earnings from it, other printers, special paper, a cost for the cover finish, and prices for a large print run.
+- **Other options:** The calculator of each printer through its web service. Lulu and IngramSpark need an account for that, and each printer then learns about each book. A price that the server calculates and keeps from members. The application of a member has the pages of the book and the public rates, so this member can calculate the price without Presswork.

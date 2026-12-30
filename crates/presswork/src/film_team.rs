@@ -280,6 +280,7 @@ fn notification(id: u128, kind: NotificationKind, words: &str, time: &str) -> No
         task: None,
         proof: None,
         annotation: None,
+        permission: None,
     }
 }
 

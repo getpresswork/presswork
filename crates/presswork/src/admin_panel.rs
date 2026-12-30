@@ -33,7 +33,7 @@ const CONTENT_WIDTH: f32 = 860.0;
 const FIGURE_LABEL: f32 = 200.0;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 43] = [
+pub(crate) const TEXT_IDS: [&str; 46] = [
     "menu-admin",
     "admin-title",
     "admin-close",
@@ -77,6 +77,9 @@ pub(crate) const TEXT_IDS: [&str; 43] = [
     "audit-invite-accepted",
     "audit-role-changed",
     "audit-member-removed",
+    "audit-permission-requested",
+    "audit-permission-allowed",
+    "audit-permission-refused",
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -920,12 +923,20 @@ fn event_text(event: &AuditEvent, localizer: &Localizer) -> String {
         None => event.detail.clone(),
     };
     args.set("role", role);
+    if event.action.is_about_permission() {
+        let (permission, project) = event.detail.split_once(": ").unwrap_or_default();
+        args.set("permission", permission.to_owned());
+        args.set("project", project.to_owned());
+    }
     let id = match event.action {
         AuditAction::InviteMade => "audit-invite-made",
         AuditAction::InviteRevoked => "audit-invite-revoked",
         AuditAction::InviteAccepted => "audit-invite-accepted",
         AuditAction::RoleChanged => "audit-role-changed",
         AuditAction::MemberRemoved => "audit-member-removed",
+        AuditAction::PermissionRequested => "audit-permission-requested",
+        AuditAction::PermissionAllowed => "audit-permission-allowed",
+        AuditAction::PermissionRefused => "audit-permission-refused",
     };
     localizer.format(id, &args)
 }

@@ -83,6 +83,8 @@ You get a notification when:
 - A person writes a comment on a task that you made, that you have, or that you wrote a comment on.
 - A person writes `@` and your name in a chat message or a chat reply.
 - A person answers your chat message, or a thread in which you wrote a reply.
+- A member asks for the [price of one copy](export.md#the-price-of-one-copy), and you are an administrator.
+- An administrator answers your request for the price.
 
 You do not get notifications for your own changes.
 
@@ -90,6 +92,7 @@ You do not get notifications for your own changes.
 - Click a notification to open its document. The tickets panel opens and selects the ticket.
 - A notification from the chat shows the channel name, for example **#proofs**. Click it to open the chat at that channel. For a reply, its thread opens.
 - A notification for a task shows the project, the number, and the title of the task, and the start of the comment. Click it to open the task in the **Plan** workspace.
+- A request for the price has three buttons: **Allow for a day**, **Allow for a week**, and **Refuse**. After the first answer, the buttons go away for all administrators.
 - Click **Mark all as read** (the icon with two check marks) in the header to make all notifications read.
 
 Presswork gets the inbox each time that it connects to the server. So you also get the notifications that came while you were offline.

@@ -23,6 +23,10 @@ pub struct Publication {
     pub subjects: Vec<String>,
     pub description: String,
     pub rights: String,
+    /// The kind of the printed copy, for its price.
+    pub binding: String,
+    pub ink: String,
+    pub currency: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -100,6 +104,9 @@ pub(crate) fn with_publication(
         ),
         ("description", string(&publication.description)),
         ("rights", string(&publication.rights)),
+        ("binding", string(&publication.binding)),
+        ("ink", string(&publication.ink)),
+        ("currency", string(&publication.currency)),
     ];
     if document.get(TABLE).is_none() {
         if values.iter().all(|(_, value)| value.is_none()) {
@@ -175,6 +182,9 @@ mod tests {
             subjects: vec!["Printing".to_owned(), "Paper".to_owned()],
             description: "A \"small\" handbook.".to_owned(),
             rights: "© 2026 Ann Field".to_owned(),
+            binding: "hardcover".to_owned(),
+            ink: "standard-color".to_owned(),
+            currency: "EUR".to_owned(),
         }
     }
 

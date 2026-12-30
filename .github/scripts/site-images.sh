@@ -39,6 +39,7 @@ page-design page-design
 page-locks page-locks
 problem-marks problem-marks
 picture-size picture-size
+price price
 proofs server-proofs
 publish publish
 quotations server-library-quotations

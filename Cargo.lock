@@ -5899,6 +5899,7 @@ dependencies = [
  "presswork-ocr",
  "presswork-package",
  "presswork-preview",
+ "presswork-price",
  "presswork-project",
  "presswork-python",
  "presswork-python-ide",

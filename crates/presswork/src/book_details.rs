@@ -70,6 +70,8 @@ pub(crate) struct BookDetails {
     subjects: String,
     rights: String,
     description: Content,
+    /// The values that the dialog does not show.
+    other: Publication,
     failure: Option<String>,
 }
 
@@ -83,6 +85,7 @@ impl BookDetails {
             subjects: publication.subjects.join(", "),
             rights: publication.rights.clone(),
             description: Content::with_text(&publication.description),
+            other: publication.clone(),
             failure: None,
         }
     }
@@ -121,6 +124,7 @@ impl BookDetails {
                 .collect(),
             description: trimmed(&self.description.text()),
             rights: trimmed(&self.rights),
+            ..self.other.clone()
         }
     }
 

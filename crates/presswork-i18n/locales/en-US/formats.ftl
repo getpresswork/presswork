@@ -25,6 +25,13 @@ weekday-6 = Sat
 weekday-7 = Sun
 
 percent = { $number }%
+money = { $currency ->
+    [USD] ${ $number }
+    [GBP] £{ $number }
+    [CAD] CA${ $number }
+    [AUD] A${ $number }
+   *[EUR] €{ $number }
+}
 decimal-mark = .
 thousands-mark = ,
 list-and = { $items } and { $last }

@@ -2,13 +2,12 @@ use iced::alignment::Vertical;
 use iced::widget::{button, column, container, row, space};
 use iced::{Element, Fill, Task};
 use jiff::tz::TimeZone;
-use presswork_api::{Notification, NotificationKind};
+use presswork_api::{Notification, NotificationKind, PermissionAnswer};
 use presswork_i18n::dates;
 use presswork_ui::icon::Icon;
 use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::scrollable;
-use presswork_ui::widget::text;
+use presswork_ui::widget::{scrollable, small_button, text};
 use presswork_ui::{font, font_size, line_height, size, space as gap};
 use uuid::Uuid;
 
@@ -20,7 +19,7 @@ const QUOTE_CHARACTERS: usize = 80;
 const READ_ALL: &str = "inbox-read-all-button";
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 16] = [
+pub(crate) const TEXT_IDS: [&str; 25] = [
     "inbox-proof-commented",
     "inbox-proof-place",
     "inbox-task-mentioned",
@@ -37,6 +36,15 @@ pub(crate) const TEXT_IDS: [&str; 16] = [
     "inbox-chat-mentioned",
     "inbox-chat-replied",
     "inbox-task-assigned",
+    "inbox-permission-requested",
+    "inbox-permission-day",
+    "inbox-permission-week",
+    "inbox-permission-refused",
+    "inbox-allow-day",
+    "inbox-allow-week",
+    "inbox-refuse",
+    "inbox-answered",
+    "inbox-project-gone",
 ];
 
 #[derive(Debug, Clone)]
@@ -48,6 +56,9 @@ pub(crate) enum Message {
     ReadAll,
     Copy(String),
     Marked(Result<(), Problem>),
+    /// The answer of an administrator to the request in a notice.
+    Answer(Uuid, PermissionAnswer),
+    Answered(Uuid, PermissionAnswer, Result<(), Problem>),
 }
 
 #[derive(Debug)]
@@ -55,6 +66,8 @@ pub(crate) struct InboxPanel {
     open: bool,
     notifications: Option<Vec<Notification>>,
     problem: Option<Problem>,
+    /// The notice whose answer is on its way to the server.
+    answering: Option<Uuid>,
     zone: TimeZone,
 }
 
@@ -70,6 +83,7 @@ impl InboxPanel {
             open: false,
             notifications: None,
             problem: None,
+            answering: None,
             zone,
         }
     }
@@ -135,6 +149,18 @@ impl InboxPanel {
             }
             Message::Copy(words) => return (iced::clipboard::write(words), None),
             Message::Marked(Ok(())) => {}
+            Message::Answer(id, given) => return (self.answer(id, given, connection), None),
+            Message::Answered(id, given, Ok(())) => {
+                self.problem = None;
+                self.settle(id, given);
+                return (mark(connection, vec![id]), None);
+            }
+            Message::Answered(_, _, Err(problem)) => {
+                // A different administrator can be faster. The list then has that answer.
+                self.answering = None;
+                self.problem = Some(problem);
+                return (Self::load(connection), None);
+            }
             Message::Open(id) => {
                 let opened = self
                     .notifications
@@ -174,6 +200,48 @@ impl InboxPanel {
             }
         }
         (Task::none(), None)
+    }
+
+    fn answer(
+        &mut self,
+        id: Uuid,
+        given: PermissionAnswer,
+        connection: &Connection,
+    ) -> Task<Message> {
+        let request = self
+            .notifications
+            .iter()
+            .flatten()
+            .find(|notification| notification.id == id)
+            .and_then(|notification| Some(notification.permission.as_ref()?.request));
+        let Some(request) = request.filter(|_| self.answering.is_none()) else {
+            return Task::none();
+        };
+        self.answering = Some(id);
+        let Connection { api, token, .. } = connection.clone();
+        Task::perform(
+            async move {
+                api.answer_permission_request(&token, request, given)
+                    .await
+                    .map_err(problem)
+            },
+            move |result| Message::Answered(id, given, result),
+        )
+    }
+
+    fn settle(&mut self, id: Uuid, given: PermissionAnswer) {
+        self.answering = None;
+        let notice = self
+            .notifications
+            .iter_mut()
+            .flatten()
+            .find(|notification| notification.id == id);
+        if let Some(notification) = notice {
+            notification.read = true;
+            if let Some(permission) = &mut notification.permission {
+                permission.answer = Some(given);
+            }
+        }
     }
 
     pub(crate) fn view(&self, localizer: &Localizer) -> Element<'_, Message> {
@@ -237,6 +305,9 @@ impl InboxPanel {
     ) -> Element<'a, Message> {
         let mut args = FluentArgs::new();
         args.set("name", notification.actor_name.clone());
+        if let Some(notice) = &notification.permission {
+            args.set("permission", notice.permission.as_str());
+        }
         let what = localizer.format(kind_text(notification), &args);
         let headline = text(what)
             .size(font_size::SMALL)
@@ -265,6 +336,7 @@ impl InboxPanel {
             text(match (&notification.chat, &notification.task) {
                 _ if notification.proof.is_some() => proof_place(notification, localizer),
                 _ if notification.annotation.is_some() => note_place(notification, &short),
+                _ if notification.permission.is_some() => permission_place(notification),
                 (Some(chat), _) => format!("#{}", chat.channel_name),
                 (None, Some(task)) => {
                     format!("{} · #{} {}", task.project_name, task.number, task.title)
@@ -283,14 +355,52 @@ impl InboxPanel {
             .width(Fill)
             .style(style::list_item(false))
             .on_press(Message::Open(notification.id));
-        right_click::row_menu(row, notification.id, localizer, move |localizer| {
+        let row = right_click::row_menu(row, notification.id, localizer, move |localizer| {
             let words = notification.excerpt.clone();
             vec![
                 right_click::open(localizer, Message::Open(notification.id)),
                 right_click::copy(localizer, Message::Copy(words))
                     .enabled(!notification.excerpt.is_empty()),
             ]
-        })
+        });
+        match self.answers(notification, localizer) {
+            Some(answers) => column![row, answers].into(),
+            None => row,
+        }
+    }
+
+    /// The buttons below a request, or the answer that it has.
+    fn answers<'a>(
+        &self,
+        notification: &Notification,
+        localizer: &Localizer,
+    ) -> Option<Element<'a, Message>> {
+        let notice = notification
+            .permission
+            .as_ref()
+            .filter(|_| notification.kind == NotificationKind::PermissionRequested)?;
+        let body: Element<'a, Message> = if notice.answer.is_some() {
+            muted(localizer.text("inbox-answered"))
+        } else {
+            let id = notification.id;
+            let buttons = [
+                ("inbox-allow-day", PermissionAnswer::Day),
+                ("inbox-allow-week", PermissionAnswer::Week),
+                ("inbox-refuse", PermissionAnswer::Refused),
+            ]
+            .map(|(label, given)| {
+                small_button(localizer.text(label), style::secondary)
+                    .on_press_maybe(
+                        self.answering
+                            .is_none()
+                            .then_some(Message::Answer(id, given)),
+                    )
+                    .into()
+            });
+            row(buttons).spacing(gap::S).into()
+        };
+        let around = iced::Padding::from([gap::XXS, gap::S]);
+        Some(container(body).padding(around).into())
     }
 
     fn time(&self, at: jiff::Timestamp, localizer: &Localizer) -> String {
@@ -309,6 +419,13 @@ fn proof_place(notification: &Notification, localizer: &Localizer) -> String {
             args.set("page", proof.page);
             localizer.format("inbox-proof-place", &args)
         })
+}
+
+fn permission_place(notification: &Notification) -> String {
+    notification
+        .permission
+        .as_ref()
+        .map_or_else(String::new, |notice| notice.project_name.clone())
 }
 
 fn note_place(notification: &Notification, quote: &str) -> String {
@@ -332,6 +449,18 @@ fn kind_text(notification: &Notification) -> &'static str {
         NotificationKind::Replied => "inbox-replied",
         NotificationKind::ChatMentioned => "inbox-chat-mentioned",
         NotificationKind::TaskAssigned => "inbox-task-assigned",
+        NotificationKind::PermissionRequested => "inbox-permission-requested",
+        NotificationKind::PermissionAnswered => {
+            match notification
+                .permission
+                .as_ref()
+                .and_then(|notice| notice.answer)
+            {
+                Some(PermissionAnswer::Day) => "inbox-permission-day",
+                Some(PermissionAnswer::Week) => "inbox-permission-week",
+                Some(PermissionAnswer::Refused) | None => "inbox-permission-refused",
+            }
+        }
     }
 }
 
@@ -353,6 +482,7 @@ fn mark(connection: &Connection, ids: Vec<Uuid>) -> Task<Message> {
 #[cfg(test)]
 mod tests {
     use iced_test::{selector, simulator};
+    use presswork_api::{Permission, PermissionNotice};
     use presswork_client::Api;
 
     use super::*;
@@ -387,6 +517,7 @@ mod tests {
             task: None,
             proof: None,
             annotation: None,
+            permission: None,
         }
     }
 
@@ -412,6 +543,89 @@ mod tests {
         let mut ui = simulator(panel.view(&localizer));
         ui.click(label).unwrap();
         ui.into_messages().collect()
+    }
+
+    fn asks_for_the_price(answer: Option<PermissionAnswer>) -> InboxPanel {
+        let mut panel = InboxPanel::new(TimeZone::UTC);
+        panel.arrived(Notification {
+            permission: Some(PermissionNotice {
+                organization: Uuid::from_u128(1),
+                project_name: "Field Notes".to_owned(),
+                request: Uuid::from_u128(70),
+                permission: Permission::SeePrice,
+                answer,
+            }),
+            ..notification(3, NotificationKind::PermissionRequested, "For the offer")
+        });
+        panel
+    }
+
+    #[test]
+    fn an_administrator_answers_a_request_in_the_inbox() {
+        let mut panel = asks_for_the_price(None);
+
+        assert!(shows(&panel, "Bob wants to see the price of one copy"));
+        assert!(shows(&panel, "Field Notes"));
+        assert!(shows(&panel, "For the offer"));
+        let sent = clicks(&panel, "Allow for a week");
+        let id = Uuid::from_u128(3);
+        assert!(matches!(
+            sent[..],
+            [Message::Answer(notice, PermissionAnswer::Week)] if notice == id
+        ));
+        let (first, _) = panel.update(sent[0].clone(), &connection());
+        assert_eq!(first.units(), 1);
+        let (second, _) = panel.update(sent[0].clone(), &connection());
+        assert_eq!(second.units(), 0);
+
+        let done = Message::Answered(id, PermissionAnswer::Week, Ok(()));
+        let _ = panel.update(done, &connection());
+
+        assert!(shows(&panel, "This request has an answer."));
+        assert!(!shows(&panel, "Allow for a week"));
+        assert_eq!(panel.unread(), 0);
+    }
+
+    #[test]
+    fn a_request_with_an_answer_of_a_different_administrator_has_no_buttons() {
+        let panel = asks_for_the_price(Some(PermissionAnswer::Refused));
+
+        assert!(!shows(&panel, "Refuse"));
+    }
+
+    #[test]
+    fn a_failed_answer_shows_the_problem_and_keeps_the_buttons() {
+        let mut panel = asks_for_the_price(None);
+        let failed = Err(Problem::Refused("An administrator answered.".to_owned()));
+
+        let (load, _) = panel.update(
+            Message::Answered(Uuid::from_u128(3), PermissionAnswer::Day, failed),
+            &connection(),
+        );
+
+        assert_eq!(load.units(), 1);
+        assert!(shows(&panel, "An administrator answered."));
+        assert!(shows(&panel, "Allow for a day"));
+    }
+
+    #[test]
+    fn an_answer_shows_how_long_the_permission_is() {
+        let with = |answer| {
+            let mut panel = asks_for_the_price(Some(answer));
+            for notification in panel.notifications.iter_mut().flatten() {
+                notification.kind = NotificationKind::PermissionAnswered;
+            }
+            panel
+        };
+
+        assert!(shows(
+            &with(PermissionAnswer::Day),
+            "Bob lets you see the price of one copy for a day"
+        ));
+        assert!(shows(
+            &with(PermissionAnswer::Refused),
+            "Bob does not let you see the price of one copy"
+        ));
     }
 
     fn shows_read_all(panel: &InboxPanel) -> bool {

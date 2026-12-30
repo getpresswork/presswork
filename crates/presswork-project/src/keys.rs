@@ -75,6 +75,15 @@ pub static MANIFEST_KEYS: [Key; 8] = [
         Key::new("subjects", "key-publication-subjects", Shape::List),
         Key::new("description", "key-publication-description", Shape::Text),
         Key::new("rights", "key-publication-rights", Shape::Text),
+        Key::new("binding", "key-publication-binding", Shape::Text)
+            .with_values(&["paperback", "hardcover"]),
+        Key::new("ink", "key-publication-ink", Shape::Text).with_values(&[
+            "black",
+            "standard-color",
+            "premium-color",
+        ]),
+        Key::new("currency", "key-publication-currency", Shape::Text)
+            .with_values(&["USD", "EUR", "GBP", "CAD", "AUD"]),
     ]),
     Key::new("pages", "key-pages", Shape::Table).with_keys(&[Key::new(
         "room-after-italics",
