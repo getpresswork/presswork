@@ -1,0 +1,26 @@
+[package]
+name = "presswork-lift"
+description = "The way of a table from a page of a book to Typst: its picture, its check, and its code"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+png.workspace = true
+presswork-api.workspace = true
+presswork-ocr.workspace = true
+presswork-typst.workspace = true
+thiserror.workspace = true
+unicode-normalization.workspace = true
+
+[dev-dependencies]
+data-encoding.workspace = true
+presswork-ai.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

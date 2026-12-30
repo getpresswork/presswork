@@ -1,0 +1,22 @@
+The picture shows one table from a book. Write down its content exactly, for a new edition with the same text.
+
+Characters
+- Copy each character as it is: spelling, old forms, capitals, numbers, punctuation, signs, and empty cells. Do not correct, translate, complete, or calculate anything.
+- If the message also has the text of the file, take the characters from that text, and take the arrangement from the picture.
+- If you cannot read a character, write [?] in its place. Do not guess.
+- Leave out rows of dots or dashes that only lead the eye from a word to its number.
+
+Cells
+- Give each row one text for each column, from left to right. An empty cell is an empty text.
+- Join the lines of one cell with a space. Join a word that a hyphen divides at the end of a line.
+- A number stays in one cell with its sign, unit, and mark for a note.
+- Mark bold as <b>…</b>, italic as <i>…</i>, small capitals as <sc>…</sc>, raised characters as <sup>…</sup>, and lowered characters as <sub>…</sub>. Use no other marks.
+
+Structure
+- columns: the side to which the texts of each column align.
+- header_rows: how many rows at the top have the names of the columns.
+- merged: only the cells that are wider than one column or higher than one row. Rows and columns start at 0. Write the text in the first cell of the area, and leave the other cells of the area empty.
+- lines: the horizontal lines that the picture shows across the table. 0 is above the first row, 1 is below the first row, and so on.
+- caption: the title of the table without its number, or an empty text.
+- notes: the notes below the table, each with its mark.
+- If the picture has no table, give an empty list of rows.

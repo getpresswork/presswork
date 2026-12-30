@@ -14,6 +14,7 @@ publish = false
 
 [workspace.dependencies]
 arboard = { version = "3.7.0", default-features = false, features = ["image-data"] }
+presswork-ai = { path = "crates/presswork-ai" }
 presswork-api = { path = "crates/presswork-api" }
 presswork-client = { path = "crates/presswork-client" }
 presswork-data = { path = "crates/presswork-data" }
@@ -23,6 +24,7 @@ presswork-git = { path = "crates/presswork-git" }
 presswork-i18n = { path = "crates/presswork-i18n" }
 presswork-language = { path = "crates/presswork-language" }
 presswork-library = { path = "crates/presswork-library" }
+presswork-lift = { path = "crates/presswork-lift" }
 presswork-log = { path = "crates/presswork-log" }
 presswork-ocr = { path = "crates/presswork-ocr", default-features = false }
 presswork-package = { path = "crates/presswork-package" }
@@ -40,6 +42,7 @@ presswork-toolchain = { path = "crates/presswork-toolchain" }
 presswork-typst = { path = "crates/presswork-typst" }
 presswork-ui = { path = "crates/presswork-ui" }
 
+anthropic = { version = "0.5.0", default-features = false, features = ["reqwest", "rustls"] }
 apple-native-keyring-store = { version = "1.0.3", features = ["keychain"] }
 argon2 = "0.6.0"
 axum = "0.8.9"

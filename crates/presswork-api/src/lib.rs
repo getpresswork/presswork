@@ -1,6 +1,7 @@
 mod annotation;
 mod audit;
 mod chat;
+mod claude;
 mod document;
 mod error;
 mod health;
@@ -24,6 +25,11 @@ pub use annotation::{Annotation, AnnotationChange, AnnotationReply, NewAnnotatio
 pub use audit::{AuditAction, AuditEvent};
 pub use chat::{
     Channel, MAX_CHAT_CHARACTERS, NewChannel, NewChannelMembers, NewChatMessage, NewDirectChannel,
+};
+pub use claude::{
+    ClaudeAccess, ClaudeAccount, ClaudeLimit, ClaudePermit, ClaudePerson, ClaudeState, ColumnSide,
+    LiftState, LiftedTable, MAX_MONTHLY_LIMIT, MAX_PICTURE_BYTES, MAX_TABLE_TEXT_CHARACTERS,
+    MergedCell, SecondReader, TableContent, TablePicture, TableReader,
 };
 pub use document::{Document, NewDocument, PathChange, ProjectFile};
 pub use error::{ApiError, IDEMPOTENCY_KEY, IN_PROGRESS};

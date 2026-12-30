@@ -80,9 +80,9 @@ All crates are in the `crates` folder. Each crate has one purpose. This table sh
 | `presswork-ocr` | Adapter | The text of PDF pages. It has the text layer, and the `OcrEngine` trait with the ocrs and Tesseract engines. |
 | `presswork-search` | Adapter | Full-text search with Tantivy. |
 | `presswork-plugin` | Adapter | The WebAssembly plugin host, with wasmtime. |
-| `presswork-ai` | Adapter | The AI gateway and the adapters for the Anthropic API and for local model servers. |
+| `presswork-ai` | Adapter | The requests to Claude, with the prompts, the models, and their prices. |
 | `presswork-mcp` | Adapter | The desktop Model Context Protocol (MCP) server and the team MCP endpoint. |
-| `presswork-lift` | Adapter | The lift from PDF: charts, tables, and equations. |
+| `presswork-lift` | Adapter | The lift from PDF. It cuts out the picture of a table, compares the table with the words of the page, and writes it as Typst code. |
 | `presswork-toolchain` | Service | Installs and selects Typst, Pandoc, veraPDF, EPUBCheck, Java, and dictionaries. Controls packages, also the ones from Git repositories and from the server of a team, and fonts. |
 | `presswork-sync` | Service | Connects the text model to Loro documents and sends updates. |
 | `presswork-crypto` | Service | The keys and the encryption of encrypted projects. |
