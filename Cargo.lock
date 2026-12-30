@@ -6037,6 +6037,7 @@ dependencies = [
  "sys-locale",
  "unic-langid",
  "unicode-normalization",
+ "windows-registry",
 ]
 
 [[package]]

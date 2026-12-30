@@ -15,6 +15,7 @@ use presswork_ui::widget::{dialog_button, scrollable, small_button, text, text_i
 use presswork_ui::{font, font_size, space as gap};
 use uuid::Uuid;
 
+use crate::date_field::{DateText, with_example};
 use crate::i18n::{FluentArgs, Localizer};
 use crate::right_click;
 use crate::server_dialog::{Connection, Problem, problem, problem_text};
@@ -69,7 +70,7 @@ struct ReadyTemplate {
 pub(crate) enum Message {
     Loaded(Result<Vec<TaskTemplate>, Problem>),
     Select(Selected),
-    Publication(String),
+    Publication(DateText),
     Use,
     Used(Result<Vec<ProjectTask>, Problem>),
     New,
@@ -137,7 +138,7 @@ pub(crate) struct Templates {
     own: Option<Vec<TaskTemplate>>,
     state: State,
     selected: Selected,
-    publication: String,
+    publication: DateText,
     invalid: bool,
     form: Option<Form>,
     deleting: bool,
@@ -170,7 +171,7 @@ impl Templates {
             own: None,
             state: State::Ready,
             selected: Selected::Ready(Ready::Book),
-            publication: String::new(),
+            publication: DateText::default(),
             invalid: false,
             form: None,
             deleting: false,
@@ -300,16 +301,8 @@ impl Templates {
             .map_or_default(|(_, steps)| steps)
     }
 
-    /// Nothing if the field is empty, and an error if its text is not a date.
-    fn publication(&self) -> Result<Option<Date>, ()> {
-        match self.publication.trim() {
-            "" => Ok(None),
-            typed => typed.parse().map(Some).map_err(drop),
-        }
-    }
-
     fn add_tasks(&mut self, connection: &Connection) -> Task<Message> {
-        let Ok(publication) = self.publication() else {
+        let Ok(publication) = self.publication.date() else {
             self.invalid = true;
             return Task::none();
         };
@@ -491,17 +484,18 @@ impl Templates {
 
     fn template_view<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
         let steps = self.steps();
-        let publication = self.publication().unwrap_or_default();
+        let publication = self.publication.date().unwrap_or_default();
+        let region = localizer.region();
         let field = column![
             label(localizer, "templates-publication"),
-            text_input(&localizer.text("tasks-due-placeholder"), &self.publication)
-                .on_input(Message::Publication)
+            text_input(&dates::form(localizer), &self.publication.text(region))
+                .on_input(move |text| Message::Publication(DateText::typed(region, text)))
                 .on_submit(Message::Use)
                 .width(DATE_WIDTH)
                 .padding([gap::XS, gap::S])
                 .style(style::field),
             if self.invalid {
-                danger(localizer.text("tasks-due-invalid"))
+                danger(with_example(localizer, "tasks-due-invalid"))
             } else {
                 note(localizer.text("templates-publication-note"))
             },

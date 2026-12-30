@@ -454,7 +454,7 @@ mod tests {
         }
         assert!(shows(
             view(),
-            "300 pages, 152 × 229 mm. Without shipping and tax. Rates of 30 December 2026."
+            "300 pages, 152 × 229 mm. Without shipping and tax. Rates of December 30, 2026."
         ));
     }
 

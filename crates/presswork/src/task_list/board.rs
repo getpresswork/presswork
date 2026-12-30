@@ -2,7 +2,7 @@ use iced::alignment::Vertical;
 use iced::widget::{column, container, mouse_area, pin, responsive, row, space, stack};
 use iced::{Border, Element, Fill, Length, Point, Shrink, Size, Task, Theme, mouse};
 use jiff::ToSpan;
-use jiff::civil::Date;
+use jiff::civil::{Date, Weekday};
 use presswork_api::{Patch, Task as ProjectTask, TaskChange, TaskState};
 use presswork_i18n::dates;
 use presswork_ui::line::line;
@@ -14,6 +14,7 @@ use presswork_ui::{font, font_size, line_height, space as gap};
 use uuid::Uuid;
 
 use super::{Message, TaskList};
+use crate::date_field::DateText;
 use crate::i18n::{FluentArgs, Localizer};
 use crate::server_dialog::Connection;
 use crate::your_tasks::due_text;
@@ -118,8 +119,8 @@ fn landing(theme: &Theme) -> container::Style {
     }
 }
 
-pub(super) fn weeks(month: Date) -> Vec<Vec<Date>> {
-    let offset = i64::from(month.weekday().to_monday_zero_offset());
+pub(super) fn weeks(month: Date, first_weekday: Weekday) -> Vec<Vec<Date>> {
+    let offset = i64::from(month.weekday().since(first_weekday));
     let first = month.checked_sub(offset.days()).unwrap_or(month);
     let days: Vec<Date> = first.series(1.day()).take(DAYS_IN_VIEW).collect();
     days.chunks(DAYS_IN_A_WEEK)
@@ -196,7 +197,7 @@ impl TaskList {
             Place::Day(new) if new != due => {
                 change.due_date = new.map_or(Patch::Clear, Patch::Set);
                 if self.is_open(id) {
-                    self.due_draft = new.map_or_default(|date| date.to_string());
+                    self.due_draft = DateText::Date(new);
                     self.due_invalid = false;
                 }
             }
@@ -258,7 +259,7 @@ impl TaskList {
         localizer: &Localizer,
     ) -> Element<'a, Message> {
         let month = self.month();
-        let weeks = weeks(month);
+        let weeks = weeks(month, localizer.region().first_weekday());
         let header = row![
             text(dates::month(localizer, month)).font(font::UI_SEMIBOLD),
             space::horizontal(),

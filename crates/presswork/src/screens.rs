@@ -43,6 +43,7 @@ use crate::app::{App, Message, Pane, PlanList, resize, send};
 use crate::book_details::{Field as DetailsField, Message as DetailsMessage};
 use crate::chat_panel::Message as ChatPanelMessage;
 use crate::cover_dialog::Message as CoverMessage;
+use crate::date_field::DateText;
 use crate::design_dialog::Message as DesignMessage;
 use crate::docs_view::Message as DocsMessage;
 use crate::file_panel::Message as FileMessage;
@@ -1692,7 +1693,7 @@ fn render_publish(app: &mut App) {
         (DetailsField::Publisher, "Field Press"),
         (DetailsField::Isbn, "978-0-306-40615-7"),
         (DetailsField::EbookIsbn, "978-3-16-148410-0"),
-        (DetailsField::Published, "2027-03-01"),
+        (DetailsField::Published, "03/01/2027"),
         (DetailsField::Subjects, "Printing, Paper"),
         (DetailsField::Rights, "© 2027 Ann Field"),
     ] {
@@ -2986,7 +2987,9 @@ fn render_task_templates(app: &mut App) {
     );
     send(
         app,
-        templates(TemplatesMessage::Publication("2027-05-14".to_owned())),
+        templates(TemplatesMessage::Publication(DateText::Date(Some(
+            jiff::civil::date(2027, 5, 14),
+        )))),
     );
     render(app, "task-templates");
     send(

@@ -19,6 +19,7 @@ mod confirm;
 mod cover_dialog;
 mod crash;
 mod data_file;
+mod date_field;
 mod design_dialog;
 mod dictionary_list;
 mod docs_view;

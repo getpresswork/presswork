@@ -12115,7 +12115,7 @@ mod tests {
                 1_763_700_000,
                 &jiff::tz::TimeZone::UTC
             ),
-            "21 November 2025, 04:40"
+            "November 21, 2025, 4:40\u{a0}AM"
         );
     }
 

@@ -2,6 +2,7 @@ use iced::alignment::Vertical;
 use iced::widget::text_editor::{self, Content};
 use iced::widget::{column, container, row, space};
 use iced::{Element, Fill, padding};
+use presswork_i18n::dates;
 use presswork_project::{Publication, PublicationProblem};
 use presswork_ui::control::WithKeys as _;
 use presswork_ui::footer::with_footer;
@@ -10,7 +11,7 @@ use presswork_ui::widget::{dialog, dialog_button, scrollable};
 use presswork_ui::widget::{text, text_input};
 use presswork_ui::{font, font_size, line_height, space as gap};
 
-use crate::i18n::Localizer;
+use crate::i18n::{FluentArgs, Localizer, Region};
 use crate::right_click;
 
 pub(crate) const PUBLISHER_INPUT: &str = "book-details-publisher";
@@ -63,9 +64,11 @@ pub(crate) enum Message {
 
 #[derive(Debug)]
 pub(crate) struct BookDetails {
+    region: Region,
     publisher: String,
     isbn: String,
     ebook_isbn: String,
+    /// In the form of the country, not in the form of the file.
     published: String,
     subjects: String,
     rights: String,
@@ -76,12 +79,13 @@ pub(crate) struct BookDetails {
 }
 
 impl BookDetails {
-    pub(crate) fn open(publication: &Publication) -> Self {
+    pub(crate) fn open(publication: &Publication, region: Region) -> Self {
         Self {
+            region,
             publisher: publication.publisher.clone(),
             isbn: publication.isbn.clone(),
             ebook_isbn: publication.ebook_isbn.clone(),
-            published: publication.published.clone(),
+            published: dates::part_in_field(region, &publication.published),
             subjects: publication.subjects.join(", "),
             rights: publication.rights.clone(),
             description: Content::with_text(&publication.description),
@@ -115,7 +119,7 @@ impl BookDetails {
             publisher: trimmed(&self.publisher),
             isbn: trimmed(&self.isbn),
             ebook_isbn: trimmed(&self.ebook_isbn),
-            published: trimmed(&self.published),
+            published: dates::read_part(self.region, &self.published),
             subjects: self
                 .subjects
                 .split([',', ';'])
@@ -143,8 +147,12 @@ impl BookDetails {
             let found = problems
                 .iter()
                 .find(|problem| field_of(**problem) == field)
-                .map(|problem| problem_id(*problem));
-            found.map(|id| localizer.text(id))
+                .copied();
+            found.map(|problem| {
+                problem_words(problem, localizer, |date| {
+                    dates::part_in_field(self.region, date)
+                })
+            })
         };
         let line = |field, value| line(field, value, problem(field), localizer);
         let description = labelled(
@@ -210,6 +218,7 @@ fn line<'a>(
     problem: Option<String>,
     localizer: &Localizer,
 ) -> Element<'a, Message> {
+    let date = dates::part_in_field(localizer.region(), "2027-12-24");
     let (label, placeholder, hint) = match field {
         Field::Publisher => ("book-details-publisher", "", None),
         Field::Isbn => (
@@ -224,7 +233,7 @@ fn line<'a>(
         ),
         Field::Published => (
             "book-details-published",
-            "2027-03-01",
+            date.as_str(),
             Some("book-details-published-hint"),
         ),
         Field::Subjects => (
@@ -290,13 +299,21 @@ fn field_of(problem: PublicationProblem) -> Field {
     }
 }
 
-/// The identifier of the text about a problem.
-pub(crate) fn problem_id(problem: PublicationProblem) -> &'static str {
-    match problem {
+/// The text about a problem. A date has a different form in the dialog than in a file.
+pub(crate) fn problem_words(
+    problem: PublicationProblem,
+    localizer: &Localizer,
+    form: impl Fn(&str) -> String,
+) -> String {
+    let mut args = FluentArgs::new();
+    args.set("month", form("2027-12"));
+    args.set("day", form("2027-12-24"));
+    let id = match problem {
         PublicationProblem::Isbn | PublicationProblem::EbookIsbn => "book-details-problem-isbn",
         PublicationProblem::SameIsbn => "book-details-problem-same",
         PublicationProblem::Published => "book-details-problem-date",
-    }
+    };
+    localizer.format(id, &args)
 }
 
 #[cfg(test)]
@@ -307,6 +324,10 @@ mod tests {
 
     use super::*;
     use crate::chrome::fits_smallest_window;
+
+    fn open(publication: &Publication) -> BookDetails {
+        BookDetails::open(publication, Localizer::english().region())
+    }
 
     fn set(details: &mut BookDetails, field: Field, text: &str) {
         details.update(Message::Set(field, text.to_owned()));
@@ -328,12 +349,12 @@ mod tests {
 
     #[test]
     fn the_fields_give_the_details_of_the_book() {
-        let mut details = BookDetails::open(&Publication::default());
+        let mut details = open(&Publication::default());
         for (field, text) in [
             (Field::Publisher, " Field Press "),
             (Field::Isbn, "978-0-306-40615-7"),
             (Field::EbookIsbn, "978-3-16-148410-0"),
-            (Field::Published, "2027-03"),
+            (Field::Published, "3/2027"),
             (Field::Subjects, "Printing, Paper; , Ink"),
             (Field::Rights, "© 2027 Ann Field"),
         ] {
@@ -345,15 +366,17 @@ mod tests {
         let publication = details.finished().unwrap();
 
         assert_eq!(publication.publisher, "Field Press");
+        assert_eq!(publication.published, "2027-03");
         assert_eq!(publication.subjects, ["Printing", "Paper", "Ink"]);
         assert_eq!(publication.description, "A handbook.");
-        let again = BookDetails::open(&publication);
+        let again = open(&publication);
+        assert_eq!(again.published, "03/2027");
         assert_eq!(again.finished(), Some(publication));
     }
 
     #[test]
     fn a_wrong_value_shows_its_problem_and_stops_the_save() {
-        let mut details = BookDetails::open(&Publication::default());
+        let mut details = open(&Publication::default());
         set(&mut details, Field::Isbn, "978-0-306-40615-8");
         assert!(shows(
             &details,
@@ -372,13 +395,13 @@ mod tests {
         set(&mut details, Field::Published, "soon");
         assert!(shows(
             &details,
-            "Write the date as 2027, 2027-03, or 2027-03-01."
+            "Write the date as 2027, 12/2027, or 12/24/2027."
         ));
     }
 
     #[test]
     fn a_failed_save_keeps_the_dialog_with_the_reason() {
-        let mut details = BookDetails::open(&Publication::default());
+        let mut details = open(&Publication::default());
 
         details.refuse("The disk is full.".to_owned());
 
@@ -388,7 +411,7 @@ mod tests {
     #[test]
     fn the_smallest_window_shows_the_buttons() {
         let localizer = Localizer::english();
-        let mut details = BookDetails::open(&Publication::default());
+        let mut details = open(&Publication::default());
         details.refuse("The disk is full.".to_owned());
 
         for words in ["The disk is full.", "Cancel", "Save"] {
@@ -405,7 +428,7 @@ mod tests {
             let mut ui = simulator(details.view(&localizer));
             ui.find("Rights").unwrap().bounds()
         };
-        let mut details = BookDetails::open(&Publication::default());
+        let mut details = open(&Publication::default());
         let before = place(&details);
 
         for (field, text) in [

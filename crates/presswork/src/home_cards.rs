@@ -430,7 +430,7 @@ mod tests {
         let mut ui = simulator(shown(Some(&assigned), 0, false));
 
         assert!(ui.find("Field Notes").is_ok());
-        assert!(ui.find("Late · 28 December").is_ok());
+        assert!(ui.find("Late · December 28").is_ok());
         ui.click("Proof the cover").unwrap();
 
         assert!(matches!(

@@ -8,12 +8,14 @@
 pub mod dates;
 mod fold;
 pub mod numbers;
+mod region;
 
 use std::rc::Rc;
 
 pub use fluent_bundle::FluentArgs;
 use fluent_bundle::{FluentBundle, FluentResource};
 pub use fold::fold;
+pub use region::Region;
 use unic_langid::{LanguageIdentifier, langid};
 
 const FORMATS: Texts = Texts {
@@ -82,6 +84,7 @@ type Bundle = Rc<FluentBundle<FluentResource>>;
 #[derive(Clone)]
 pub struct Localizer {
     language: Language,
+    region: Region,
     bundle: Bundle,
     /// Has the text for a message that the language does not have.
     english: Option<Bundle>,
@@ -92,14 +95,27 @@ impl Localizer {
     pub fn new(language: Language, texts: Texts) -> Self {
         Self {
             language,
+            region: Region::of_language(language),
             bundle: bundle(language, texts),
             english: (language != Language::English).then(|| bundle(Language::English, texts)),
         }
     }
 
+    /// Writes dates and times as this country does. Without a country, nothing changes.
+    #[must_use]
+    pub fn in_region(mut self, region: Option<Region>) -> Self {
+        self.region = region.unwrap_or(self.region);
+        self
+    }
+
     #[must_use]
     pub fn language(&self) -> Language {
         self.language
+    }
+
+    #[must_use]
+    pub fn region(&self) -> Region {
+        self.region
     }
 
     #[must_use]

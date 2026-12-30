@@ -746,7 +746,7 @@ mod tests {
         for words in [
             "The paper of the press.",
             "By Ann and Bob",
-            "Published by Ann Lee on 4 March 2001",
+            "Published by Ann Lee on March 4, 2001",
         ] {
             assert!(shows(&view, words), "{words} does not show");
         }

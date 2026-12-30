@@ -5,6 +5,7 @@ use iced::widget::{button, column, container, row};
 use iced::{Element, Fill, Task};
 use jiff::civil::Date;
 use presswork_api::{Project, ProjectStage, Stage, StageChange};
+use presswork_i18n::dates;
 use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::scrollable;
@@ -12,6 +13,7 @@ use presswork_ui::widget::{pick_list, text, text_input};
 use presswork_ui::{font, font_size, line_height, space as gap};
 use uuid::Uuid;
 
+use crate::date_field::{DateText, with_example};
 use crate::i18n::{FluentArgs, Localizer};
 use crate::server_dialog::{Connection, Problem, problem, problem_text};
 
@@ -44,7 +46,7 @@ pub(crate) enum Message {
         Result<(Vec<Project>, Vec<ProjectStage>), Problem>,
     ),
     SetStage(Uuid, Stage),
-    Due(Uuid, String),
+    Due(Uuid, DateText),
     SaveDue(Uuid),
     Saved(Uuid, Result<ProjectStage, Problem>),
     Open(Uuid),
@@ -55,7 +57,7 @@ struct Book {
     project: Project,
     stage: Stage,
     due: Option<Date>,
-    due_text: String,
+    due_text: DateText,
 }
 
 #[derive(Debug, Default)]
@@ -153,7 +155,7 @@ impl Books {
                 if let Some(book) = self.find_mut(id) {
                     book.stage = saved.stage;
                     book.due = saved.due_date;
-                    book.due_text = date_text(saved.due_date);
+                    book.due_text = DateText::Date(saved.due_date);
                 }
             }
             Message::Saved(_, Err(problem)) => self.problem = Some(problem),
@@ -173,12 +175,7 @@ impl Books {
         let Some(book) = self.find_mut(id) else {
             return Task::none();
         };
-        let text = book.due_text.trim();
-        let due = if text.is_empty() {
-            None
-        } else if let Ok(date) = text.parse::<Date>() {
-            Some(date)
-        } else {
+        let Ok(due) = book.due_text.date() else {
             self.wrong_date = true;
             return Task::none();
         };
@@ -200,7 +197,7 @@ impl Books {
         .spacing(gap::M);
         if self.wrong_date {
             content = content.push(
-                text(localizer.text("books-date-problem"))
+                text(with_example(localizer, "books-date-problem"))
                     .size(font_size::SMALL)
                     .style(style::tone(Tone::Danger)),
             );
@@ -263,6 +260,7 @@ impl Books {
 
     fn card<'a>(&self, book: &'a Book, localizer: &Localizer) -> Element<'a, Message> {
         let id = book.project.id;
+        let region = localizer.region();
         let choices: Vec<Choice> = Stage::ALL
             .into_iter()
             .map(|stage| Choice {
@@ -286,17 +284,20 @@ impl Books {
             .text_size(font_size::SMALL)
             .style(style::choice)
             .menu_style(style::choices),
-            text_input(&localizer.text("books-date-hint"), &book.due_text)
-                .on_input(move |text| Message::Due(id, text))
-                .on_submit(Message::SaveDue(id))
-                .size(font_size::SMALL)
-                .style(style::field),
+            text_input(
+                &with_example(localizer, "books-date-hint"),
+                &book.due_text.text(region)
+            )
+            .on_input(move |text| Message::Due(id, DateText::typed(region, text)))
+            .on_submit(Message::SaveDue(id))
+            .size(font_size::SMALL)
+            .style(style::field),
         ]
         .spacing(gap::XS);
         if let Some(due) = book.due {
             let late = due < self.today && book.stage != Stage::Published;
             let mut args = FluentArgs::new();
-            args.set("date", due.to_string());
+            args.set("date", dates::day(localizer, due, self.today));
             let line = if late {
                 text(localizer.format("books-late", &args)).style(style::tone(Tone::Danger))
             } else {
@@ -329,15 +330,11 @@ fn books(projects: Vec<Project>, stages: &[ProjectStage]) -> Vec<Book> {
             Book {
                 stage: stage.map_or_default(|stage| stage.stage),
                 due,
-                due_text: date_text(due),
+                due_text: DateText::Date(due),
                 project,
             }
         })
         .collect()
-}
-
-fn date_text(date: Option<Date>) -> String {
-    date.map_or_default(|date| date.to_string())
 }
 
 #[cfg(test)]
@@ -394,6 +391,10 @@ mod tests {
         Localizer::english()
     }
 
+    fn typed(text: &str) -> DateText {
+        DateText::typed(localizer().region(), text.to_owned())
+    }
+
     #[test]
     fn each_text_of_the_books_is_in_the_english_messages() {
         let localizer = localizer();
@@ -410,7 +411,7 @@ mod tests {
 
         assert_eq!(all[0].stage, Stage::Proofs);
         assert_eq!(all[1].stage, Stage::Manuscript);
-        assert_eq!(all[0].due_text, "2026-11-30");
+        assert_eq!(all[0].due_text, DateText::Date(Some(date(2026, 11, 30))));
         assert_eq!(books.organization(), Some(PRESS));
     }
 
@@ -423,7 +424,7 @@ mod tests {
         assert!(ui.find("Proofs (1)").is_ok());
         assert!(ui.find("Manuscript (1)").is_ok());
         assert!(ui.find("Published (0)").is_ok());
-        assert!(ui.find("Late: 2026-11-30").is_ok());
+        assert!(ui.find("Late: November 30").is_ok());
         ui.click("Atlas").unwrap();
         assert!(matches!(
             ui.into_messages().next(),
@@ -437,7 +438,7 @@ mod tests {
         let connection = connection();
 
         let _ = books.update(Message::SetStage(NOTES, Stage::Editing), &connection);
-        let _ = books.update(Message::Due(NOTES, "2027-02-01".to_owned()), &connection);
+        let _ = books.update(Message::Due(NOTES, typed("2/1/2027")), &connection);
         let _ = books.update(Message::SaveDue(NOTES), &connection);
 
         let notes = &books.list.as_ref().unwrap()[1];
@@ -452,7 +453,7 @@ mod tests {
         let mut books = loaded();
         let connection = connection();
 
-        let _ = books.update(Message::Due(ATLAS, "soon".to_owned()), &connection);
+        let _ = books.update(Message::Due(ATLAS, typed("soon")), &connection);
         let _ = books.update(Message::SaveDue(ATLAS), &connection);
 
         assert_eq!(
@@ -462,7 +463,7 @@ mod tests {
         let localizer = localizer();
         assert!(
             simulator(books.view(&localizer))
-                .find("Write the date as year-month-day, for example 2027-03-01.")
+                .find("Write the date as MM/DD/YYYY, for example 12/24/2026.")
                 .is_ok()
         );
     }

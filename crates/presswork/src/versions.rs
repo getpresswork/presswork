@@ -348,7 +348,7 @@ impl Versions {
             rows =
                 rows.push(
                     button(
-                        row![text(dates::time(*version, &TimeZone::system()))]
+                        row![text(dates::time(localizer, *version, &TimeZone::system()))]
                             .push(self.difference(*version, localizer).map(|words| {
                                 text(words).size(font_size::SMALL).style(style::muted)
                             }))

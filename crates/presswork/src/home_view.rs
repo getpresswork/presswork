@@ -821,8 +821,8 @@ mod tests {
             |opened: &str| opened_text(&localizer, opened.parse().unwrap(), now, &TimeZone::UTC);
 
         assert_eq!(shown("2026-12-21T08:00:00Z"), "Opened today");
-        assert_eq!(shown("2026-12-04T08:00:00Z"), "Opened 4 December");
-        assert_eq!(shown("2025-12-04T08:00:00Z"), "Opened 4 December 2025");
+        assert_eq!(shown("2026-12-04T08:00:00Z"), "Opened December 4");
+        assert_eq!(shown("2025-12-04T08:00:00Z"), "Opened December 4, 2025");
     }
 
     #[test]
@@ -921,7 +921,7 @@ mod tests {
             "12 of 20 tasks",
             "3 tickets",
             "Proof the cover",
-            "Late · 28 December",
+            "Late · December 28",
         ] {
             assert!(ui.find(words).is_ok(), "{words}");
         }
@@ -935,12 +935,12 @@ mod tests {
         book.next_task = None;
         let mut ui = simulator(row(&shelves[1], &Status::Known(&book)));
 
-        assert!(ui.find("Due 15 January 2027").is_ok());
+        assert!(ui.find("Due January 15, 2027").is_ok());
         drop(ui);
 
         book.stage = Stage::Published;
         let mut ui = simulator(row(&shelves[1], &Status::Known(&book)));
-        assert!(ui.find("Due 15 January 2027").is_err());
+        assert!(ui.find("Due January 15, 2027").is_err());
     }
 
     #[test]

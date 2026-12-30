@@ -363,7 +363,7 @@ mod tests {
 
         assert_eq!(
             card_text(7, &card, date(2026, 12, 21), &localizer),
-            "#7 · Task · In progress\nProof the cover\nDue 1 December"
+            "#7 · Task · In progress\nProof the cover\nDue December 1"
         );
     }
 

@@ -15,7 +15,10 @@ impl App {
         let Some(project) = &self.project else {
             return self.tell("book-details-needs-project");
         };
-        self.dialogs.details = Some(BookDetails::open(&project.manifest().publication));
+        self.dialogs.details = Some(BookDetails::open(
+            &project.manifest().publication,
+            self.localizer.region(),
+        ));
         operation::focus(PUBLISHER_INPUT)
     }
 

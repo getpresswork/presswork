@@ -1,7 +1,7 @@
 use std::ops::RangeInclusive;
 use std::path::PathBuf;
 
-use presswork_i18n::Language;
+use presswork_i18n::{Language, Region};
 use presswork_project::{read_kept, write_kept};
 use presswork_ui::theme::{Mode, Scheme};
 use serde::{Deserialize, Serialize};
@@ -191,6 +191,7 @@ impl Appearance {
 
     pub(crate) fn localizer(&self) -> Localizer {
         Localizer::new(self.language.unwrap_or_else(Language::of_system))
+            .in_region(Region::of_system())
     }
 
     pub(crate) fn scale(&self) -> Scale {

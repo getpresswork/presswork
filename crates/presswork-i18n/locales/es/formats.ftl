@@ -1,7 +1,19 @@
-date-day = { $day } de { $month }
-date-day-of-year = { $day } de { $month } de { $year }
+# Spanish writes the day first in each country.
+date-day = { $first ->
+   *[day] { $day } de { $month }
+}
+date-day-of-year = { $first ->
+   *[day] { $day } de { $month } de { $year }
+}
 date-month-of-year = { $month } de { $year }
 date-and-time = { $date }, { $time }
+date-form = { $first ->
+    [month] MM/DD/AAAA
+    [year] AAAA-MM-DD
+   *[day] DD/MM/AAAA
+}
+time-morning = { $time }{ "\u00A0" }a.{ "\u00A0" }m.
+time-afternoon = { $time }{ "\u00A0" }p.{ "\u00A0" }m.
 
 month-1 = enero
 month-2 = febrero

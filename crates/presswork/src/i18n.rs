@@ -1,7 +1,7 @@
 use std::ops::Deref;
 
 use presswork_i18n::Texts;
-pub(crate) use presswork_i18n::{FluentArgs, Language};
+pub(crate) use presswork_i18n::{FluentArgs, Language, Region};
 
 const TEXTS: Texts = Texts {
     english: include_str!("../locales/en-US/presswork.ftl"),
@@ -15,6 +15,10 @@ pub(crate) struct Localizer(presswork_i18n::Localizer);
 impl Localizer {
     pub(crate) fn new(language: Language) -> Self {
         Self(presswork_i18n::Localizer::new(language, TEXTS))
+    }
+
+    pub(crate) fn in_region(self, region: Option<Region>) -> Self {
+        Self(self.0.in_region(region))
     }
 
     pub(crate) fn english() -> Self {

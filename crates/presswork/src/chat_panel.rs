@@ -571,7 +571,7 @@ fn sent_text(
 ) -> String {
     let day = |time: jiff::Timestamp| time.to_zoned_datetime(zone.clone()).date();
     if day(sent) == day(now) {
-        dates::time(sent, zone)
+        dates::time(localizer, sent, zone)
     } else {
         dates::day_and_time(localizer, sent, now, zone)
     }
@@ -718,9 +718,12 @@ mod tests {
             )
         };
 
-        assert_eq!(shown("2026-12-21T09:33:00Z"), "09:33");
-        assert_eq!(shown("2026-12-20T09:33:00Z"), "20 December, 09:33");
-        assert_eq!(shown("2025-12-21T09:33:00Z"), "21 December 2025, 09:33");
+        assert_eq!(shown("2026-12-21T09:33:00Z"), "9:33\u{a0}AM");
+        assert_eq!(shown("2026-12-20T09:33:00Z"), "December 20, 9:33\u{a0}AM");
+        assert_eq!(
+            shown("2025-12-21T09:33:00Z"),
+            "December 21, 2025, 9:33\u{a0}AM"
+        );
     }
 
     #[test]

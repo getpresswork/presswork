@@ -1,7 +1,20 @@
-date-day = { $day } { $month }
-date-day-of-year = { $day } { $month } { $year }
+date-day = { $first ->
+    [month] { $month } { $day }
+   *[day] { $day } { $month }
+}
+date-day-of-year = { $first ->
+    [month] { $month } { $day }, { $year }
+   *[day] { $day } { $month } { $year }
+}
 date-month-of-year = { $month } { $year }
 date-and-time = { $date }, { $time }
+date-form = { $first ->
+    [month] MM/DD/YYYY
+    [year] YYYY-MM-DD
+   *[day] DD/MM/YYYY
+}
+time-morning = { $time }{ "\u00A0" }AM
+time-afternoon = { $time }{ "\u00A0" }PM
 
 month-1 = January
 month-2 = February

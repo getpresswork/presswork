@@ -5,6 +5,7 @@ use iced::widget::{button, column, container, row, space};
 use iced::{Element, Fill};
 use jiff::civil::Date;
 use presswork_api::{NewTask, TaskTemplate, TemplateStep};
+use presswork_i18n::dates;
 use presswork_project::Template;
 use presswork_ui::control::WithKeys as _;
 use presswork_ui::style::{self, Tone};
@@ -13,6 +14,7 @@ use presswork_ui::widget::{pick_list, text, text_input};
 use presswork_ui::{font, font_size, line_height, size, space as gap};
 use uuid::Uuid;
 
+use crate::date_field::{DateText, NotADate};
 use crate::files::folder_text;
 use crate::i18n::{FluentArgs, Localizer};
 use crate::task_plan::{self, Ready};
@@ -70,7 +72,7 @@ pub(crate) enum Message {
     Place(Place),
     Name(String),
     Plan(Plan),
-    Publication(String),
+    Publication(DateText),
     /// The templates of an organization. Without an answer, only the ones of Presswork show.
     PlansLoaded(Uuid, Vec<TaskTemplate>),
     SelectFolder,
@@ -92,7 +94,7 @@ pub(crate) struct NewProject {
     organization: Option<Uuid>,
     plan: Option<Plan>,
     own_plans: Option<(Uuid, Vec<TaskTemplate>)>,
-    publication: String,
+    publication: DateText,
     busy: bool,
     problem: Option<String>,
 }
@@ -185,10 +187,10 @@ impl NewProject {
     }
 
     /// Nothing without tasks or without a date, and an error if the text is not a date.
-    fn publication(&self) -> Result<Option<Date>, ()> {
-        match (&self.plan, self.publication.trim()) {
-            (None, _) | (_, "") => Ok(None),
-            (Some(_), typed) => typed.parse().map(Some).map_err(drop),
+    fn publication(&self) -> Result<Option<Date>, NotADate> {
+        match self.plan {
+            Some(_) => self.publication.date(),
+            None => Ok(None),
         }
     }
 
@@ -365,12 +367,13 @@ impl NewProject {
         .spacing(gap::XS)
         .width(Fill);
         // The field stays in its place without tasks, so the buttons below do not move.
-        let mut field = text_input("2027-05-14", &self.publication)
+        let region = localizer.region();
+        let mut field = text_input(&dates::form(localizer), &self.publication.text(region))
             .on_submit(Message::Make)
             .padding([gap::XS + gap::XXS, gap::S])
             .style(style::field_or_error(self.publication().is_ok()));
         if self.plan.is_some() {
-            field = field.on_input(Message::Publication);
+            field = field.on_input(move |text| Message::Publication(DateText::typed(region, text)));
         }
         let publication = column![label(localizer, "templates-publication"), field]
             .spacing(gap::XS)
@@ -539,7 +542,7 @@ mod tests {
         assert_eq!(dialog.tasks(), []);
 
         dialog.update(&Message::Plan(plan(&dialog, "Book")));
-        dialog.update(&Message::Publication("2027-05-14".to_owned()));
+        dialog.update(&Message::Publication(typed("5/14/2027")));
 
         let tasks = dialog.tasks();
         assert!(tasks.len() > 5);
@@ -552,18 +555,22 @@ mod tests {
         assert_eq!(dialog.tasks(), []);
     }
 
+    fn typed(text: &str) -> DateText {
+        DateText::typed(Localizer::english().region(), text.to_owned())
+    }
+
     #[test]
     fn a_wrong_publication_date_stops_the_dialog_only_with_tasks() {
         let mut dialog = NewProject::new(press());
         on_server(&mut dialog, PRESS);
         dialog.update(&Message::Name("Atlas".to_owned()));
-        dialog.update(&Message::Publication("in May".to_owned()));
+        dialog.update(&Message::Publication(typed("in May")));
         assert!(dialog.is_ready());
 
         dialog.update(&Message::Plan(plan(&dialog, "Book")));
         assert!(!dialog.is_ready());
 
-        dialog.update(&Message::Publication(String::new()));
+        dialog.update(&Message::Publication(typed("")));
         assert!(dialog.is_ready());
         assert!(dialog.tasks().iter().all(|task| task.due_date.is_none()));
     }

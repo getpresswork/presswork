@@ -368,7 +368,7 @@ fn problem_text(problem: &ManifestProblemKind, localizer: &Localizer) -> String 
         }
         ManifestProblemKind::Profile(problem) => localizer.text(export_form::problem_id(*problem)),
         ManifestProblemKind::Publication(problem) => {
-            localizer.text(book_details::problem_id(*problem))
+            book_details::problem_words(*problem, localizer, str::to_owned)
         }
     }
 }

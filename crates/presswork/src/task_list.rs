@@ -20,6 +20,7 @@ use presswork_ui::{font, font_size, line_height, space as gap};
 use uuid::Uuid;
 
 use crate::admin_panel::{Choice, choose};
+use crate::date_field::{DateText, with_example};
 use crate::i18n::{FluentArgs, Localizer};
 use crate::linked_text::{TextLink, linked_text};
 use crate::mentions;
@@ -49,7 +50,7 @@ const ASSIGNEE_WIDTH: f32 = 88.0;
 const DUE_WIDTH: f32 = 148.0;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 42] = [
+pub(crate) const TEXT_IDS: [&str; 41] = [
     "tasks-templates",
     "tasks-start-template",
     "tasks-change-text",
@@ -89,7 +90,6 @@ pub(crate) const TEXT_IDS: [&str; 42] = [
     "tasks-nobody",
     "tasks-state",
     "tasks-due",
-    "tasks-due-placeholder",
     "tasks-due-set",
     "tasks-due-invalid",
 ];
@@ -102,7 +102,7 @@ pub(crate) enum Message {
     Edit(Uuid),
     Assign(Uuid, Option<Uuid>),
     SetState(Uuid, TaskState),
-    DueDraft(String),
+    DueDraft(DateText),
     SetDue,
     SetDueTo(Option<Date>),
     Changed(Result<ProjectTask, Problem>),
@@ -165,7 +165,7 @@ pub(crate) struct TaskList {
     draft: String,
     editing: Option<Uuid>,
     wanted: Option<Uuid>,
-    due_draft: String,
+    due_draft: DateText,
     due_invalid: bool,
     problem: Option<Problem>,
     comments: Comments,
@@ -200,7 +200,7 @@ impl TaskList {
             draft: String::new(),
             editing: None,
             wanted: None,
-            due_draft: String::new(),
+            due_draft: DateText::default(),
             due_invalid: false,
             problem: None,
             comments: Comments::default(),
@@ -305,7 +305,7 @@ impl TaskList {
             }
             Message::SetDue => return self.set_due(connection),
             Message::SetDueTo(date) => {
-                self.due_draft = date.map_or_default(|date| date.to_string());
+                self.due_draft = DateText::Date(date);
                 return self.set_due(connection);
             }
             Message::Changed(Ok(task)) => {
@@ -491,10 +491,7 @@ impl TaskList {
             self.comments = Comments::Loading;
             self.comment_draft.clear();
         }
-        self.due_draft = self
-            .task(id)
-            .and_then(|task| task.due_date)
-            .map_or_default(|date| date.to_string());
+        self.due_draft = DateText::Date(self.task(id).and_then(|task| task.due_date));
         self.due_invalid = false;
         self.editing = Some(id);
         self.load_comments(connection)
@@ -615,15 +612,11 @@ impl TaskList {
         let Some(id) = self.editing else {
             return Task::none();
         };
-        let typed = self.due_draft.trim();
-        let due_date = if typed.is_empty() {
-            Patch::Clear
-        } else if let Ok(date) = typed.parse::<Date>() {
-            Patch::Set(date)
-        } else {
+        let Ok(due) = self.due_draft.date() else {
             self.due_invalid = true;
             return Task::none();
         };
+        let due_date = due.map_or(Patch::Clear, Patch::Set);
         let change = TaskChange {
             due_date,
             ..TaskChange::default()
@@ -993,7 +986,7 @@ impl TaskList {
         let mut details = column![fields].spacing(gap::S);
         if self.due_invalid {
             details = details.push(
-                text(localizer.text("tasks-due-invalid"))
+                text(with_example(localizer, "tasks-due-invalid"))
                     .size(font_size::SMALL)
                     .style(style::tone(Tone::Danger)),
             );
@@ -1044,9 +1037,10 @@ impl TaskList {
     }
 
     fn due_field<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
+        let region = localizer.region();
         let typed = row![
-            text_input(&localizer.text("tasks-due-placeholder"), &self.due_draft)
-                .on_input(Message::DueDraft)
+            text_input(&dates::form(localizer), &self.due_draft.text(region))
+                .on_input(move |text| Message::DueDraft(DateText::typed(region, text)))
                 .on_submit(Message::SetDue)
                 .size(font_size::SMALL)
                 .width(DATE_WIDTH)
@@ -1193,7 +1187,7 @@ mod tests {
     use iced::widget::text_editor;
     use iced_test::simulator;
     use jiff::Timestamp;
-    use jiff::civil::date;
+    use jiff::civil::{Weekday, date};
     use presswork_api::{Task as ProjectTask, TaskState};
     use presswork_client::Api;
     use uuid::Uuid;
@@ -1287,7 +1281,7 @@ mod tests {
             "Tasks · Field Notes",
             "Proof the cover",
             "Order the paper",
-            "Due 23 November",
+            "Due November 23",
             "Done",
         ] {
             assert!(shows(&list, words), "{words} is not in the list");
@@ -1327,11 +1321,11 @@ mod tests {
     fn a_late_task_shows_it_and_a_done_task_does_not() {
         let mut list = loaded();
         list.today = date(2026, 11, 24);
-        assert!(shows(&list, "Late · 23 November"));
+        assert!(shows(&list, "Late · November 23"));
 
         let _ = list.update(Message::Toggle(COVER), &connection());
 
-        assert!(!shows(&list, "Late · 23 November"));
+        assert!(!shows(&list, "Late · November 23"));
     }
 
     #[test]
@@ -1655,7 +1649,7 @@ mod tests {
         );
 
         assert!(shows(&list, "Assign to"));
-        assert_eq!(list.due_draft, "2026-11-23");
+        assert_eq!(list.due_draft, DateText::Date(Some(date(2026, 11, 23))));
     }
 
     fn comment(id: u128, author: &str, words: &str) -> Comment {
@@ -2264,13 +2258,15 @@ mod tests {
     }
 
     #[test]
-    fn a_month_starts_on_a_monday_and_has_all_its_days() {
-        for (month, count, first) in [
-            (date(2026, 11, 1), 6, date(2026, 10, 26)),
-            (date(2026, 12, 1), 5, date(2026, 11, 30)),
-            (date(2027, 2, 1), 4, date(2027, 2, 1)),
+    fn a_month_starts_on_the_first_day_of_a_week_and_has_all_its_days() {
+        for (month, first_weekday, count, first) in [
+            (date(2026, 11, 1), Weekday::Monday, 6, date(2026, 10, 26)),
+            (date(2026, 12, 1), Weekday::Monday, 5, date(2026, 11, 30)),
+            (date(2027, 2, 1), Weekday::Monday, 4, date(2027, 2, 1)),
+            (date(2026, 11, 1), Weekday::Sunday, 5, date(2026, 11, 1)),
+            (date(2026, 12, 1), Weekday::Sunday, 5, date(2026, 11, 29)),
         ] {
-            let weeks = board::weeks(month);
+            let weeks = board::weeks(month, first_weekday);
 
             assert_eq!(weeks.len(), count);
             assert_eq!(weeks[0][0], first);
@@ -2292,35 +2288,39 @@ mod tests {
         assert_eq!(list.state_of(COVER), Some(TaskState::Done));
     }
 
+    fn due(text: &str) -> DateText {
+        DateText::typed(Localizer::english().region(), text.to_owned())
+    }
+
     #[test]
     fn a_due_date_can_change_and_go_away() {
         let mut list = loaded();
         let _ = list.update(Message::Edit(COVER), &connection());
-        assert_eq!(list.due_draft, "2026-11-23");
+        assert_eq!(list.due_draft, DateText::Date(Some(date(2026, 11, 23))));
 
-        let _ = list.update(Message::DueDraft(" 2026-12-24 ".to_owned()), &connection());
+        let _ = list.update(Message::DueDraft(due(" 12/24/2026 ")), &connection());
         assert!(matches!(clicks(&list, "Set").as_slice(), [Message::SetDue]));
         let _ = list.update(Message::SetDue, &connection());
         assert_eq!(list.task(COVER).unwrap().due_date, Some(date(2026, 12, 24)));
 
-        let _ = list.update(Message::DueDraft(String::new()), &connection());
+        let _ = list.update(Message::DueDraft(due("")), &connection());
         let _ = list.update(Message::SetDue, &connection());
         assert_eq!(list.task(COVER).unwrap().due_date, None);
     }
 
     #[test]
-    fn a_date_that_is_not_valid_changes_nothing_and_tells_the_form() {
-        const INVALID: &str = "Write the date as year-month-day, for example 2026-12-24. \
+    fn a_date_that_is_not_valid_changes_nothing_and_shows_the_form() {
+        const INVALID: &str = "Write the date as MM/DD/YYYY, for example 12/24/2026. \
                                Leave the field empty to remove the date.";
         let mut list = loaded();
         let _ = list.update(Message::Edit(COVER), &connection());
 
-        let _ = list.update(Message::DueDraft("24 December".to_owned()), &connection());
+        let _ = list.update(Message::DueDraft(due("24 December")), &connection());
         let _ = list.update(Message::SetDue, &connection());
 
         assert!(shows(&list, INVALID));
         assert_eq!(list.task(COVER).unwrap().due_date, Some(date(2026, 11, 23)));
-        let _ = list.update(Message::DueDraft("2026-12-2".to_owned()), &connection());
+        let _ = list.update(Message::DueDraft(due("12/2")), &connection());
         assert!(!shows(&list, INVALID));
     }
 
@@ -2337,7 +2337,7 @@ mod tests {
         commented.comment_count = 2;
         list.changed(commented);
 
-        for words in ["#3", "2 comments", "In progress", "Due 23 November"] {
+        for words in ["#3", "2 comments", "In progress", "Due November 23"] {
             let messages = clicks(&list, words);
             assert!(
                 matches!(messages.as_slice(), [Message::Edit(COVER)]),
@@ -2348,7 +2348,7 @@ mod tests {
 
     #[test]
     fn a_long_title_leaves_the_date_on_its_line() {
-        const DATE: &str = "Due 23 November";
+        const DATE: &str = "Due November 23";
         let mut list = loaded();
         let before = bounds(&list, DATE);
         let long = "Proof the cover and the spine again ".repeat(12);

@@ -1,16 +1,19 @@
 use iced::widget::{column, container, row};
 use iced::{Element, Fill};
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
+use presswork_i18n::dates;
 use presswork_ui::icon::Icon;
+use presswork_ui::line::width_of;
 use presswork_ui::widget::scrollable;
 use presswork_ui::widget::text;
-use presswork_ui::{font_size, space as gap, style};
+use presswork_ui::{font, font_size, space as gap, style};
 
 use crate::i18n::Localizer;
 use crate::tool_header;
 
 const CLEAR: &str = "notifications-clear-button";
 const KEPT: usize = 100;
-const TIME_WIDTH: f32 = 48.0;
 
 #[cfg(test)]
 pub(crate) const TEXT_IDS: [&str; 4] = [
@@ -42,9 +45,8 @@ pub(crate) struct Notifications {
     unread: usize,
 }
 
-pub(crate) fn clock() -> String {
-    let now = jiff::ZonedDateTime::now();
-    format!("{:02}:{:02}", now.hour(), now.minute())
+pub(crate) fn clock(localizer: &Localizer) -> String {
+    dates::time(localizer, Timestamp::now(), &TimeZone::system())
 }
 
 impl Notifications {
@@ -134,12 +136,17 @@ impl Notifications {
                 .style(style::muted)
                 .into()
         } else {
+            let time_width = self
+                .entries
+                .iter()
+                .map(|entry| width_of(&entry.time, font_size::SMALL, font::UI).ceil())
+                .fold(0.0, f32::max);
             let rows = self.entries.iter().map(|entry| {
                 row![
                     text(entry.time.as_str())
                         .size(font_size::SMALL)
                         .style(style::muted)
-                        .width(TIME_WIDTH),
+                        .width(time_width),
                     text(entry.text.as_str()).size(font_size::SMALL),
                 ]
                 .spacing(gap::S)

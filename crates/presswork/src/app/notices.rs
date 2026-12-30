@@ -188,8 +188,9 @@ impl App {
     /// Puts a new notice into the list. The open list already shows it, so then
     /// no card is necessary.
     pub(super) fn list_notice(&mut self) {
-        self.notifications
-            .record(self.notice.as_deref(), notifications::clock);
+        self.notifications.record(self.notice.as_deref(), || {
+            notifications::clock(&self.localizer)
+        });
         if self.notifications.is_open() {
             self.notice = None;
         }
