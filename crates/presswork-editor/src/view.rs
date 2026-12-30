@@ -28,7 +28,7 @@ use crate::fold;
 use crate::highlight::{Highlighter, Language};
 use crate::hint::{self, Hint};
 use crate::layout::{LINE_HEIGHT, Layout, TEXT_SIZE, row_height};
-use crate::scroll_bar::{Grip, ScrollBar};
+use crate::scroll_bar::{self, Grip, ScrollBar};
 use crate::vim::{Vim, VimKey, VimMode};
 
 const COMMENT: &str = "//";
@@ -48,6 +48,7 @@ const MATCH_LINE: f32 = 1.0;
 const SELECTION_RADIUS: f32 = 2.0;
 const FOLD_ICON_SIZE: f32 = 12.0;
 const FOLD_MARK_GAP: f32 = 6.0;
+const LINE_NOTE_GAP: f32 = 16.0;
 const FOLD_MARK_WIDTH: f32 = 24.0;
 const FOLD_MARK_INSET: f32 = 3.0;
 const MARK_THICKNESS: f32 = 1.5;
@@ -107,6 +108,15 @@ pub struct EditorView<'a, Message> {
     vim: Option<&'a Vim>,
     on_vim: Option<Box<dyn Fn(VimKey) -> Message + 'a>>,
     has_line_numbers: bool,
+    line_notes: Vec<LineNote>,
+}
+
+/// Words after the end of a line that are not in the text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LineNote {
+    /// The first line is 0.
+    pub line: usize,
+    pub words: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -162,6 +172,7 @@ pub fn view<'a, Message>(
         vim: None,
         on_vim: None,
         has_line_numbers: true,
+        line_notes: Vec::new(),
     }
 }
 
@@ -182,6 +193,12 @@ impl<'a, Message> EditorView<'a, Message> {
     #[must_use]
     pub fn marks(mut self, marks: Vec<Mark>) -> Self {
         self.marks = marks;
+        self
+    }
+
+    #[must_use]
+    pub fn line_notes(mut self, notes: Vec<LineNote>) -> Self {
+        self.line_notes = notes;
         self
     }
 
@@ -919,6 +936,44 @@ impl<'a, Message> EditorView<'a, Message> {
                     Size::new(state.gutter, row_height()),
                 ),
             );
+        }
+    }
+
+    /// Writes each note after its line. A note that does not fit there is not shown.
+    fn draw_line_notes(
+        &self,
+        state: &State,
+        renderer: &mut Renderer,
+        bounds: Rectangle,
+        visible: &std::ops::Range<f32>,
+    ) {
+        if self.line_notes.is_empty() {
+            return;
+        }
+        let origin = state.origin(bounds);
+        let endless = Size::new(f32::INFINITY, f32::INFINITY);
+        for (index, line) in state.layout.visible(visible.clone()) {
+            let Some(note) = self.line_notes.iter().find(|note| note.line == index) else {
+                continue;
+            };
+            let end = state.layout.caret(Position::new(line.start + line.len));
+            let words =
+                |bounds| small_text(note.words.as_str(), font::UI, bounds, text::Wrapping::None);
+            let measured = <Renderer as text::Renderer>::Paragraph::with_text(words(endless));
+            let size = measured.min_bounds();
+            let corner = Point::new(
+                origin.x + end.x + LINE_NOTE_GAP,
+                origin.y + end.y + (end.height - size.height) / 2.0,
+            );
+            if corner.x + size.width < bounds.x + bounds.width - scroll_bar::LANE {
+                let words = words(Size::new(size.width.ceil(), size.height.ceil()));
+                renderer.fill_text(
+                    words.with_content(note.words.clone()),
+                    corner,
+                    self.colors.ink_muted,
+                    bounds,
+                );
+            }
         }
     }
 
@@ -2403,6 +2458,7 @@ impl<Message> Widget<Message, Theme, Renderer> for EditorView<'_, Message> {
                 self.draw_line_numbers(state, renderer, bounds, &visible);
                 self.draw_folds(state, renderer, bounds, &visible);
             }
+            self.draw_line_notes(state, renderer, bounds, &visible);
             self.draw_marks(state, renderer, origin, &visible);
             renderer.with_layer(bounds, |renderer| {
                 self.draw_suggestion_lines(state, renderer, origin, &visible);
@@ -3288,6 +3344,20 @@ mod tests {
         let added = shown.difference(&plain).count();
 
         assert!((3..30).contains(&added), "{added} rows");
+    }
+
+    #[test]
+    fn a_note_is_after_its_line_only_if_it_fits() {
+        load_fonts();
+        let editor = Editor::new("assert ink > 0\n");
+        let noted = |words: String| {
+            let note = LineNote { line: 0, words };
+            snapshot_pixels(view(&editor, &LIGHT, |action| action).line_notes(vec![note]))
+        };
+
+        let none = noted(String::new());
+        assert_ne!(noted("28.9 mm".to_owned()), none);
+        assert_eq!(noted("28.9 mm, ".repeat(200)), none);
     }
 
     fn marked_pixels(kind: MarkKind, color: iced::Color) -> usize {

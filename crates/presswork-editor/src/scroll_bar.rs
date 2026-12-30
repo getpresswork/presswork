@@ -2,7 +2,7 @@ use iced::{Point, Rectangle};
 use presswork_ui::{size, space};
 
 /// The width of the area that takes the pointer.
-const LANE: f32 = 14.0;
+pub(crate) const LANE: f32 = 14.0;
 const LEAST_HANDLE: f32 = 24.0;
 
 /// What the pointer does with the handle.

@@ -20,5 +20,5 @@ pub use editor::Editor;
 pub use example::example_spans;
 pub use highlight::{Highlighter, Language, Role, Style};
 pub use hint::{Hint, HintPart};
-pub use view::{EditorView, Mark, MarkKind, RemoteCursor, Tooltip, view};
+pub use view::{EditorView, LineNote, Mark, MarkKind, RemoteCursor, Tooltip, view};
 pub use vim::{Vim, VimEffect, VimKey, VimMode};
