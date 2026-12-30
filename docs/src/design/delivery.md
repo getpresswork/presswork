@@ -34,7 +34,7 @@ The templates are in the `packaging` folder. The scripts are in `.github/scripts
 - `package-linux.sh`, `package-macos.sh`, and `package-windows.ps1` make the packages in the `dist` folder.
 - `check-linux-packages.sh`, `check-macos-package.sh`, and `check-windows-package.ps1` install and remove the packages, and examine their files.
 
-A maintainer can start the build workflow by hand. It then makes all packages without a release.
+Three workflows make the packages: `build.yml` for Windows and Linux, `build-macos.yml` for macOS, and `server.yml` for the server. A maintainer can start each one by hand. It then makes its packages without a release.
 
 ## Fedora and AlmaLinux repository
 
@@ -62,7 +62,7 @@ The two checks also start Presswork in each container, with `check-start.sh`. Th
 
 The repository [`getpresswork/homebrew-tap`](https://github.com/getpresswork/homebrew-tap) has a cask for Presswork and a formula for `typst-pw` (D446). They install the files of the release: the DMG file on macOS, the AppImage on Linux, and the archives of `typst-pw`.
 
-- The workflow **Update** of the tap looks for a new release each three hours. The script `update.sh` writes the cask and the formula from templates, with the digests in the `SHA256SUMS` file of the release. Before 1.0.0, it takes the newest prerelease.
+- The workflow **Update** of the tap looks for a new release each three hours. The script `update.sh` writes the cask and the formula from templates, with the digests in the `SHA256SUMS` file of the release. Before 1.0.0, it takes the newest prerelease. It ignores a release that does not have its packages for macOS yet.
 - The workflow **Test** then installs, starts, and removes `typst-pw`, and installs and removes Presswork. It does this on macOS and Linux, for the two architectures.
 - The release workflow does not write to the tap, so Presswork needs no key for a different repository.
 
@@ -118,7 +118,10 @@ The release train makes a release every two weeks. A commit does not bump the ve
 4. The workflow sets the version in the root `Cargo.toml`, updates `Cargo.lock`, and writes `CHANGELOG.md`.
 5. It commits these files to `main` with the message `chore(release): <version>`. Then it makes a tag through the GitHub API, for example `v0.2.0`.
 6. It starts the release workflow for the tag.
-7. The release workflow builds the packages for all platforms. It makes a GitHub release with the packages, a SHA-256 checksum file, and the release notes.
+7. The release workflow builds the server and all packages at the same time. It publishes them in a fixed order (D497):
+   1. The server. The Fly server gets the new version before the release is public.
+   2. Windows and Linux. The workflow makes a GitHub release with these packages, a SHA-256 checksum file, and the release notes. It also starts the update of the repositories for Linux.
+   3. macOS. `add-to-release.sh` puts these packages and their checksums into the release.
 
 A maintainer can start the release train by hand, for example for an urgent correction. A dry run calculates the next version but changes nothing. A maintainer also starts the first beta release, the first release candidate, and the release itself by hand. Refer to [Prereleases](#prereleases).
 
@@ -167,7 +170,7 @@ The `.github/scripts/next-version.sh` script applies these rules. CI runs its te
 
 The desktop application has an updater that checks digital signatures:
 
-1. At start, the updater asks GitHub for the release list. It sends no other data.
+1. At start, the updater asks GitHub for the release list. It sends no other data. A release without a package for the platform does not count, because the packages for macOS come later than the others.
 2. If a newer release exists, the application shows the release notes.
 3. The updater downloads the package for the platform. It checks the Ed25519 digital signature and the SHA-256 checksum.
 4. The update installs when the application starts the next time.

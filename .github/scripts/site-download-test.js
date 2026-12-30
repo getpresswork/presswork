@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const path = require("node:path");
-const { assetUrl, newest, suggestion } = require(path.join(__dirname, "../../site/download.js"));
+const { assetUrl, newest, newestUrl, suggestion } = require(path.join(__dirname, "../../site/download.js"));
 
 const names = [
   "presswork-server-v0.4.0-x86_64-unknown-linux-gnu.tar.gz",
@@ -32,6 +32,22 @@ assert.equal(
   "a release with files counts, also when it is a pre-release",
 );
 assert.equal(newest([]), null);
+
+const withoutMac = assets.filter(({ name }) => !name.includes("apple")).map(({ name }) => ({
+  name: name.replace("v0.4.0", "v0.4.1"),
+  browser_download_url: name.replace("v0.4.0", "v0.4.1"),
+}));
+const releases = [{ tag_name: "v0.4.1", assets: withoutMac }, { tag_name: "v0.4.0", assets }];
+assert.equal(
+  newestUrl(releases, "x86_64-pc-windows-msvc.msi"),
+  "presswork-v0.4.1-x86_64-pc-windows-msvc.msi",
+);
+assert.equal(
+  newestUrl(releases, "aarch64-apple-darwin.dmg"),
+  "https://example.test/presswork-v0.4.0-aarch64-apple-darwin.dmg",
+  "until the new release has the files for macOS, the link goes to the release before",
+);
+assert.equal(newestUrl(releases, "aarch64-pc-windows-msvc.msi"), null);
 
 const windows = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36";
 const mac = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15";

@@ -37,6 +37,20 @@ jobs:
     needs: check
     if: needs.check.outputs.changed == 'true'
     uses: ./.github/workflows/build.yml
+    with:
+      label: nightly
+
+  macos:
+    needs: check
+    if: needs.check.outputs.changed == 'true'
+    uses: ./.github/workflows/build-macos.yml
+    with:
+      label: nightly
+
+  server:
+    needs: check
+    if: needs.check.outputs.changed == 'true'
+    uses: ./.github/workflows/server.yml
     permissions:
       contents: read
       packages: write
@@ -46,7 +60,7 @@ jobs:
 
   image:
     name: Publish the nightly server image
-    needs: build
+    needs: server
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -63,7 +77,7 @@ jobs:
 
   publish:
     name: Publish nightly build
-    needs: build
+    needs: [build, macos, server]
     runs-on: ubuntu-latest
     permissions:
       contents: write

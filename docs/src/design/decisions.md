@@ -5042,3 +5042,15 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Decision:** In a project on the server, the list **Project tasks** has the open tickets of the project between the open and the done tasks. A row has the columns of a task, and the file is in the place of the date. A click opens the ticket in its file, and the check box resolves it. The board and the calendar show only tasks.
 - **Reason:** A ticket is work for a person, and persons look for it in the list of tasks. The project owner did not find an assigned ticket there.
 - **Other options:** One object for tasks and tickets. A ticket belongs to a place in a file, and a task does not.
+
+## D497. The server gets a release first, and macOS last
+
+- **Status:** Accepted, 2026-12-30. **Origin:** Project owner (the order). Default (the details).
+- **Decision:**
+  - The server has its own workflow. The release workflow puts the new version on the Fly server as soon as the server is ready.
+  - The GitHub release becomes public after that, with the packages for Windows and Linux.
+  - The packages for macOS go into the release when they are ready. If they fail, the release stays.
+  - Until then, the download page has links to the packages for macOS of the release before. The update check of the application and the Homebrew tap ignore a release without packages for macOS.
+- **Reason:** The server got a new version only after all packages. The build for a Mac with an Intel processor needs 50 minutes, and GitHub frequently has no free Mac. The application of a new release then met a server without the new functions.
+- **Other options:** A release without packages for a Mac with an Intel processor. These persons then get no new version. A server that gets each commit of `main`. The server of a team then has functions that no release has.
+

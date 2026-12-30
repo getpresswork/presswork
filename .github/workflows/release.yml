@@ -8,19 +8,32 @@ on:
 permissions:
   contents: read
 
+# The server gets the new version first. Then the packages for Windows and Linux make the release,
+# and the packages for macOS go into it when they are ready.
 jobs:
-  build:
-    uses: ./.github/workflows/build.yml
+  server:
+    uses: ./.github/workflows/server.yml
     permissions:
       contents: read
       packages: write
     with:
       label: ${{ github.ref_name }}
       publish: ${{ startsWith(github.ref, 'refs/tags/v') }}
+
+  build:
+    uses: ./.github/workflows/build.yml
+    with:
+      label: ${{ github.ref_name }}
     secrets:
       AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
       AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
       AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+
+  macos:
+    uses: ./.github/workflows/build-macos.yml
+    with:
+      label: ${{ github.ref_name }}
+    secrets:
       MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
       MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
       APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
@@ -29,7 +42,7 @@ jobs:
 
   image:
     name: Publish the server image
-    needs: build
+    needs: server
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
@@ -92,7 +105,7 @@ jobs:
 
   publish:
     name: Publish release
-    needs: [build, notes]
+    needs: [build, deploy, notes]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
@@ -104,6 +117,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: dist
+          pattern: "{notes,presswork-*-gnu,presswork-*-msvc}"
           merge-multiple: true
       - name: Make the signed RPM and APT repositories
         if: env.RPM_SIGNING_KEY != ''
@@ -148,3 +162,20 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run pages.yml --repo "${GITHUB_REPOSITORY}" --ref main
+
+  publish-macos:
+    name: Add the packages for macOS
+    needs: [macos, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          pattern: presswork-*-apple-darwin
+          merge-multiple: true
+      - run: bash .github/scripts/add-to-release.sh "${GITHUB_REF_NAME}" dist

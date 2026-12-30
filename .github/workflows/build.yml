@@ -7,26 +7,12 @@ on:
         description: The label in the archive names, for example v0.2.0 or nightly.
         type: string
         required: true
-      publish:
-        description: Push the server images of the two architectures to GHCR.
-        type: boolean
-        default: false
     secrets:
       AZURE_TENANT_ID:
         required: false
       AZURE_CLIENT_ID:
         required: false
       AZURE_CLIENT_SECRET:
-        required: false
-      MACOS_CERTIFICATE:
-        required: false
-      MACOS_CERTIFICATE_PASSWORD:
-        required: false
-      APPLE_API_KEY:
-        required: false
-      APPLE_API_KEY_ID:
-        required: false
-      APPLE_API_ISSUER:
         required: false
   workflow_dispatch:
     inputs:
@@ -52,26 +38,17 @@ jobs:
             target: x86_64-pc-windows-msvc
           - os: windows-11-arm
             target: aarch64-pc-windows-msvc
-          - os: macos-latest
-            target: aarch64-apple-darwin
-          - os: macos-26-intel
-            target: x86_64-apple-darwin
           - os: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
           - os: ubuntu-22.04-arm
             target: aarch64-unknown-linux-gnu
     runs-on: ${{ matrix.os }}
-    permissions:
-      contents: read
-      packages: write
     outputs:
       windows-signing: ${{ secrets.AZURE_CLIENT_SECRET != '' && vars.AZURE_SIGNING_ENDPOINT != '' }}
     env:
       TARGET: ${{ matrix.target }}
       LABEL: ${{ inputs.label }}
       WINDOWS_SIGNING: ${{ matrix.os != 'windows-11-arm' && secrets.AZURE_CLIENT_SECRET != '' && vars.AZURE_SIGNING_ENDPOINT != '' }}
-      MACOS_SIGNING: ${{ secrets.MACOS_CERTIFICATE != '' }}
-      MACOS_NOTARY: ${{ secrets.MACOS_CERTIFICATE != '' && secrets.APPLE_API_KEY != '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: rustup toolchain install
@@ -80,7 +57,7 @@ jobs:
         with:
           key: ${{ matrix.target }}
       - name: Build Presswork
-        if: runner.os != 'Linux'
+        if: runner.os == 'Windows'
         run: cargo build --release --locked --package presswork --target ${{ matrix.target }}
       - name: Build Presswork for old and new distributions
         if: runner.os == 'Linux'
@@ -99,8 +76,7 @@ jobs:
           files: ${{ github.workspace }}\target\${{ matrix.target }}\release\presswork.exe
 
       - name: Package archive
-        if: runner.os != 'Windows'
-        shell: bash
+        if: runner.os == 'Linux'
         run: |
           set -euo pipefail
           name="presswork-${LABEL//\//-}-${TARGET}"
@@ -138,62 +114,6 @@ jobs:
       - name: Check the DEB packages on Ubuntu and Linux Mint
         if: runner.os == 'Linux'
         run: bash .github/scripts/check-apt-repository.sh dist "${VERSION}"
-
-      - name: Build the server
-        if: runner.os == 'Linux'
-        run: bash .github/scripts/cargo-linux.sh build --release --locked --package presswork-server --target ${{ matrix.target }}
-
-      - name: Make the server archive and image
-        if: runner.os == 'Linux'
-        run: |
-          set -euo pipefail
-          bash .github/scripts/package-server.sh "${TARGET}" "${LABEL}"
-          bash .github/scripts/check-server-archive.sh "${TARGET}" "${LABEL}" "${VERSION}"
-          bash .github/scripts/server-image.sh "${TARGET}" "${VERSION}" presswork-server:check
-          bash .github/scripts/check-server-image.sh presswork-server:check "${VERSION}"
-
-      - name: Check the server service
-        if: matrix.target == 'x86_64-unknown-linux-gnu'
-        run: bash .github/scripts/check-server-service.sh "${TARGET}" "${LABEL}" "${VERSION}"
-
-      - name: Push the server image
-        if: runner.os == 'Linux' && inputs.publish
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          echo "${GH_TOKEN}" | docker login ghcr.io --username "${GITHUB_ACTOR}" --password-stdin
-          bash .github/scripts/push-server-image.sh presswork-server:check "${TARGET}" "${LABEL}"
-
-      - name: Add the signing certificate
-        if: runner.os == 'macOS' && env.MACOS_SIGNING == 'true'
-        env:
-          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
-          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
-        run: bash .github/scripts/macos-keychain.sh
-
-      - name: Make the DMG file
-        if: runner.os == 'macOS'
-        run: bash .github/scripts/package-macos.sh "${TARGET}" "${LABEL}" "${VERSION}"
-
-      - name: Make the typst-pw archive
-        if: runner.os == 'macOS'
-        run: |
-          set -euo pipefail
-          bash .github/scripts/build-typst.sh "${TARGET}"
-          bash .github/scripts/package-typst.sh "${TARGET}" "${LABEL}" "${VERSION}"
-
-      - name: Notarize the DMG file
-        if: runner.os == 'macOS' && env.MACOS_NOTARY == 'true'
-        env:
-          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
-          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
-          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
-        run: bash .github/scripts/notarize-macos.sh "${TARGET}" "${LABEL}"
-
-      - name: Check the DMG file
-        if: runner.os == 'macOS'
-        run: bash .github/scripts/check-macos-package.sh "${TARGET}" "${LABEL}" "${VERSION}"
 
       - name: Download WiX
         if: runner.os == 'Windows'
@@ -233,7 +153,6 @@ jobs:
             dist/*.tar.gz
             dist/*.zip
             dist/*.msi
-            dist/*.dmg
             dist/*.deb
             dist/*.rpm
             dist/*.AppImage

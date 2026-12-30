@@ -1,0 +1,83 @@
+name: Server
+
+on:
+  workflow_call:
+    inputs:
+      label:
+        description: The label in the archive names, for example v0.2.0 or nightly.
+        type: string
+        required: true
+      publish:
+        description: Push the server images of the two architectures to GHCR.
+        type: boolean
+        default: false
+  workflow_dispatch:
+    inputs:
+      label:
+        description: The label in the archive names.
+        type: string
+        default: test
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Build the server (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+          - os: ubuntu-22.04-arm
+            target: aarch64-unknown-linux-gnu
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+      packages: write
+    env:
+      TARGET: ${{ matrix.target }}
+      LABEL: ${{ inputs.label }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install
+      - run: rustup target add ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: server-${{ matrix.target }}
+      - name: Read the version
+        run: echo "VERSION=$(awk -F '"' '/^version = /{print $2; exit}' Cargo.toml)" >> "${GITHUB_ENV}"
+
+      - name: Build the server
+        run: bash .github/scripts/cargo-linux.sh build --release --locked --package presswork-server --target ${{ matrix.target }}
+
+      - name: Make the server archive and image
+        run: |
+          set -euo pipefail
+          bash .github/scripts/package-server.sh "${TARGET}" "${LABEL}"
+          bash .github/scripts/check-server-archive.sh "${TARGET}" "${LABEL}" "${VERSION}"
+          bash .github/scripts/server-image.sh "${TARGET}" "${VERSION}" presswork-server:check
+          bash .github/scripts/check-server-image.sh presswork-server:check "${VERSION}"
+
+      - name: Check the server service
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        run: bash .github/scripts/check-server-service.sh "${TARGET}" "${LABEL}" "${VERSION}"
+
+      - name: Push the server image
+        if: inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          echo "${GH_TOKEN}" | docker login ghcr.io --username "${GITHUB_ACTOR}" --password-stdin
+          bash .github/scripts/push-server-image.sh presswork-server:check "${TARGET}" "${LABEL}"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: presswork-server-${{ matrix.target }}
+          path: dist/*.tar.gz
+          if-no-files-found: error

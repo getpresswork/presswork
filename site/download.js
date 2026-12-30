@@ -8,8 +8,23 @@ function assetUrl(assets, suffix) {
   return asset ? asset.browser_download_url : null;
 }
 
+function published(releases) {
+  return releases.filter((release) => /^v\d/.test(release.tag_name) && release.assets.length > 0);
+}
+
 function newest(releases) {
-  return releases.find((release) => /^v\d/.test(release.tag_name) && release.assets.length > 0) ?? null;
+  return published(releases)[0] ?? null;
+}
+
+// The packages for macOS come later than the others. Until then, the link goes to the release before.
+function newestUrl(releases, suffix) {
+  for (const release of published(releases)) {
+    const url = assetUrl(release.assets, suffix);
+    if (url) {
+      return url;
+    }
+  }
+  return null;
 }
 
 function suggestion(userAgent) {
@@ -35,12 +50,13 @@ async function showDownloads() {
   if (!response.ok) {
     return;
   }
-  const release = newest(await response.json());
+  const releases = await response.json();
+  const release = newest(releases);
   if (!release) {
     return;
   }
   for (const link of document.querySelectorAll("a[data-asset]")) {
-    const url = assetUrl(release.assets, link.dataset.asset);
+    const url = newestUrl(releases, link.dataset.asset);
     if (url) {
       link.href = url;
     }
@@ -52,7 +68,7 @@ async function showDownloads() {
   }
   const choice = suggestion(navigator.userAgent);
   const button = document.getElementById("download-for-you");
-  const url = choice && assetUrl(release.assets, choice.suffix);
+  const url = choice && newestUrl(releases, choice.suffix);
   if (button && url) {
     button.href = url;
     button.textContent = choice.label;
@@ -61,7 +77,7 @@ async function showDownloads() {
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { assetUrl, newest, suggestion };
+  module.exports = { assetUrl, newest, newestUrl, suggestion };
 } else {
   showDownloads().catch(() => {});
 }

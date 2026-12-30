@@ -1,0 +1,105 @@
+name: Build for macOS
+
+on:
+  workflow_call:
+    inputs:
+      label:
+        description: The label in the archive names, for example v0.2.0 or nightly.
+        type: string
+        required: true
+    secrets:
+      MACOS_CERTIFICATE:
+        required: false
+      MACOS_CERTIFICATE_PASSWORD:
+        required: false
+      APPLE_API_KEY:
+        required: false
+      APPLE_API_KEY_ID:
+        required: false
+      APPLE_API_ISSUER:
+        required: false
+  workflow_dispatch:
+    inputs:
+      label:
+        description: The label in the package names.
+        type: string
+        default: test
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Build (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            target: aarch64-apple-darwin
+          - os: macos-26-intel
+            target: x86_64-apple-darwin
+    runs-on: ${{ matrix.os }}
+    env:
+      TARGET: ${{ matrix.target }}
+      LABEL: ${{ inputs.label }}
+      MACOS_SIGNING: ${{ secrets.MACOS_CERTIFICATE != '' }}
+      MACOS_NOTARY: ${{ secrets.MACOS_CERTIFICATE != '' && secrets.APPLE_API_KEY != '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install
+      - run: rustup target add ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: ${{ matrix.target }}
+      - name: Build Presswork
+        run: cargo build --release --locked --package presswork --target ${{ matrix.target }}
+
+      - name: Package archive
+        run: |
+          set -euo pipefail
+          name="presswork-${LABEL//\//-}-${TARGET}"
+          mkdir -p "dist/${name}"
+          cp "target/${TARGET}/release/presswork" LICENSE NOTICE README.md "dist/${name}/"
+          tar -czf "dist/${name}.tar.gz" -C dist "${name}"
+
+      - name: Read the version
+        run: echo "VERSION=$(awk -F '"' '/^version = /{print $2; exit}' Cargo.toml)" >> "${GITHUB_ENV}"
+
+      - name: Add the signing certificate
+        if: env.MACOS_SIGNING == 'true'
+        env:
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+        run: bash .github/scripts/macos-keychain.sh
+
+      - name: Make the DMG file
+        run: bash .github/scripts/package-macos.sh "${TARGET}" "${LABEL}" "${VERSION}"
+
+      - name: Make the typst-pw archive
+        run: |
+          set -euo pipefail
+          bash .github/scripts/build-typst.sh "${TARGET}"
+          bash .github/scripts/package-typst.sh "${TARGET}" "${LABEL}" "${VERSION}"
+
+      - name: Notarize the DMG file
+        if: env.MACOS_NOTARY == 'true'
+        env:
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: bash .github/scripts/notarize-macos.sh "${TARGET}" "${LABEL}"
+
+      - name: Check the DMG file
+        run: bash .github/scripts/check-macos-package.sh "${TARGET}" "${LABEL}" "${VERSION}"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: presswork-${{ matrix.target }}
+          path: |
+            dist/*.tar.gz
+            dist/*.dmg
+          if-no-files-found: error
