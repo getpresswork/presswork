@@ -5120,3 +5120,17 @@ Do not change what an accepted decision says. You can correct its language. To c
   - A test connects 20 persons to a server. They write in the same files at the same time, some of them with a bad connection. At the end, all persons have the same text, and each word is there one time.
 - **Reason:** With 20 persons, about 100 updates arrive in a second. In a real chapter with 2,600 updates, one import took 16 ms, because the comparison read the history again. The event of Loro has the same content, and the import takes less than 0.1 ms. The names of 19 persons also pushed all other data out of the status bar.
 - **Other options:** One comparison for many updates together. This hides the cost, but a long history makes each comparison slower. A smaller picture for each person without a list. The initials of two persons can be equal.
+
+## D503. Home has the work at the top and the books below it
+
+- **Status:** Accepted, 2026-12-30. This changes D500 and D304. **Origin:** Project owner (a better arrangement of Home, and this one of three drafts). Default (the details).
+- **Decision:**
+  - The first line has the search field on the left and the buttons on the right.
+  - Below it, **For you** and the news stand side by side, with the same height of five rows. Each row of **For you** is one line: the work, its book, and its date. Without a server, the news is at the right of the projects.
+  - The projects have the full width. The books of the server come before the projects of the computer. The last change of a book has a column of its own.
+  - The card of the news shows only the titles. A click opens a dialog with the full text and with the older versions.
+  - Presswork keeps the number of books of each organization in `book-rows.json`. So the list has its final height while it loads, and the projects of the computer do not move.
+  - The **X** button shows only for a project whose folder is not there. For each other project, the command is in the menu of the row.
+  - In a narrow window, the cards are above and below the projects, and the last change is below the name of the book.
+- **Reason:** In the arrangement of D500, the right column had all of the text and was longer than the window, and the left column was empty below a short list. The work of the person was in a corner. Now the page starts with the work, and four books, four projects, and the news fit in a window of 1,280 by 800 without a scroll.
+- **Other options:** The books on the left and the two cards on the right. With one or two books, the space below them stays empty. One column with the news at the end. The title of a task and its date are then far apart, and a long list of books moves the news out of the window.

@@ -514,12 +514,12 @@ In milestone 2, the home dashboard has these parts (D214):
 
 - **Home** is the first tab of the workspace bar. Presswork starts with it.
 - The first line has a search field and the buttons **New project…**, **Open folder…**, and **Connect to a server…**. They do the same as the items of the Presswork menu. **Scratchpad** opens the Typst scratchpad (D215). Before the first project, there is no search field, and a note shows where to start (D385).
-- In a wide window, the projects are on the left. **For you** and the news are on the right. In a narrow window, they are below the projects (D500).
-- **On this computer** comes first. With a server, it shows the four newest projects and a row that shows all of them.
-- Below it, each organization of the server has a group with its projects (D304). The row of a project shows who changed it last, its stage with one bar for each of the six stages, the finished tasks, the open tickets, and the next date. A click opens the project.
+- With a server, **For you** and the news stand side by side below the first line. They have the same height. The projects have the full width below them (D503). In a narrow window, the news is at the end of the page.
 - **For you** has the unread messages, the open tasks, and the open tickets of the person, five rows at most. A click opens the item. **Show all** opens **Your tasks** in the Plan workspace.
-- **New in Presswork** shows the news of the newest version. A click on an older version shows its news.
-- **On this computer** shows the last 10 local projects that you opened, the newest first, with the name and the folder. A click opens the project and asks about the changes that are not saved, as **Open folder…** does. If the folder is not there, the row says so, and a click gives a note. The **X** button removes a project from the list. The folder stays on the disk.
+- The card with the news shows the titles of the newest version. A click opens **New in Presswork**, a dialog with the news of each version.
+- Each organization of the server has a group with its projects (D304). The row of a project shows its stage with one bar for each of the six stages, the finished tasks, the open tickets, the next date, and who changed it last. A click opens the project.
+- **On this computer** is below the groups of the server. With a server, it shows the four newest projects and a row that shows all of them.
+- **On this computer** shows the last 10 local projects that you opened, the newest first, with the name and the folder. A click opens the project and asks about the changes that are not saved, as **Open folder…** does. If the folder is not there, the row says so, and a click gives a note. The menu of a row removes the project from the list. If the folder is not there, the row also has an **X** button for this. The folder stays on the disk.
 - Presswork keeps the list in the file `recent-projects.json` in the local data folder, because the paths belong to the computer.
 
 ## Operating system integration
