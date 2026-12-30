@@ -2847,6 +2847,7 @@ fn render_your_tasks(app: &mut App) {
             Ok(crate::your_tasks::Assigned {
                 tasks,
                 tickets: vec![assigned_ticket()],
+                lacks_tickets: false,
             }),
         )),
     );

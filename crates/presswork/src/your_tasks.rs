@@ -24,7 +24,9 @@ use crate::server_dialog::{Connection, Problem, problem, problem_text};
 use crate::task_list::LIST_WIDTH;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 8] = [
+pub(crate) const TEXT_IDS: [&str; 10] = [
+    "your-tasks-no-tasks",
+    "your-tasks-no-ticket-list",
     "your-tasks-tickets",
     "your-tasks-title",
     "your-tasks-project",
@@ -53,6 +55,8 @@ pub(crate) enum Message {
 pub(crate) struct Assigned {
     pub(crate) tasks: Vec<AssignedTask>,
     pub(crate) tickets: Vec<AssignedTicket>,
+    /// An older server has no list of the tickets, so there can be tickets that do not show.
+    pub(crate) lacks_tickets: bool,
 }
 
 pub(crate) enum Opened {
@@ -73,12 +77,18 @@ impl YourTasks {
         Task::perform(
             async move {
                 let tasks = api.assigned_tasks(&token).await.map_err(problem)?;
-                let tickets = match api.assigned_tickets(&token).await.map_err(problem) {
-                    // An older server has no list of the tickets.
-                    Err(Problem::Status(404 | 405)) => Vec::new(),
-                    tickets => tickets?,
-                };
-                Ok(Assigned { tasks, tickets })
+                match api.assigned_tickets(&token).await.map_err(problem) {
+                    Err(Problem::Status(404 | 405)) => Ok(Assigned {
+                        tasks,
+                        lacks_tickets: true,
+                        ..Assigned::default()
+                    }),
+                    tickets => Ok(Assigned {
+                        tasks,
+                        tickets: tickets?,
+                        lacks_tickets: false,
+                    }),
+                }
             },
             |result| Message::Loaded(jiff::ZonedDateTime::now().date(), result),
         )
@@ -259,6 +269,17 @@ impl YourTasks {
                     .style(style::tone(Tone::Danger)),
             );
         }
+        let lacks_tickets = self
+            .assigned
+            .as_ref()
+            .is_some_and(|assigned| assigned.lacks_tickets);
+        if lacks_tickets {
+            content = content.push(
+                text(localizer.text("your-tasks-no-ticket-list"))
+                    .size(font_size::SMALL)
+                    .style(style::tone(Tone::Warning)),
+            );
+        }
         match &self.assigned {
             None if self.problem.is_some() => {}
             None => {
@@ -268,9 +289,13 @@ impl YourTasks {
                     .gap(gap::XXS);
                 content = content.push(rows.view());
             }
-            Some(Assigned { tasks, tickets }) if tasks.is_empty() && tickets.is_empty() => {
-                content =
-                    content.push(text(localizer.text("your-tasks-empty")).style(style::muted));
+            Some(Assigned { tasks, tickets, .. }) if tasks.is_empty() && tickets.is_empty() => {
+                let words = if lacks_tickets {
+                    "your-tasks-no-tasks"
+                } else {
+                    "your-tasks-empty"
+                };
+                content = content.push(text(localizer.text(words)).style(style::muted));
             }
             Some(Assigned { tasks, tickets }) => {
                 let several = self.several_organizations();
@@ -512,6 +537,7 @@ mod tests {
         Assigned {
             tasks,
             tickets: Vec::new(),
+            lacks_tickets: false,
         }
     }
 
@@ -564,6 +590,7 @@ mod tests {
         let assigned = Assigned {
             tasks,
             tickets: vec![query()],
+            lacks_tickets: false,
         };
         let mut list = YourTasks::default();
         let _ = list.update(
@@ -664,6 +691,25 @@ mod tests {
         }
 
         assert!(shows(&list, "Which width?"));
+    }
+
+    #[test]
+    fn an_older_server_does_not_hide_that_there_can_be_tickets() {
+        let server = serve(vec![Route::json(
+            "GET /api/v1/tasks",
+            &serde_json::json!([]),
+        )]);
+        let mut list = YourTasks::default();
+
+        for message in run_task(YourTasks::load(&connection_to(&server))) {
+            let _ = list.update(message, &connection());
+        }
+
+        assert!(shows(&list, "You have no open tasks."));
+        assert!(shows(
+            &list,
+            "This server cannot list your tickets. Update the server to the newest version."
+        ));
     }
 
     fn shows(list: &YourTasks, words: &str) -> bool {

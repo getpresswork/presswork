@@ -15078,6 +15078,7 @@ mod tests {
         send(&mut app, Message::ShowPlan(PlanList::Yours));
         let assigned = your_tasks::Assigned {
             tasks: Vec::new(),
+            lacks_tickets: false,
             tickets: vec![presswork_api::AssignedTicket {
                 organization_id: uuid::Uuid::from_u128(1),
                 organization_name: "Field Press".to_owned(),
