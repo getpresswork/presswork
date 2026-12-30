@@ -695,8 +695,12 @@ mod tests {
                 .unwrap();
             let state = AppState::new(pool.clone(), Library::in_memory().unwrap());
             let router = crate::router(state.with_claude(claude));
+            let api = Api::new(&serve(router).await).unwrap();
+            api.set_claude_limit(&ann, organization.id, 500)
+                .await
+                .unwrap();
             Some(Self {
-                api: Api::new(&serve(router).await).unwrap(),
+                api,
                 organization: organization.id,
                 project: project.id,
                 ann,
@@ -750,6 +754,20 @@ mod tests {
             ClientError::Refused { code, .. } => code,
             error => error.to_string(),
         }
+    }
+
+    #[tokio::test]
+    async fn a_new_organization_has_no_money_for_claude() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+
+        let organization = links::create_organization(&database.pool, "Field Press")
+            .await
+            .unwrap();
+
+        let (limit, spent) = money(&database.pool, organization.id).await.unwrap();
+        assert_eq!((limit, spent), (0, 0));
     }
 
     #[tokio::test]
