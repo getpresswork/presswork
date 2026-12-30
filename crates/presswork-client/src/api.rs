@@ -20,6 +20,9 @@ use presswork_api::{
     PendingInvite, ReadNotifications, Reference, Role, RoleChange,
 };
 use presswork_api::{
+    ClaudeAccount, ClaudeLimit, ClaudePermit, ClaudeState, LiftedTable, TablePicture,
+};
+use presswork_api::{
     CreatedOrganization, FailedJob, Me, MeChange, NewOrganization, ResetLink, ServerOrganization,
     ServerOverview, ServerRoleChange, ServerUser,
 };
@@ -779,6 +782,60 @@ impl Api {
                 .json(&PermissionDecision { answer }),
         )
         .await
+    }
+
+    /// Whether the person can use Claude, with a permission in the open project.
+    pub async fn claude(
+        &self,
+        token: &str,
+        organization: Uuid,
+        project: Option<Uuid>,
+    ) -> Result<ClaudeState, ClientError> {
+        let mut path = format!("/api/v1/organizations/{organization}/claude");
+        if let Some(project) = project {
+            path = format!("{path}?project={project}");
+        }
+        answer(self.http.get(self.url(&path)).bearer_auth(token)).await
+    }
+
+    pub async fn set_claude_limit(
+        &self,
+        token: &str,
+        organization: Uuid,
+        monthly_limit: u32,
+    ) -> Result<ClaudeAccount, ClientError> {
+        let path = format!("/api/v1/organizations/{organization}/claude/limit");
+        let request = self.http.put(self.url(&path)).bearer_auth(token);
+        answer(request.json(&ClaudeLimit { monthly_limit })).await
+    }
+
+    pub async fn permit_claude(
+        &self,
+        token: &str,
+        organization: Uuid,
+        person: Uuid,
+        permitted: bool,
+    ) -> Result<ClaudeAccount, ClientError> {
+        let path = format!("/api/v1/organizations/{organization}/claude/people/{person}");
+        let request = self.http.put(self.url(&path)).bearer_auth(token);
+        answer(request.json(&ClaudePermit { permitted })).await
+    }
+
+    /// Starts to read a table. The answer has its ID for [`Self::lifted_table`].
+    pub async fn lift_table(
+        &self,
+        token: &str,
+        organization: Uuid,
+        picture: &TablePicture,
+    ) -> Result<LiftedTable, ClientError> {
+        let path = format!("/api/v1/organizations/{organization}/claude/tables");
+        let request = self.post(self.url(&path)).bearer_auth(token);
+        answer(request.json(picture)).await
+    }
+
+    pub async fn lifted_table(&self, token: &str, table: Uuid) -> Result<LiftedTable, ClientError> {
+        let path = format!("/api/v1/claude/tables/{table}");
+        answer(self.http.get(self.url(&path)).bearer_auth(token)).await
     }
 
     pub async fn task_templates(

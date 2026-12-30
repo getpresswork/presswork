@@ -65,7 +65,7 @@ use crate::{
     notifications, references, revisions, server_admin, sessions, task_comments, tickets,
     two_factor, work,
 };
-use crate::{book_status, checklists, permissions, task_templates};
+use crate::{book_status, checklists, claude, permissions, task_templates};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const MAX_READ: usize = 200;
@@ -143,6 +143,11 @@ const MAX_READ: usize = 200;
         task_templates::replace_task_template,
         task_templates::delete_task_template,
         task_templates::create_tasks,
+        claude::get_claude,
+        claude::change_claude_limit,
+        claude::permit_claude,
+        claude::lift_table,
+        claude::get_lifted_table,
         permissions::list_permissions,
         permissions::request_permission,
         permissions::answer_permission_request,
@@ -340,6 +345,7 @@ pub struct AppState {
     pub(crate) reset_limits: Arc<SignInLimits>,
     pub(crate) comment_limits: Arc<CommentLimits>,
     pub(crate) rhythm: Rhythm,
+    pub(crate) claude: Option<presswork_ai::Claude>,
 }
 
 impl AppState {
@@ -359,6 +365,7 @@ impl AppState {
             reset_limits: Arc::default(),
             comment_limits: Arc::default(),
             rhythm: Rhythm::default(),
+            claude: None,
         }
     }
 
@@ -368,6 +375,11 @@ impl AppState {
             trust_forwarded,
             ..self
         }
+    }
+
+    #[must_use]
+    pub fn with_claude(self, claude: Option<presswork_ai::Claude>) -> Self {
+        Self { claude, ..self }
     }
 
     #[must_use]
@@ -449,6 +461,7 @@ fn library_routes() -> Router<AppState> {
         .merge(book_status::routes())
         .merge(checklists::routes())
         .merge(task_templates::routes())
+        .merge(claude::routes())
         .merge(permissions::routes())
         .merge(house_styles::routes())
         .merge(quotations::routes())
@@ -4522,7 +4535,10 @@ mod tests {
 
         assert_eq!(
             before,
-            json!([{ "permission": "see_price", "allowed": false, "requested": false }])
+            json!([
+                { "permission": "see_price", "allowed": false, "requested": false },
+                { "permission": "use_claude", "allowed": false, "requested": false },
+            ])
         );
         assert_eq!(status, StatusCode::OK);
         assert_eq!(asked["requested"], true);
@@ -4581,7 +4597,10 @@ mod tests {
 
             assert_eq!(
                 state,
-                json!([{ "permission": "see_price", "allowed": false, "requested": false }]),
+                json!([
+                    { "permission": "see_price", "allowed": false, "requested": false },
+                    { "permission": "use_claude", "allowed": false, "requested": false },
+                ]),
                 "{answer}"
             );
         }

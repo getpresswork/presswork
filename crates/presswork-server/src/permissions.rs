@@ -14,6 +14,7 @@ use presswork_domain::Action;
 use sqlx::PgPool;
 use uuid::Uuid;
 
+use crate::claude;
 use crate::http::{Caller, HttpError};
 use crate::notifications;
 use crate::routes::{AppState, authorize, note, project_organization};
@@ -181,12 +182,13 @@ fn internal(error: sqlx::Error) -> HttpError {
 fn action_of(permission: Permission) -> Option<Action> {
     match permission {
         Permission::SeePrice => Some(Action::SeePrice),
+        Permission::UseClaude => Some(Action::UseClaude),
         Permission::Unknown => None,
     }
 }
 
 /// Whether the role of the person, or an administrator, permits the function now.
-async fn state_of(
+pub(crate) async fn state_of(
     state: &AppState,
     organization: Uuid,
     project: Uuid,
@@ -197,13 +199,22 @@ async fn state_of(
         Some(action) => authorize(state, organization, user, action).await,
         None => Err(HttpError::Forbidden),
     };
+    let always = PermissionState {
+        permission,
+        allowed: true,
+        until: None,
+        requested: false,
+    };
     match of_role {
-        Ok(()) => Ok(PermissionState {
-            permission,
-            allowed: true,
-            until: None,
-            requested: false,
-        }),
+        Ok(()) => Ok(always),
+        Err(HttpError::Forbidden)
+            if permission == Permission::UseClaude
+                && claude::is_permitted(&state.database, organization, user)
+                    .await
+                    .map_err(internal)? =>
+        {
+            Ok(always)
+        }
         Err(HttpError::Forbidden) => given(&state.database, project, user, permission)
             .await
             .map_err(internal),

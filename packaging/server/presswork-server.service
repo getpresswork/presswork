@@ -9,6 +9,7 @@ Type=exec
 User=presswork
 Group=presswork
 Environment=PRESSWORK_CONFIG=/etc/presswork/server.toml
+EnvironmentFile=-/etc/presswork/presswork.env
 ExecStart=/usr/local/bin/presswork-server serve
 StateDirectory=presswork
 WorkingDirectory=/var/lib/presswork

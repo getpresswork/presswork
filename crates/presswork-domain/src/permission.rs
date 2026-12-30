@@ -16,6 +16,7 @@ pub enum Action {
     UsePackages,
     ManagePackages,
     SeePrice,
+    UseClaude,
     AnswerRequests,
 }
 
@@ -42,6 +43,7 @@ pub fn allowed(role: Role, action: Action) -> bool {
             | Action::ManageMembers
             | Action::ManagePackages
             | Action::SeePrice
+            | Action::UseClaude
             | Action::AnswerRequests,
         ) => false,
     }
@@ -69,6 +71,7 @@ mod tests {
             Action::UsePackages,
             Action::ManagePackages,
             Action::SeePrice,
+            Action::UseClaude,
             Action::AnswerRequests,
         ] {
             assert!(allowed(Role::Administrator, action), "{action:?}");
@@ -95,6 +98,7 @@ mod tests {
         assert!(!allowed(Role::Member, Action::ManageMembers));
         assert!(!allowed(Role::Member, Action::ManagePackages));
         assert!(!allowed(Role::Member, Action::SeePrice));
+        assert!(!allowed(Role::Member, Action::UseClaude));
         assert!(!allowed(Role::Member, Action::AnswerRequests));
         assert!(!allowed(Role::Member, Action::DeleteTask { own: false }));
     }

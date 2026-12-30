@@ -126,6 +126,7 @@ fn item(notification: Notification, tickets: &HashMap<Uuid, TicketPlace>) -> Opt
     } else if let Some(notice) = &notification.permission {
         let function = match notice.permission {
             Permission::SeePrice => "see the price of one copy",
+            Permission::UseClaude => "use Claude",
             Permission::Unknown => return None,
         };
         let words = match (kind, notice.answer) {

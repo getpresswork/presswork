@@ -152,8 +152,26 @@ The environment variable `PRESSWORK_CONFIG` gives the path of the settings file.
 | `smtp_url` | `PRESSWORK_SMTP_URL` | None. Email is off. | The Simple Mail Transfer Protocol (SMTP) server for email, for example `smtps://user:password@mail.example.com`. |
 | `mail_from` | `PRESSWORK_MAIL_FROM` | None. Necessary with `smtp_url`. | The sender of the email, for example `Presswork <presswork@example.com>`. |
 | `public_url` | `PRESSWORK_PUBLIC_URL` | None | The server address that users type in the desktop application. The email gives this address. |
+| None | `PRESSWORK_ANTHROPIC_API_KEY` | None. Claude is off. | The key for Claude. Refer to [Claude](#claude). |
+| `claude_quick_model` | `PRESSWORK_CLAUDE_QUICK_MODEL` | `claude-haiku-5-5` | The Claude model that reads each table first. |
+| `claude_careful_model` | `PRESSWORK_CLAUDE_CAREFUL_MODEL` | `claude-opus-5-6` | The Claude model that reads a table again if a person asks for it. |
 
 The server refuses a settings file with an unknown key. At the start, it applies the new database migrations.
+
+## Claude
+
+Claude can [lift a table](tasks-chat-library.md#lift-a-table) out of a book. The server sends the requests, so the key stays on the server, and no desktop application gets it.
+
+1. Make an API key in the [Claude Console](https://platform.claude.com). If you give this key its own workspace there, you can also set a limit for its costs in the Console.
+2. Give the key to the server in the environment variable `PRESSWORK_ANTHROPIC_API_KEY`. The settings file cannot contain it.
+   - With Docker Compose, put it in `.env`, then use `docker compose up --detach`.
+   - With systemd, put it in the file `/etc/presswork/presswork.env`, which only `root` must be able to read. Then use `sudo systemctl restart presswork-server`.
+   - On Fly.io, use `fly secrets set -a <app> PRESSWORK_ANTHROPIC_API_KEY=<key>`.
+3. In the desktop application, an administrator of an organization sets the limit for each month and selects the persons. Refer to [Administration](connect.md#administration).
+
+Without a limit, Claude is off for the organization. Before each request, the server reserves the highest possible cost of the table, so the costs of a month stay below the limit. The server calculates the costs from the public prices of the models. For a model without a known price, it uses the highest price of all models.
+
+Claude gets the picture of the table and the text in it. Presswork adds no names of persons, projects, or organizations. The default careful model, Claude Opus 5.6, needs data retention of 30 days at Anthropic.
 
 ## Email
 

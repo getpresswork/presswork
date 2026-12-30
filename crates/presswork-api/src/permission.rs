@@ -10,6 +10,8 @@ pub const MAX_REASON_CHARACTERS: usize = 500;
 pub enum Permission {
     /// The price to print one copy of a book.
     SeePrice,
+    /// The functions with Claude, which cost money.
+    UseClaude,
     /// A permission of a newer version.
     #[serde(other)]
     Unknown,
@@ -17,12 +19,13 @@ pub enum Permission {
 
 impl Permission {
     /// The permissions that a person can ask for.
-    pub const ALL: [Self; 1] = [Self::SeePrice];
+    pub const ALL: [Self; 2] = [Self::SeePrice, Self::UseClaude];
 
     #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
             Self::SeePrice => "see_price",
+            Self::UseClaude => "use_claude",
             Self::Unknown => "unknown",
         }
     }

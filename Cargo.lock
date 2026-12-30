@@ -6356,6 +6356,7 @@ dependencies = [
  "jiff-sqlx",
  "lettre",
  "object_store",
+ "presswork-ai",
  "presswork-api",
  "presswork-client",
  "presswork-domain",

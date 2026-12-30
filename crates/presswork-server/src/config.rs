@@ -1,6 +1,7 @@
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
 
+use presswork_ai::Models;
 use serde::Deserialize;
 
 use crate::backup::Schedule;
@@ -25,6 +26,9 @@ const SECRET_ACCESS_KEY_VARIABLE: &str = "AWS_SECRET_ACCESS_KEY";
 const SMTP_URL_VARIABLE: &str = "PRESSWORK_SMTP_URL";
 const MAIL_FROM_VARIABLE: &str = "PRESSWORK_MAIL_FROM";
 const PUBLIC_URL_VARIABLE: &str = "PRESSWORK_PUBLIC_URL";
+const CLAUDE_KEY_VARIABLE: &str = "PRESSWORK_ANTHROPIC_API_KEY";
+const CLAUDE_QUICK_VARIABLE: &str = "PRESSWORK_CLAUDE_QUICK_MODEL";
+const CLAUDE_CAREFUL_VARIABLE: &str = "PRESSWORK_CLAUDE_CAREFUL_MODEL";
 const DEFAULT_BACKUP_TIME: &str = "03:00";
 const DEFAULT_BACKUP_KEEP: usize = 7;
 const DEFAULT_S3_REGION: &str = "auto";
@@ -77,6 +81,10 @@ pub struct Config {
     pub smtp_url: Option<Hidden>,
     pub mail_from: Option<String>,
     pub public_url: Option<String>,
+    #[serde(skip)]
+    claude_key: Option<Hidden>,
+    claude_quick_model: Option<String>,
+    claude_careful_model: Option<String>,
 }
 
 impl Default for Config {
@@ -100,6 +108,9 @@ impl Default for Config {
             smtp_url: None,
             mail_from: None,
             public_url: None,
+            claude_key: None,
+            claude_quick_model: None,
+            claude_careful_model: None,
         }
     }
 }
@@ -169,6 +180,7 @@ impl Config {
             .as_deref()
             .and_then(filled)
             .map(Hidden);
+        config.read_claude(&variable);
         config.backup_s3_bucket = config.backup_s3_bucket.as_deref().and_then(filled);
         config.backup_s3_endpoint = config.backup_s3_endpoint.as_deref().and_then(filled);
         config.backup_s3_region =
@@ -210,6 +222,17 @@ impl Config {
         Ok(config)
     }
 
+    fn read_claude(&mut self, variable: &impl Fn(&str) -> Option<String>) {
+        let filled_variable = |name: &str| variable(name).as_deref().and_then(filled);
+        self.claude_key = filled_variable(CLAUDE_KEY_VARIABLE).map(Hidden);
+        if let Some(model) = filled_variable(CLAUDE_QUICK_VARIABLE) {
+            self.claude_quick_model = Some(model);
+        }
+        if let Some(model) = filled_variable(CLAUDE_CAREFUL_VARIABLE) {
+            self.claude_careful_model = Some(model);
+        }
+    }
+
     #[must_use]
     pub fn backup_schedule(&self) -> Option<Schedule> {
         let folder = self.backup_folder.clone()?;
@@ -239,6 +262,20 @@ impl Config {
             from: self.mail_from.as_deref()?.parse().ok()?,
             public_url: self.public_url.clone(),
         })
+    }
+
+    /// The key for the API of Claude. It comes only from the environment, not from the file.
+    pub(crate) fn claude_key(&self) -> Option<&str> {
+        self.claude_key.as_ref().map(|key| key.0.as_str())
+    }
+
+    pub(crate) fn claude_models(&self) -> Models {
+        let model = |name: &Option<String>| name.as_deref().and_then(filled);
+        let Models { quick, careful } = Models::default();
+        Models {
+            quick: model(&self.claude_quick_model).unwrap_or(quick),
+            careful: model(&self.claude_careful_model).unwrap_or(careful),
+        }
     }
 
     #[must_use]
@@ -370,6 +407,38 @@ mod tests {
         .unwrap();
         assert_eq!(config.ocr_program(), None);
         assert_eq!(config.fallback_languages(), ["lat"]);
+    }
+
+    #[test]
+    fn the_key_for_claude_comes_only_from_the_environment() {
+        let key = |value: &'static str| {
+            move |name: &str| (name == "PRESSWORK_ANTHROPIC_API_KEY").then(|| value.to_owned())
+        };
+
+        let config = Config::parse("", key(" secret-key\n")).unwrap();
+
+        assert_eq!(config.claude_key(), Some("secret-key"));
+        assert!(!format!("{config:?}").contains("secret-key"));
+        assert_eq!(Config::parse("", key(" ")).unwrap().claude_key(), None);
+        assert!(Config::parse("claude_key = \"secret-key\"\n", none).is_err());
+    }
+
+    #[test]
+    fn the_file_and_the_environment_set_the_models_of_claude() {
+        let file = "claude_quick_model = \"one\"\nclaude_careful_model = \" \"\n";
+        let models = |config: Config| config.claude_models();
+        let usual = Models::default();
+
+        assert_eq!(models(Config::parse("", none).unwrap()), usual);
+        let read = models(Config::parse(file, none).unwrap());
+        assert_eq!(
+            (read.quick.as_str(), &read.careful),
+            ("one", &usual.careful)
+        );
+        let from_variable =
+            |name: &str| (name == "PRESSWORK_CLAUDE_CAREFUL_MODEL").then(|| "two".to_owned());
+        let read = models(Config::parse(file, from_variable).unwrap());
+        assert_eq!((read.quick.as_str(), read.careful.as_str()), ("one", "two"));
     }
 
     #[test]

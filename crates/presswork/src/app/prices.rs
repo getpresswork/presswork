@@ -157,7 +157,7 @@ impl App {
         )
     }
 
-    /// Opens the page with the price of the project that a notice is about.
+    /// Opens the page of the project where the permission of a notice has its use.
     pub(super) fn open_permission(
         &mut self,
         project: Uuid,
@@ -167,17 +167,19 @@ impl App {
             .server_project
             .as_ref()
             .is_some_and(|server| server.id() == project);
-        if notice.permission == Permission::Unknown {
-            return Task::none();
-        }
+        let workspace = match notice.permission {
+            Permission::SeePrice => Workspace::Publish,
+            Permission::UseClaude => Workspace::Research,
+            Permission::Unknown => return Task::none(),
+        };
         if is_open {
-            return self.select_workspace(Workspace::Publish);
+            return self.select_workspace(workspace);
         }
         let Some(document) = self.server_dialog.main_document(project) else {
             return self.tell("inbox-project-gone");
         };
         let open = self.after_question(Pending::Server(document));
-        Task::batch([open, self.select_workspace(Workspace::Publish)])
+        Task::batch([open, self.select_workspace(workspace)])
     }
 }
 

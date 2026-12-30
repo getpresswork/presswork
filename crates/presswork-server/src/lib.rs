@@ -8,6 +8,7 @@ mod book_status;
 pub mod chat;
 mod chat_files;
 mod checklists;
+mod claude;
 pub mod cli;
 mod config;
 #[cfg(test)]
@@ -73,6 +74,8 @@ pub enum ServerError {
     Library(#[source] library::LibraryError),
     #[error("email cannot start: {0}")]
     Mail(#[source] mail::MailError),
+    #[error("the connection to Claude cannot start: {0}")]
+    Claude(#[source] presswork_ai::Trouble),
 }
 
 async fn prepare(config: &Config) -> Result<sqlx::PgPool, ServerError> {
@@ -142,6 +145,16 @@ fn mailer(config: &Config) -> Result<Option<Arc<dyn mail::Mailer>>, ServerError>
     Ok(Some(Arc::new(mailer)))
 }
 
+fn claude(config: &Config) -> Result<Option<presswork_ai::Claude>, ServerError> {
+    let Some(key) = config.claude_key() else {
+        return Ok(None);
+    };
+    let claude = presswork_ai::Claude::new(key, config.claude_models(), None)
+        .map_err(ServerError::Claude)?;
+    tracing::info!("The server has a key for Claude");
+    Ok(Some(claude))
+}
+
 pub async fn run(config: Config) -> Result<(), ServerError> {
     let stop = stop_signal();
     let pool = prepare(&config).await?;
@@ -167,7 +180,8 @@ pub async fn run(config: Config) -> Result<(), ServerError> {
     let state = AppState::new(pool, library)
         .with_trust_forwarded(config.trust_forwarded)
         .with_backups(schedule)
-        .with_mail(mailer(&config)?, config.public_url.clone());
+        .with_mail(mailer(&config)?, config.public_url.clone())
+        .with_claude(claude(&config)?);
     state.start_workers();
     axum::serve(
         listener,
