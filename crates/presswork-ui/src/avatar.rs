@@ -9,6 +9,7 @@ use crate::theme::colors;
 use crate::{font, size};
 
 const LETTERS: f32 = 9.0;
+const LONGEST_NUMBER: usize = 2;
 
 /// Shows who a comment or a task belongs to. The same person has the same color in all places.
 /// A person without an ID is gray.
@@ -46,13 +47,20 @@ pub fn color_of(person: u128, colors: &Colors) -> Color {
     colors.people[index]
 }
 
-fn initials(name: &str) -> String {
+/// The first letters of the first and the last word. A short number at the end stays complete, so
+/// "Reader 12" and "Reader 17" are different.
+#[must_use]
+pub fn initials(name: &str) -> String {
     let mut words = name.split_whitespace();
-    let first = words.next();
-    first
+    let first = words
+        .next()
         .into_iter()
-        .chain(words.next_back())
-        .filter_map(|word| word.chars().next())
+        .flat_map(|word| word.chars().take(1));
+    let last = words.next_back().unwrap_or_default();
+    let is_number = last.len() <= LONGEST_NUMBER && last.chars().all(|sign| sign.is_ascii_digit());
+    let kept = if is_number { LONGEST_NUMBER } else { 1 };
+    first
+        .chain(last.chars().take(kept))
         .flat_map(char::to_uppercase)
         .collect()
 }
@@ -68,6 +76,9 @@ mod tests {
     fn a_name_gives_the_first_letters_of_its_first_and_last_word() {
         assert_eq!(initials("Ann"), "A");
         assert_eq!(initials("Ann Lee"), "AL");
+        assert_eq!(initials("Reader 7"), "R7");
+        assert_eq!(initials("Reader 17"), "R17");
+        assert_eq!(initials("Reader 1751"), "R1");
         assert_eq!(initials("ángel van der Berg"), "ÁB");
         assert_eq!(initials("  "), "");
     }

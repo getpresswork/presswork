@@ -1,4 +1,4 @@
-use iced::alignment::Vertical;
+use iced::alignment::{Horizontal, Vertical};
 use iced::keyboard::{self, key};
 use iced::widget::{
     Row, button, column, container, mouse_area, opaque, pin, row, rule, space, stack,
@@ -18,12 +18,14 @@ use crate::strip;
 
 const MENU: &str = "presswork-menu-items";
 const BRIGHTNESS: &str = "brightness-menu-items";
+const PEOPLE: &str = "people-menu-items";
 
 /// The menu that is open in a window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Menu {
     Presswork,
     Brightness,
+    People,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -294,6 +296,26 @@ pub(crate) fn brightness<'a>(localizer: &Localizer, current: Brightness) -> Elem
                 .bottom(size::STATUS_BAR + strip::BELOW_BRIGHTNESS),
         )
         .height(Fill)
+        .align_y(Vertical::Bottom);
+    stack![outside(), place].into()
+}
+
+/// The list of the persons in the file, above its button in the status bar.
+pub(crate) fn people(list: Element<'_, Message>) -> Element<'_, Message> {
+    let card = container(list)
+        .id(PEOPLE)
+        .padding(gap::XS)
+        .width(size::MENU)
+        .style(style::popup);
+    let place = container(opaque(entrance(card, Ground::Dialog)))
+        .padding(
+            Padding::default()
+                .right(size::STRIP)
+                .bottom(size::STATUS_BAR),
+        )
+        .width(Fill)
+        .height(Fill)
+        .align_x(Horizontal::Right)
         .align_y(Vertical::Bottom);
     stack![outside(), place].into()
 }

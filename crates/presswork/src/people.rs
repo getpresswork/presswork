@@ -1,22 +1,29 @@
 use iced::alignment::Vertical;
-use iced::widget::{button, row, tooltip};
-use iced::{Background, Border, Color, Element};
+use iced::widget::{button, column, container, row, scrollable, space, tooltip};
+use iced::{Background, Border, Color, Element, Fill};
 use presswork_editor::{Editor, RemoteCursor};
-use presswork_ui::avatar;
+use presswork_ui::avatar::{self, avatar};
 use presswork_ui::color::{Colors, mix};
 use presswork_ui::icon::{Icon, icon};
+use presswork_ui::line::line;
 use presswork_ui::widget::text;
-use presswork_ui::{font_size, size, space as gap};
+use presswork_ui::{font_size, size, space as gap, style};
 use uuid::Uuid;
 
 use crate::chrome;
 use crate::i18n::{FluentArgs, Localizer};
 use crate::live_session::{LiveSession, Person};
 
+/// With more persons, the status bar has one button that opens the list of all of them.
+const NAMED: usize = 3;
+const LONGEST_NAME: f32 = 120.0;
+const LIST_HEIGHT: f32 = 320.0;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Message {
     Follow(u64),
     Top(usize),
+    ToggleList,
 }
 
 #[derive(Debug, Default)]
@@ -39,6 +46,7 @@ impl People {
                 self.followed_line = None;
             }
             Message::Top(line) => self.top = line,
+            Message::ToggleList => {}
         }
     }
 
@@ -136,38 +144,136 @@ impl People {
         if self.persons.is_empty() {
             return None;
         }
-        let mut chips = row![].spacing(gap::XXS).align_y(Vertical::Center);
-        for person in &self.persons {
-            let followed = self.following == Some(person.connection);
-            let follows_me = person.following.is_some() && person.following == self.me;
-            let mut args = FluentArgs::new();
-            args.set("name", person.name.clone());
-            let mut words = localizer.format(
-                if followed {
-                    "people-stop-following"
-                } else {
-                    "people-follow"
-                },
-                &args,
+        let chips = row![].spacing(gap::XXS).align_y(Vertical::Center);
+        if self.persons.len() <= NAMED {
+            return Some(
+                chips
+                    .extend(
+                        self.persons
+                            .iter()
+                            .map(|person| self.chip(person, localizer, colors)),
+                    )
+                    .into(),
             );
-            if follows_me {
-                words = format!("{} {words}", localizer.format("people-follows-you", &args));
-            }
-            let mut content = row![].spacing(gap::XXS).align_y(Vertical::Center);
-            if followed {
-                content = content.push(icon(Icon::Eye).size(size::ICON_SMALL));
-            }
-            content = content.push(text(person.name.clone()).size(font_size::SMALL));
-            if follows_me {
-                content = content.push(icon(Icon::ScanEye).size(size::ICON_SMALL));
-            }
-            let chip = button(content)
-                .padding([gap::XXS, gap::S])
-                .style(chip_style(color_of(person.user, colors), colors.page))
-                .on_press(Message::Follow(person.connection));
-            chips = chips.push(chrome::tip(chip, words, tooltip::Position::Top));
         }
-        Some(chips.into())
+        let followed = self
+            .following
+            .and_then(|connection| self.person(connection))
+            .map(|person| self.chip(person, localizer, colors));
+        Some(chips.push(followed).push(self.group(localizer)).into())
+    }
+
+    fn chip<'a>(
+        &self,
+        person: &Person,
+        localizer: &Localizer,
+        colors: &Colors,
+    ) -> Element<'a, Message> {
+        let mut args = FluentArgs::new();
+        args.set("name", person.name.clone());
+        let mut words = localizer.format(
+            if self.follows(person) {
+                "people-stop-following"
+            } else {
+                "people-follow"
+            },
+            &args,
+        );
+        if self.is_followed_by(person) {
+            words = format!("{} {words}", localizer.format("people-follows-you", &args));
+        }
+        let name =
+            container(line(person.name.clone()).size(font_size::SMALL)).max_width(LONGEST_NAME);
+        let content = row![]
+            .push(
+                self.follows(person)
+                    .then(|| icon(Icon::Eye).size(size::ICON_SMALL)),
+            )
+            .push(name)
+            .push(
+                self.is_followed_by(person)
+                    .then(|| icon(Icon::ScanEye).size(size::ICON_SMALL)),
+            )
+            .spacing(gap::XXS)
+            .align_y(Vertical::Center);
+        let chip = button(content)
+            .padding([gap::XXS, gap::S])
+            .style(chip_style(color_of(person.user, colors), colors.page))
+            .on_press(Message::Follow(person.connection));
+        chrome::tip(chip, words, tooltip::Position::Top)
+    }
+
+    fn group<'a>(&self, localizer: &Localizer) -> Element<'a, Message> {
+        let mut args = FluentArgs::new();
+        args.set("count", self.persons.len());
+        let faces = row(self.persons[..NAMED]
+            .iter()
+            .map(|person| avatar(&person.name, Some(person.user.as_u128()))))
+        .spacing(gap::XXS);
+        args.set("more", self.persons.len() - NAMED);
+        let content = row![
+            faces,
+            text(localizer.format("people-more", &args)).size(font_size::SMALL)
+        ]
+        .spacing(gap::XS)
+        .align_y(Vertical::Center);
+        chrome::tip(
+            button(content)
+                .padding([gap::XXS, gap::XS])
+                .style(style::ghost)
+                .on_press(Message::ToggleList),
+            localizer.format("people-all", &args),
+            tooltip::Position::Top,
+        )
+    }
+
+    /// The list of all persons. A click on a person starts or stops the follow mode.
+    pub(crate) fn list<'a>(&self, localizer: &Localizer) -> Element<'a, Message> {
+        let title = container(
+            text(localizer.text("people-title"))
+                .size(font_size::SMALL)
+                .style(style::muted),
+        )
+        .padding([gap::XS, gap::S]);
+        let mut persons: Vec<&Person> = self.persons.iter().collect();
+        persons.sort_by_key(|person| (person.name.to_lowercase(), person.connection));
+        let rows = persons.into_iter().map(|person| {
+            let content = row![
+                avatar(&person.name, Some(person.user.as_u128())),
+                line(person.name.clone()),
+            ]
+            .push(
+                self.is_followed_by(person)
+                    .then(|| icon(Icon::ScanEye).size(size::ICON_SMALL)),
+            )
+            .push(space::horizontal())
+            .push(
+                self.follows(person)
+                    .then(|| icon(Icon::Eye).size(size::ICON_SMALL)),
+            )
+            .spacing(gap::S)
+            .align_y(Vertical::Center);
+            button(content)
+                .width(Fill)
+                .padding([gap::XS, gap::S])
+                .style(style::menu_item)
+                .on_press(Message::Follow(person.connection))
+                .into()
+        });
+        column![
+            title,
+            container(scrollable(column(rows)).width(Fill).style(style::scroll))
+                .max_height(LIST_HEIGHT)
+        ]
+        .into()
+    }
+
+    fn follows(&self, person: &Person) -> bool {
+        self.following == Some(person.connection)
+    }
+
+    fn is_followed_by(&self, person: &Person) -> bool {
+        person.following.is_some() && person.following == self.me
     }
 }
 

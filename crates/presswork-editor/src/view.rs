@@ -15,6 +15,7 @@ use iced::{
     border, window,
 };
 use presswork_text::{Position, SuggestionKind, Unit};
+use presswork_ui::avatar::initials;
 use presswork_ui::color::Colors;
 use presswork_ui::context_menu::is_menu_key;
 use presswork_ui::icon::Icon;
@@ -380,9 +381,10 @@ impl<'a, Message> EditorView<'a, Message> {
             fold_mark(state, Point::ORIGIN, header)
         });
         let carets = self.editor.document().selection().ranges().iter();
+        let bar = state.scroll_bar(bounds).map_or(0.0, |_| scroll_bar::LANE);
         LabelSpace {
             visible: visible.clone(),
-            right: bounds.width - state.gutter,
+            right: bounds.width - state.gutter - bar,
             taken: carets
                 .map(|range| {
                     let caret = state.layout.caret(range.head);
@@ -2241,17 +2243,6 @@ fn label_size(name: &str) -> Size {
         paragraph.min_width() + 2.0 * LABEL_PADDING,
         paragraph.min_height() + 2.0 * LABEL_PADDING,
     )
-}
-
-fn initials(name: &str) -> String {
-    let mut words = name.split_whitespace();
-    let first = words.next();
-    [first, words.next_back()]
-        .into_iter()
-        .flatten()
-        .filter_map(|word| word.chars().next())
-        .flat_map(char::to_uppercase)
-        .collect()
 }
 
 fn small_label<Content>(content: Content) -> Text<Content> {

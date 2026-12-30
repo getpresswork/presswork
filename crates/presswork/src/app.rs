@@ -5942,7 +5942,7 @@ impl App {
             Message::Tests(message) => return self.tests_message(message),
             Message::Rename(message) => return self.rename_message(message),
             Message::Lock(message) => return self.lock_message(message),
-            Message::People(message) => self.people.update(message),
+            Message::People(message) => self.people_message(message),
             Message::Tickets(message) => return self.ticket_message(message),
             Message::History(message) => return self.history_message(message),
             Message::Files(message) => return self.file_message(message),
@@ -6692,6 +6692,15 @@ impl App {
         self.choose(item)
     }
 
+    fn people_message(&mut self, message: people::Message) {
+        match message {
+            people::Message::ToggleList => return self.toggle_menu(Menu::People),
+            people::Message::Follow(_) => self.menu = None,
+            people::Message::Top(_) => {}
+        }
+        self.people.update(message);
+    }
+
     fn toggle_menu(&mut self, menu: Menu) {
         self.menu = (self.menu != Some(menu)).then_some(menu);
     }
@@ -6705,6 +6714,7 @@ impl App {
                 Controls::CURRENT,
             ),
             Menu::Brightness => menu::brightness(&self.localizer, self.appearance().brightness()),
+            Menu::People => menu::people(self.people.list(&self.localizer).map(Message::People)),
         }
     }
 
@@ -13763,6 +13773,57 @@ mod tests {
                 .contains(&cursors[0].color)
         );
         assert!(simulator(app.view()).find("Bob").is_ok());
+    }
+
+    #[test]
+    fn more_than_three_persons_share_one_button_with_a_list() {
+        let mut app = app();
+        let _receiver = open_server_document(&mut app);
+        let server = server_with("The press stopped.");
+        subscribed(&mut app, &server);
+        let arrives = |app: &mut App, connection: u64, name: &str| {
+            let Message::Live(live_session::Event::Received(ServerMessage::Presence {
+                document,
+                mut peer,
+                presence,
+            })) = bob_at(&server, 4, 0, None)
+            else {
+                panic!("no presence");
+            };
+            peer.connection = connection;
+            name.clone_into(&mut peer.name);
+            let presence = ServerMessage::Presence {
+                document,
+                peer,
+                presence,
+            };
+            send(app, Message::Live(live_session::Event::Received(presence)));
+        };
+        for (connection, name) in [(11, "Ann Lee"), (12, "Bo Moss"), (13, "Cy Hart")] {
+            arrives(&mut app, connection, name);
+        }
+        assert!(simulator(app.view()).find("Ann Lee").is_ok());
+
+        for connection in 14..30 {
+            arrives(&mut app, connection, &format!("Reader {connection}"));
+        }
+        let mut ui = simulator(app.view());
+        assert!(ui.find("Ann Lee").is_err());
+        ui.click("+16").unwrap();
+        for message in ui.into_messages() {
+            send(&mut app, message);
+        }
+
+        let mut ui = simulator(app.view());
+        assert!(ui.find("Ann Lee").is_ok());
+        ui.click("Bo Moss").unwrap();
+        for message in ui.into_messages() {
+            send(&mut app, message);
+        }
+
+        assert_eq!(app.people.following(), Some(12));
+        assert_eq!(app.menu, None);
+        assert!(simulator(app.view()).find("Bo Moss").is_ok());
     }
 
     #[test]
