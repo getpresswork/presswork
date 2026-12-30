@@ -8,7 +8,7 @@ use presswork_api::{Comment, Member, NewTask, Patch, Task as ProjectTask, TaskCh
 use presswork_i18n::dates;
 use presswork_ui::context_menu::context_menu;
 use presswork_ui::icon::Icon;
-use presswork_ui::line::line;
+use presswork_ui::line::{line, width_of};
 use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::small_button;
@@ -691,7 +691,9 @@ impl TaskList {
     ) -> Element<'a, Message> {
         let (done, open): (Vec<&ProjectTask>, Vec<&ProjectTask>) =
             tasks.iter().partition(|task| task.state == TaskState::Done);
-        let mut list = column(open.into_iter().map(|task| self.entry(task, localizer)));
+        let due_width = self.due_width(localizer);
+        let entry = |task| self.entry(task, due_width, localizer);
+        let mut list = column(open.into_iter().map(entry));
         if !done.is_empty() {
             list = list
                 .push(
@@ -703,13 +705,29 @@ impl TaskList {
                     )
                     .padding([gap::S, gap::S]),
                 )
-                .extend(done.into_iter().map(|task| self.entry(task, localizer)));
+                .extend(done.into_iter().map(entry));
         }
         list.into()
     }
 
-    fn entry<'a>(&'a self, task: &'a ProjectTask, localizer: &Localizer) -> Element<'a, Message> {
-        let line = self.with_menu(self.line(task, localizer), task, localizer);
+    /// The dates of some languages are much longer than the English ones.
+    fn due_width(&self, localizer: &Localizer) -> f32 {
+        self.tasks
+            .iter()
+            .flatten()
+            .filter_map(|task| due_text(task, self.today, localizer))
+            .map(|(words, _)| width_of(&words, font_size::SMALL, font::UI).ceil())
+            .fold(DUE_WIDTH, f32::max)
+    }
+
+    fn entry<'a>(
+        &'a self,
+        task: &'a ProjectTask,
+        due_width: f32,
+        localizer: &Localizer,
+    ) -> Element<'a, Message> {
+        let line = self.line(task, due_width, localizer);
+        let line = self.with_menu(line, task, localizer);
         if self.editing != Some(task.id) {
             return container(line).padding([gap::XXS, gap::S]).into();
         }
@@ -746,7 +764,12 @@ impl TaskList {
         .into()
     }
 
-    fn line<'a>(&'a self, task: &'a ProjectTask, localizer: &Localizer) -> Element<'a, Message> {
+    fn line<'a>(
+        &'a self,
+        task: &'a ProjectTask,
+        due_width: f32,
+        localizer: &Localizer,
+    ) -> Element<'a, Message> {
         let id = task.id;
         let mut parts = row![text(task.title.as_str()).width(Fill)]
             .spacing(gap::M)
@@ -782,15 +805,19 @@ impl TaskList {
                     .font(font::UI_MEDIUM)
                     .width(Fill)
             });
-        let due = due_text(task, self.today, localizer)
-            .map(|(words, tone)| line(words).size(font_size::SMALL).style(style::tone(tone)));
+        let due = due_text(task, self.today, localizer).map(|(words, tone)| {
+            line(words)
+                .size(font_size::SMALL)
+                .font(font::UI)
+                .style(style::tone(tone))
+        });
         // A column keeps its width without a value, so the values of all tasks are in line.
         let parts = parts
             .push(container(column![].push(number)).width(NUMBER_WIDTH))
             .push(container(column![].push(assignee)).width(ASSIGNEE_WIDTH))
             .push(
                 container(column![].push(due))
-                    .width(DUE_WIDTH)
+                    .width(due_width)
                     .align_x(Horizontal::Right),
             );
         row![
@@ -1342,6 +1369,34 @@ mod tests {
             &connection(),
         );
         list
+    }
+
+    #[test]
+    fn a_long_due_date_shows_in_full_and_stays_in_line() {
+        crate::testing::load_fonts();
+        let mut list = with_members();
+        let mut late = task(COVER, "Proof the cover", TaskState::ToDo);
+        late.due_date = Some(date(2025, 9, 23));
+        let mut soon = task(PAPER, "Order the paper", TaskState::ToDo);
+        soon.due_date = Some(date(2026, 11, 20));
+        let _ = list.update(Message::Loaded(Ok(vec![late, soon])), &connection());
+
+        for language in presswork_i18n::Language::ALL {
+            let localizer = Localizer::new(language);
+            let words = |place: usize| {
+                let task = &list.tasks.as_ref().unwrap()[place];
+                due_text(task, list.today, &localizer).unwrap().0
+            };
+            let mut ui = simulator(list.view(&localizer));
+            let [late, soon] = [words(0), words(1)].map(|words| {
+                let bounds = ui.find(words.as_str()).unwrap().bounds();
+                let whole = width_of(&words, font_size::SMALL, font::UI);
+                assert!(bounds.width >= whole - 1.0, "{language:?}: {words} is cut");
+                bounds.x + bounds.width
+            });
+
+            assert!((late - soon).abs() < 1.0, "{language:?}");
+        }
     }
 
     #[test]
