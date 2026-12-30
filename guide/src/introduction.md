@@ -15,13 +15,13 @@ A Presswork project is a normal Typst project. It is a folder with Typst files a
 
 ## About this guide
 
-This guide tells how to install and use Presswork. It tells only about the functions that are in the current release.
+This guide describes how to install and use Presswork. It describes only the functions that are in the current release.
 
-- **Start** tells how to install Presswork and how to open your first project.
-- **Write and typeset** tells how to use the desktop application alone.
-- **Work as a team** tells how to use a Presswork server, and how to run one.
+- **Start** shows how to install Presswork and how to open your first project.
+- **Write and typeset** shows how to use the desktop application alone.
+- **Work as a team** shows how to use a Presswork server, and how to run one.
 - **Reference** has the shortcuts, the project files, the folders, and help for problems.
 
-The [design book](../book/) tells how Presswork operates inside, and what comes later. Go back to the [Presswork home page](../).
+The [design book](../book/) shows how Presswork operates inside, and what comes later. Go back to the [Presswork home page](../).
 
 All text in this guide follows ASD-STE100 Simplified Technical English.

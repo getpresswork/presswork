@@ -8,7 +8,7 @@ Each account comes from an invite. Your administrator makes an invite for your e
 
 The invite link starts with `presswork://join`. Open the link, for example with a click in your chat app. Presswork starts, or comes to the front if it is open. The server dialog then shows **Join with an invite** with the server address and the token filled in. Type your name and a password with 12 or more characters, and select **Join**.
 
-The link alone does not sign you in or make an account. If you are signed in to a server, the dialog tells you to sign out first. After you sign out, the form with the link data shows.
+The link alone does not sign you in or make an account. If you are signed in to a server, the dialog asks you to sign out first. After you sign out, the form with the link data shows.
 
 The Windows installer, the Debian package (DEB), and the Red Hat package (RPM) register the link. On macOS and with the AppImage, the link does not open Presswork. Then use the steps below.
 
@@ -30,7 +30,7 @@ If the server can send email:
 2. Type the server address and your email address. Select **Send a reset token**.
 3. The server sends the token to your email address. The dialog then shows the form for the new password.
 
-If the server cannot send email, the dialog tells you. Then ask your administrator for a reset token. The administrator makes it in **Administration…** or with a server command.
+If the server cannot send email, the dialog says so. Then ask your administrator for a reset token. The administrator makes it in **Administration…** or with a server command.
 
 To set the new password:
 
@@ -82,7 +82,7 @@ Select **Account…** in the Presswork menu. The item shows while a server conne
 - **Access tokens** are for scripts and CI systems that use the server API. Type a name, select how long the token is valid, and select **Make token**. Select **Copy** and keep the token in a safe place. The token shows only one time. A token has almost all your rights, so select **Revoke** for each token that you do not use. A token cannot change a password or make a reset token.
 - **Password** changes your password. Type the current password, then the new password two times. A password must have 12 or more characters. Select **Change password**. The other devices are signed out and all your access tokens are revoked. This device stays signed in. If you do not know the current password, use a reset token (see [Forgotten password](#forgotten-password)).
 - **Two-factor sign-in** adds a code from an authenticator app on your phone to each sign-in. Then a person who knows your password cannot sign in without your phone. See [Two-factor sign-in](#two-factor-sign-in).
-- **Email** sets the summary of your unread notifications: **Each day**, **Each week**, or **No email**. Refer to [Tickets and the inbox](tickets.md#the-inbox). On an older server, this section tells you that the server cannot send summaries.
+- **Email** sets the summary of your unread notifications: **Each day**, **Each week**, or **No email**. Refer to [Tickets and the inbox](tickets.md#the-inbox). On an older server, this section says that the server cannot send summaries.
 
 ## Two-factor sign-in
 
@@ -125,7 +125,7 @@ The right end of the status bar always shows the server connection, also on the 
 | Yellow arrows, **Connecting** | Presswork connects to the server. |
 | Yellow cloud, the server and your name | The connection is live, but the server has an older version of Presswork. Some functions do not work until its administrator updates it. |
 | Red cloud with a line, **Offline** | You are signed in, but Presswork cannot connect to the server. Presswork tries again. |
-| Red cloud with a mark, **Not compatible** | The server and your Presswork have versions that do not work together. A note tells which of them needs an update. Your changes stay on your computer until then. |
+| Red cloud with a mark, **Not compatible** | The server and your Presswork have versions that do not work together. A note shows which of them needs an update. Your changes stay on your computer until then. |
 
 Without a connection, select it to sign in. With a connection, select it to open your account. In a narrow window, only the symbol shows. Move the pointer onto it to see the server and your name.
 
@@ -137,7 +137,7 @@ If you are an administrator of an organization or of the server, select **Admini
 
 ![The members of an organization with their roles](../images/members.png)
 
-- **Overview** shows the numbers of members, administrators, waiting invites, projects, documents, open tickets, and library works and files, and the storage of the library files. It also tells if library files wait for optical character recognition (OCR) or failed.
+- **Overview** shows the numbers of members, administrators, waiting invites, projects, documents, open tickets, and library works and files, and the storage of the library files. It also shows if library files wait for optical character recognition (OCR) or failed.
 - **Members** lists the members with their email addresses. Select a role in the list of a member to change it. **Remove** asks again, then removes the person from the organization. The live connections of that person close. An organization keeps one administrator or more, so the server refuses to remove the last administrator or to change the role.
 - **Invites**: type the email address, select the role, and select **Make invite**. If the server can send email, it sends the token to the person. If not, select **Copy invite message**, and send the message to the person, for example in a chat app. The message has the steps, the invite link, the server address, the token, and the end date. **Copy** copies only the token. The token shows only one time. The list below shows the invites that are not used. **Revoke** makes an invite not valid.
 - **House style** has the rules that all projects of the organization use. Refer to [The rules of an organization](spelling.md#the-rules-of-an-organization).
@@ -147,7 +147,7 @@ If you administer more organizations, select the organization in the list at the
 
 If you are a server administrator, the panel also has the group **Server**:
 
-- **Server** shows the version, the start time, the numbers of organizations, users, sessions, and library files, the library storage, the jobs, and the backups. If the backups are off, it tells how to turn them on.
+- **Server** shows the version, the start time, the numbers of organizations, users, sessions, and library files, the library storage, the jobs, and the backups. If the backups are off, it shows how to turn them on.
 - **Organizations** lists all organizations. To make one, type its name and the email address of its first administrator, and select **Make organization**. Give the invite token to that person.
 - **Users** lists all users. **Make server administrator** and **Remove server role** change the role. The server keeps one server administrator or more. **Reset token** makes a password reset token for the user.
 - **Jobs** lists the jobs that failed, for example OCR, with their errors.

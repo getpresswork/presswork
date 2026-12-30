@@ -7,7 +7,7 @@ The [Download](../#download) part of the home page shows the newest version. It 
 
 Presswork 1.0 has the name “Diderot”. Its prereleases have versions such as `1.0.0-alpha.1`. They can have faults, so keep a copy of your work. **Settings** shows the version that you use.
 
-> **Note:** The packages have no digital signatures yet. Your operating system warns you before the first start. The steps below tell what to do.
+> **Note:** The packages have no digital signatures yet. Your operating system warns you before the first start. The steps below show what to do.
 
 ## Windows
 
@@ -43,7 +43,7 @@ The Linux packages need glibc 2.28 or later, for example Ubuntu 20.04, Debian 11
 | Red Hat package (RPM) | For openSUSE: `sudo zypper install ./presswork-v<version>-x86_64-unknown-linux-gnu.rpm` |
 | Archive | Extract the `.tar.gz` file and start `presswork`. |
 
-The DEB and RPM packages put `presswork` in `/usr/bin`, add Presswork to the application menu, and tell the desktop that Presswork can open `.typ` files and `presswork.toml` files.
+The DEB and RPM packages put `presswork` in `/usr/bin`, add Presswork to the application menu, and register Presswork as a program that can open `.typ` files and `presswork.toml` files.
 
 ### Fedora and AlmaLinux repository
 
@@ -90,7 +90,7 @@ On macOS and Linux, [Homebrew](https://brew.sh) can install Presswork and keep i
 brew install --cask getpresswork/tap/presswork
 ```
 
-On macOS, approve Presswork at its first start, as step 4 of [macOS](#macos) tells. On Linux, Homebrew installs the AppImage and adds Presswork to the application menu.
+On macOS, approve Presswork at its first start, as step 4 of [macOS](#macos) describes. On Linux, Homebrew installs the AppImage and adds Presswork to the application menu.
 
 To install a new release, run `brew upgrade`. Before 1.0, Homebrew also installs the prereleases.
 

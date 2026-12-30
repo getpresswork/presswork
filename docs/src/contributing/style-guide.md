@@ -32,6 +32,7 @@ These replacements occur frequently:
 | `modify` | `change` |
 | `require` | `must`, `necessary` |
 | `prior to` | `before` |
+| `tells`, for a text or a program | `describes`, `explains`, `shows`, `reports`, or `says` |
 | `in order to` | `to` |
 | `via` | `through`, `with` |
 
@@ -57,7 +58,7 @@ These replacements occur frequently:
 ## Interface text
 
 - Write labels and buttons as commands: "Export PDF", "Install version".
-- Write messages that tell what occurred and what to do: "The download of Typst 0.14.2 failed. Examine the network connection, then try again."
+- Write messages that describe what occurred and what to do: "The download of Typst 0.14.2 failed. Examine the network connection, then try again."
 - Do not use humor or idioms. Translators must be able to translate each message.
 
 ## Commit messages
@@ -105,10 +106,12 @@ Some words have a different meaning in daily language. In Presswork text, use th
 | decrypt | To make encrypted data readable with a key. |
 | delete | To remove data. You cannot get it back. |
 | deploy | To install a server program on its computer. |
+| describe | To write what something is, or how it operates. |
 | detach | To move a pane into its own window. |
 | download | To copy a file from a server to the local computer. |
 | edit | To change the content of a file or a record. |
 | encrypt | To make data unreadable for persons without the key. |
+| explain | To write the reason for something, or how it operates. |
 | export | To write a document to a file format, for example PDF. |
 | highlight | To mark a part of the text on a page of a library file. |
 | implement | To write the code for a trait, an interface, or a function. |
@@ -117,15 +120,18 @@ Some words have a different meaning in daily language. In Presswork text, use th
 | lift | To rebuild content from a PDF page as Typst code. |
 | mention | To refer to a person or an object in a text with `@`, `#`, or `[[`. |
 | merge | To make one set of changes from two sets of changes. |
+| notify | To send a message about an event to a person or a program. |
 | parse | To read text and find its structure. |
 | publish | To make a package, an image, a release, or a site available to other persons. |
 | push | To send Git commits to a remote repository. |
 | render | To make an image from a page of a document. |
+| report | To send a result or a state to a person or a program. |
 | schedule | To set the time when a routine or a task starts. |
 | scroll | To move the visible part of a view. |
 | sign | To add a digital signature to a file. |
 | sign in | To give your account data to a server to get access. |
 | sign off | To record that a manual checklist item is complete. |
+| specify | To give the exact value or the exact form of something. |
 | store | To keep data in a database or on a disk. |
 | sync | To make two copies of data the same. |
 | track | To record the progress, the time, or the costs of a job. |

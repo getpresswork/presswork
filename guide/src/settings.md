@@ -13,7 +13,7 @@ Click the wheel at the bottom of the left edge of the window, or push Ctrl+Comma
 | Light or dark | **Same as the system** follows the mode of your computer. **Light** and **Dark** keep one mode. The button above the wheel changes it without this dialog. |
 | Size | The size of the full interface, from 75% to 200%. Click the number to type a different one, and push Enter. The keys are Ctrl+Plus and Ctrl+Minus. |
 | Windows | Presswork moves panels and dialogs for a moment when they open. Clear the box to stop this. |
-| Notices | Presswork tells you when other programs keep the computer busy, because typesetting is then slower. Clear the box to stop this. |
+| Notices | Presswork shows when other programs keep the computer busy, because typesetting is then slower. Clear the box to stop this. |
 
 If a PDF file is open while you change the size, open it again to get sharp pages.
 
@@ -26,6 +26,6 @@ If a PDF file is open while you change the size, open it again to get sharp page
 
 ## Spelling
 
-A line tells the languages that Presswork checks. Without a dictionary, Presswork does not check the spelling. Click **Dictionaries…** to download one.
+A line describes the languages that Presswork checks. Without a dictionary, Presswork does not check the spelling. Click **Dictionaries…** to download one.
 
 **Open personal dictionary** opens your own word list in the text editor of your system. Refer to [Spelling and house style](spelling.md).

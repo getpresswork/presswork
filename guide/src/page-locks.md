@@ -1,6 +1,6 @@
 # Lock pages
 
-At the end of a book project, some pages are already approved. A small edit can move lines on these pages. A page lock tells you about such a change.
+At the end of a book project, some pages are already approved. A small edit can move lines on these pages. A page lock warns you about such a change.
 
 ## Lock and unlock
 
@@ -14,7 +14,7 @@ In the thumbnails of the preview, a lock shows next to the number of each locked
 
 ## If a locked page changes
 
-![Pages 1 and 2 have a lock. A notice tells that the locked page 2 changed](../images/page-locks.png)
+![Pages 1 and 2 have a lock. A notice says that the locked page 2 changed](../images/page-locks.png)
 
 The edit stays, and you can continue to type. A notice shows the numbers of the locked pages that changed, and their locks change color.
 

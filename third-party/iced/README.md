@@ -1,10 +1,10 @@
 # iced with the patches of Presswork
 
-[iced](https://github.com/iced-rs/iced) is the library that makes the interface of Presswork. Presswork uses the official release with a small number of patches. This folder contains the patches and the changed crates. [D447](../../docs/src/design/decisions.md) tells the reason.
+[iced](https://github.com/iced-rs/iced) is the library that makes the interface of Presswork. Presswork uses the official release with a small number of patches. This folder contains the patches and the changed crates. [D447](../../docs/src/design/decisions.md) shows the reason.
 
 The folder has the same structure as [the folder for Typst](../typst/README.md), and its rules apply here too. The root `Cargo.toml` uses the changed crates in its section `[patch.crates-io]`. All other iced crates come from crates.io.
 
-iced has the MIT License, and `LICENSE` contains its text. A changed file starts with a comment that tells it.
+iced has the MIT License, and `LICENSE` contains its text. A changed file starts with a comment that says so.
 
 ## The patches
 

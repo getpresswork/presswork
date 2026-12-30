@@ -45,7 +45,7 @@ Click a ticket, and select a member in **Assign to**. Select **Nobody** to remov
 
 The tickets that are for you, from all your projects, are also in the list [Your tasks](tasks-chat-library.md#your-tasks).
 
-### Tell a member
+### Notify a member
 
 Write `@` and the name of a member in a ticket or a reply, for example `@Ann Lee`. After `@`, the panel shows the members whose name, or a word of their name, starts with the letters that you typed. Push Enter to complete the first name, or click a member.
 

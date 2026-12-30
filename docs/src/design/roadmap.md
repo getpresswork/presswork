@@ -1,6 +1,6 @@
 # Roadmap
 
-This chapter tells which parts of Presswork are complete, what release 1.0 adds, and what comes later. The release train makes a release every two weeks. Refer to [Delivery](delivery.md).
+This chapter describes which parts of Presswork are complete, what release 1.0 adds, and what comes later. The release train makes a release every two weeks. Refer to [Delivery](delivery.md).
 
 ## Release 1.0 “Diderot”
 
@@ -41,7 +41,7 @@ Before the release:
 
 ## Complete parts
 
-The first releases had milestones. The releases of milestone *n* have the versions 0.*n*.x. The other chapters use the numbers of the milestones to tell when a part came.
+The first releases had milestones. The releases of milestone *n* have the versions 0.*n*.x. The other chapters use the numbers of the milestones to show when a part came.
 
 ### Milestone 1: thin slice (0.1)
 
@@ -149,7 +149,7 @@ These parts have no version yet. The needs of the users set their sequence.
 - The asset library and clearances.
 - Brand kits, the template gallery, the chart builder, and the tools for packages and templates.
 - Shared content blocks, variants, the structure board, and data merge.
-- Version migration and the compile profiler, which tells what makes a book slow.
+- Version migration and the compile profiler, which shows what makes a book slow.
 - Proofs with the comments as notes in the PDF file, and smaller PDF files.
 - Facing pages that end at one height, lines on a shared grid, and stricter hyphens, as project settings that are off at first.
 - Columns that end at one height, lines that do not start or end with the same words, and “continued” above the next part of a long table.

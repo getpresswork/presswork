@@ -129,7 +129,7 @@ If you make more edits during a compilation, the engine does one more compilatio
 ## Errors
 
 - Library crates make their error types with `thiserror`.
-- The applications show errors to the user in Simplified Technical English (STE). Each message tells what occurred and what to do.
+- The applications show errors to the user in Simplified Technical English (STE). Each message shows what occurred and what to do.
 - Code outside of tests does not use `unwrap` or `expect`. Clippy finds these calls.
 
 ## Logs

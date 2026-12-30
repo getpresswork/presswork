@@ -24,7 +24,7 @@ To get more details, start Presswork with the environment variable `PRESSWORK_LO
 | The AppImage does not start on Linux. | Make it executable with `chmod +x`. The Linux packages need glibc 2.28 or later. |
 | The folder does not open as a project. | If the folder has Typst files, select **Make it a project** in the note. Presswork adds `presswork.toml` and picks the main file. Without Typst files, use **New project…**. |
 | The computer or Presswork stopped before you saved. | Start Presswork again. It opens the same windows and files, brings back the text, and shows a note. Save the files to keep it, or select **Use the saved files**. |
-| A notice tells you that other programs keep your computer busy. | Presswork and the tools work, but they are slower. Wait for the other programs, or close them. The X closes the notice for an hour, and **Do not show this again** stops it for good. |
+| A notice says that other programs keep your computer busy. | Presswork and the tools work, but they are slower. Wait for the other programs, or close them. The X closes the notice for an hour, and **Do not show this again** stops it for good. |
 | The status bar shows **Typst needs a long time for the text**. | The compilation is much slower than usual for the project. Examine your last changes for a loop that does not end, and correct the text. Presswork then starts a new compilation. |
 | Presswork stopped because of an error. | At the next start, a note offers **Make a support bundle**. The bundle contains the crash report. Add it to an issue. |
 | The status bar shows a warning on the Typst version. | The project pins a version that is not installed. Select **Install** in the preview, or install it in the Toolchains panel. |
@@ -32,10 +32,10 @@ To get more details, start Presswork with the environment variable `PRESSWORK_LO
 | No words have a spelling mark. | Download the dictionary for the language of the text, and set `lang` in the document. |
 | A package does not download. | Make sure that the computer can connect to `packages.typst.org`. |
 | The server document shows **Offline**. | Presswork tries again every 3 seconds. Your changes stay, and go to the server when the connection is live again. |
-| The status bar shows **Not compatible**. | One side has a version of Presswork that is too old. The note tells which side. Ask the administrator to update the server, or install the new version of Presswork. Your changes stay on your computer, and go to the server after the update. |
+| The status bar shows **Not compatible**. | One side has a version of Presswork that is too old. The note shows which side. Ask the administrator to update the server, or install the new version of Presswork. Your changes stay on your computer, and go to the server after the update. |
 | **To send** shows in red in the status bar. | The server refused a change that waited offline. Click **To send** to see the reason, then send it again or discard it. |
 | You forgot your password. | Ask your administrator for a reset token, then select **Use a reset token** in the server dialog. |
-| You must sign in again after each start. | Presswork cannot use the credential store of the system. On Linux, install and start a Secret Service, for example KWallet or the keyring of your desktop. The log tells the cause. |
+| You must sign in again after each start. | Presswork cannot use the credential store of the system. On Linux, install and start a Secret Service, for example KWallet or the keyring of your desktop. The log shows the cause. |
 | The server dialog shows **The session ended. Sign in again.** | The session was not used for 30 days, your password changed, or an administrator ended it. Sign in again. |
 
 ## Support bundle
@@ -46,4 +46,4 @@ Presswork replaces the path of your home folder with `~`, the paths of your proj
 
 ## Report a problem
 
-Open an issue on [GitHub](https://github.com/getpresswork/presswork/issues). Tell the steps that show the problem, and add the support bundle. Do not add document text that is private.
+Open an issue on [GitHub](https://github.com/getpresswork/presswork/issues). List the steps that show the problem, and add the support bundle. Do not add document text that is private.

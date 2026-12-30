@@ -1,6 +1,6 @@
 # Typst engine
 
-This chapter tells how Presswork compiles, renders, and exports Typst documents.
+This chapter describes how Presswork compiles, renders, and exports Typst documents.
 
 ## Two engines
 
@@ -20,7 +20,7 @@ The managed toolchain runs the official Typst command-line tool. It gives the ex
 1. A project can pin a Typst version in its manifest, for example `typst = "0.14"`.
 2. If the project has no pin, Presswork uses the embedded engine for all functions.
 3. If the pin accepts the embedded version, Presswork uses the embedded engine for all functions.
-4. If the pin does not accept the embedded version, Presswork uses the managed toolchain for the preview and the exports. The preview is slower. The exports have no preflight (D246). Completion, tooltips, and go to definition use the embedded engine on the source text. The functions that need the document model are off, for example the outline and the jumps from the pages to the source. A message tells the reason.
+4. If the pin does not accept the embedded version, Presswork uses the managed toolchain for the preview and the exports. The preview is slower. The exports have no preflight (D246). Completion, tooltips, and go to definition use the embedded engine on the source text. The functions that need the document model are off, for example the outline and the jumps from the pages to the source. A message shows the reason.
 5. If no installed version agrees with the pin, Presswork shows no preview. The Toolchains panel shows the versions that you can install.
 
 D100 in [Decisions](decisions.md) plans that the preview and the exports of a project always use the same Typst version.
@@ -38,7 +38,7 @@ All engine functions are behind the `Engine` trait. A later release can add work
 
 ## Patches
 
-Presswork corrects some faults of Typst and makes it faster (D373). It also adds PDF/X-4 files (D376). The patches are in the folder `third-party/typst`, with the official crates that they change. Its `README.md` lists the patches and tells how to move them to a new Typst version. The folders `third-party/krilla` and `third-party/comemo` have the same structure for krilla, the PDF library of Typst, and for comemo, the library that keeps its results (D420).
+Presswork corrects some faults of Typst and makes it faster (D373). It also adds PDF/X-4 files (D376). The patches are in the folder `third-party/typst`, with the official crates that they change. Its `README.md` lists the patches and describes how to move them to a new Typst version. The folders `third-party/krilla` and `third-party/comemo` have the same structure for krilla, the PDF library of Typst, and for comemo, the library that keeps its results (D420).
 
 - A patch can change pages. So a document can have different page breaks with the official Typst.
 - A patch does not change the Typst language. So each document also compiles with the official Typst.
@@ -87,7 +87,7 @@ In milestone 2, a diagnostic has the file of its source and the byte range in th
 - Each page frame has a hash. The engine renders a page again only if its hash changes.
 - The preview asks for the visible pages first.
 - At high zoom levels, the engine renders tiles of a page instead of the full page.
-- While the guides of the preview are on, the engine renders the bleed around each page. It tells the preview the size of the bleed (D181).
+- While the guides of the preview are on, the engine renders the bleed around each page. It sends the size of the bleed to the preview (D181).
 
 In milestone 1, the engine has these limits:
 

@@ -51,7 +51,7 @@ def measure(timers, books):
 
 
 def machine():
-    """Tells what the times depend on: the processor, the memory, and the system."""
+    """Returns what the times depend on: the processor, the memory, and the system."""
     model = platform.machine()
     with open("/proc/cpuinfo", encoding="utf-8") as told:
         for line in told:

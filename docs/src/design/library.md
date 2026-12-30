@@ -1,6 +1,6 @@
 # Library
 
-This chapter tells how the team library keeps texts, and how the library connects to the text of the publications.
+This chapter describes how the team library keeps texts, and how the library connects to the text of the publications.
 
 ## Purpose
 
@@ -18,7 +18,7 @@ Milestone 1 has a small library of the organization (D136 to D147, D152 to D156)
 - The job also reads the page labels of the PDF file, for example `xii` or `412`. These labels are the page map of the edition (D147). A page without a label uses its PDF page number.
 - If the page labels are incorrect or missing, a member can correct them with **Page numbers…**. A correction starts at a PDF page, for example "PDF page 15 is printed page 1", with Arabic or Roman numbers. A correction replaces the labels from its page to the next correction.
 - The list of the works has a filter and a sort. Both operate on the desktop, without a request to the server (D299).
-- The search finds the pages of all editions of all works of the organization. Each result shows the printed page number and tells if its edition is the standard edition.
+- The search finds the pages of all editions of all works of the organization. Each result shows the printed page number, and if its edition is the standard edition.
 - **Cite** puts `@key[p. N]` in the document, with the printed page number. Only the pages of the standard edition can be cited, because the key refers to the standard edition.
 - The desktop application makes the bibliography file `library.yml` from the standard editions.
 
@@ -146,7 +146,7 @@ Semantic search finds passages by meaning. It is available when AI assistance is
 
 - BibTeX and BibLaTeX files, for example an export from Zotero, and Hayagriva YAML files (D280).
 - CSL JSON files, and the attached files of a Zotero export. These come later.
-- Lookup by International Standard Book Number (ISBN) through Open Library, and by digital object identifier (DOI) through `doi.org` (D294). A lookup sends only the identifier to the external service. The form tells this before the person clicks the button.
+- Lookup by International Standard Book Number (ISBN) through Open Library, and by digital object identifier (DOI) through `doi.org` (D294). A lookup sends only the identifier to the external service. The form says so before the person clicks the button.
 
 ## Access and rights
 

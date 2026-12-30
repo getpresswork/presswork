@@ -17,7 +17,7 @@ To see the same part of the document as a different person, for example when you
 2. Your editor follows the view of that person.
 3. To stop, click the name again, or type or click in the editor.
 
-When a person follows you, a second icon shows in your name for them, and the tooltip tells it.
+When a person follows you, a second icon shows in your name for them, and the tooltip says so.
 
 ## Suggestions in a server document
 

@@ -6,7 +6,7 @@ This chapter records the main design decisions. Each decision has a number, a st
 - The origin "default" means that the design team selected the option. The project owner can review it.
 - The origin "default, from a requirement of the project owner" means that the project owner asked for the function. The design team selected the details.
 - The origin "default, reviewed by the project owner" means that the project owner examined a default decision and kept it.
-- An origin with parts, for example "project owner (the crates). Default (the details).", tells the origin of each part.
+- An origin with parts, for example "project owner (the crates). Default (the details).", shows the origin of each part.
 
 Do not change what an accepted decision says. You can correct its language. To change a decision, add a new decision that replaces it. Then set the status of the old decision to "replaced by D*n*".
 
@@ -574,7 +574,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 - **Status:** Accepted, 2026-11-15. Replaced by D405 for the versions after 0.4.6. **Origin:** Project owner.
 - **Decision:** Before 1.0, each release of the release train bumps only the patch version. When a milestone is complete, a maintainer starts the release train with the next minor version. After 1.0, the commit types set the version change. This decision replaces the version rule of D37 before 1.0.
-- **Reason:** The version tells which milestone a release belongs to, as the roadmap shows. The release train continues every two weeks.
+- **Reason:** The version shows which milestone a release belongs to, as the roadmap shows. The release train continues every two weeks.
 - **Other options:** A minor version for each release with a `feat` commit, and no version numbers in the roadmap.
 
 ## D82. ropey for the text buffer
@@ -706,7 +706,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 ## D100. One Typst version for the preview and the exports
 
 - **Status:** Accepted, 2026-11-15. **Origin:** Project owner.
-- **Decision:** The preview and the exports of a project always use the same Typst version. If the pin of the project does not accept the built-in version, the pinned Typst program makes the preview pages and the exports. For such a project, the editor functions that need the document model are off. Examples are completion, tooltips, and jumps from the pages to the source. A note tells the reason. If no installed version agrees with the pin, Presswork shows no preview and asks you to install a version. This decision replaces the part of D1 about the preview.
+- **Decision:** The preview and the exports of a project always use the same Typst version. If the pin of the project does not accept the built-in version, the pinned Typst program makes the preview pages and the exports. For such a project, the editor functions that need the document model are off. Examples are completion, tooltips, and jumps from the pages to the source. A note shows the reason. If no installed version agrees with the pin, Presswork shows no preview and asks you to install a version. This decision replaces the part of D1 about the preview.
 - **Reason:** Writers must proof the same output that goes to print.
 - **Other options:** Only the built-in version, with a request to update old pins. A worker process for each Typst version, which D1 rejected because of its build cost.
 
@@ -1136,7 +1136,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Decision:**
   - The application ID is `io.github.getpresswork.Presswork`. It is the name of the desktop file on Linux and the bundle identifier on macOS. It is also the Wayland application ID and the X11 class of the windows. It agrees with the data folders of the application.
   - The MSI file shows the Apache License in the WixUI_Minimal dialogs. It has a fixed upgrade code. An installation of the same version replaces the earlier one, because nightly builds have the version of the next release. A Start menu shortcut opens Presswork.
-  - The macOS app has an ad hoc signature. The DMG file has a link to the Applications folder. The macOS icon is smaller than the other icons, as the macOS icon grid tells (824 of 1024 pixels).
+  - The macOS app has an ad hoc signature. The DMG file has a link to the Applications folder. The macOS icon is smaller than the other icons, as the macOS icon grid specifies (824 of 1024 pixels).
   - `dpkg-shlibdeps` finds the dependencies of the DEB package. The RPM package has no debug package. The AppImage file has no AppStream data.
   - The windows show the 64-pixel icon. The Windows program file has no icon resource yet.
   - The build workflow checks each package on the runner that made it. It installs and removes the MSI file and the DEB package, and opens the DMG file. It lists the files of the RPM package and extracts the AppImage file.
@@ -1341,7 +1341,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 - **Status:** Accepted, 2026-11-20. **Origin:** Default.
 - **Decision:**
-  - If the manifest has no `[[export]]` tables, the Publish workspace shows one profile with the name PDF. It writes a PDF file with the name of the main file, next to the main file. A note tells how to add profiles.
+  - If the manifest has no `[[export]]` tables, the Publish workspace shows one profile with the name PDF. It writes a PDF file with the name of the main file, next to the main file. A note shows how to add profiles.
   - PNG and SVG profiles write one file for each page. If the output path has no `{p}` or `{0p}` and the document has more than one page, `-{p}` goes before the extension. The workspace shows the output path with its pattern. It does not show the first file.
   - Presswork writes export files only in the project folder. An absolute output path or a path with `..` stops the export before the compilation.
   - Only the built-in Typst engine exports. If the project uses a managed toolchain, the profile shows a note.
@@ -1449,7 +1449,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The editor adds the word on a new line at the end of the file, with the line ending that the file uses. It does not change the order of the list or other lines. If there is no file, the editor makes it.
   - The editor removes the dotted lines of the word immediately, before the next check.
   - A document from the server has no project folder, so its list has no such item.
-  - If Presswork cannot write the file, the notice bar tells the problem.
+  - If Presswork cannot write the file, the notice bar describes the problem.
 - **Reason:** The word list is a file in the project folder (D188). So an added word goes into the version control of the team, and `presswork-cli check` also permits it. A new line at the end keeps the order and the comments of the team.
 - **Other options:** A personal dictionary for each user. The word in small letters. A sorted list. A separate shortcut or a context menu. A command that permits the word only until Presswork closes.
 
@@ -1460,7 +1460,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - Each problem on a page has an area. A layout problem has the box of its line, and stacked hyphens have the box of their lines until a break. A preflight problem has the box of the image, of the shape or the text with the color, or of the first missing glyph. Transformations of groups count. A problem in a tiling has the area of the shape that the tiling fills. Problems of the document and of the page size have no area.
   - After each compilation with pages, Presswork runs preflight for each export profile of the project, as `presswork-cli check` does (D184). Without a project, it uses the default PDF profile.
   - The preview puts a box around each area, 2 pixels larger on each side. The box has the warning color for layout problems and the error color for preflight problems. The boxes use the colors of the light theme also in the dark theme, because the pages are white.
-  - If the mouse pointer stays on a box for half a second, a tooltip above the box tells the problem. The tooltip of a problem of a profile starts with the name of the profile.
+  - If the mouse pointer stays on a box for half a second, a tooltip above the box describes the problem. The tooltip of a problem of a profile starts with the name of the profile.
   - The **Problems** button (a warning triangle) in the toolbar of the preview shows or hides the boxes. The boxes are on by default. The thumbnails show no boxes.
 - **Reason:** Typesetters examine the pages, so a problem must show where it is. The same preflight as in the command-line tool gives the same problems in both. Preflight problems make `check` fail and layout problems do not, so the error color and the warning color agree with the command-line tool.
 - **Other options:** Boxes only for layout problems. Preflight only with the rules of the first profile. Boxes that are off by default. A list of the preflight problems in the Typeset workspace. Boxes in the thumbnails. Preflight on a separate thread.
@@ -1553,7 +1553,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - Ctrl+. in a suggestion offers to accept or reject it. A deletion and an insertion next to each other from the same author are one suggestion. "Accept all suggestions" and "Reject all suggestions" are in the list when the document has more suggestions. Each accept or reject is a separate undo step. In a suggestion, the suggestion items come before the spelling corrections.
   - The Suggest button in the status bar and Ctrl+Shift+E (Shift+Cmd+E on macOS) start and stop suggestion mode. The mode stays on for the next project. It is not on for server documents, and the button is not there.
   - The author is the account name from the sign-in answer (`user_name` in `POST /api/v1/sessions`), else the variable `USERNAME`, `USER`, or `LOGNAME`, else no name. A tooltip shows "an unknown author" for a suggestion without a name.
-  - The file `.presswork/suggestions/<file>.json` has a version, the full editor text, and the suggestions with byte offsets. Presswork writes it on each save and removes it when there are no suggestions. When the project opens, Presswork uses the file only if its text without the insertions agrees with the Typst file. Else it moves the file to `<file>.json.old` and tells the user.
+  - The file `.presswork/suggestions/<file>.json` has a version, the full editor text, and the suggestions with byte offsets. Presswork writes it on each save and removes it when there are no suggestions. When the project opens, Presswork uses the file only if its text without the insertions agrees with the Typst file. Else it moves the file to `<file>.json.old` and shows a notice.
   - Exports use the text of the file, so they agree with `presswork-cli build`.
   - The tooltip on a suggestion gives its kind, author, and local time, for example "Insertion from Ann · 21 November 2025, 04:40".
 - **Reason:** These rules agree with the suggestion modes of common word processors. A text without the open suggestions on disk keeps the project safe in all other tools.
@@ -1606,7 +1606,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Status:** Accepted, 2026-11-24. **Origin:** Default.
 - **Decision:**
   - A files panel above the outline shows the folders and files of the project, without hidden files. The **Files** button in the status bar opens or closes it.
-  - A click opens a file in the editor. Each open file keeps its own text, undo history, and suggestions. The status bar shows the open file. A file that is not `UTF-8` text does not open, and a note tells this.
+  - A click opens a file in the editor. Each open file keeps its own text, undo history, and suggestions. The status bar shows the open file. A file that is not `UTF-8` text does not open, and a note says so.
   - Each compilation uses the text of all open files, also the changes that are not saved. Exports do the same, with the text of the files (D198).
   - Ctrl+S saves the file in the editor. The dialog before Presswork closes names all files with changes, and **Save** saves all of them.
   - The editor marks the diagnostics of the open file. A jump from the preview, the outline, or Go to definition opens the file of the target. A jump from the first error, the QA report, or the preflight problems does the same.
@@ -1636,7 +1636,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - When a document imports a `@preview` package that is in no package folder (D203), the world asks the toolchain manager for it. The toolchain manager downloads `https://packages.typst.org/preview/<name>-<version>.tar.gz` and unpacks it into the cache folder of Typst, `<cache>/typst/packages/preview/<name>/<version>`. The desktop application and the command-line tool do this during the compilation and the export.
   - Presswork does not download packages of other namespaces.
   - The names and the version must be safe for a path and a URL. The unpacking refuses entries outside the package folder and links, as for toolchains. A package that is not complete does not get its folder. The `.tar.gz` archives use `flate2`, which was already in the dependency tree through Typst.
-  - If the server does not have the version, Presswork reads the package index. It tells the newest version, or tells that the package does not exist.
+  - If the server does not have the version, Presswork reads the package index. It shows the newest version, or says that the package does not exist.
   - Presswork tries a failed package again only after 60 seconds, so a compilation for each change does not try again each time. One download runs at a time.
   - Typst Universe gives no signatures for packages, so Presswork cannot check them. It uses HTTPS.
   - The Packages tab reads the package index once in each session and reads the README of a package from its archive in memory. This does not install the package.
@@ -1689,7 +1689,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - Package imports, for example `@preview/cetz:0.3.4`, do not change. Presswork does not change a path that it cannot find in the text, for example a path in a variable.
   - An open file gets the change as one step that you can undo. If the file had no unsaved changes, Presswork also saves it. A file with unsaved changes stays unsaved.
   - A file that is not open changes on the disk. If the file has suggestions, Presswork also changes its suggestions file, so that the suggestions stay.
-  - A note tells how the number of changed files.
+  - A note shows how the number of changed files.
 - **Reason:** A book has a large number of chapter files. A rename must not break the document.
 - **Other options:** A question before the change. A change only in the open files. A change of named path arguments, for example `style` of `bibliography` and `theme` of `raw`.
 
@@ -1710,7 +1710,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Decision:**
   - The Presswork menu has the item **Personal dictionary**. It makes the folder and the file `personal-words.txt` if necessary, and opens the file with the program that the system uses for text files. A file that is there does not change.
   - The editor reads the file again before each check, so a change in the file applies to the next check.
-  - If Presswork has no data folder, or the system cannot open the file, a note tells the problem and names the file.
+  - If Presswork has no data folder, or the system cannot open the file, a note describes the problem and names the file.
 - **Reason:** A person who adds a wrong word to the personal dictionary must be able to remove it. Before this decision, the person had to find the file in the data folder.
 - **Other options:** A list of the words in a Presswork panel, with a Remove button. The file in the Presswork editor (the editor shows only project files).
 
@@ -1720,7 +1720,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Decision:**
   - **Delete** in the files panel moves the file to the trash of the system. This is the Recycle Bin on Windows, the Trash on macOS, and the freedesktop.org trash on Linux. The suggestions file of the file also goes to the trash, so that you can restore both.
   - Presswork uses the `trash` crate 5.4.0 (MIT). It adds two crates, `trash` and `urlencoding`. `cargo deny` accepts them.
-  - If the trash does not take the file, for example on a network drive, the file stays in the project. A note tells the problem. Presswork does not delete the file permanently.
+  - If the trash does not take the file, for example on a network drive, the file stays in the project. A note describes the problem. Presswork does not delete the file permanently.
   - The tests do not use the trash of the system. The test application deletes from the disk.
 - **Reason:** A delete in the files panel removes a chapter. A wrong click must not lose the work of days.
 - **Other options:** A permanent delete as before. A permanent delete when the trash does not take the file. A trash folder in the project.
@@ -1807,7 +1807,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 - **Status:** Accepted, 2026-11-28. **Origin:** Default.
 - **Decision:**
-  - The live protocol is version 3. `Presence` has the selections and the first line of the view as encoded Loro stable cursors, and the connection that the person follows. The server adds a `Peer` with the connection number, the user, and the name. `Left` tells that a subscriber left. `Welcome` gives the connection number, so a client knows who follows it.
+  - The live protocol is version 3. `Presence` has the selections and the first line of the view as encoded Loro stable cursors, and the connection that the person follows. The server adds a `Peer` with the connection number, the user, and the name. `Left` reports that a subscriber left. `Welcome` gives the connection number, so a client knows who follows it.
   - The server accepts versions 2 and 3. It sends no presence to a subscriber of version 2, so Presswork 0.2 clients keep their connection.
   - The server keeps the last presence of each subscriber in the room, in memory only. A new subscriber gets it after `Subscribed`. Limits: 64 selections, 256 bytes for each cursor.
   - The client sends a presence after each message of the application, but only when it changed. The editor reports the first visible line, and the client sends the start of that line as a cursor.
@@ -2027,7 +2027,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Status:** Accepted, 2026-11-29. **Origin:** Default, from a requirement of the project owner.
 - **Decision:**
   - **Administration…** in the Presswork menu replaces **Members…**. It shows a panel in the main area in place of the workspace, with a side bar. The side bar has the organization, as a list when the user administers more than one. It also has the sections **Overview**, **Members**, **Invites**, and **Activity**, and **Close**. A workspace tab or Escape also closes it. While it is open, no workspace tab shows as selected.
-  - **Overview** shows the counts of the organization from `GET /organizations/{id}/overview` (`ManageMembers`): members, administrators, waiting invites, projects, documents, open tickets, library works, library files, and library storage. A note tells the number of files that wait for OCR or that failed. One SQL query with subqueries makes the counts.
+  - **Overview** shows the counts of the organization from `GET /organizations/{id}/overview` (`ManageMembers`): members, administrators, waiting invites, projects, documents, open tickets, library works, library files, and library storage. A note shows the number of files that wait for OCR or that failed. One SQL query with subqueries makes the counts.
   - The panel loads the overview, the members, the invites, and the activity together. After each change, it updates its list at once and loads all four again, so the counts and the activity stay correct.
   - The text and the logic of the members, the invites, and the activity are those of D234 and D237.
   - Server-wide pages need a server administrator role, which does not exist yet. These pages show all organizations, all users, the server health, the job queues, and the backups. They come later.
@@ -2070,7 +2070,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Decision:**
   - On 2026-12-01 the server ran on Windows against PostgreSQL 17 in Docker, with the image digest of the Compose file. All 243 server tests passed against it. The guide steps worked: `create-organization`, accepting the invite, `server-admin`, `backup`, `check-backup`, and `restore` into a new database, and a sign-in on the restored server. A second restore into the same database was refused.
   - The smoke test (refer to [Delivery](delivery.md)) passed against the running server.
-  - The check found that a team could not make a project in the desktop. Administrators now have **Name of a new project** and **Make project** in the server dialog. When they administer more than one organization, they also get a list of organizations. The client has `create_project`. Members get a text that tells them to ask an administrator.
+  - The check found that a team could not make a project in the desktop. Administrators now have **Name of a new project** and **Make project** in the server dialog. When they administer more than one organization, they also get a list of organizations. The client has `create_project`. Members see a text that says to ask an administrator.
   - Server commands other than `serve` write an error as one plain line, `presswork-server: <error>`, in place of a JSON log line.
   - The Compose steps with the container image were not run, because the image needs a Linux binary from a release. CI builds the image.
 - **Reason:** The team functions had only tests with an in-process server. A real start finds gaps between the parts and in the guide.
@@ -2120,7 +2120,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - When the pin of the project selects an installed Typst program (D98), that program does the export. It runs `typst compile -` with the text of the main file on standard input, and with `--root` and `--format`. It adds `--ppi` for PNG files, and `--pdf-standard` with the standards separated by commas. Like the preview, it uses the unsaved text of the main file only.
   - The program writes into a temporary folder. Presswork then names the files with the profile, writes them into the project folder, and writes the build report. In the report, `engine` is `program`, `typst` is the version of the program, `fonts` is empty, and `pages` is `null` for a PDF file.
   - A failed export shows the first error of the program. The time limit of an export is 10 minutes.
-  - Presswork does no preflight with a program, because preflight needs the document model of the built-in engine. The Publish workspace tells this.
+  - Presswork does no preflight with a program, because preflight needs the document model of the built-in engine. The Publish workspace says so.
   - Completion, tooltips, and go to definition use the built-in engine on the source text, without a document. Jumps, the outline, the QA report, the guides, and page compare stay available only with the built-in engine.
   - `presswork-cli` still uses only the built-in engine.
 - **Reason:** Users with an older document could see the pages but could not export them. Completion needs only the syntax and the standard library, so the built-in engine gives good results for most text.
@@ -2131,12 +2131,12 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Status:** Accepted, 2026-12-02. **Origin:** Project owner (the `lettre` crate). Default (the details).
 - **Decision:**
   - The server sends email through SMTP with `lettre` 0.11. It uses rustls, the ring provider, and the certificate roots of the system, the same as the database connection. The settings are `smtp_url`, `mail_from`, and `public_url`, each with a `PRESSWORK_` environment variable. Without `smtp_url`, email is off. With it, `mail_from` must be a valid address, or the server does not start. The debug text of the settings hides the SMTP URL, because it contains the password.
-  - The server sends plain text email in English. It sends an invite made through the API, also the first invite of a new organization. It also sends a reset token that a server administrator makes. The answers `CreatedInvite` and `ResetLink` get `emailed`, which is `false` when an older server does not send it. The desktop then tells "The server sent this token to …". It still shows the token with **Copy**.
+  - The server sends plain text email in English. It sends an invite made through the API, also the first invite of a new organization. It also sends a reset token that a server administrator makes. The answers `CreatedInvite` and `ResetLink` get `emailed`, which is `false` when an older server does not send it. The desktop then shows "The server sent this token to …". It still shows the token with **Copy**.
   - `POST /api/v1/password-resets` with an email address asks for a reset token. The answer is `202` for each address, and the server sends the token only to the address of an account. Each request counts against limits of 5 for each email address and 20 for each network in 15 minutes. These limits are separate from the sign-in limits. Without email, the answer is `503` with the code `mail_off`. The server dialog has **Forgotten password** for this.
   - The server sends each email on a separate task after the answer. A failure writes a warning without the token. The server commands still print the tokens and send no email.
   - Tests use an outbox in memory. One test sends through a fake SMTP server on a local port.
   - `deny.toml` permits the license `0BSD`, because `quoted_printable`, a dependency of `lettre`, uses it. 0BSD is Open Source Initiative (OSI) approved and gives more permissions than MIT.
-- **Reason:** New members must get invites, and users must get new passwords, without an administrator who copies tokens. A request for a reset must not tell which addresses have accounts.
+- **Reason:** New members must get invites, and users must get new passwords, without an administrator who copies tokens. A request for a reset must not show which addresses have accounts.
 - **Other options:** `mail-send`. Email from the commands too. A link in the email that opens the desktop application, which needs a URL scheme. HTML email.
 
 ## D248. Signatures for the Windows and macOS packages
@@ -2147,7 +2147,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The release workflow signs the macOS app and the DMG file with a Developer ID Application certificate, with the hardened runtime and a time stamp. Then it notarizes the DMG file with an App Store Connect API key and staples the ticket. It uses only the tools of the macOS runner.
   - Each signing step runs only when its secrets exist. Without them, the build makes the same packages as before. The nightly build does not get the secrets. The project does not have the accounts yet, so the releases have no signatures until then.
   - When the signing runs, the package checks also make sure that the signatures are valid and have a time stamp. They also make sure that Gatekeeper accepts the DMG file.
-  - [Delivery](delivery.md) tells which accounts to get and which secrets and variables to add.
+  - [Delivery](delivery.md) shows which accounts to get and which secrets and variables to add.
 - **Reason:** SmartScreen and Gatekeeper warnings stop a large number of new users. Artifact Signing costs less than an OV or EV certificate, and Microsoft keeps the private key, so the project needs no hardware key. Artifact Signing is available only to organizations and persons in some countries. If the user cannot get it, an OV certificate in a cloud key store is the next option. Apple requires a Developer ID signature and notarization for apps from outside the App Store. An API key does not use the password of a person.
 - **Other options:** An OV or EV certificate from a certificate authority, with a hardware key or a cloud key store. SignPath Foundation for open source projects, which needs an application and a review. Notarization with an Apple ID and an app-specific password. Signatures also for the nightly build.
 
@@ -2169,7 +2169,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - `POST /api/v1/me/password` with `current_password` and `password` changes the password of the user. Only a session can do it. An access token gets status 403. A wrong current password gets 401 with the code `wrong_credentials`. A new password needs 12 characters or more, as at sign-up.
   - A password change counts against the sign-in limits of D148 for the email address of the user and for the client address.
   - In one transaction, the server stores the new hash and ends all the other sessions of the user. It also deletes all the access tokens of the user. The session that made the change stays. A reset token (D236) also ends all sessions.
-  - The panel of D249 gets the section **Password** with the current password, the new password, and the new password again. **Change password** is available only when the two new passwords are the same and have 12 characters or more. After the change, the panel tells that the other devices are signed out and the tokens are revoked.
+  - The panel of D249 gets the section **Password** with the current password, the new password, and the new password again. **Change password** is available only when the two new passwords are the same and have 12 characters or more. After the change, the panel says that the other devices are signed out and the tokens are revoked.
 - **Reason:** A person who thinks that someone knows the password must change it without an administrator and without a reset token. A changed password must lock out each device and script that used the old one, because one of them can be the cause. An access token must not change the password, because a script must not take over the account.
 - **Other options:** Keep the access tokens after a change. Ask for a choice of the sessions to end. A change without the current password from a session, which a stolen session could use.
 
@@ -2178,11 +2178,11 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Status:** Accepted, 2026-12-03. **Origin:** Default.
 - **Decision:**
   - Migration 22 adds `summary_email` (`off`, `daily`, or `weekly`, default `daily`) and `summary_sent_at` to `users`, and `emailed_at` to `notifications`.
-  - `Me` gets the optional `summary_email`. An older server does not send it, and the desktop then tells that the server cannot send summaries. `PATCH /api/v1/me` with `MeChange` changes it.
+  - `Me` gets the optional `summary_email`. An older server does not send it, and the desktop then says that the server cannot send summaries. `PATCH /api/v1/me` with `MeChange` changes it.
   - When email is on (D247), a task checks every 15 minutes. A user gets an email for notifications that are unread for one hour or more and not sent yet. The last summary must be 23 hours old or more (6 days and 23 hours for `weekly`). The email lists 50 notifications or fewer, oldest first. Each has the person, the event, the ticket number, the project, the file, the quoted text, and the start of the comment. Then the server marks all these notifications as sent, also the ones that the email does not list.
-  - The email is plain text in English, as in D247. It tells how to change the setting.
+  - The email is plain text in English, as in D247. It shows how to change the setting.
   - The Account panel (D249) gets the section **Email** with **Each day**, **Each week**, and **No email**.
-- **Reason:** Authors and editors who get a ticket do not always keep Presswork open, so an assignment can wait for days. One email each day tells them without one email for each event. The hour of delay keeps the email away from persons who read the notification in the application. The default is on, because a person who does not open the application also does not find the setting.
+- **Reason:** Authors and editors who get a ticket do not always keep Presswork open, so an assignment can wait for days. One email each day keeps them informed without one email for each event. The hour of delay keeps the email away from persons who read the notification in the application. The default is on, because a person who does not open the application also does not find the setting.
 - **Other options:** One email for each notification. A summary at a fixed time of day, which needs the time zone of each person. The setting off by default. A link in the email that turns off the summaries, which needs a signed token and a web page.
 
 ## D252. Chat replies
@@ -2248,9 +2248,9 @@ Do not change what an accepted decision says. You can correct its language. To c
   - When a chat message or a reply has `@` and the name of a person who can read the channel, that person gets a notification. The author does not get one. The same rule finds the names as in tickets (D225). Messages from the live connection and from `POST /api/v1/channels/{id}/messages` both make notifications.
   - `Notification` gets `chat`, with the organization, the channel, the channel name, and the message. The ticket fields of a chat notification are empty. A notification for a ticket has no `chat` field, as before.
   - `GET /api/v1/notifications` gives chat notifications only with `?chat=true`. The hub sends `Notified` for a chat notification only to connections of protocol 6. So clients of release 0.3.0 do not get a notification that they cannot open.
-  - The email summary (D251) also tells about chat mentions, with the channel name and the start of the message.
+  - The email summary (D251) also contains chat mentions, with the channel name and the start of the message.
   - In the desktop, the inbox shows **wrote your name in the chat** and the channel name. A click opens the chat panel at the channel.
-- **Reason:** A person who is not in the chat at the time does not see a question to them. Before this decision, a name in the chat did not tell the person, but a name in a ticket did. Editors use the chat for short questions to the author, and the author must see them.
+- **Reason:** A person who is not in the chat at the time does not see a question to them. Before this decision, a name in the chat did not notify the person, but a name in a ticket did. Editors use the chat for short questions to the author, and the author must see them.
 - **Other options:** A separate inbox for the chat. A notification for each message in a direct conversation. Show the message in its thread when the notification opens, which needs a jump to a message.
 
 ## D258. Files in the chat
@@ -2297,7 +2297,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Decision:**
   - The left end of the status bar always shows the server connection, in each workspace and on the Home tab. Without a session it shows **Not connected**. With a session it shows the server address without `https://` and the user name. The symbol and its color give the state of the live connection: green for live, yellow for connecting, and red for offline. Offline and connecting also show the word.
   - The state comes from the live connection of the session. It does not come from an open document. So the status bar is correct when no server document is open.
-  - A click opens the server dialog. A tooltip tells the server, the user, and the state.
+  - A click opens the server dialog. A tooltip shows the server, the user, and the state.
   - In a window narrower than 900 pixels, only the symbol shows, and the compile time does not show.
 - **Reason:** The first user of the team server could not see if the desktop was connected. Before this decision, the status bar showed the connection only while a server document was open.
 - **Other options:** A chip in the top bar. The server and the user on the Home tab only. A notification when the connection stops.
@@ -2317,7 +2317,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Decision:**
   - The server commands `create-organization`, `invite`, and `reset-password` have the flag `--message`. With the flag, the command writes `Send this message to <email>:`, an empty line, and a message that the administrator can send as it is. `create-organization` writes the organization and its ID first.
   - The invite message is the same text as **Copy invite message** in the desktop application (D262). The end date is in UTC. The reset message has the steps to set a new password, the server address, and the reset token. The token and the server address are separate words, so a paste into the server dialog fills in the two fields.
-  - The server address comes from `public_url` (`PRESSWORK_PUBLIC_URL`). If it is not set, the command writes the token as before and a line that tells the administrator to set the address.
+  - The server address comes from `public_url` (`PRESSWORK_PUBLIC_URL`). If it is not set, the command writes the token as before and a line that asks the administrator to set the address.
   - Without the flag, the output does not change.
 - **Reason:** The team server on Fly.io cannot send email, and administrators make tokens with `fly ssh console`. A flag keeps the output stable for scripts that read the token from the last line.
 - **Other options:** The message in the output of each command. A different command for each message.
@@ -2331,7 +2331,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The server uses the `aws` feature of `object_store`, which the library already uses for its files. The upload is a multipart upload in parts of 8 MiB, so a large backup does not go into memory.
   - After the upload, the server removes the oldest `presswork-<time>.tar.gz` copies in the prefix folder over `backup_keep`. It does not touch other objects.
   - A failed copy does not fail the backup. The server log has an error, and the file `.presswork-offsite.json` in the backup folder keeps the last good copy and the last error. The **Server** page of the desktop application shows them.
-  - The guide tells how to turn the copies on with Tigris on Fly.io (`fly storage create`, then `fly secrets set`) and with other providers.
+  - The guide describes how to turn the copies on with Tigris on Fly.io (`fly storage create`, then `fly secrets set`) and with other providers.
 - **Reason:** All the backups of the team server are on the one Fly volume. If the volume is lost, the backups are lost too. Object storage costs little or nothing for 7 backups of the team. The `aws` feature of `object_store` adds three crates to the lock file, and it works with Tigris, Cloudflare R2, Backblaze B2, Amazon S3, and MinIO. `fly storage create` sets the `AWS_` keys, so Tigris needs no copy of the keys.
 - **Other options:** Amazon Web Services (AWS) Signature Version 4 by hand with `reqwest`, `hmac`, and `sha2`. The `rust-s3` crate. Setting names with `PRESSWORK_` for the keys too. A copy with a script outside the server, for example `rclone` on a schedule.
 
@@ -2342,7 +2342,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - An invite link has the form `presswork://join?server=<address>&token=pwi_...`. A link for a password reset has the form `presswork://reset?server=<address>&token=pwr_...`. The server address is percent-encoded. The invite message of D262 has the invite link on its own line.
   - Presswork accepts a link only if the server address starts with `http://` or `https://` and has no spaces or control characters. The token must have the prefix of the link kind (`pwi_` for `join`, `pwr_` for `reset`) and only letters, digits, and `_`. The scheme and the kind are not case-sensitive, a `/` after the kind is permitted, and other query fields are ignored. Two values for one field make the link not valid. A link that is not valid gives a notice and changes nothing.
   - A link only opens the server dialog on **Join with an invite** or **Set a new password**. It fills in the server address and the token. Presswork never signs in, joins, or sets a password from a link alone. The person must type the name and the password and select the button.
-  - If a session is open, the dialog stays on the list of projects and tells the person to sign out first. After the sign-out, the form with the link data shows. This also applies when a kept session resumes after a link at the start.
+  - If a session is open, the dialog stays on the list of projects and shows the person to sign out first. After the sign-out, the form with the link data shows. This also applies when a kept session resumes after a link at the start.
   - A link on the command line goes to the running Presswork with the single-instance channel of D219, as the line `link <link>`. A start without a running Presswork opens the dialog at once.
   - The Windows installer registers the scheme `presswork` in `HKCR` with `"presswork.exe" "%1"`. The Linux desktop entry adds `x-scheme-handler/presswork` and uses `%u`, so Presswork also accepts a `file://` address and changes it to a path. macOS needs Apple Events for links and comes later. The AppImage does not register the scheme.
   - Presswork encodes and decodes the link itself, without a new crate.
@@ -2356,7 +2356,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - A small script on the home page reads the newest release from the GitHub API. It shows the version and a link to each desktop package. It also shows a button for the system of the reader (Windows, macOS with Apple silicon, or Linux).
   - Without the script, or if the API does not answer, each link goes to the newest release on GitHub. Phones get no button.
   - A test reads the links of the page and finds a file for each one in the list of release files.
-  - The Linux text now tells glibc 2.35, as D243 set.
+  - The Linux text now specifies glibc 2.35, as D243 set.
 - **Reason:** The invite message (D262) sends new team members to the home page. Before this decision, they had to select one file from 19 files on the release page.
 - **Other options:** File names without the version, which `releases/latest/download/` can use. A page that the release job writes. Only the link to the releases.
 
@@ -2364,7 +2364,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 - **Status:** Accepted, 2026-12-17. **Origin:** Default.
 - **Decision:** The buttons of the server dialog are **Use an invite**, **Use a reset token**, and **Forgotten password**. They replace the old names, which used the first person. The invite message, the reset email, and the server message use the new names.
-- **Reason:** STE text does not use the first person. The new names tell the action.
+- **Reason:** STE text does not use the first person. The new names describe the action.
 - **Other options:** Keep the old names, which are usual on web sites.
 
 ## D268. Give tasks to persons in the desktop
@@ -2376,7 +2376,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - A person who gets a task from a different person gets a notification of the new kind `task_assigned`. This applies to a new task with an assignee and to a change of the assignee. A change that keeps the assignee makes no notification.
   - Migration 29 adds `task_id` to `notifications`, with a delete in cascade. Each notification has exactly one of a ticket, a chat message, or a task. `Notification` gets the optional `task`, with the organization, the project name, the task, its number, and its title.
   - `GET /api/v1/notifications` gives task notifications only with `?tasks=true`. The live protocol is now version 7, and the hub sends `Notified` for a task only to connections of version 7. The releases 0.4.0 and 0.4.1 use version 6 and refuse a notification of an unknown kind.
-  - The summary email (D251) tells the number, the project, and the title of each task.
+  - The summary email (D251) shows the number, the project, and the title of each task.
   - A click on the notification opens the Plan workspace with the tasks of that project and the details of the task. It does not open a document.
 - **Reason:** A production manager gives the proofs of a cover to a person and must know that the person sees it. Before this decision, the manager could only write the name in the title of the task, and nothing told the person.
 - **Other options:** A calendar to select the date, which needs a new widget. A list of the tasks of one person across all projects, which can come later. Task notifications for older clients in the form of a ticket, which they could not open.
@@ -2405,7 +2405,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - When a notification for the open task arrives, the desktop loads its comments again. There is no live message for a person who gets no notification.
   - A server of version 0.4.2 or earlier does not have the routes. The details then ask for an update of the server.
 - **Reason:** A task had only a title in the desktop. The person who got the task could not ask a question about it or see the details. The answer went into the chat, where the next person does not find it.
-- **Other options:** New kinds of notifications, which need a new protocol version and which older clients refuse. A chat thread for each task. A description that each member can edit, which does not tell who wrote what. Live messages for each comment to all members. References such as `#12` in these comments with backlinks (D228), which can come later.
+- **Other options:** New kinds of notifications, which need a new protocol version and which older clients refuse. A chat thread for each task. A description that each member can edit, which does not show who wrote what. Live messages for each comment to all members. References such as `#12` in these comments with backlinks (D228), which can come later.
 
 ## D271. resvg follows Typst
 
@@ -2426,7 +2426,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The tests make a book of 300 pages and 10,000 library pages from a fixed sequence of numbers. So each run has the same data.
   - For a repeated operation, the test compares a slow result with the limit. This is the 90th percentile of 50 edits and the 95th percentile of 200 searches. An average hides the slow results.
 - **Reason:** The design book had limits from the start, but nothing measured them. The project asks for the speed of a commercial product, so a slower release must be visible before the users see it.
-- **Other options:** The crate `criterion`, which adds a dependency and compares with an earlier run on the same computer. The runners of CI are different computers each time. A limit for each crate, which tells less about what a person sees.
+- **Other options:** The crate `criterion`, which adds a dependency and compares with an earlier run on the same computer. The runners of CI are different computers each time. A limit for each crate, which shows less of what a person sees.
 
 ## D273. Mutation tests for the core crates each week
 
@@ -2435,7 +2435,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The workflow "Mutation tests" runs `cargo-mutants` each Saturday, and at any time by hand. It changes one part of the code at a time and runs the tests of the crate. If no test fails, the change is a missed mutant.
   - It examines the crates without an interface or a server: `presswork-domain`, `presswork-project`, `presswork-search`, `presswork-sync`, and `presswork-text`.
   - The summary of each run lists the missed mutants. A missed mutant does not stop a change or a release.
-- **Reason:** The line coverage (D216) tells that a test runs a line. It does not tell that a test examines the result. An error in the permission check or in the text model can damage the work of a team.
+- **Reason:** The line coverage (D216) shows that a test runs a line. It does not show that a test examines the result. An error in the permission check or in the text model can damage the work of a team.
 - **Other options:** Mutation tests for each change, which take too long. Mutation tests for the interface crate, where most missed mutants are small details of a view. A limit that stops a change, which can come when the results are stable.
 
 ## D274. Keep the results of three compilations
@@ -2612,7 +2612,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Decision:**
   - The counts in **Overview** and **Server** are a list with a label and a value. They do not use cards. The export profiles are rows with a line between them.
   - The log levels, the kinds of a documentation page, and the states of a Typst version are text without a colored box. The contents of the documentation are links.
-  - A workspace without content tells what to do and has the button for it. It has no large icon.
+  - A workspace without content shows what to do and has the button for it. It has no large icon.
   - The home page of the website keeps its layout. A large picture of the application follows the title, then come rows with one function each, and the downloads. It has no badges, no small labels above headings, and no boxes around short texts. Its pictures are close views that a reader can read.
 - **Reason:** The user asked to remove the marks of generated design. Examples are grids of cards, small colored labels, and large icons above short slogans. A list of counts is also faster to read than nine boxes.
 - **Other options:** A home page with text only, which was too plain. A home page in the form of a printed sheet, which the user did not like. Drawn pictures, which show less than the real application.
@@ -2655,7 +2655,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The desktop asks `doi.org` for the BibTeX data of a digital object identifier (DOI). The registration agency answers, for example Crossref or DataCite. For an International Standard Book Number (ISBN), the desktop asks Open Library.
   - The data goes through the import of D280. The citation key is the name of the first author and the year, for example `shi-2010`. If a different work has that key, the new key gets a number.
   - Presswork examines the check digit of an ISBN before it sends the number.
-  - The form tells which service gets the number. There is no other question, because the person types the number and clicks the button for this purpose. The request has no key and no personal data.
+  - The form shows which service gets the number. There is no other question, because the person types the number and clicks the button for this purpose. The request has no key and no personal data.
 - **Reason:** Authors have the DOI of an article or the ISBN of a book at hand. To type all fields takes minutes and causes errors in the bibliography.
 - **Other options:** A lookup through the server of the team, which hides the address of the person but needs one more service on the server. Google Books, which needs a key for regular use.
 
@@ -2733,7 +2733,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - If the manifest has no profiles, the first new profile also writes the built-in PDF profile. An edit of the built-in profile writes one table.
   - **Remove** needs a second click on a button with the name of the profile. A comment directly above the profile goes away with it.
   - Presswork changes nothing while the editor has unsaved changes of the manifest. If the profile in the file is different from the profile on the screen, Presswork shows the profiles of the file and writes nothing.
-  - The note about the built-in profile tells the user to click a button. This replaces the note of D182.
+  - The note about the built-in profile asks the user to click a button. This replaces the note of D182.
 - **Reason:** A person who makes books does not know the keys of the manifest. The export and the proofs of a book are two steps of the same work, so one screen must show them.
 - **Other options:** A list on the left with the form next to it, which needs more space than the workspace has. An undo message after a removal, which the workspace does not have. A new file from the settings, which loses the comments of the user.
 
@@ -2744,8 +2744,8 @@ Do not change what an accepted decision says. You can correct its language. To c
   - Presswork saves each changed file of a local project 1 second after the last change. It also saves before it opens a different file or project, and before it closes. Ctrl+S saves at once. Undo, the cursor, and the suggestions stay as they are.
   - **Save text automatically** in the settings stops it. It is on at the first start.
   - Before each save, Presswork writes the recovery copy of D289. If it cannot write that copy, it does not change the file. So the text has a complete copy when the disk becomes full.
-  - If a save fails, one note tells it. The file stays marked as not saved, the recovery copy stays, and the question comes before Presswork closes.
-  - Presswork remembers a hash of the content that it last read or wrote for each open file. If the file on the disk is different, or is not there, the automatic saving of that file stops. A note tells it, and the **Save** command writes the text of the editor.
+  - If a save fails, one note says so. The file stays marked as not saved, the recovery copy stays, and the question comes before Presswork closes.
+  - Presswork remembers a hash of the content that it last read or wrote for each open file. If the file on the disk is different, or is not there, the automatic saving of that file stops. A note says so, and the **Save** command writes the text of the editor.
   - After a stop of Presswork, the automatic saving waits while the note with **Use the saved files** is open. If the user closes the note, the recovered text goes into the files.
   - The marks for "not saved" show only the files that the automatic saving cannot save. So they do not change at each key.
 - **Reason:** Server text is always stored, but local text needed a command. Two rules for the same editor cause lost work.
@@ -2759,7 +2759,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - Presswork writes the entry of the cited work into `library.yml` in the project folder. Only cited works go into the file. The other entries, their sequence, and the comments stay. If the file already has the work, its entry changes.
   - If the project has no `#bibliography` call, Presswork adds one at the end of the main file. If the call has other files, Presswork adds `library.yml` to them and keeps the other arguments. The syntax parser of Typst finds the call.
   - Presswork looks for the call in the main file first, then in the other Typst files of the project.
-  - If the call gets its files from code, Presswork inserts the citation, and a note tells the user to add the file. If `library.yml` is not readable, Presswork changes nothing.
+  - If the call gets its files from code, Presswork inserts the citation, and a note asks the user to add the file. If `library.yml` is not readable, Presswork changes nothing.
 - **Reason:** An author with a local project uses the same library as the team. With a real file, the project also typesets without Presswork and without the server.
 - **Other options:** All works of the library in the file, which puts sources into the project that it does not use. A virtual file as for server text (D146), which other programs cannot read. A second `#bibliography` call, which is an error in Typst.
 
@@ -2837,7 +2837,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - Preflight finds each page whose smallest bleed side is less than that length, with the same tolerance as the page size (0.1 mm).
   - The application and the command line tool show the problem with the page number.
 - **Reason:** Printers refuse files without enough bleed. The other print checks (image resolution, page size, colors, fonts, and characters) were already in the preflight, so the bleed was the missing check.
-- **Other options:** A check on the content that goes into the bleed. Typst does not tell which content must touch the edge, so this check also marks correct pages.
+- **Other options:** A check on the content that goes into the bleed. Typst does not report which content must touch the edge, so this check also marks correct pages.
 
 ## D309. Accessibility checks in the preflight
 
@@ -2982,7 +2982,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 - **Status:** Accepted, 2026-12-23. **Origin:** Default, reviewed by the project owner.
 - **Decision:**
-  - The functions of the index are in the file `index.typ` of the project, next to the main file. Presswork makes the file at the first mark and does not change it later. If the project has a different file with this name, Presswork makes no mark and tells the reason.
+  - The functions of the index are in the file `index.typ` of the project, next to the main file. Presswork makes the file at the first mark and does not change it later. If the project has a different file with this name, Presswork makes no mark and shows the reason.
   - `#index("paper")` marks a term, `#index("paper", "grain")` marks a subentry, and `see:` makes a reference. `#print-index()` shows the index.
   - The command **Mark for the book index** marks the selected words or the word at the cursor. Its keys are Alt+Shift+X, or Cmd+Shift+X on macOS. Microsoft Word uses the same keys for its index entries.
   - Presswork adds the `#import` line to a file that does not have it. In a heading, the mark goes below the heading line, because the table of contents repeats the content of the headings.
@@ -2999,7 +2999,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - **Rename the label…** (Shift+F6, as in the JetBrains IDEs) changes the label at the cursor and all references to it. The cursor can be on the label, for example `<paper>`, or on a reference, for example `@paper`.
   - A dialog shows the number of places and files before the change. It refuses a name that Typst cannot read, and a name that a different label of the project has.
   - The change goes into all Typst files of the project, also into files that are not open. An open file gets one step in its history, so that Undo takes back the change in that file.
-  - If no file defines the label, it is a citation key, and Presswork tells where to change it.
+  - If no file defines the label, it is a citation key, and Presswork shows where to change it.
 - **Reason:** Long books and papers have hundreds of references. A search finds `fig-press` also in `fig-press-2`, and a missed reference stops the compilation.
 - **Not in this version:** One Undo for all files. The new name for a citation key.
 - **Other options:** Change the name in the text while the user types. Then the project does not compile until the name is complete.
@@ -3008,7 +3008,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 - **Status:** Accepted, 2026-12-23. **Origin:** Default, reviewed by the project owner.
 - **Decision:**
-  - **Focus mode** (F11) shows only the editor on the full screen. The text column has a limited width in the center. A line at the bottom tells how to leave.
+  - **Focus mode** (F11) shows only the editor on the full screen. The text column has a limited width in the center. A line at the bottom shows how to leave.
   - Find, completion, spelling marks, notices, and the search popup work as before.
   - A different workspace shows the whole window again. Presswork does not save the size of the full screen as the place of the window.
   - Escape does not leave focus mode, because Vim keys and the completion list use Escape.
@@ -3061,7 +3061,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Decision:**
   - The Publish workspace has the button **Cover…**. Its dialog asks for the text, the ISBN, the paper, and the colors. A picture shows the back, the spine, and the front.
   - The result is the file `cover.typ` next to the main file, and an export profile. The values are `#let` lines at the start of the file. The dialog reads them again and changes only them, so the design below them stays.
-  - If the project has a different file with the name `cover.typ`, Presswork does not change it and tells the reason.
+  - If the project has a different file with the name `cover.typ`, Presswork does not change it and shows the reason.
   - An export profile gets the key `main` for a Typst file that is not the main file. At the export, this file gets the number of pages of the book as the input `pages`. So the width of the spine is always correct.
   - The width of the spine is the number of sheets multiplied by the thickness of one sheet, with an optional extra width. The list of papers has the three papers of Amazon Kindle Direct Publishing (KDP) and the paperbacks of Lulu.
   - Typst code in the file draws the barcode of the ISBN, with an optional price code of five digits. The dialog checks the last digit of the ISBN.
@@ -3089,7 +3089,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Status:** Accepted, 2026-12-23. **Origin:** Default, reviewed by the project owner.
 - **Decision:**
   - An export profile gets the key `max-ink`. Preflight adds the cyan, magenta, yellow, and black (CMYK) parts of each color in the document. A sum above the limit is a problem, one time for each color.
-  - The key `safe-margin` gives the smallest distance between a text and the edge of the page. Preflight tells the text of each page that is nearest to an edge, if it is too near.
+  - The key `safe-margin` gives the smallest distance between a text and the edge of the page. Preflight reports the text of each page that is nearest to an edge, if it is too near.
   - The color checks now include the fill of the page.
   - The profile that the cover dialog makes has `colors = "cmyk"` and the bleed of the cover.
 - **Reason:** Printers refuse files with too much ink, because the paper does not dry. A cut that is not exact goes through text near the edge. Now the publisher finds these problems by hand, or in the rejection from the printer.
@@ -3104,7 +3104,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The dialog **Book details** in the Publish workspace changes the table and keeps the comments of the file. It refuses an ISBN with a wrong check digit, and the same ISBN for the printed book and the e-book.
   - The electronic publication (EPUB) gets these details. The ISBN of the e-book becomes the identifier of the file. Without it, the identifier comes from the title and the authors, as before (D324).
   - A new cover starts with the ISBN and the description. A Typst file can read the table with `toml()`, for example for the copyright page.
-  - Each EPUB file gets the accessibility data of schema.org: how a person can read it, its features, and its hazards. Presswork finds the values in the content. A book with an image without alternative text does not tell that its text is sufficient.
+  - Each EPUB file gets the accessibility data of schema.org: how a person can read it, its features, and its hazards. Presswork finds the values in the content. A book with an image without alternative text does not declare that its text is sufficient.
 - **Reason:** Shops ask for these details, and the European Accessibility Act asks for the accessibility data of e-books. Without the table, an author types the same ISBN in the text, on the cover, and in the form of each shop.
 - **Not in this version:** Contributors with roles, prices, the subject codes of the book trade, and metadata files for distributors. The pool of the ISBNs of a publisher.
 - **Other options:** The details only on the server. Then a project without a server has none. The metadata of the Typst document. It has no field for a publisher or an ISBN.
@@ -3123,7 +3123,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 - **Status:** Accepted, 2026-12-23. Partially replaced by D350. **Origin:** Default, reviewed by the project owner.
 - **Decision:**
-  - The editor marks each quotation whose words or page do not agree with the library (D319). The mark is the dotted line of the house style, and the tooltip tells the problem. A work without text in the library gives no mark.
+  - The editor marks each quotation whose words or page do not agree with the library (D319). The mark is the dotted line of the house style, and the tooltip describes the problem. A work without text in the library gives no mark.
   - 1.5 seconds after the last compilation, the desktop sends the new quotations to the server. It keeps the result for each quotation, so the server compares a quotation only one time.
   - A change in the library, or **Check the quotations again**, removes the results. Then the server compares all quotations again.
   - An error of the server gives no message, because the author did not ask for the check. The list in the Research workspace still shows such an error.
@@ -3173,10 +3173,10 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 - **Status:** Accepted, 2026-12-23. **Origin:** Default, reviewed by the project owner.
 - **Decision:**
-  - The Publish workspace starts with the section **Before you publish**. It shows one line for each kind of open problem, with the number of the problems. If there are none, it tells this.
+  - The Publish workspace starts with the section **Before you publish**. It shows one line for each kind of open problem, with the number of the problems. If there are none, it says so.
   - The kinds are errors, preflight, the layout, spelling with house style, and quotations that do not agree with the library. The counts come from the checks that run after each compilation, for all files of the project.
   - A click goes to the first problem, or to the workspace with the list of these problems.
-  - If the book has an ISBN and no cover, a line tells this. The same is true for a cover without an ISBN. A document with neither gets no such line, because it can be an article.
+  - If the book has an ISBN and no cover, a line says so. The same is true for a cover without an ISBN. A document with neither gets no such line, because it can be an article.
   - The list does not stop an export.
 - **Reason:** Each check shows its problems in a different place. Before this list, a publisher had to visit four workspaces to know if a book is ready.
 - **Not in this version:** Open tickets and suggestions. Items that a person marks as done. A list that an organization defines for all its books.
@@ -3197,7 +3197,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 - **Status:** Accepted, 2026-12-23. **Origin:** Default, reviewed by the project owner.
 - **Decision:**
-  - The desktop reads the text of scanned pages with the ocrs engine, as D29 tells. D154 kept the engine without a screen until now.
+  - The desktop reads the text of scanned pages with the ocrs engine, as D29 describes. D154 kept the engine without a screen until now.
   - It works for the PDF files of a project (D337). The files of the library get their text from the server.
   - If the page is a picture, the pane shows the button **Read the text**. The first click downloads the two model files of ocrs, 12 MB, from the address of the ocrs project. Presswork compares their SHA-256 digests with the digests in its source.
   - After that, Presswork reads each scanned page when it shows. It draws the page at 200 dots for each inch. The letters get their places, so the search, the selection, and the paragraphs (D334) work as for a normal page.
@@ -3222,7 +3222,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Decision:**
   - The tickets panel has a second part, **In the other files**. It shows the open tickets of the other files of the project, with the path of each file. A click opens the file and selects the text of the ticket.
   - The list **Before you publish** (D336) shows the number of open tickets in all files of the project.
-  - The server gives the open tickets of a project with `GET /api/v1/projects/{id}/tickets`. The live connection tells about each change, because the desktop subscribes to all documents of the project.
+  - The server gives the open tickets of a project with `GET /api/v1/projects/{id}/tickets`. The live connection sends each change, because the desktop subscribes to all documents of the project.
   - If the inbox or a reference opens a ticket, the editor now also selects its text.
 - **Reason:** A book has one file for each chapter. An editor had to open each file to find the open questions. A book could go to the printer with a question that nobody saw.
 - **Not in this version:** The resolved tickets of the other files. A filter for a person.
@@ -3291,7 +3291,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 - **Status:** Accepted, 2026-12-23. **Origin:** Default, reviewed by the project owner.
 - **Decision:**
-  - A person can change the size of the interface from 75% to 200%, as the chapter about the interface tells. The steps are 75, 80, 90, 100, 110, 125, 150, 175, and 200 percent.
+  - A person can change the size of the interface from 75% to 200%, as the chapter about the interface describes. The steps are 75, 80, 90, 100, 110, 125, 150, 175, and 200 percent.
   - Ctrl+Plus and Ctrl+Minus change the size, and Ctrl+0 goes back to 100%. The **Settings** have the same buttons, and Search everywhere finds them.
   - The size is the same in all windows, and Presswork keeps it for the next start.
   - The PDF reader draws its pages for the new size, so that they stay sharp.
@@ -3305,7 +3305,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Status:** Accepted, 2026-12-23. D362 adds a color for examples in fields. **Origin:** Default, reviewed by the project owner.
 - **Decision:** The **Settings** have a third color scheme, **High contrast**, with a light theme and a dark theme. Text has a contrast ratio of 7:1 or more, and the lines around fields and buttons have 3:1 or more. The tests that measure the other schemes measure this one also.
 - **Reason:** The chapter about quality promises this theme. Persons with weak eyes need it, and it helps in bright light.
-- **Not in this version:** Presswork does not follow the high-contrast setting of the operating system, because iced does not tell about it.
+- **Not in this version:** Presswork does not follow the high-contrast setting of the operating system, because iced does not report it.
 - **Other options:** Stronger colors for all users. The Islands scheme then does not look like the JetBrains IDEs.
 
 
@@ -3383,7 +3383,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 - **Status:** Accepted, 2026-12-26. D366 replaces the limit of 10 seconds. D374 replaces the part about the old compilation, which now stops. **Origin:** Default.
 - **Decision:**
-  - After 1 second, the status bar tells that Typst compiles the text. After 10 seconds, it tells that Typst needs a long time.
+  - After 1 second, the status bar says that Typst compiles the text. After 10 seconds, it says that Typst needs a long time.
   - If the text changes after these 10 seconds, Presswork starts a new compilation with a new engine. It does not wait for the old compilation, and it does not use its result.
   - Not more than three old compilations can run at the same time. The time limit becomes two times longer for each of them.
 - **Reason:** Typst cannot stop a compilation. A loop without an end in the text stopped the preview until the next start of Presswork, also after the user corrected the text.
@@ -3443,7 +3443,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 ## D360. The preflight problems on the Publish page
 
 - **Status:** Accepted, 2026-12-26. This adds to D336. **Origin:** Default.
-- **Decision:** Below the line with the number of preflight problems, the Publish page lists the first 10 problems. Each problem has its page, its export profile, and its text, as in the export report. A click goes to the source. A last line tells how many more problems there are.
+- **Decision:** Below the line with the number of preflight problems, the Publish page lists the first 10 problems. Each problem has its page, its export profile, and its text, as in the export report. A click goes to the source. A last line shows how many more problems there are.
 - **Reason:** The page told that there were two problems. It told which problems only after an export.
 - **Other options:** The list only on the pages of the preview, where a person must look at each page.
 
@@ -3485,9 +3485,9 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Decision:** Without a server document, the two workspaces show the data of the open project.
   - Plan shows the chapters of the document, with the number of words and the first page of each chapter. A chapter is a heading of the highest level that the document uses. Its words include its title and its footnotes. Text before the first chapter has its own line. A click opens the chapter in the editor.
   - Research shows the PDF files and the bibliographies of the project folder. A PDF file that an export profile writes is not in the list. A click opens the file.
-  - Below the list, one sentence tells what a server adds, with the button to connect.
+  - Below the list, one sentence shows what a server adds, with the button to connect.
   - If no project is open, the page has the buttons **Open folder…** and **Connect to a server…**.
-- **Reason:** The two pages showed only a title, one sentence, and a button. A person who works alone saw two empty workspaces. [Quality](quality.md) says that an empty state tells the user what to do first.
+- **Reason:** The two pages showed only a title, one sentence, and a button. A person who works alone saw two empty workspaces. [Quality](quality.md) says that an empty state shows what to do first.
 - **Other options:** No tabs for the two workspaces without a server. Then the tabs change position after a connection. Tasks in a local file, which need a second task system that does not sync with the server.
 
 ## D365. Each compilation reads a file one time
@@ -3664,7 +3664,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 - **Status:** Accepted, 2026-12-27. This adds to D189, D212, and D313. **Origin:** Project owner (a review of the interface). Default (the details).
 - **Decision:**
-  - The settings tell the languages that Presswork checks. Without a dictionary, they tell that Presswork does not check the spelling, and a button opens the list of the dictionaries. The panel is now named "Typst versions and dictionaries".
+  - The settings list the languages that Presswork checks. Without a dictionary, they say that Presswork does not check the spelling, and a button opens the list of the dictionaries. The panel is now named "Typst versions and dictionaries".
   - The status bar counts only the log entries of Presswork, not those of its libraries. It shows the number of warnings only if there is an error or if the log panel is open.
   - The **Notifications** icon has a mark until the person opens the list or closes the notice.
   - **Suggest** and the list of persons show only where a person can write text.
@@ -3808,8 +3808,8 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Decision:**
   - In a project on a server, a text file that is not a shared document also opens. Before, a click on it only selected its row.
   - `presswork.toml` opens for changes. The first change makes the document on the server, and then all members have the same file.
-  - The other files of this kind open only to read, for example `library.yml`, which Presswork makes from the library of the organization. An attempt to change such a file shows a notice that tells where to make the change.
-  - If a file with the extension of a text file is not UTF-8, a notice tells it.
+  - The other files of this kind open only to read, for example `library.yml`, which Presswork makes from the library of the organization. An attempt to change such a file causes a notice that shows where to make the change.
+  - If a file with the extension of a text file is not UTF-8, a notice says so.
   - The files panel also shows a link to a file in a different folder. It does not show a link to a folder, because such a link can lead back to its own parent.
   - Go to definition also operates on a file name in a call, for example `bibliography("works.yml")`, and on a citation. A citation goes to the entry of the work in the bibliography file.
 - **Reason:** A click that does nothing looks like a fault. A person must be able to read each file that has an effect on the book.
@@ -3965,7 +3965,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - An alpha release can get new functions. A beta release gets only corrections. A release candidate becomes the release if testers find no serious fault.
   - A maintainer gives the version of the first beta release, of the first release candidate, and of the release.
   - DEB and RPM packages have a tilde (`1.0.0~alpha.1`). MSI files have only the numbers, and each prerelease replaces the installed one.
-- **Reason:** The next goal is release 1.0, not a milestone. The version tells testers how complete it is.
+- **Reason:** The next goal is release 1.0, not a milestone. The version shows testers how complete it is.
 - **Not in this version:** A notice in 0.4.6 about the prereleases. Its update check does not count them, so its users must download the first prerelease themselves.
 - **Other options:** Releases 0.5 to 0.9 for the milestones. One long beta period, during which no new functions are possible.
 
@@ -3988,10 +3988,10 @@ Do not change what an accepted decision says. You can correct its language. To c
   - A second patch puts the source of each vertical space there: the line spacing, the paragraph spacing, the space above or below a block, or a call of `v`. Each space also has the place in the text that sets it.
   - These facts are not a part of the layout. They do not change a page, and the language does not show them.
   - The typesetting checks use the lines. Before, they had to calculate the lines from the positions of the letters. A formula in a line then made two lines or more.
-  - A patch for Typst also changes the documentation. The reference in the Docs pane tells the effect of each correction, and a script makes sure that the table of patches is complete.
+  - A patch for Typst also changes the documentation. The reference in the Docs pane describes the effect of each correction, and a script makes sure that the table of patches is complete.
 - **Reason:** Typst knows the lines and the spaces during the layout, and removes this knowledge from the result. A calculation from the positions is only a guess. Tests of a page need the exact values, and a person who reads a failed test needs the source of a space.
 - **Not in this version:** The facts for text in a block that a transformation turns or scales.
-- **Other options:** Better rules for the guess. Special elements in the document that tell their position, which each author must add.
+- **Other options:** Better rules for the guess. Special elements in the document that report their position, which each author must add.
 
 ## D408. Checks of the export files
 
@@ -4020,7 +4020,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D410. An e-book keeps the text that has a place on a page
 
-- **Status:** Accepted, 2026-12-28. **Origin:** Project owner. This changes what D324 tells about alignment and shapes.
+- **Status:** Accepted, 2026-12-28. **Origin:** Project owner. This changes what D324 says about alignment and shapes.
 - **Decision:**
   - The HTML output of Typst 0.15.1 does not have the text in `align`, `pad`, `place`, `grid`, `stack`, `columns`, `layout`, `move`, `rotate`, `scale`, `skew`, and shapes. A patch keeps this text in the sequence of the source.
   - A style in the file gives the alignment, the margin, and the columns of a grid. The parts of a grid in a line of text become words of this line.
@@ -4042,7 +4042,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - A click on a task in the list opens its details, and a second click closes them. This takes the place of the links **Edit** and **Close** in D268.
   - The Library shows its tabs, its search field, and its two panes also while the works load.
   - A badge shows only an unusual state. An edition of a work shows **Standard edition** as plain text, and only if the work has more than one edition.
-- **Reason:** A sentence in the place of a list moved the items below it when the list came. Two dialogs on top of each other did not tell which one gets the keys.
+- **Reason:** A sentence in the place of a list moved the items below it when the list came. Two dialogs on top of each other did not show which one gets the keys.
 - **Other options:** A spinner. It does not keep the space of the data. A stack of dialogs with a shade between them.
 
 ## D412. More functions for release 1.0, and the next patches for Typst
@@ -4096,7 +4096,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 - **Status:** Accepted, 2026-12-28. This adds to D387. **Origin:** Default.
 - **Decision:**
-  - The last picture of a page goes away only after the graphics library tells that it loaded the new picture. For a preview in its own window, half a second more passes, because the library can tell this only for the main window. The PDF reader does the same.
+  - The last picture of a page goes away only after the graphics library reports that it loaded the new picture. For a preview in its own window, half a second more passes, because the library can report this only for the main window. The PDF reader does the same.
   - After a change of the layout, the preview keeps the place of the reader until its window shows the new layout.
 - **Reason:** Both waits were half a second. While Typst used all processors, the graphics library needed 2.4 seconds more for a new picture, and the page was white for that time. In the same way, a change to facing pages lost the page of the reader.
 - **Other options:** A longer fixed time. A slower computer has the same faults again, and a fast computer keeps the memory of old pictures for longer.
@@ -4159,7 +4159,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 - **Status:** Accepted, 2026-12-28. **Origin:** Project owner (highlighting and helpers for YAML and TOML). Default (the details).
 - **Decision:** The editor colors and folds TOML, YAML, and JSON files.
-  - For `presswork.toml`, `presswork-style.toml`, and bibliographies in the format of Hayagriva, it also completes the keys and their values, tells what a key does, and marks wrong values and unknown keys.
+  - For `presswork.toml`, `presswork-style.toml`, and bibliographies in the format of Hayagriva, it also completes the keys and their values, shows what a key does, and marks wrong values and unknown keys.
   - A YAML file is a bibliography if its name is `library.yml`, or if one of its entries has a `type` that Hayagriva knows.
   - For other TOML and YAML files, it marks only the errors in the syntax. For JSON files, it marks nothing.
   - An error is a problem that stops Presswork, for example a wrong ink limit. All other problems are warnings. An unknown key is a warning, because Presswork ignores it.
@@ -4204,7 +4204,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Decision:** Presswork writes the new content to a draft in the same folder. When the draft is complete, it takes the place of the file. This applies to the files of a project, the recovery copy, and the settings, and to `presswork-cli format`.
   - The file keeps its permissions, and a link stays a link.
   - Presswork writes into the file itself in three cases: the file has more than one name, a different user owns it, or the folder refuses a new file.
-  - If Presswork cannot save a file, the message tells the reason.
+  - If Presswork cannot save a file, the message shows the reason.
 - **Reason:** The write call first made the file empty. On a full disk, the chapter lost its end, and the recovery copy became empty at the same time.
 - **Other options:** Keep a second copy of each file. The versions of a project already keep the earlier text, but they are on the same disk.
 
@@ -4249,7 +4249,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - **Save** in the forms for an export profile, the details of the book, the cover, and the page design is always active. If a value is wrong, the form scrolls to the first wrong field, puts the focus there, and shows what to write.
 - **Reason:** Tab did not go to the buttons, so a person could not delete a file or change a list without a mouse. **Save** did nothing if the wrong field was out of view, and in two forms it was gray without a reason.
 - **Not in this version:** The list does not open with a key, because the toolkit has no keys for an open list. The buttons to remove a row of a table are not in the sequence of Tab, except in the last row. Controls outside of dialogs have no focus.
-- **Other options:** A gray **Save** until all values are correct. It does not tell which value is wrong.
+- **Other options:** A gray **Save** until all values are correct. It does not show which value is wrong.
 
 ## D431. One number for each page
 
@@ -4306,7 +4306,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - Three checks are off at first: layout by hand, a hyphen as a dash, and a space before a unit. The list `use` in the table `[source]` turns them on.
   - **Stop this check in the project** removes a check from `use`. For the other checks, it adds the name to `ignore`.
   - A typed number such as “Figure 3” is a problem only if the document has this figure and the text does not name a different work.
-  - The checks run only after a compilation without errors. Thus, if a hidden name stops the compilation, the error also names the line of the hidden name. If the text between two prices stops it, the error tells you to write `\$`.
+  - The checks run only after a compilation without errors. Thus, if a hidden name stops the compilation, the error also names the line of the hidden name. If the text between two prices stops it, the error asks you to write `\$`.
 - **Reason:** Typst gives no warning for these texts, and the mistake is easy to miss on a page. The checks ran on five books and 105 templates from Typst Universe. In the books, the 15 checks that are on at first marked two places, and both were references that a person typed by hand. The three other checks marked correct text in some templates, for example an ISSN with a hyphen.
 - **Other options:** All checks on at first. An older book can then start with many marks on correct text. All checks off at first. Most persons would then not find them.
 
@@ -4389,7 +4389,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 - **Status:** Accepted, 2026-12-29. This adds to D438 and changes its rule that the app does not wait. **Origin:** Project owner (two seconds or more, and what Presswork loads). Default (the details).
 - **Decision:**
-  - The splash screen stays for two seconds or more. The time starts when a person can see the picture. The process tells this to Presswork.
+  - The splash screen stays for two seconds or more. The time starts when a person can see the picture. The process reports this to Presswork.
   - Presswork loads all its parts in this time. The first window opens after it. If the picture does not show in three seconds, or if its process stops, the window does not wait.
   - A line below the name of the release shows what Presswork loads: the fonts, the settings, the name of each project, the dictionaries, and the pages. Each name stays for 0.3 seconds or more. The splash screen leaves out a name that its font cannot write.
 - **Reason:** The start takes approximately 0.4 seconds, so the picture showed only as a flash. Most parts load in some milliseconds, and a person cannot read a line in this time. On Wayland, a program cannot keep a window behind a different window, so Presswork opens the window only after the two seconds.
@@ -4405,7 +4405,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The words of a ticket stay when the person selects a different place, file, or ticket. Only **Send** and **Cancel** remove them. Each ticket has its own reply. The page of a proof keeps the words of each page in the tab of the browser.
   - Enter completes a name after `@`. It sends the ticket only if no name waits.
   - A comment from a proof link shows as a note at its place on the page. The place is a part of the width and the height of the page.
-  - The live message `ProofChanged` tells all members of the organization about a new link, a closed link, and a new comment. It is in version 10 of the protocol.
+  - The live message `ProofChanged` notifies all members of the organization about a new link, a closed link, and a new comment. It is in version 10 of the protocol.
 - **Reason:** A click on a text from a different file made an anchor in the file that was open before, or it lost the ticket. A click on a caption from a template opened the template. A click on a picture or a value did nothing. The page of a proof loads again after each comment, and it lost the words on the other pages.
 - **Not in this version:** A change or a delete of a comment after a person sends it. Tickets on a local project.
 - **Other options:** An anchor to the coordinates of the page. After each change of the text, the ticket is then at the wrong place.
@@ -4417,7 +4417,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The public repository `getpresswork/homebrew-tap` has the cask `presswork` and the formula `typst-pw`. One command installs each of them, for example `brew install --cask getpresswork/tap/presswork`.
   - The cask installs the DMG file on macOS and the AppImage on Linux. The formula installs the archive of `typst-pw`, which the build workflow now makes for macOS and Linux.
   - The tap finds each new release itself, with a workflow that starts each three hours.
-  - The cask does not remove the quarantine mark of macOS. Its message tells how to approve Presswork at the first start.
+  - The cask does not remove the quarantine mark of macOS. Its message shows how to approve Presswork at the first start.
 - **Reason:** Many people on macOS install their programs with Homebrew, and one command then installs all updates. A release cannot write to a different repository without a key that a maintainer must make and replace. The quarantine mark is a protection of the person, so only the person can remove it.
 - **Not in this version:** The official repositories of Homebrew. They accept only a cask that has a signature from Apple.
 - **Other options:** A formula that compiles Presswork on the computer. It needs Rust and a long time. The tap in the repository of Presswork. Homebrew then clones the complete repository.
@@ -4433,13 +4433,13 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** On Linux, Presswork started with its light colors on a dark desktop, although **Light or dark** was **Same as the system**. iced asks the desktop for the mode, and then it also asks each new window. A window on Linux does not always know the mode. iced took the missing answer as the new mode of the system.
 - **Other options:** Presswork asks the desktop itself. The mode then has two sources, and the fault in iced stays. A wait for a correction in iced. The newest code of iced still has the fault.
 
-## D448. Presswork works with an older server, and it tells when it cannot
+## D448. Presswork works with an older server, and it shows when it cannot
 
 - **Status:** Accepted, 2026-12-29. This adds to D128. **Origin:** Project owner (the window must show an incompatible server, not only the logs). Default (the details).
 - **Decision:**
   - The desktop application tries its newest version of the live protocol first, and then each older version down to 9.
-  - If the server has an older version, one notice tells it. The cloud in the status bar is then yellow.
-  - If no version works for the two sides, the status bar shows **Not compatible**. A notice stays until the problem ends, and it tells which side is too old. For an old server, its button connects again. For an old Presswork, its button opens the release page.
+  - If the server has an older version, one notice says so. The cloud in the status bar is then yellow.
+  - If no version works for the two sides, the status bar shows **Not compatible**. A notice stays until the problem ends, and it shows which side is too old. For an old server, its button connects again. For an old Presswork, its button opens the release page.
   - After such an answer, Presswork connects again each 60 seconds and not each 3 seconds. The logs get a problem of the connection only when it is new.
 - **Reason:** A new Presswork refused to work with each server that did not have the same update. The person saw only **Offline**, and the logs got a line each 3 seconds. The person who writes a book usually cannot update the server.
 - **Other options:** A server that accepts newer clients. The servers that run now cannot learn it. A dialog in the middle of the window. It stops the work on the text, and the text does not need the server.
@@ -4520,24 +4520,24 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** The editor draws its text without the `scrollable` of `iced`, so it did not have the bar that all other panes have. In a book of 785 pages, the handle of the preview had a height of 2 pixels.
 - **Other options:** A bar that shows only while the text scrolls. It hides the position in the text, and a person must find it first.
 
-## D457. Presswork tells when other programs keep the computer busy
+## D457. Presswork shows when other programs keep the computer busy
 
 - **Status:** Accepted, 2026-12-29. **Origin:** Project owner (the notice, and the two ways to close it). Default (the details).
 - **Decision:**
-  - If other programs use 70% or more of all processors for 20 seconds, a notice tells that projects and tools can be slower. When they use less than 50% for 10 seconds, the notice goes away.
+  - If other programs use 70% or more of all processors for 20 seconds, a notice says that projects and tools can be slower. When they use less than 50% for 10 seconds, the notice goes away.
   - The X closes the notice. It does not come again in the next hour. **Do not show this again** stops it for good. A box in **Settings** starts it again.
   - Presswork does not count its own windows and the programs that it started, for example the tests.
   - All other notices with a button show before this one.
 - **Reason:** A book needs two or three times as long while a large program builds on the same computer. A person then thinks that Presswork is slow.
 - **Other options:** Show the load in the status bar all the time. This is not necessary for most people. Read the load from the files of each system without the library `sysinfo`. This needs code without the checks of Rust on macOS and Windows.
 
-## D458. The Packages tab tells whether a package works
+## D458. The Packages tab shows whether a package works
 
 - **Status:** Accepted, 2026-12-29. **Origin:** Project owner (the tests and the indication). Default (the details).
 - **Decision:**
   - A workflow tests all packages of Typst Universe with the official Typst and with the Typst of Presswork, and compares the pages. The results are in a file of the repository, and each release of Presswork contains them.
   - The details of a package have one line with the result. The list has a warning sign only at a package that does not work.
-  - The result is for the newest version of a package. If that version has no test, the details tell this.
+  - The result is for the newest version of a package. If that version has no test, the details say so.
 - **Reason:** The patches of Presswork change where pages break. A person must be able to see that a package works before they use it. On 2026-12-29, 1,802 of 1,859 packages worked. The other 57 did not work with the official Typst 0.15.1 either.
 - **Not in this version:** New results between two releases of Presswork. Results for older versions of a package.
 - **Other options:** Read the results from the website. This makes one more connection for a file that changes little. Test a package on the computer of the person at the time of the import. The person then waits, and Typst shows an error in the same moment.
@@ -4597,7 +4597,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The installation starts no code of the project. The environment is in the data folder of Presswork, and uv does not build packages.
   - Presswork writes the new measurements into the project, not the tests.
   - Presswork downloads the Typst packages that the project names before the tests start.
-  - The question before the first run stays, and tells what a test can read.
+  - The question before the first run stays, and shows what a test can read.
 - **Reason:** A test is a program with the rights of the person. A project from a different person could read keys and passwords and send them away. A question alone does not prevent this, because most persons click yes. Before this decision, uv also started a program that was in the project, before the first test.
 - **Not in this version:** Tests that use the network. Python packages that uv must build on the computer. A limit for the memory of all processes together.
 - **Other options:** WebAssembly. pytest runs there, but many Python packages do not. A virtual machine or a container program. Most persons do not have one, and it is a large download. bubblewrap for all Linux systems. Some of them do not have it, and Ubuntu limits it. Only the question.
@@ -4634,7 +4634,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Decision:**
   - An administrator of an organization makes roles and gives each role a name. Each role has switches: edit the text, download the source, download PDF files and other exports, see the source of packages, use the library, download the files of the library, use the chat, and use Claude.
   - A new organization starts with ready roles. The role of the administrator has all permissions, and nobody can change it.
-  - The server examines each switch. The application also shows the commands that the role does not permit. A click on such a command tells this, and the person can ask an administrator for the permission.
+  - The server examines each switch. The application also shows the commands that the role does not permit. A click on such a command says so, and the person can ask an administrator for the permission.
   - A request names the command and the project, and the person can add a reason. The administrators get it in their inbox. An administrator permits it one time, permits it for a week, or refuses it. The person gets the answer in the inbox, and the audit log keeps the request and the answer.
   - The server does not send files that the role does not permit. For such a person, the server typesets the book and sends the pages.
   - The reader gets the complete PDF file of a library work today. For a person who cannot download the files of the library, the server sends a picture of each page and its text. So the person can read, search, and quote the work, but does not get the file.
@@ -4643,7 +4643,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The typesetting has a machine of its own. It runs only while a person needs it, and the administrator of the server sets how many machines can run.
   - Persons with different roles work on one project at the same time. They see the same text and the same pages, and the edits, cursors, comments, and messages that their roles permit. A comment on a page from a person without the source also gets its place in the source.
   - A change of a role applies at once, also while the person edits. If the server refuses an edit, the edit stays on the computer of the person, with the reason.
-  - The pages of the server and of each computer are the same. So the server uses the version of Typst and the fonts of the project. If the server does not have a font, Presswork tells this before the person sees a wrong page.
+  - The pages of the server and of each computer are the same. So the server uses the version of Typst and the fonts of the project. If the server does not have a font, Presswork says so before the person sees a wrong page.
   - Tests connect persons with all ready roles to one project. They edit the same paragraph, lose the connection, and get a different role. Then the tests compare the text and the pages of all persons. This part is complete only when these tests pass.
 - **Reason:** Presswork typesets on the computer of each person, so each member has the source of the book and the packages. A hidden button does not protect files that are already on the computer. The server of a small team does not have the memory for a long book, and a machine that runs all day costs more than the server.
 - **Not in this version:** Protection against pictures of the screen. A person who can edit a text can also copy it.
@@ -4655,7 +4655,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Decision:**
   - A person adds the folder of a package in the Packages tab. A document imports it as `@local/name:version`, with the name and the version of its `typst.toml` file. Presswork reads the files from that folder, and does not make a copy.
   - The folders of the person come before the folders of Typst in the search. So a package that the person works on comes before an older copy with the same version.
-  - If a document imports a different version, the error tells the version in the folder.
+  - If a document imports a different version, the error shows the version in the folder.
   - The preview notices each change of a file in the folder, also a new version in `typst.toml`.
   - The list is for the person and not for the project. A project does not name a folder, because the folder is on one computer only.
   - The Packages tab shows the own packages above Typst Universe. This also includes the packages that a person or a tool put into the folders of Typst.
@@ -4667,11 +4667,11 @@ Do not change what an accepted decision says. You can correct its language. To c
 ## D467. The splash screen marks a pre-release
 
 - **Status:** Accepted, 2026-12-29. **Origin:** Project owner (a clear mark for a pre-release). Default (the look). This adds to D438 and D444.
-- **Decision:** For an alpha, a beta, or a release candidate, the splash screen has a red mark with the word "Pre-release" in the top left corner. The line with the name of the release also tells the stage, for example "1.0 “Diderot”, alpha 3". A final release has no mark.
+- **Decision:** For an alpha, a beta, or a release candidate, the splash screen has a red mark with the word "Pre-release" in the top left corner. The line with the name of the release also shows the stage, for example "1.0 “Diderot”, alpha 3". A final release has no mark.
 - **Reason:** Before this decision, the splash screen of a pre-release was the same as the one of the final release.
 - **Other options:** Only the stage in the line of the release. A person can easily miss it.
 
-## D468. The top bar tells where the open project is
+## D468. The top bar shows where the open project is
 
 - **Status:** Accepted, 2026-12-29. **Origin:** Project owner (a clear difference between a local and a synced project). Default (the place and the words). This changes the status bar of D284.
 - **Decision:**
@@ -4716,7 +4716,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - A role has one more switch: it sees all projects of the organization, or only the projects to which an administrator or a manager of the project assigned the person.
   - For such a person, the server does not send the other projects. The list, the search, the chat, the tasks, the library, and the notifications do not show their names.
   - If a person must not see a project, the server gives the same answer as for a project that does not exist.
-  - An assignment applies at once. If a person loses it while the project is open, the window tells this and closes the project. Edits that the server does not have stay on the computer of the person.
+  - An assignment applies at once. If a person loses it while the project is open, the window says so and closes the project. Edits that the server does not have stay on the computer of the person.
 - **Reason:** A freelancer or an outside proofreader works on one book. The titles of the other books can be confidential.
 - **Other options:** A mark for confidential projects. Then each new project is open to all until a person remembers the mark.
 
@@ -4759,7 +4759,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Decision:**
   - Each member can reply to a shared annotation. The author of a private annotation can also add to it. A reply has 4000 characters or less, and only its author can delete it.
   - The author of the annotation and the persons who replied before get a notice in the inbox. A member who can see the annotation also gets one if a reply contains `@` and the name of this member. A click on the notice opens the source at the note.
-  - The server tells the open readers about each change of a shared annotation. A text that a person writes at this time stays.
+  - The server notifies the open readers about each change of a shared annotation. A text that a person writes at this time stays.
   - A mark with a comment has a small sign. The comment and its last three replies show while the pointer is on the mark, and a click opens them in the list. The page does not move if the mark is in view.
   - **Highlight** only marks the text. **Comment** marks it and opens the field for the comment. The field has a check box to share it. This changes a part of D323, where each highlight opened the field.
   - The links of the file work. A link to a web page opens in the browser, and its address shows before the click. The reader ignores each link that starts a program or opens a local file.
@@ -4802,7 +4802,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - If the first request still runs, the answer is `409` with the code `in_progress`. If it has no answer after one minute, it was interrupted, and the next request runs.
   - The desktop makes one key for each new ticket, reply, task, comment, and chat message. The offline queue keeps the key, so each later attempt uses it.
   - The desktop sends each chat message with a request, not with `Say`. The text stays in the field until the server has it or the queue keeps it.
-  - The desktop does not send a chat message with more than 4000 characters. It tells how many characters to remove.
+  - The desktop does not send a chat message with more than 4000 characters. It shows how many characters to remove.
   - The client and the server send a ping on the live connection every 20 seconds. A side closes the connection if the other side sends nothing for 60 seconds. Then the desktop connects again.
   - An upload has no limit for its full time. It stops if no part of the file moves for 60 seconds, or if the server does not answer in 5 minutes after the last part.
 - **Reason:** A lost answer and a lost request look the same to the client. Before this, the queue sent such a change again, and the task or the comment was there two times. The live connection gives no answer to `Say`, so the text of a refused message was lost. A connection that breaks without a sign stays open for up to 15 minutes, and the status bar showed it as live. A file that needed more than 30 seconds did not reach the server.
@@ -4841,7 +4841,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Not in this version:** The same function on macOS and Linux. Apple does not use its function for new screenshot programs. On Linux, an application cannot hide its window.
 - **Other options:**
   - A pattern that a person can read and an AI cannot. In a test with two pages, a model read all 18 names and numbers below lines, spots, and a second text. The pages were tiring to read.
-  - A notification to an administrator for each screenshot. No system tells an application about a screenshot before it occurs, and Linux does not tell it at all. Presswork would have to monitor the keys, the clipboard, and the folders of a person, and it would still miss a telephone.
+  - A notification to an administrator for each screenshot. No system notifies an application of a screenshot before it occurs, and Linux does not report it at all. Presswork would have to monitor the keys, the clipboard, and the folders of a person, and it would still miss a telephone.
 
 ## D482. The rules of a server
 
@@ -4889,7 +4889,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The application and the command-line tool are in English and in Spanish. The Spanish is for all countries: it uses "usted" and words that readers in Spain and in Latin America know.
   - The application follows the language of the system, and a person can select a different language in the settings. A change works at once in all windows. The command-line tool follows the language of the system.
   - If a message has no translation, Presswork shows it in English. If the system has a language that Presswork does not have, Presswork is in English.
-  - Dates, numbers, sizes, percentages, and lists have the form of the language, for example "3 de noviembre de 2026", "2,5 MB", and "98 %". A number has a space between its thousands from five digits, as the Real Academia Española tells.
+  - Dates, numbers, sizes, percentages, and lists have the form of the language, for example "3 de noviembre de 2026", "2,5 MB", and "98 %". A number has a space between its thousands from five digits, as the Real Academia Española describes.
   - The server writes its answers in English. The application has its own text for each answer that is always the same, for example for an incorrect password.
   - A search in a list ignores accents, and the order of a list ignores them too. Thus "pagina" finds "página".
   - A person who knows Spanish and typesetting reads all texts before the first beta.
@@ -4961,7 +4961,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The frame moves to values that a person can write: complete percents, points, and millimeters, and tenths of a centimeter.
   - A picture in the middle of the line changes on its two sides. For all others, the opposite corner stays.
   - A picture has no frame if its size is not a number in the call, if one call makes more than one picture, or if the picture is turned. A click on the picture itself still goes to its source.
-  - If the text moved after the last pages, Presswork looks for the same call. If it is not there, or if it is there two times, nothing changes and a notice tells the reason.
+  - If the text moved after the last pages, Presswork looks for the same call. If it is not there, or if it is there two times, nothing changes and a notice shows the reason.
 - **Reason:** A person sees the correct size on the page, not in a number. In the test books, 265 of 268 pictures have a size in their call, so the change has a clear place.
 - **Not in this version:** A change from the keyboard on the page. The keyboard changes the number in the source.
 - **Other options:** New pages during the movement. In a long book, the picture then stays behind the pointer. A setting in the project file for each picture. The book then needs Presswork to be correct.

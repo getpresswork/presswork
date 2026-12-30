@@ -1,6 +1,6 @@
 # Delivery
 
-This chapter tells how a commit becomes a release.
+This chapter describes how a commit becomes a release.
 
 ## Platforms
 
@@ -81,7 +81,7 @@ cargo test --workspace --lib -- --ignored render_icons
 On the two Linux runners, the build workflow also builds the server (D162 and D163):
 
 - `package-server.sh` makes the server archive. `check-server-archive.sh` examines its files and the version, and examines the systemd unit with `systemd-analyze verify`.
-- On the x86_64 runner, `check-server-service.sh` installs the server archive with systemd, as the [server chapter](server.md#server-archive) tells. It uses the PostgreSQL of the runner. It examines the ready check, the user of the service, the data folder, the `create-organization` command, optical character recognition (OCR), and the stop.
+- On the x86_64 runner, `check-server-service.sh` installs the server archive with systemd, as the [server chapter](server.md#server-archive) describes. It uses the PostgreSQL of the runner. It examines the ready check, the user of the service, the data folder, the `create-organization` command, optical character recognition (OCR), and the stop.
 - `server-image.sh` builds the container image from `packaging/server/Dockerfile`. `check-server-image.sh` starts the image and PostgreSQL with the Compose file. It examines the version, the user, the OCR tools, the ready check, the `create-organization` command, and the stop with `SIGTERM`.
 - For OCR, `check-server-library.sh` accepts the invite, uploads a scanned page, and finds its text with the library search. Ghostscript makes the scanned page from `crates/presswork-ocr/fixtures/typst.pdf`.
 - In the release workflow and the nightly workflow, `push-server-image.sh` pushes the checked image of each architecture to GitHub Container Registry (GHCR). Then `publish-server-image.sh` joins the two images under the tags of the release. `server-image-tags.sh` gives these tags.
@@ -229,7 +229,7 @@ The website at <https://getpresswork.github.io/presswork/> has three parts:
 - `.github/scripts/build-site.sh` builds the two books and puts the three parts into one folder. The pages of the design book were at the root before. For each of them, the script writes a page at the old path that sends the reader to the new path.
 - The two books use the colors and the fonts of the application from `site/presswork.css`. mdBook copies a style file only from the folder of the book, so `docs/presswork.css` and `guide/presswork.css` are copies. The script stops if a copy is different.
 - After each push to `main` that changes the website, the Pages workflow runs the script and publishes the result to GitHub Pages.
-- The user guide tells only about the functions of the current release, in ASD-STE100. When a change adds a function for users, also change the guide.
+- The user guide describes only the functions of the current release, in ASD-STE100. When a change adds a function for users, also change the guide.
 
 To update all screenshots, run these two commands. The second command needs ImageMagick:
 
@@ -238,4 +238,4 @@ ICED_TEST_BACKEND=tiny-skia cargo test --package presswork --lib render_screens 
 bash .github/scripts/site-images.sh target/screens
 ```
 
-The list in `site-images.sh` tells which scene each picture shows. The script stops if a picture is not in the list, so no picture stays old. Do this before each release, and compare the pictures with the text of the guide.
+The list in `site-images.sh` contains the scene of each picture. The script stops if a picture is not in the list, so no picture stays old. Do this before each release, and compare the pictures with the text of the guide.

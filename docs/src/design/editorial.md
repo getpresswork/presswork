@@ -1,6 +1,6 @@
 # Editorial tools
 
-This chapter tells how Presswork helps authors, editors, copyeditors, proofreaders, indexers, and translators.
+This chapter describes how Presswork helps authors, editors, copyeditors, proofreaders, indexers, and translators.
 
 ## Suggestion mode
 
@@ -24,7 +24,7 @@ In milestone 2, suggestion mode does these things (D198, D199, D200):
 - Each suggestion records its author and its time. When you are signed in to a server, the author is the name of your account. Without a sign-in, the author is the user name of the computer. Put the mouse pointer on a suggestion to see its author and its time.
 - To accept or reject a suggestion, push Ctrl+. in it. A deletion and an insertion side by side from the same author are one suggestion. If the document has more suggestions, the list also shows "Accept all suggestions" and "Reject all suggestions". To accept an insertion keeps the text. To accept a deletion removes the text. Undo brings back the suggestion.
 - The file on disk contains the text without the open suggestions. The deleted text is in the file, and the inserted text is not. So the export profiles and `presswork-cli` use the text without the suggestions.
-- Presswork keeps the open suggestions of a file in the folder `.presswork/suggestions` of the project, for example in `.presswork/suggestions/main.typ.json`. When you open the project again, the suggestions come back. If the file changed outside Presswork, the suggestions do not agree with the file. Then Presswork moves them to a file that ends with `.json.old` and tells you in the notice bar.
+- Presswork keeps the open suggestions of a file in the folder `.presswork/suggestions` of the project, for example in `.presswork/suggestions/main.typ.json`. When you open the project again, the suggestions come back. If the file changed outside Presswork, the suggestions do not agree with the file. Then Presswork moves them to a file that ends with `.json.old` and shows a message in the notice bar.
 - The preview shows the text as it is after you accept all suggestions. Errors, problem marks, and clicks on the pages go to the correct place in the editor.
 - In a document from the server, the suggestions are marks in the Loro document. All persons who have the document open see a suggestion immediately, and each of them can accept or reject it. Presswork 0.1.0 does not know these marks. It shows the inserted text and the deleted text as text without suggestions.
 - Undo and redo change only the suggestions that their step changed. So a suggestion that a different person made after your step stays.
@@ -43,7 +43,7 @@ In milestone 2, the spell checker does these things (D186, D187, D188):
 - It does not check words with digits, words in capital letters only, code, math, raw text, and text that the document does not show.
 - A word with an apostrophe, for example "can't", is one word.
 - The editor shows each misspelled word in the main file with a dotted line in the error color. The check runs on a separate thread after each compilation.
-- A tooltip on a misspelled word tells the problem. Ctrl+. on the word shows the suggestions of the dictionary (D189).
+- A tooltip on a misspelled word describes the problem. Ctrl+. on the word shows the suggestions of the dictionary (D189).
 - The file `presswork-words.txt` in the project folder is the word list of the team. It has one word on each line. Lines that start with `#` are comments. A word in small letters also permits the same word with capitals, for example `typst` permits "Typst". The editor reads the list again before each check.
 - To add a misspelled word to the word list, push Ctrl+. on the word and select **Add "word" to the word list** (D190). The editor adds the word on a new line at the end of the file. If there is no file, the editor makes it. The editor removes the dotted lines of the word immediately.
 - Each user also has a personal dictionary. It is the file `personal-words.txt` in the data folder of Presswork (D197). It has the same format as the word list. Its words are correct in all projects and in documents from the server. To add a word, push Ctrl+. on the word and select **Add "word" to the personal dictionary**. To remove or change a word, select **Settings…** in the Presswork menu, then **Open personal dictionary**. Presswork makes the file if necessary and opens it in the text editor of the system (D212). The editor reads the file again before each check.
@@ -81,12 +81,12 @@ In milestone 2, the house style does these things (D189):
   ```
 
 - A rule has `text` or `pattern`. `text` finds whole words. A text in small letters also finds the words with capitals, and the replacement keeps the capital of the first letter. `pattern` is a regular expression in the syntax of the Rust `regex` crate. In the replacement, `$1` gives the first group of the pattern.
-- `replacement` and `message` are optional. Without a message, the tooltip tells that the house style does not permit the text.
+- `replacement` and `message` are optional. Without a message, the tooltip says that the house style does not permit the text.
 - The rules examine the same text parts as the spell checker. They do not examine code, math, raw text, or text that the document does not show.
 - The editor shows each problem with a dotted line in the warning color. The tooltip gives the message. Ctrl+. shows the replacement, and Enter puts it into the text.
-- The editor reads the file again before each check. If the file is not valid, the notice bar tells the problem. Until the file is correct, the editor uses no rules.
+- The editor reads the file again before each check. If the file is not valid, the notice bar describes the problem. Until the file is correct, the editor uses no rules.
 - `presswork-cli check` lists the problems, and they make the check fail. A file that is not valid is an error.
-- An organization on a server can have rules for all its projects (D318). The editor uses them together with the rules of the project file. The rules of the project come first, and the tooltip tells which rules come from the organization.
+- An organization on a server can have rules for all its projects (D318). The editor uses them together with the rules of the project file. The rules of the project come first, and the tooltip shows which rules come from the organization.
 - Rules from the termbase, rules for each language, and house style corrections as suggestions come later.
 
 ## Termbase

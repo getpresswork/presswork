@@ -1,6 +1,6 @@
 # Domain model
 
-This chapter tells the main records of Presswork and their relations.
+This chapter describes the main records of Presswork and their relations.
 
 ## Structure
 
@@ -30,7 +30,7 @@ Organization
 +-- Routines and reports
 ```
 
-This chapter shows the core records. These chapters tell the other areas:
+This chapter shows the core records. These chapters describe the other areas:
 
 | Area | Chapter |
 | --- | --- |
@@ -89,7 +89,7 @@ A checklist template is a list of items. Each item has:
 
 - A text, for example "All images have alternative text".
 - A kind: manual or automatic.
-- A flag that tells if the item is necessary.
+- A flag that shows if the item is necessary.
 
 A person signs off a manual item. Presswork sets an automatic item from the result of a check. Examples of checks are a preflight rule, a veraPDF validation, and "No open queries in this component".
 

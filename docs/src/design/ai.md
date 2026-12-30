@@ -1,6 +1,6 @@
 # AI assistance
 
-This chapter tells how Presswork uses AI models. AI assistance is off by default. An administrator must turn it on for the organization.
+This chapter describes how Presswork uses AI models. AI assistance is off by default. An administrator must turn it on for the organization.
 
 ## Principles
 
@@ -95,7 +95,7 @@ AI assistance is off in encrypted projects. A member can approve one request at 
 - **AI audit log.** For each request, it records the person, function, provider, model, objects, tokens, and cost.
 - **Quotas and cost reports.** Each organization and each person can have a monthly limit. The cost report shows the use by function and by person.
 - **Removal of personal data.** The gateway removes personal data before a request leaves the server.
-- **Provenance labels.** Each AI suggestion shows the provider and the model. Accepted text keeps an AI mark in its history. So a team can tell readers and partners where AI helped.
+- **Provenance labels.** Each AI suggestion shows the provider and the model. Accepted text keeps an AI mark in its history. So a team can show readers and partners where AI helped.
 
 ## Model Context Protocol (MCP)
 

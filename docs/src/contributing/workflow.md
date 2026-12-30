@@ -1,6 +1,6 @@
 # Workflow
 
-This chapter tells how to make changes to Presswork.
+This chapter describes how to make changes to Presswork.
 
 ## Prepare your computer
 

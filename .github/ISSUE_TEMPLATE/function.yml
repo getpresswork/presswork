@@ -6,18 +6,18 @@ body:
     id: problem
     attributes:
       label: Problem
-      description: Tell the problem. Tell who has the problem, and when.
+      description: Describe the problem. Who has it, and when?
     validations:
       required: true
   - type: textarea
     id: proposal
     attributes:
       label: Proposal
-      description: Tell how the function must operate.
+      description: Describe how the function must operate.
     validations:
       required: true
   - type: textarea
     id: alternatives
     attributes:
       label: Alternatives
-      description: Tell other ways to correct the problem that you examined.
+      description: Describe the other solutions that you examined.

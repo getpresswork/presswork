@@ -1,6 +1,6 @@
 # Tasks and schedules
 
-This chapter tells how teams plan, assign, and track the jobs of a publication.
+This chapter describes how teams plan, assign, and track the jobs of a publication.
 
 ## Tasks and tickets
 

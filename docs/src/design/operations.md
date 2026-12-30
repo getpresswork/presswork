@@ -1,6 +1,6 @@
 # Operations
 
-This chapter tells how administrators operate a Presswork server.
+This chapter describes how administrators operate a Presswork server.
 
 ## Admin console
 

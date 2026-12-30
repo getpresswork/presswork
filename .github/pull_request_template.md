@@ -1,6 +1,6 @@
 ## Change
 
-Tell what this pull request changes, and why.
+Describe what this pull request changes, and why.
 
 ## Checks
 

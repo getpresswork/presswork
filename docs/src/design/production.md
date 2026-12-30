@@ -1,6 +1,6 @@
 # Production
 
-This chapter tells how Presswork makes the final output, and how it controls assets, clearances, and identifiers.
+This chapter describes how Presswork makes the final output, and how it controls assets, clearances, and identifiers.
 
 ## Export profiles
 

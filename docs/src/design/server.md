@@ -1,6 +1,6 @@
 # Server
 
-This chapter tells how the Presswork server operates.
+This chapter describes how the Presswork server operates.
 
 ## Parts
 
@@ -33,7 +33,7 @@ You can deploy the server as a container image, or as one executable with system
 - An invite link is for one email address and one role: `administrator` or `member`. It is valid for 7 days and for one use. If the email address has an account, the person must give the password of that account.
 - A password must have 12 characters or more (D113). A reset link is valid for 24 hours and for one use. A new password ends all sessions of the user and revokes all personal access tokens of the user (D151).
 - A session lasts 30 days after its last use (D104).
-- Each token has a prefix that tells its type: `pws_` for a session, `pwt_` for a personal access token, `pwi_` for an invite, and `pwr_` for a password reset. So secret scanners can find tokens in text.
+- Each token has a prefix that shows its type: `pws_` for a session, `pwt_` for a personal access token, `pwi_` for an invite, and `pwr_` for a password reset. So secret scanners can find tokens in text.
 - The server did not send email in milestone 1 (D103). With the email settings, the server sends invites and reset tokens, and users can ask for a reset token (D247). Without them, the administrator sends each link.
 
 These commands make links, and print the link and write nothing else to the standard output:
@@ -112,7 +112,7 @@ A request with a personal access token uses the same `Authorization: Bearer` hea
 
 A project belongs to one organization. A task belongs to one project. A task has a title, a Markdown description, a state (`to_do`, `in_progress`, or `done`), one assignee, and a due date (D106). The due date is a calendar date, for example `2026-11-23` (D115). The assignee must be a member of the organization.
 
-The `presswork-domain` crate contains the permission check (D114). Administrators can do all operations. Members can see all projects and tasks, make and change tasks, and delete the tasks that they made. If a user is not a member of the organization, the server answers 404, so that it does not tell which items exist.
+The `presswork-domain` crate contains the permission check (D114). Administrators can do all operations. Members can see all projects and tasks, make and change tasks, and delete the tasks that they made. If a user is not a member of the organization, the server answers 404, so that it does not show which items exist.
 
 | Operation | Use | Permission |
 | --- | --- | --- |
@@ -215,7 +215,7 @@ An edition has a year, a publisher, a language, translators, and one PDF file (D
 | `PATCH /api/v1/annotations/{id}` | Change the note, or share the annotation. | Author |
 | `DELETE /api/v1/annotations/{id}` | Delete an annotation. | Author |
 | `POST /api/v1/organizations/{id}/library/quotations` | Compare quotations with the text of the standard editions (D319). | Member |
-| `GET /api/v1/organizations/{id}/library/search?q=…` | Find the pages that have all the words, in all editions. Each result has the printed page number and tells if its edition is the standard edition. | Member |
+| `GET /api/v1/organizations/{id}/library/search?q=…` | Find the pages that have all the words, in all editions. Each result has the printed page number and shows if its edition is the standard edition. | Member |
 
 - The upload request opens the PDF file and counts its pages (D143). It refuses a file that is not a PDF file or that is encrypted.
 - A job then reads the text layer of each page with the `presswork-ocr` crate (D138) and sets the state `ready`. If the job cannot read the file, the state is `failed`, with a reason. Refer to "Jobs in milestone 1".
@@ -239,7 +239,7 @@ An edition has a year, a publisher, a language, translators, and one PDF file (D
 
 - Each change to a record makes a domain event, for example `TaskAssigned` or `StageChanged`.
 - The server writes the event in the same database transaction as the change. This is an outbox table.
-- PostgreSQL `LISTEN` and `NOTIFY` tell all server processes about new events.
+- PostgreSQL `LISTEN` and `NOTIFY` notify all server processes of new events.
 - The server sends events to the clients that subscribe to them.
 - The routine engine reads events to start triggered routines.
 - The audit log keeps all events.

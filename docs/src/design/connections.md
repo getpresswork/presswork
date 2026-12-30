@@ -1,6 +1,6 @@
 # Connections
 
-This chapter tells how the parts of Presswork connect. All parts use the same links, the same events, and the same search. So a change in one part shows in all related parts.
+This chapter describes how the parts of Presswork connect. All parts use the same links, the same events, and the same search. So a change in one part shows in all related parts.
 
 ## Links
 

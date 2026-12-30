@@ -1,6 +1,6 @@
 # Typst with the patches of Presswork
 
-Presswork uses the official Typst releases with a small number of patches. This folder contains the patches and the crates that they change. [D373](../../docs/src/design/decisions.md) tells the reason.
+Presswork uses the official Typst releases with a small number of patches. This folder contains the patches and the crates that they change. [D373](../../docs/src/design/decisions.md) shows the reason.
 
 | Path | Content |
 | --- | --- |
@@ -11,7 +11,7 @@ Presswork uses the official Typst releases with a small number of patches. This 
 
 The root `Cargo.toml` uses the changed crates in its section `[patch.crates-io]`. All other Typst crates come from crates.io.
 
-Typst has the Apache License 2.0, the same as Presswork. A changed file starts with a comment that tells it.
+Typst has the Apache License 2.0, the same as Presswork. A changed file starts with a comment that says so.
 
 ## The patches
 
@@ -25,7 +25,7 @@ Typst has the Apache License 2.0, the same as Presswork. A changed file starts w
 | Stop a running compilation | Presswork can stop a compilation that takes too long. | No |
 | Give the margins of a page | The typesetting checks and the guides know the text area of a page. | No |
 | Export PDF/X-4 files | An export profile can make a file for a printer. This patch needs the changed [krilla](../krilla/README.md). | No |
-| Give the free space at the end of a region | Presswork can tell a person why the lower part of a page is empty. | No |
+| Give the free space at the end of a region | Presswork can explain why the lower part of a page is empty. | No |
 | Give a floating figure the page where it is | The list of figures and each link give the correct page of a floating figure ([typst/typst#4359](https://github.com/typst/typst/issues/4359)). | Yes |
 | Keep a caption with the table below it | A heading or a caption does not stay alone at the end of a page before a long table ([typst/typst#8926](https://github.com/typst/typst/issues/8926)). | Yes |
 | Keep the title of an outline with its first entry | The title of an outline does not stay alone at the end of a page ([typst/typst#7063](https://github.com/typst/typst/issues/7063)). | Yes |
@@ -33,7 +33,7 @@ Typst has the Apache License 2.0, the same as Presswork. A changed file starts w
 | Leave space for text above a long footnote | Each page has three lines of text or more above a long footnote. | Yes |
 | Leave the footnotes of a title out of the outline | A footnote of a title is in the document one time, and it does not change the other numbers. | Yes |
 | Give the lines of a paragraph | The typesetting checks know each line of a paragraph, also a line with a high formula. | No |
-| Give the source of each vertical space | A program can tell which element or rule makes the space between two blocks. | No |
+| Give the source of each vertical space | A program can find which element or rule makes the space between two blocks. | No |
 | Keep the text of placed elements in HTML | An e-book has the text of aligned paragraphs, grids, and shapes, with its alignment. | Only the HTML output |
 | Add room between an italic letter and an upright character | An italic letter does not touch the bracket, the question mark, or the footnote number after it. | If the project selects it |
 | Keep the pixels of an image only while they are needed | A document with many photos needs much less memory, and it opens faster. | No |
@@ -67,8 +67,8 @@ Typst has the Apache License 2.0, the same as Presswork. A changed file starts w
   - A test of data that Presswork reads from a page has its check in `tests/src/presswork.rs`.
   - A test of one function is in the file of the function. For the layout of text, `inline/testing.rs` of `typst-layout` gives a prepared paragraph. These tests need fonts, so run them with `cargo test --workspace`.
 - Each patch that changes pages also has a test in `crates/presswork-typst/tests`. This test makes sure that Presswork uses the patch.
-- All tests of Typst must pass with the corrections and without them. The tests, and a Typst program that you build from the clone, use the corrections if the variable `TYPST_CORRECTIONS` of the environment is `1`. If a correction changes the expected output of a test in HTML, put the new hash in `tests/corrected/html.txt`, and tell the reason in the message of the patch.
-- A patch also changes the documentation. If it changes what the reference of Typst tells, it changes the text of the reference in the same crate, because the Docs pane of Presswork shows this text. If a person can see its effect, the [guide](../../guide/src/typst-versions.md) tells it. A new patch has a row in the table above.
+- All tests of Typst must pass with the corrections and without them. The tests, and a Typst program that you build from the clone, use the corrections if the variable `TYPST_CORRECTIONS` of the environment is `1`. If a correction changes the expected output of a test in HTML, put the new hash in `tests/corrected/html.txt`, and write the reason in the message of the patch.
+- A patch also changes the documentation. If it changes what the reference of Typst describes, it changes the text of the reference in the same crate, because the Docs pane of Presswork shows this text. If a person can see its effect, the [guide](../../guide/src/typst-versions.md) says so. A new patch has a row in the table above.
 - Keep each patch small and about one subject. Then it is easy to move to the next Typst version.
 - If Typst has a correction that is newer than the release, a patch can use it. Its message has the number of the pull request and the name of the author. You remove this patch when you move to the release that has the correction.
 

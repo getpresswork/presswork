@@ -2,7 +2,7 @@
 
 Presswork is a typesetting and publication workbench for [Typst](https://typst.app). It has a desktop application for Windows, Linux, and macOS, and a server for publishing teams.
 
-> **Status:** Prereleases of Presswork 1.0 “Diderot” are available for tests. They are not ready for production use. The list below also has functions that are not complete. The [roadmap](https://getpresswork.github.io/presswork/book/design/roadmap.html) tells what is ready.
+> **Status:** Prereleases of Presswork 1.0 “Diderot” are available for tests. They are not ready for production use. The list below also has functions that are not complete. The [roadmap](https://getpresswork.github.io/presswork/book/design/roadmap.html) shows what is ready.
 
 ## Functions
 

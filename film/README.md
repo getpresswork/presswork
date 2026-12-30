@@ -2,7 +2,7 @@
 
 A film of 2 minutes and 57 seconds shows 60 functions of Presswork at work on one real book. In the main part, 20 shots go from the first words of a chapter to the facing pages of the book. A fast part then shows 40 other functions, and the film ends with the name of the next version. The captions and the music carry the film, and there is no voice. Each window is the real application.
 
-A second film compares the official Typst with the Typst of Presswork. Its tools are in the folder `compare`, and `compare/README.md` tells you how to make it.
+A second film compares the official Typst with the Typst of Presswork. Its tools are in the folder `compare`, and `compare/README.md` describes how to make it.
 
 ## Make the film
 
@@ -64,7 +64,7 @@ The recorder is in `crates/presswork/src`: `film.rs` records, `film_stages.rs` p
 - A part of a window shows only the place where the function works. Its letters have 21 pixels or more.
 - A function counts only if the film shows it at work with its result.
 - The pointer has a soft start and a soft stop. It shows only while it does something.
-- A caption is a complete sentence that tells one fact, and the application shows this fact. It stays for 4 seconds or more. A label is the name of a function.
+- A caption is a complete sentence that states one fact, and the application shows this fact. It stays for 4 seconds or more. A label is the name of a function.
 - The film changes one time from the light theme to the dark theme. No more than two hard changes of brightness occur in one second.
 - The pictures and the files contain no account, address, or folder of a person. The two writers and the server `books.example` are invented.
 - The status bar shows no compile time, because this time is different in each run. The real application shows it.
@@ -123,7 +123,7 @@ To use a different piece:
 All times are in milliseconds, and all places in the window are in units of the application.
 
 - `rate`, `length` and `frame`: the pictures for each second, the length, and the size.
-- `ground`: the color, the light, and the engraving behind the window. `depth` tells how much the ground follows the camera.
+- `ground`: the color, the light, and the engraving behind the window. `depth` sets how much the ground follows the camera.
 - `window`: the size of the application window, the pixels for each unit in the recording and in the film, the corners, and the shadow. `focus` is the place in the picture to which the camera looks.
 - `caption`: the fonts, the sizes, the color, and the place of the words. A near window ends at `floor`.
 - `slide`: the length of the change when a new screen of the fast part pushes the last one away.

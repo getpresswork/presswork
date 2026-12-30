@@ -1,6 +1,6 @@
 # Interface
 
-This chapter tells how the desktop interface operates.
+This chapter describes how the desktop interface operates.
 
 ## Workspaces
 
@@ -104,7 +104,7 @@ Editor:
 - **Use Vim keys** sets the Vim keys on or off (D279).
 Spelling:
 
-- A line tells the languages that Presswork checks. If there is no dictionary, it tells that Presswork does not check the spelling. **Dictionaries…** opens the panel that downloads them (D380).
+- A line describes the languages that Presswork checks. If there is no dictionary, it says that Presswork does not check the spelling. **Dictionaries…** opens the panel that downloads them (D380).
 - **Open personal dictionary** opens your personal dictionary in the text editor of the system (D212).
 
 ### Editor bar
@@ -137,7 +137,7 @@ The same dialog opens before Presswork opens a different project, a new project,
 
 ## Commands
 
-All actions are commands. A command has an identifier, a title, an optional shortcut, and a condition that tells when it is available.
+All actions are commands. A command has an identifier, a title, an optional shortcut, and a condition that controls when it is available.
 
 - The command palette finds and runs all commands. Open it with Ctrl+K, or with Cmd+K on macOS. In this version, Ctrl+K opens Search everywhere, which also finds the commands. It shows the keys of each command (D379).
 - Menus, toolbars, and shortcuts run the same commands.
@@ -236,7 +236,7 @@ A strip of icons at each edge of the window opens and closes the panels (D275). 
 
 A notice, for example about a new release or a crash, shows in a small card at the bottom right of the window (D313). The card has a button for the action of the notice, if there is one, and an X to close it. It does not move the workspace. A card without a button closes after 8 seconds (D383).
 
-A notice also tells when other programs keep the computer busy (D457).
+A notice also shows when other programs keep the computer busy (D457).
 
 Each notice also goes to the top of the **Notifications** tool window, with the time. While this tool window is open, a notice shows only there. The tool window keeps the last 100 notices until Presswork closes. **Clear** (the trash icon in the header) removes them.
 - If the window is narrower than 1000 pixels, the right pane or the side panels show next to the editor, but not both (D284). The side panels hide first. Click an icon on the left strip to see them, and click an icon on the right strip to see the right pane again. In a wider window, all of them show again.
@@ -278,7 +278,7 @@ Presswork ignores the keys that it does not know. So an older Presswork release 
 - To make a project, select **New project…** in the Presswork menu. Select a template (D291). Then select or make a folder. Presswork writes `presswork.toml` and the files of the template if the folder does not have them, and opens the project (D205).
 - The Write workspace shows the main file in the editor and its pages in the preview. To edit another file, click it in the files panel. The files panel also makes, renames, and deletes files. Refer to [Editor and preview](editor.md#files).
 - To save the file in the editor, push Ctrl+S.
-- If the folder is not a project, a notice tells the problem.
+- If the folder is not a project, a notice describes the problem.
 
 The manifest can also have `[[export]]` tables. Each table is an export profile:
 
@@ -412,7 +412,7 @@ After the sign-in, the chat and the library open for the first organization of t
 The other persons in the document show in the status bar, each with the name in the color of the person (D221). Their cursors and selections show in the editor in the same colors. The name shows at the cursor for 3 seconds after each move (D286).
 
 - Click a name to follow the view of that person. An eye icon shows in the name. Click the name again, or type or click in the editor, to stop.
-- When a person follows your view, a second icon shows in their name, and the tooltip tells it.
+- When a person follows your view, a second icon shows in their name, and the tooltip says so.
 
 **History** in the right pane lists the revisions of the project. Save a revision with a message, or click a revision to see the changes of the document since then (D223). Click **Pages** to compare the typeset pages of the revision with the current pages (D227). Click **Edit history** to move through the edit steps of the document with a slider. There you can restore the text after a step as suggestions (D224).
 
@@ -426,7 +426,7 @@ The **Tickets** icon at the left edge opens the tickets panel at the left of the
 - **Show the resolved tickets** shows the resolved tickets too.
 - A ticket shows its assignee. To give a ticket to a member, click the ticket and select the member in **Assign to**. Select **Nobody** to remove the assignee (D225).
 - Each ticket shows its number, for example `#12`. Write `#12` in a ticket, in a reply, or in a Typst comment to refer to ticket or task 12. The selected ticket shows **Mentioned in** with the tickets that refer to it. Refer to [Connections](connections.md#numbers-in-milestone-3) (D228).
-- To tell a member about a ticket, write `@` and their name in the ticket or in a reply. After `@`, the panel shows at most five members whose name, or a word of their name, starts with the letters that you typed. Click a member to complete the name (D226).
+- To notify a member about a ticket, write `@` and their name in the ticket or in a reply. After `@`, the panel shows at most five members whose name, or a word of their name, starts with the letters that you typed. Click a member to complete the name (D226).
 
 The **Related** icon at the left edge opens the Related panel. It shows the tickets, the references in comments, and the citations of the section at the cursor. Refer to [Connections](connections.md#related-panel-in-milestone-3) (D229).
 
@@ -440,12 +440,12 @@ If you open a local project, it takes the place of the server project. The conne
 
 When a server document is open, the Plan workspace shows the tasks of its project (D135). Each line shows the title, the number, the assignee, and the due date of a task. A task that is in progress also shows **In progress**. The done tasks are below the open tasks, and an open task after its due date shows **Late** (D286).
 
-- To set a task to done, click its check box. To set it back to open, click the check box again. The change goes to the server at once. If the server refuses the change, a message tells the problem and the list loads again.
+- To set a task to done, click its check box. To set it back to open, click the check box again. The change goes to the server at once. If the server refuses the change, a message describes the problem and the list loads again.
 - To add a task, type its title in the field at the top. Then select **Add** or push Enter.
 - The details of a task also show its description and its comments, with a field to write a comment (D270). The line of a task shows the number of its comments.
 - To change the assignee, the state, or the due date of a task, click the task (D411). The details open below the line of the task, for one task at a time. A second click closes them. Each change goes to the server at once, or into the offline queue.
 - **Today**, **Tomorrow**, **In a week**, and **Remove** set the due date with one click (D286).
-- The due date is a calendar date, for example `2026-12-24`. An empty field removes the date. A date that is not valid changes nothing, and a message tells the correct form.
+- The due date is a calendar date, for example `2026-12-24`. An empty field removes the date. A date that is not valid changes nothing, and a message shows the correct form.
 - **List**, **Board**, and **Calendar** at the top select the view (D295). The board has a column for each state. Drag a task to a different column to change its state.
 - The calendar shows one month, with each task on its due date. Drag a task to a different day to change the date. A task without a due date is below the calendar.
 - While you drag a task, a copy of it follows the pointer, and the column or the day below the pointer gets the accent color (D392).
@@ -510,9 +510,9 @@ From the home dashboard, you can also:
 In milestone 2, the home dashboard has these parts (D214):
 
 - **Home** is the first tab of the workspace bar. Presswork starts with it.
-- The first line has a search field and the buttons **New project…**, **Open folder…**, and **Connect to a server…**. They do the same as the items of the Presswork menu. **Scratchpad** opens the Typst scratchpad (D215). Before the first project, there is no search field, and a note tells where to start (D385).
+- The first line has a search field and the buttons **New project…**, **Open folder…**, and **Connect to a server…**. They do the same as the items of the Presswork menu. **Scratchpad** opens the Typst scratchpad (D215). Before the first project, there is no search field, and a note shows where to start (D385).
 - Below it, each organization of the server has a group with its projects (D304).
-- **On this computer** shows the last 10 local projects that you opened, the newest first, with the name and the folder. A click opens the project and asks about the changes that are not saved, as **Open folder…** does. If the folder is not there, the row tells it, and a click gives a note. The **X** button removes a project from the list. The folder stays on the disk.
+- **On this computer** shows the last 10 local projects that you opened, the newest first, with the name and the folder. A click opens the project and asks about the changes that are not saved, as **Open folder…** does. If the folder is not there, the row says so, and a click gives a note. The **X** button removes a project from the list. The folder stays on the disk.
 - Presswork keeps the list in the file `recent-projects.json` in the local data folder, because the paths belong to the computer.
 
 ## Operating system integration

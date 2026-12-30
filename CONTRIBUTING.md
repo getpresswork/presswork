@@ -15,4 +15,4 @@ These are the main rules:
 3. Write each commit message on one line, in the Conventional Commits form.
 4. Write all text in ASD-STE100 Simplified Technical English.
 
-Each contribution is available under the Apache License 2.0, as section 5 of the [license](LICENSE) tells.
+Each contribution is available under the Apache License 2.0, as section 5 of the [license](LICENSE) describes.

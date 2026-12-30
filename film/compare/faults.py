@@ -107,7 +107,7 @@ def has_title(page):
 
 
 def stays_alone(pdf):
-    """Tells if the first page ends with a title and not with a part of the list below it."""
+    """Returns `True` if the first page ends with a title and not with a part of the list below it."""
     page = pymupdf.open(pdf)[0]
     last = [line for line in lines_of(page) if line.base < page.rect.height * FOOT][-1]
     return last.words.strip().startswith("The emperors") or "years of their reigns" in last.words

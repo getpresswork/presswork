@@ -1,6 +1,6 @@
 # Structure and reuse
 
-This chapter tells how Presswork helps teams to structure publications and to reuse content.
+This chapter describes how Presswork helps teams to structure publications and to reuse content.
 
 ## Structure board
 

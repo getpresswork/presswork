@@ -1,6 +1,6 @@
 # Typesetting tools
 
-This chapter tells which tools Presswork gives to typesetters and designers. Each tool writes or examines normal Typst code. So a project stays a normal Typst project.
+This chapter describes the tools that Presswork gives to typesetters and designers. Each tool writes or examines normal Typst code. So a project stays a normal Typst project.
 
 ## Style panel
 
@@ -15,7 +15,7 @@ In milestone 2, the panel is a dialog with these properties (D277):
 - **Page design…** in the Presswork menu opens it for the open Typst file.
 - It has the title, the paper, the four margins, the columns, the page numbers, and the running head. It also has the font, the text size, the language, and the alignment. The last fields are the space between lines, the first line indent, and the heading numbers.
 - It reads the `set` rules before the first content of the file. A later `set` rule is for one part of the document, so the dialog does not use it.
-- A value that the dialog cannot read, for example a variable, stays as it is. The dialog tells that code sets this value.
+- A value that the dialog cannot read, for example a variable, stays as it is. The dialog says that code sets this value.
 - **Save** changes only the values that you changed, in one undo step. A new value goes into the rule that is there, or into a new rule after the last one.
 - The list of fonts has the fonts that the built-in Typst engine can use.
 - The running head is one of two pieces of Typst code. The first shows the chapter title. The second shows the book title on left pages and the chapter title on right pages. The dialog knows its own code when it reads the file again. Different code for the `header` argument stays as it is.
@@ -36,7 +36,7 @@ In milestone 2, the table builder does these things (D276):
 
 - **Table…** in the Presswork menu opens the table at the cursor. Without a table at the cursor, it starts a new one with three columns, a header row, and two more rows.
 - The builder reads the `columns` and `align` arguments, `table.header`, `table.cell`, and the cells in square brackets. It keeps the text of all other named arguments.
-- It does not open a table with other parts, for example `table.hline`, a cell with its own position, comments, or a loop. A notice tells this. So the builder never removes a part that it does not know.
+- It does not open a table with other parts, for example `table.hline`, a cell with its own position, comments, or a loop. A notice says so. So the builder never removes a part that it does not know.
 - The changes go into the source in one undo step. If the table did not change in the builder, the source stays as it is.
 - If a different person changes the table while the builder is open, the builder does not write. It shows a message.
 - Text that is not correct markup, for example one `*`, gets a backslash. So a cell cannot break the source after it.
@@ -99,7 +99,7 @@ In milestone 2, the report found the first five problems (D185). It now also fin
 
 The Typeset workspace shows the report of the last compilation in a panel at the left, and the preview at the right (D192). Each problem gives its page. A click on a problem scrolls the preview to the problem and marks its place.
 
-The pen button at the right of a problem opens the Write workspace and selects the source of the line. The preview puts a box in the warning color around each problem on its page, and the tooltip of the box tells the problem (D191). The report needs the built-in Typst engine. `presswork-cli check` also lists these problems, but they do not change its exit code.
+The pen button at the right of a problem opens the Write workspace and selects the source of the line. The preview puts a box in the warning color around each problem on its page, and the tooltip of the box describes the problem (D191). The report needs the built-in Typst engine. `presswork-cli check` also lists these problems, but they do not change its exit code.
 
 The wand button at the right of a problem searches for a letterspacing that corrects the paragraph (D390). Presswork typesets the document with changes of up to 1 percent of the type size. It shows a maximum of three versions that correct the paragraph and cause no new problem. The preview shows the pages of the selected version, and **Use this version** writes it into the source.
 

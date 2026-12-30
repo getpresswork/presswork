@@ -1,6 +1,6 @@
 # Collaboration
 
-This chapter tells how team members edit the same project.
+This chapter describes how team members edit the same project.
 
 ## Goals
 
@@ -48,21 +48,21 @@ The protocol version is 10. Each version added messages:
 
 | Version | Added |
 | --- | --- |
-| 2 | `WorkChanged`. After a client sends `Join` for an organization, the server tells it each change of the state of a library file in that organization (D145). |
+| 2 | `WorkChanged`. After a client sends `Join` for an organization, the server sends it each change of the state of a library file in that organization (D145). |
 | 3 | Presence (D221) with `Presence`, `Left`, and the connection number in `Welcome`. Also `TicketChanged`, which sends the full ticket to the subscribers of its document after a new ticket, comment, or state change (D222). |
 | 4 | `Notified`. The server sends each new notification to each live connection of its person (D225). |
 | 5 | `ChannelAdded`. The server sends each new direct conversation to its members (D231). |
 | 6 | Chat replies with `reply_to` in `Say`, and `Thread` for the replies of a message (D252). The read state of the chat with `Read`, and `unread` in `Joined` (D253). Also `ChannelRemoved` (D255). |
 | 7 | Task notifications in `Notified` (D268). The message is the same as before, but the kind `task_assigned` is new. |
 | 8 | Proof notifications in `Notified` (D296). The kind for a new comment on a proof link is new. |
-| 9 | `FilesChanged`. The server tells each connection of an organization when a file or a document of a project is new, changed, renamed, or deleted (D304). |
-| 10 | `ProofChanged`. The server tells each connection of an organization when a proof link is new or closed, and when a reader sends a comment (D445). |
+| 9 | `FilesChanged`. The server notifies each connection of an organization when a file or a document of a project is new, changed, renamed, or deleted (D304). |
+| 10 | `ProofChanged`. The server notifies each connection of an organization when a proof link is new or closed, and when a reader sends a comment (D445). |
 
 The server also accepts versions 2 to 9. A client of version 2 gets no presence. A client of version 3 or earlier gets no notifications. A client of version 4 or earlier gets no `ChannelAdded`, and a client of version 5 or earlier gets no replies. A client of version 6 or earlier gets no task notifications. A client of version 7 or earlier gets no proof notifications. A client of version 8 or earlier gets no `FilesChanged`, and a client of version 9 gets no `ProofChanged`.
 
 A server refuses a version that is newer than its own with the code `unsupported_protocol`. The desktop application tries its newest version first, and then each older version down to 9 (D448). So it works with an older server, but without the messages that this server does not know. A server refuses a client that is too old with the code `outdated_client`.
 
-A version vector tells which changes a peer has. So the protocol sends each change only one time. This is also true after a long time offline.
+A version vector lists the changes that a peer has. So the protocol sends each change only one time. This is also true after a long time offline.
 
 The `presswork-sync` crate keeps the text model and the Loro document of a file together (D123). It turns each local change set into a Loro update. It turns each remote update into a change set with one edit for each changed area. So the cursors and the undo history of the user stay correct.
 

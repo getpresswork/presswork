@@ -276,7 +276,7 @@ def edges_of_clip(plan, clip, position, time):
 
 
 def side_of(edges, place):
-    """Tells if a place is outside of the part, or too near to its edge."""
+    """Returns `True` if a place is outside of the part, or too near to its edge."""
     if place is None:
         return False
     left, top, right, bottom = edges
@@ -335,7 +335,7 @@ def cut_sides(plan, picture, edges):
 
 
 def words_at(lines, place):
-    """Tells if words go through an edge: they are then on both sides of it. A frame that
+    """Returns `True` if words go through an edge: they are then on both sides of it. A frame that
     crosses the edge is not a word. Behind a dialog, an edge can cut words."""
     near = {
         step: lines[min(len(lines) - 1, max(0, round(place + step)))]

@@ -1,6 +1,6 @@
 # Contacts and contracts
 
-This chapter tells how Presswork keeps the data of persons and organizations outside of the team, and the agreements with them.
+This chapter describes how Presswork keeps the data of persons and organizations outside of the team, and the agreements with them.
 
 ## Contacts
 

@@ -1,6 +1,6 @@
 # Toolchains
 
-This chapter tells how Presswork installs and selects external tools, packages, and fonts.
+This chapter describes how Presswork installs and selects external tools, packages, and fonts.
 
 ## Tools
 
@@ -87,7 +87,7 @@ To change the commit or to add a language, do these steps:
 
 ## Checkers of export files
 
-veraPDF tells if a PDF file agrees with PDF/A and PDF/UA. EPUBCheck tells if an EPUB file agrees with EPUB 3. They are the reference programs for these standards, so Presswork runs them and does not have its own rules (D408).
+veraPDF checks if a PDF file agrees with PDF/A and PDF/UA. EPUBCheck checks if an EPUB file agrees with EPUB 3. They are the reference programs for these standards, so Presswork runs them and does not have its own rules (D408).
 
 - After an export, the Publish workspace checks the file if the checker is on the computer. If it is not there, the export profile shows the size of the download and a button. Presswork downloads nothing before you click the button.
 - PDF/X, plain PDF, PNG, and SVG files have no check, because there is no free reference program for them.
@@ -112,9 +112,9 @@ A project can have tests that are Python programs (D437). Later, a Python progra
 - The environment of a project is in `python/environments` in the local data folder, not in the project (D462). uv starts the Python that it finds in an environment, and a project can come from a different person. For the same reason, uv does not read its settings from the project, does not use a Python that the project names, and does not build a package.
 - The crate `presswork-sandbox` runs the tests. Refer to [Security](security.md#programs-of-a-project).
 - The Python package `presswork` is not in the Python Package Index. Presswork has it in its own program, and writes it into the `python` folder in the local data folder. So the package always agrees with the program.
-- The tests start Presswork again, with the argument `--python-engine`, in the same sandbox. This process typesets the documents of the tests, and tells the place of each line, space, and drawing. It uses the same engine as the preview.
+- The tests start Presswork again, with the argument `--python-engine`, in the same sandbox. This process typesets the documents of the tests, and shows the place of each line, space, and drawing. It uses the same engine as the preview.
 - The module `presswork.typst` has one class for each element of Typst (D460). The test `elements` in `presswork-python` writes it from the reference of Typst, with the names, the types, and the descriptions of the parameters. If the module does not agree with the engine, the test fails. After an upgrade of Typst, run it with `PRESSWORK_WRITE=1`.
-- pytest finds and runs the tests. A plugin in the package tells Presswork the result of each test.
+- pytest finds and runs the tests. A plugin in the package reports the result of each test to Presswork.
 
 The file `crates/presswork-toolchain/uv.txt` has one line for each platform: the version, the size, the SHA-256 digest, and the address. To change the version of uv, do these steps:
 
@@ -164,7 +164,7 @@ In milestone 2, the manager downloads each `@preview` package that a document im
 
 ### Tests of the packages
 
-The Packages tab tells whether the newest version of a package works in the Typst of Presswork (D458). The file `crates/presswork-toolchain/packages.json` has the results, and each release of Presswork contains it.
+The Packages tab shows whether the newest version of a package works in the Typst of Presswork (D458). The file `crates/presswork-toolchain/packages.json` has the results, and each release of Presswork contains it.
 
 The "Packages" workflow writes the file. Its script, `test-packages.py`, compiles the template of each package with the official Typst and with `typst-pw`. If a package does not have a template, the script imports the package into an empty document. It also compiles the examples in the README. Then it compares the pages. There are three results:
 

@@ -137,7 +137,7 @@ class Application:
         self.do("mousemove", *place, "click", 1)
 
     def compiled(self):
-        """Tells how many times the application has made the pages."""
+        """Returns how many times the application has made the pages."""
         logs = (self.home / "data" / "presswork" / "logs").glob("*")
         return sum(log.read_text(encoding="utf-8").count(COMPILED) for log in logs)
 

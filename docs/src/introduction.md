@@ -15,8 +15,8 @@ The desktop application operates without a server. When you connect it to a serv
 
 This book has two parts:
 
-- **Design** tells how Presswork operates and why. It also tells about functions that come later.
-- **For contributors** tells how to make changes to Presswork.
+- **Design** explains how Presswork operates and why. It also describes functions that come later.
+- **For contributors** describes how to make changes to Presswork.
 
 To learn how to use Presswork, read the [user guide](../guide/). Go back to the [Presswork home page](../).
 

@@ -1,6 +1,6 @@
 # Logs and diagnostics
 
-This chapter tells how Presswork records events, so that persons can find the cause of a problem quickly.
+This chapter describes how Presswork records events, so that persons can find the cause of a problem quickly.
 
 ## Structured logs
 

@@ -58,7 +58,7 @@ Presswork also adds the file to the `#bibliography` call of the project:
 
 - If the project has no such call, Presswork adds `#bibliography("library.yml")` at the end of the main file.
 - If the call has other files, Presswork adds `library.yml` to them. For example, `#bibliography("refs.bib")` becomes `#bibliography(("refs.bib", "library.yml"))`.
-- If the call gets its files from a variable or a function, a note tells you to add the file yourself.
+- If the call gets its files from a variable or a function, a note asks you to add the file yourself.
 
 If Presswork cannot read `library.yml`, it changes nothing and shows a note.
 

@@ -24,7 +24,7 @@ Push Ctrl+. in a suggestion. The list shows **Accept the suggestion** and **Reje
 
 ## The files on disk
 
-The file on disk contains the text without the open suggestions. So the exports and other tools use the text as it was before the suggestions. Presswork keeps the open suggestions in the `.presswork/suggestions` folder of the project. If a file changes outside Presswork, its suggestions do not agree with the file. Then Presswork keeps them in a file that ends with `.json.old` and tells you.
+The file on disk contains the text without the open suggestions. So the exports and other tools use the text as it was before the suggestions. Presswork keeps the open suggestions in the `.presswork/suggestions` folder of the project. If a file changes outside Presswork, its suggestions do not agree with the file. Then Presswork keeps them in a file that ends with `.json.old` and says so.
 
 The preview shows the text as it is after you accept all suggestions.
 

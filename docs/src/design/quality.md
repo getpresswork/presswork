@@ -1,6 +1,6 @@
 # Quality
 
-This chapter tells how Presswork keeps its code correct and healthy, and how it gets the quality of a commercial product.
+This chapter describes how Presswork keeps its code correct and healthy, and how it gets the quality of a commercial product.
 
 ## Test-driven development
 
@@ -67,7 +67,7 @@ In CI, the interface tests draw with the processor renderer tiny-skia (`ICED_TES
 - `cargo fmt` and `cargo clippy` run before each commit, through the Git hooks, and in CI. Clippy warnings are errors.
 - The Cargo workspace turns on the Clippy `pedantic` group.
 - The lints of the Cargo workspace forbid `unsafe` code.
-- Comments occur only where they are necessary. Names and types tell what the code does.
+- Comments occur only where they are necessary. Names and types show what the code does.
 - Each crate and each module has one purpose. Functions stay short.
 - All crates get their dependencies from the dependency table of the Cargo workspace. So all crates use the same versions.
 - `cargo deny` examines licenses and security advisories.
@@ -118,7 +118,7 @@ cargo test --release --package presswork-search --package presswork-typst --test
 
 Each view must have:
 
-- An empty state that tells the user what to do first.
+- An empty state that shows what to do first.
 - A load state that does not stop other actions in the window.
 - An error state with an action that corrects the problem.
 - An offline state.

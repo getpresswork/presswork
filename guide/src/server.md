@@ -105,7 +105,7 @@ Without email, the administrator gives each invite and each reset to the person.
 
 With Docker Compose, put `docker compose exec server` before each command. An invite is valid for 7 days and for one use. Refer to [Connect to a server](connect.md#get-an-account) for the next step.
 
-Add `--message` to `create-organization`, `invite`, or `reset-password` to get a message that you can send to the person as it is. The message has the steps, the server address, and the token. If the person pastes the full message into the token field of the server dialog, Presswork fills in the server address and the token. The message needs `public_url` (`PRESSWORK_PUBLIC_URL`). Without it, the command writes only the token and tells you to set the address. On Fly.io:
+Add `--message` to `create-organization`, `invite`, or `reset-password` to get a message that you can send to the person as it is. The message has the steps, the server address, and the token. If the person pastes the full message into the token field of the server dialog, Presswork fills in the server address and the token. The message needs `public_url` (`PRESSWORK_PUBLIC_URL`). Without it, the command writes only the token and asks you to set the address. On Fly.io:
 
 ```sh
 fly ssh console -C "presswork-server invite --organization <ID> --email bob@example.com --message"
@@ -197,7 +197,7 @@ Keep the backup files on a different computer. The command does not write over a
 
 ### Scheduled backups
 
-Set `backup_folder` to make a backup each day. The server writes `presswork-<time>.tar.gz` at `backup_time` (UTC), reads the file again to check it, and removes the oldest of these files over `backup_keep`. The server log tells the result of each backup.
+Set `backup_folder` to make a backup each day. The server writes `presswork-<time>.tar.gz` at `backup_time` (UTC), reads the file again to check it, and removes the oldest of these files over `backup_keep`. The server log shows the result of each backup.
 
 | Setting | Environment variable | Default | Use |
 | --- | --- | --- | --- |

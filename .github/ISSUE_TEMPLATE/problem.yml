@@ -6,7 +6,7 @@ body:
     id: problem
     attributes:
       label: Problem
-      description: Tell what occurred.
+      description: Describe what occurred.
     validations:
       required: true
   - type: textarea
@@ -24,7 +24,7 @@ body:
     id: correct
     attributes:
       label: Correct result
-      description: Tell what must occur.
+      description: Describe what must occur.
     validations:
       required: true
   - type: input

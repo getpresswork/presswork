@@ -95,7 +95,7 @@ output = "out/pages/page-{0p}.png"
 | `page-size` | Preflight: the trim size of each page, for example `"6in x 9in"`. | No check |
 | `bleed` | Preflight: the smallest bleed on each side of each page, for example `"3mm"`. Set the bleed of the pages with `#set page(bleed: 3mm)`. | No check |
 | `safe-margin` | Preflight: the smallest distance between a text and the edge of the page, for example `"0.5in"`. | No check |
-| `max-ink` | Preflight: the largest sum of the four inks of a color in percent, for example `240`. Your printer tells this limit. The check does not include images. | No check |
+| `max-ink` | Preflight: the largest sum of the four inks of a color in percent, for example `240`. Ask your printer for this limit. The check does not include images. | No check |
 | `colors` | Preflight: `cmyk` permits cyan, magenta, yellow, and black (CMYK), gray, and spot colors. `gray` permits only gray. | No check |
 
 The standards are `1.4`, `1.5`, `1.6`, `1.7`, `2.0`, `a-1b`, `a-1a`, `a-2b`, `a-2u`, `a-2a`, `a-3b`, `a-3u`, `a-3a`, `a-4`, `a-4f`, `a-4e`, `ua-1`, and `x-4`.
@@ -179,7 +179,7 @@ ISBN #book.isbn
 
 ### Accessibility
 
-Presswork writes the accessibility data into each e-book. It tells the reader about the table of contents, the reading order, and the math. If all images have an alternative text, it also tells that a screen reader can read the full book. Shops in the European Union ask for this data.
+Presswork writes the accessibility data into each e-book. It describes the table of contents, the reading order, and the math. If all images have an alternative text, it also says that a screen reader can read the full book. Shops in the European Union ask for this data.
 
 ## Check the file against its standard
 
@@ -191,7 +191,7 @@ Presswork can check a finished file with the reference program of its standard. 
 | E-book (EPUB) | EPUBCheck |
 
 1. Export the file. The profile then shows if a program can check it.
-2. The first time, click **Download and check**. Presswork downloads the program and a Java runtime for it. The text next to the button tells the size.
+2. The first time, click **Download and check**. Presswork downloads the program and a Java runtime for it. The text next to the button shows the size.
 3. Read the result below the profile. If the file does not agree with the standard, each problem has its rule and its pages, or its place in the e-book.
 
 After the first download, Presswork checks each new export without a click. The [build report](#build-reports) contains the full result.

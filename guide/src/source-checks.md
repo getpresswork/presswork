@@ -6,7 +6,7 @@ Push Alt+Shift+F to write the open file in the standard format. On macOS, the ke
 
 The format gives the code even spaces, line breaks, and indentation. The text of a paragraph keeps its lines, and the pages stay the same. One undo brings the full file back.
 
-Presswork does not format a file with a syntax error or a file with [suggestions](suggestions.md). A notice tells you the reason.
+Presswork does not format a file with a syntax error or a file with [suggestions](suggestions.md). A notice shows the reason.
 
 `presswork-cli format` formats all Typst files of a project. Refer to [The command-line tool](export.md#the-command-line-tool).
 

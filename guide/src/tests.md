@@ -10,7 +10,7 @@ A test measures the pages of your book. It fails if a page is not as it must be,
 2. Select **Python tests** in the Presswork menu or in [Search everywhere](shortcuts.md).
 3. Click **Set up the tests**.
 
-The button tells the size of the first download. Presswork downloads [uv](https://docs.astral.sh/uv/), which then downloads Python and pytest. All other projects use the same copy.
+The button shows the size of the first download. Presswork downloads [uv](https://docs.astral.sh/uv/), which then downloads Python and pytest. All other projects use the same copy.
 
 Presswork writes the first tests and runs them:
 
@@ -26,11 +26,11 @@ Keep these files in the project, also in version control. Presswork installs the
 
 Click the triangle at the top of the panel. Presswork first saves all open files. Alt+2 opens and closes the panel of a project that has tests.
 
-While the tests run, the list marks the test that runs now. The line above the list tells its name and its number.
+While the tests run, the list marks the test that runs now. The line above the list shows its name and its number.
 
 Click a test to open its file. If the test failed, the cursor goes to the line that stopped it.
 
-Below a test that failed, the panel shows the reason in one line. If one measurement changed, the line shows its old and its new value. If Python cannot read a test file, the line tells the place of the error, for example `Line 9: invalid syntax`.
+Below a test that failed, the panel shows the reason in one line. If one measurement changed, the line shows its old and its new value. If Python cannot read a test file, the line shows the place of the error, for example `Line 9: invalid syntax`.
 
 Click the reason to see all that pytest and the test printed. The **Logs** panel opens at the part about this test, in the tab **Python tests**. The **Show the output** icon at the top of the tests panel opens the same tab. There you can select and copy a part of the output. The **Copy the output** icon copies the selected part, or all of it. The tab keeps the last 5,000 lines of the last run.
 
@@ -62,7 +62,7 @@ A sandbox can have a fault, as each program can. Run the tests only if you trust
 
 ## Write a test
 
-A test is a function with a name that starts with `test_`. An `assert` line tells what must be true:
+A test is a function with a name that starts with `test_`. An `assert` line shows what must be true:
 
 ```python
 from presswork import MM, Layout
@@ -144,7 +144,7 @@ def test_the_columns_have_the_same_width(typeset: Typeset) -> None:
 - `typst.heading("Ink").label("ink")` gives a label.
 - `about(cm(2))` permits a difference of 0.05 points.
 
-If a name or a parameter is wrong, the test stops at that line. It also tells the nearest correct name: `Did you mean 'columns'?`
+If a name or a parameter is wrong, the test stops at that line. It also shows the nearest correct name: `Did you mean 'columns'?`
 
 ### Test your package
 

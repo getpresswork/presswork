@@ -33,7 +33,7 @@ Presswork can correct many of these lines with a very small change of the letter
 2. Select a version in the list below the problem. The preview shows its pages. **As it is now** shows the pages without the change.
 3. Push **Use this version**. Presswork puts `#text(tracking: …)[…]` around the paragraph. Push Ctrl+Z in the editor to remove it.
 
-The list shows a maximum of three versions, and it tells which pages each version changes. Presswork shows a version only if the paragraph then has no problem and the other paragraphs get no new problem.
+The list shows a maximum of three versions, and it shows which pages each version changes. Presswork shows a version only if the paragraph then has no problem and the other paragraphs get no new problem.
 
 If no version corrects the paragraph, change some words. The wand button is not available for text in the margin and for lines off the grid.
 

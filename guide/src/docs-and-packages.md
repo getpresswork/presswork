@@ -20,7 +20,7 @@
 
 1. Click **Packages**, or select **Typst packages** in the Presswork menu.
 2. Type words in the search field. Packages with the words in their name come first.
-3. Select a package to see its description, authors, license, versions, and README. The details also tell whether the package works in the Typst of Presswork.
+3. Select a package to see its description, authors, license, versions, and README. The details also show whether the package works in the Typst of Presswork.
 4. Click **Insert import** to put the `#import` line above the cursor. **Copy import** copies the line. **Repository** opens the source of the package in your web browser.
 
 A warning sign in the list marks a package that does not work in this version of Typst. Most of these packages are old.

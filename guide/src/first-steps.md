@@ -51,7 +51,7 @@ The Write workspace shows `main.typ` in the editor and its pages in the preview.
 
 A project is a folder with a `presswork.toml` file. To open a project, click **Open folder** or push Ctrl+O (Cmd+O on macOS), and select the folder.
 
-To use an existing Typst project, open its folder. Presswork tells that the folder has no `presswork.toml`. Select **Make it a project**. Presswork adds the file with the name of the folder and picks the main file:
+To use an existing Typst project, open its folder. Presswork says that the folder has no `presswork.toml`. Select **Make it a project**. Presswork adds the file with the name of the folder and picks the main file:
 
 1. `main.typ`, if the folder has it.
 2. Else the one Typst file at the top level of the folder.
@@ -86,8 +86,8 @@ To save only with Ctrl+S, select **Settings…** in the Presswork menu, then cle
 
 In these conditions, Presswork does not save a file automatically:
 
-- Presswork cannot write the file, for example because the disk is full. A note tells you.
-- Another program changed the file while you had unsaved text in it. A note tells you, and the file on the disk stays as it is. Select **Use the text on the disk** to read the file again. Or push Ctrl+S to replace the file with your text. Presswork keeps the text of the other program as an earlier version. Refer to [History](history.md).
+- Presswork cannot write the file, for example because the disk is full. A note says so.
+- Another program changed the file while you had unsaved text in it. A note says so, and the file on the disk stays as it is. Select **Use the text on the disk** to read the file again. Or push Ctrl+S to replace the file with your text. Presswork keeps the text of the other program as an earlier version. Refer to [History](history.md).
 - Presswork stopped before it saved, and the note about the unsaved text is open. Close the note to keep that text. To go back to the files on the disk, select **Use the saved files**, then **Delete the unsaved text**.
 
 When a file is not saved, a dot shows after its name in the files panel. The status bar then shows **Not saved**. Click **Not saved** to save.

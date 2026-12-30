@@ -109,7 +109,7 @@ The film also uses these parts of [the first film](../README.md): its book, its 
 - The film makes fun of no program. It names the official Typst and its version, and nothing more.
 - Both sides show the same document at the same time and in the same size.
 - An amber mark shows a place on the official side. A blue mark shows the same place on the side of Presswork.
-- A caption is a complete sentence or the title of a chart. It tells one fact that the picture shows.
+- A caption is a complete sentence or the title of a chart. It states one fact that the picture shows.
 - Each shot starts on a beat, and two shots change with a cut.
 - The pictures and the files contain no account, address, or folder of a person.
 

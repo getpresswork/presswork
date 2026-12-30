@@ -1,6 +1,6 @@
 # Editor and preview
 
-This chapter tells how the text editor and the page preview operate.
+This chapter describes how the text editor and the page preview operate.
 
 ## The reason for an own editor
 
@@ -101,7 +101,7 @@ Ctrl+click a name to go to its definition. On macOS, use Cmd+click. Alt+click ad
 
 If the mouse pointer stays on the text for half a second, the editor shows a tooltip for the item below the pointer. The tooltip comes from the embedded engine (D169). For example, it gives a short description of a function, or a length in other units. Code in a tooltip has the monospace font. The tooltip goes above the line, or below the line if there is no space above. If you move the pointer, push a key, or click, the tooltip closes.
 
-On a word with a dotted line, the tooltip tells the spelling or house style problem and the shortcut for the corrections (D189). On a suggestion, the tooltip tells the type of the suggestion, its author, and its time (D199).
+On a word with a dotted line, the tooltip describes the spelling or house style problem and the shortcut for the corrections (D189). On a suggestion, the tooltip describes the type of the suggestion, its author, and its time (D199).
 
 ### Completion
 
@@ -131,11 +131,11 @@ While you write the arguments of a call, a box above the line shows the function
 Push Ctrl+. on a word with a dotted line to show the corrections in the completion list (D189, D190):
 
 - For a misspelled word, the list shows the suggestions of the dictionary.
-- In a project, the next item for a misspelled word is **Add "word" to the word list**. It adds the word to `presswork-words.txt` and does not change the text (D190). If Presswork cannot write the file, the notice bar tells the problem.
+- In a project, the next item for a misspelled word is **Add "word" to the word list**. It adds the word to `presswork-words.txt` and does not change the text (D190). If Presswork cannot write the file, the notice bar describes the problem.
 - The last item for a misspelled word is **Add "word" to the personal dictionary**, also without a project (D197). It adds the word to your personal dictionary. The word is then correct in all your projects.
 - For a house style problem, the list shows the replacement of the rule.
 - Enter or Tab replaces all of the marked text with the selected item. If you type or move the cursor, the list closes.
-- If there are no corrections, a tooltip tells you.
+- If there are no corrections, a tooltip says so.
 
 In a suggestion, Ctrl+. shows "Accept the suggestion" and "Reject the suggestion" (D199). If the document has more suggestions, the list also shows "Accept all suggestions" and "Reject all suggestions". These items come before the spelling corrections. Refer to [Editorial tools](editorial.md#suggestion-mode).
 
@@ -145,9 +145,9 @@ Push F12 or Ctrl+click a name to go to the definition of the item (D173).
 
 - The editor opens the file of the definition and selects the name in the definition. For a reference, the editor selects the element with the label. Without a project, a definition in another file gives a note with the name of the file.
 - For a file name in a call, for example `image("cat.png")` or `yaml("rows.yml")`, the editor opens the file. For a citation, it opens the bibliography file at the entry of the work (D393).
-- If the item is part of the Typst library, for example `text` or `calc.pow`, **Docs** opens at its page (D208). If the documentation has no page for it, a note tells that it is part of the Typst library.
+- If the item is part of the Typst library, for example `text` or `calc.pow`, **Docs** opens at its page (D208). If the documentation has no page for it, a note says that it is part of the Typst library.
 - If the item comes from a package of Typst Universe, for example the path in `#import "@preview/cetz:0.3.4"`, **Packages** opens at the package. A package on this computer, for example `@local/name:1.0.0`, gives a note.
-- In a Python file, the editor goes to the definition in the project. If Python or an installed package has the definition, a note tells this (D459).
+- In a Python file, the editor goes to the definition in the project. If Python or an installed package has the definition, a note says so (D459).
 
 ### Python files
 
@@ -249,7 +249,7 @@ In milestone 1, the preview does these things:
 - The Write workspace shows the editor on the left and the preview on the right.
 - After each change to the text, the engine compiles the text again. The status bar shows the duration of the last compilation. If the last compilation has errors, it shows the number of errors in place of the duration (D377).
 - By default, the pages fill the width of the preview. The zoom buttons change the zoom from 25% to 400%, and they start from the size that the pages have. A person can also type the number between the buttons (D487). If the pages are wider than the preview, you can scroll to the left and to the right.
-- If the text has errors, the preview continues to show the last pages without errors. A bar above the pages shows the first error, its file, and its line. The bar tells that the pages are from the last correct text (D377).
+- If the text has errors, the preview continues to show the last pages without errors. A bar above the pages shows the first error, its file, and its line. The bar says that the pages are from the last correct text (D377).
 - A button in the toolbar of the preview opens the preview in its own window, for example on a second screen. The editor then uses the full width of the main window. To show the preview beside the editor again, close the preview window or click its button. If you close the main window, Presswork closes.
 
 In milestone 2, the preview also does these things (D180):
@@ -257,7 +257,7 @@ In milestone 2, the preview also does these things (D180):
 - The **Spreads** button (a book) shows facing pages side by side, as in a printed book. The first page is a right-hand page alone. Then each spread has the next page on the left and the page after it on the right. Fit width then fits two pages.
 - The **Thumbnails** button (a panel at the left of the toolbar) shows small images of all pages at the left of the preview. Click a thumbnail to scroll the preview to its page. The thumbnail of the page in the middle of the preview has the accent color.
 - The **Guides** button (a frame) shows the bleed around each page and a line at the trim box, where the printer cuts the page (D181). It also shows a line around the text area, inside the margins (D375). So you see the content that goes into the bleed. When you switch the guides on or off, the preview draws the visible pages again with or without the bleed (D202). If the document has no bleed, the guides show no bleed and no trim line. If the project has a baseline grid, the guides also show the grid lines (D195). The guides need the built-in Typst engine. The preview does not show the text area yet.
-- The **Problems** button (a warning triangle) shows or hides the problem marks (D191). After each compilation with pages, the preview puts a box in the warning color around each problem of the typesetting QA report. It puts a box in the error color around each preflight problem. If the mouse pointer stays on a box for half a second, a tooltip tells the problem. The marks are on by default. They need the built-in Typst engine.
+- The **Problems** button (a warning triangle) shows or hides the problem marks (D191). After each compilation with pages, the preview puts a box in the warning color around each problem of the typesetting QA report. It puts a box in the error color around each preflight problem. If the mouse pointer stays on a box for half a second, a tooltip describes the problem. The marks are on by default. They need the built-in Typst engine.
 - The **Comment on the page** button shows for a document on a server (D293). While it is on, a click on a word or a picture of the page starts a ticket on it. If the text of the page has no place of its own in the source, the ticket belongs to the nearest text that has one, and it shows the words of the page (D445). The pages do not move. Each open ticket of the project has an icon at the right edge of its page. The pointer on the icon shows the first comment, and a click opens the ticket. In **Typeset**, the tickets replace the QA report while the button is on.
 - The Typeset workspace also shows the preview, at the right of the QA report (D192). It has the same pages, zoom, and buttons as in the Write workspace.
 - The preview keeps its place on the pages when its size, the zoom, or the spreads change. It also keeps its place when the workspace changes, and when the preview moves into its own window or back (D193).
@@ -284,7 +284,7 @@ The Structure tool window shows the headings of the document at the left of the 
 - Click a heading to open its file and to move the cursor to the start of the heading. The editor gets the keyboard focus, and the preview shows and marks the heading.
 - The figures, tables, and code listings show after the heading of their page, one step to the right (D315). Each has an icon for its kind and shows its caption. A figure without a caption shows its kind, for example "Table". Click it to go to it.
 - The **Structure** icon at the left edge of the window opens or closes the panel. In a narrow window, close the panel to give more space to the editor.
-- The outline comes from the last compilation that gave pages. With the managed toolchain, the outline is not available, and a note tells why.
+- The outline comes from the last compilation that gave pages. With the managed toolchain, the outline is not available, and a note shows why.
 
 ## Files
 
@@ -294,16 +294,16 @@ The files panel shows the files of the project above the outline (D204).
 - Click a file to open it in the editor. The location in the status bar shows the name of the file. A text file opens. In a project on a server, a text file that is not a shared document opens only to read, and `presswork.toml` becomes a document at its first change (D393). A click on a file that is not text, for example an image, selects its row, and the editor keeps the open file (D211). An image has an image icon.
 - The changes in each open file stay when you open another file. A dot after the name marks a file with changes that are not saved.
 - The preview always compiles the main file with the changes of all open files, also when the changes are not saved.
-- Ctrl+S saves the file in the editor. Presswork writes a file in one step (D426). If it cannot save a file, the notice tells the reason, for example a full disk. Before Presswork closes, the dialog names all files with changes, and **Save** saves all of them.
+- Ctrl+S saves the file in the editor. Presswork writes a file in one step (D426). If it cannot save a file, the notice shows the reason, for example a full disk. Before Presswork closes, the dialog names all files with changes, and **Save** saves all of them.
 - The editor marks the errors and the warnings of the file that it shows. Tooltips, completion, Go to definition, the spelling and house style marks, the corrections, and the preview mark of the cursor operate in each file.
 - A click on the pages, a heading, a definition, or a problem opens the file of that place.
 - Click a folder to fold or unfold it. Presswork keeps the folded folders of each project. A folder with more than 20 files and no Typst file starts folded (D381).
 - The names are in the natural sequence, so `c2.typ` comes before `c10.typ`. The list scrolls to the open file (D381).
 - The **Files** icon at the left edge of the window opens or closes the panel.
 - To make a file, click **New file** (the plus icon) in the header of the panel. Type a path in the project folder, for example `chapters/two.typ`, and push Enter. Presswork makes an empty file and opens it. The field starts with the folder of the open file. Escape stops (D205).
-- The row of the open file or of the selected file has a **Rename** button and a **Delete** button. Rename moves the file to the path that you type, with its changes that are not saved and its suggestions. Delete asks first, then moves the file and its suggestions to the trash of the system, where you can restore them (D213). If the file was open, the editor shows the main file, and its changes that are not saved are lost. If the trash does not take the file, the file stays and a note tells the problem.
+- The row of the open file or of the selected file has a **Rename** button and a **Delete** button. Rename moves the file to the path that you type, with its changes that are not saved and its suggestions. Delete asks first, then moves the file and its suggestions to the trash of the system, where you can restore them (D213). If the file was open, the editor shows the main file, and its changes that are not saved are lost. If the trash does not take the file, the file stays and a note describes the problem.
 - The main file and `presswork.toml` have no Rename or Delete button.
-- After a rename, Presswork changes the paths to the file in the Typst files of the project, for example in `#include`, `#import`, and `image` (D210). If the file moves to another folder, its own relative paths also change, so that they find the same files. An open file gets the change as one step that you can undo. A note tells the number of changed files. Presswork does not change paths after a delete.
+- After a rename, Presswork changes the paths to the file in the Typst files of the project, for example in `#include`, `#import`, and `image` (D210). If the file moves to another folder, its own relative paths also change, so that they find the same files. An open file gets the change as one step that you can undo. A note shows the number of changed files. Presswork does not change paths after a delete.
 
 ## Docs and packages
 
@@ -325,7 +325,7 @@ Three tabs above the right pane of the Write workspace select what the pane show
 
 **Packages** in the right pane finds packages of Typst Universe (D208).
 
-- When the tab opens for the first time, Presswork gets the list of packages from Typst Universe. If this fails, a note tells the problem, and **Try again** gets the list again.
+- When the tab opens for the first time, Presswork gets the list of packages from Typst Universe. If this fails, a note describes the problem, and **Try again** gets the list again.
 - Type in the search field to find packages by their name, their keywords and categories, and their description. Packages with the words in their name come first.
 - The list uses the full width until you select a package.
 - Select a package to show its description, its authors, its license, the Typst version that it needs, its versions, and its README.

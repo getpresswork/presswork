@@ -13,7 +13,7 @@ Without a server, the **Plan** workspace shows the chapters of your document. Ea
 - To give a task to a person, click the task and select the person in **Assign to**. The person gets a notification in the inbox. To take the task back, select **Nobody**.
 - To change the title or the description of a task, click the task, then **Change the text**. Change the text and click **Save**.
 - To delete a task, click the task, then **Delete**, and **Delete the task and its comments**. A member can delete only the tasks that the member made. An administrator can delete all tasks.
-- To tell that work on a task started, click the task and select **In progress** in **State**.
+- To show that work on a task started, click the task and select **In progress** in **State**.
 - To set a due date, click the task, then **Today**, **Tomorrow**, or **In a week**. For a different date, type it in **Due date**, for example `2026-12-24`, and click **Set**. To remove the date, click **Remove**.
 - Each task shows its number, person, and due date. A task in progress shows **In progress**, and an open task after its due date shows **Late**. The done tasks are at the end of the list. Refer to a task with its number, for example `#7`. Refer to [Tickets and the inbox](tickets.md#numbers-and-references).
 
@@ -29,12 +29,12 @@ Select **Board** or **Calendar** at the top of the project tasks to see the same
 
 ### Comments on a task
 
-Use comments to ask a question about a task or to tell how the work goes.
+Use comments to ask a question about a task or to report how the work goes.
 
 1. Click the task. The comments show below the due date, the oldest first.
 2. Type in **Write a comment.** and push Enter or click **Comment**.
 
-- To tell a member, write `@` and the name, for example `@Ann Lee`. After `@`, the members show below the field. Click a member to complete the name.
+- To notify a member, write `@` and the name, for example `@Ann Lee`. After `@`, the members show below the field. Click a member to complete the name.
 - The person who made the task, the assignee, and the other persons who wrote a comment get a notification in the inbox.
 - A task with comments shows their number, for example **2 comments**. Click it to open the task.
 - The server must have a Presswork version after 0.4.2.
@@ -70,7 +70,7 @@ The stage and the due date are on the server, so all the members of the organiza
 When you are signed in to a server, the **Chat** icon at the right edge of the window opens the chat of your organization. The chat shows at the bottom. If you are a member of more organizations, select the organization in the list in the status bar, next to the connection. The chat and the library then show that organization. When you open a server project, they show the organization of the project.
 
 - The list at the left shows the channels of the organization. Each organization has **general**. A channel with new messages shows the number of unread messages. The **Chat** icon has a mark when there are unread messages. Point at it to see the number for all channels. The server keeps these numbers, so they stay when you close Presswork and are the same on each of your computers.
-- Click a channel to read and write its messages. A message has 4000 characters or fewer. If it has more, the chat tells you how many characters to remove. If the server does not accept a message, the text stays in the field, and the reason shows above it.
+- Click a channel to read and write its messages. A message has 4000 characters or fewer. If it has more, the chat shows how many characters to remove. If the server does not accept a message, the text stays in the field, and the reason shows above it.
 - To make a channel, type its name below the list and click **Add channel**. All members of the organization can read and write each channel.
 - To make a channel for some persons only, select **Private** before you click **Add channel**. A private channel has a lock. At first, you are its only member. The members show below the name of the channel. To add a member, select a person in **Add a person**. The channel then shows in the list of that person at once. Other persons do not see the channel.
 - To remove a member, select the person in **Remove a person**. To go out of a private channel, click **Leave**. The channel then goes from the list of that person at once. The last member cannot leave.
@@ -170,7 +170,7 @@ If a page of such a file is a picture, for example in a scan, click **Read the t
 
 In this pane, **Cite the page** and **Cite the quotation** work as in the reader. Two more buttons help you to transcribe or translate a source:
 
-- **Insert the page** puts the text of the page at the cursor, and the pane shows the next page. A comment tells the page, for example `// Field Notes, p. 12`. Presswork joins the lines of each paragraph and the parts of divided words. If a paragraph goes on from the page before, it stays one paragraph.
+- **Insert the page** puts the text of the page at the cursor, and the pane shows the next page. A comment shows the page, for example `// Field Notes, p. 12`. Presswork joins the lines of each paragraph and the parts of divided words. If a paragraph goes on from the page before, it stays one paragraph.
 - **Insert the text** shows if you select text. It puts only the selected text at the cursor, without quotation marks.
 
 The text of a scanned page can have mistakes. Compare it with the page next to it.

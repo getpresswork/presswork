@@ -1,6 +1,6 @@
 # Platform
 
-This chapter tells how scripts, other programs, plugins, and AI services connect to Presswork.
+This chapter describes how scripts, other programs, plugins, and AI services connect to Presswork.
 
 ## Command-line tool
 
