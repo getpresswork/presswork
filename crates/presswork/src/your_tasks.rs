@@ -238,7 +238,7 @@ impl YourTasks {
     }
 
     fn several_organizations(&self) -> bool {
-        let Some(Assigned { tasks, tickets }) = &self.assigned else {
+        let Some(Assigned { tasks, tickets, .. }) = &self.assigned else {
             return false;
         };
         let mut organizations = tasks
@@ -297,7 +297,7 @@ impl YourTasks {
                 };
                 content = content.push(text(localizer.text(words)).style(style::muted));
             }
-            Some(Assigned { tasks, tickets }) => {
+            Some(Assigned { tasks, tickets, .. }) => {
                 let several = self.several_organizations();
                 let mut list = column(
                     tasks
@@ -511,6 +511,7 @@ mod tests {
                 updated_at: Timestamp::UNIX_EPOCH,
                 number: 7,
                 comment_count: 0,
+                checklist: Some(Vec::new()),
             },
         }
     }

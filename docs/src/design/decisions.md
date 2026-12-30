@@ -4977,3 +4977,33 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The rows of the Structure panel, the search in the project, the problems of the layout, the Logs panel, the chat, the inbox, the tasks of a person, the projects on the Home page, the history, and the book index now have a menu.
 - **Reason:** Persons expect these commands in each application. A menu also makes text available that a person cannot select, such as a problem or a line of the logs.
 - **Other options:** The menu of the system. It is different on each platform, and a Linux system has no menu that all applications share. A menu only for the fields with long text. A person then does not know which fields have one.
+
+## D492. A task has a checklist
+
+- **Status:** Accepted, 2026-12-30. **Origin:** Project owner (checklists, D464). Default (the details). This is the first part of the checklists in the domain model.
+- **Decision:**
+  - A task has one checklist with 100 items or fewer. Each item has a text of 1 to 300 characters. A new item goes to the end of the list.
+  - Each member who can write tasks can add, change, complete, and delete an item. A click on the full row completes the item, and a second click opens it again.
+  - The server records who completed an item, and when. If two persons complete the same item, the first one stays. The name and the time show when the pointer is on the item.
+  - The row of a task shows the number of completed items, for example "2 of 5". If all items are complete, the task does not go to done. The person who does the task makes that decision.
+  - The changes of a checklist go into the offline queue (D232), as the other changes of a task.
+  - A server without checklists does not send the list, and the task then does not show one.
+- **Reason:** Many steps of a publication are too small for a task of their own, for example the barcode on a cover. A person forgets them, and then the printer finds them.
+- **Not in this version:** Items that a check completes, necessary items, and a new sequence of the items. A checklist for a publication or a stage.
+- **Other options:** Lines with check boxes in the description of a task. Two persons who change the description at the same time then lose a change, and the server does not know who completed a line. Subtasks with a person and a date. For one line of text, that is too much work.
+
+## D493. Templates give a project its usual tasks
+
+- **Status:** Accepted, 2026-12-30. **Origin:** Project owner (a new book starts with the standard steps and due dates, D464). Default (the details). This adds to D492.
+- **Decision:**
+  - A template is a list of tasks. Each task has a title and can have a description, a checklist, and a number of days before the publication.
+  - A person selects a template and types the date of the publication. Presswork calculates the due dates and shows them before it adds the tasks. Without a date, the tasks get no due dates.
+  - Presswork has templates for a book, an issue of a periodical, and a report, in the language of the application. An organization can make a copy and change it.
+  - An administrator makes, changes, and deletes the templates of an organization. All members can use them. An administrator can also make a template from the tasks of a project. The last due date is then the date of the publication.
+  - A person writes a template as text, with one task on each line, for example `90: Copyedit`. A line with a hyphen is an item of the checklist, and a line with `>` is a part of the description.
+  - The dialog for a new project on a server can add the tasks of a template at the start.
+  - The server adds all tasks of one request, or none. One request has 200 tasks or fewer.
+  - A template and the tasks that came from it have no connection. A change of the template does not change a project.
+- **Reason:** Each book of a publisher has almost the same steps. The due dates depend on one date, and a person makes errors when they count back by hand.
+- **Not in this version:** Persons in a template, because a role is not a person. Due dates that move away from the weekend, and tasks that wait for a different task.
+- **Other options:** A form with fields for each task. A template with 15 tasks then needs more than 60 fields, and a person cannot paste a list from a different program. Templates in the project folder. Each project then has its own copy, and the organization cannot correct them in one place.

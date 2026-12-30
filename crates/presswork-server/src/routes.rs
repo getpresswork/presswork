@@ -11,13 +11,14 @@ use axum::routing::{delete, get, patch, post, put};
 use axum::{Json, Router};
 use presswork_api::live::{ChatFile, ChatMessage, ServerMessage};
 use presswork_api::{
-    AcceptInvite, AccessToken, Anchor, ApiError, AssignedTask, AssignedTicket, Comment,
-    CreatedAccessToken, CreatedInvite, Document, EditStep, EditText, Edition, FileState, Health,
-    Joined, LabelStyle, LibraryFile, Membership, NewAccessToken, NewComment, NewDocument,
-    NewEdition, NewInvite, NewPassword, NewProject, NewRevision, NewTask, NewTicket, NewWork,
-    PageMap, PageRange, PasswordChange, Project, ProjectChange, ProjectStage, ResetRequest,
-    Revision, RevisionText, Role, SearchHit, Session, SignIn, SignedIn, Stage, StageChange, Status,
-    Task, TaskChange, TaskState, Ticket, TicketChange, TicketState, Work,
+    AcceptInvite, AccessToken, Anchor, ApiError, AssignedTask, AssignedTicket, ChecklistItem,
+    ChecklistItemChange, Comment, CreatedAccessToken, CreatedInvite, Document, EditStep, EditText,
+    Edition, FileState, Health, Joined, LabelStyle, LibraryFile, Membership, NewAccessToken,
+    NewChecklistItem, NewComment, NewDocument, NewEdition, NewInvite, NewPassword, NewProject,
+    NewRevision, NewTask, NewTaskTemplate, NewTasks, NewTicket, NewWork, PageMap, PageRange,
+    PasswordChange, Project, ProjectChange, ProjectStage, ResetRequest, Revision, RevisionText,
+    Role, SearchHit, Session, SignIn, SignedIn, Stage, StageChange, Status, Task, TaskChange,
+    TaskState, TaskTemplate, TemplateStep, Ticket, TicketChange, TicketState, Work,
 };
 use presswork_api::{Annotation, AnnotationChange, AnnotationReply, NewAnnotation, PageArea};
 use presswork_api::{
@@ -64,6 +65,7 @@ use crate::{
     notifications, references, revisions, server_admin, sessions, task_comments, tickets,
     two_factor, work,
 };
+use crate::{checklists, task_templates};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const MAX_READ: usize = 200;
@@ -132,6 +134,14 @@ const MAX_READ: usize = 200;
         annotations::add_reply,
         annotations::delete_reply,
         quotations::check_quotations,
+        checklists::add_checklist_item,
+        checklists::change_checklist_item,
+        checklists::delete_checklist_item,
+        task_templates::list_task_templates,
+        task_templates::create_task_template,
+        task_templates::replace_task_template,
+        task_templates::delete_task_template,
+        task_templates::create_tasks,
         house_styles::read_house_style,
         house_styles::write_house_style,
         packages::list_packages,
@@ -232,6 +242,13 @@ const MAX_READ: usize = 200;
         TaskState,
         NewTask,
         TaskChange,
+        ChecklistItem,
+        NewChecklistItem,
+        ChecklistItemChange,
+        TaskTemplate,
+        NewTaskTemplate,
+        TemplateStep,
+        NewTasks,
         Proof,
         NewProof,
         CreatedProof,
@@ -425,6 +442,8 @@ fn chat_routes() -> Router<AppState> {
 
 fn library_routes() -> Router<AppState> {
     Router::new()
+        .merge(checklists::routes())
+        .merge(task_templates::routes())
         .merge(house_styles::routes())
         .merge(quotations::routes())
         .merge(annotations::routes())
@@ -1087,7 +1106,12 @@ async fn create_task(
     Ok((StatusCode::CREATED, Json(task)))
 }
 
-async fn tell_assigned(state: &AppState, task: &Task, previous: Option<Uuid>, actor: Uuid) {
+pub(crate) async fn tell_assigned(
+    state: &AppState,
+    task: &Task,
+    previous: Option<Uuid>,
+    actor: Uuid,
+) {
     let Some(assignee) = notifications::new_assignee(task.assignee_id, previous, actor) else {
         return;
     };
@@ -4836,6 +4860,110 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn members_add_complete_and_delete_checklist_items() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let pool = &database.pool;
+        let team = team(pool).await;
+        let project = project(pool, &team).await;
+        let task = task(pool, &project, &team.administrator).await;
+        let checklist = format!("/api/v1/tasks/{task}/checklist");
+        let new = json!({ "text": "Width of the spine" });
+
+        let outsider = send(
+            app(pool),
+            "POST",
+            &checklist,
+            Some(&team.outsider),
+            Some(new.clone()),
+        );
+        assert_eq!(outsider.await.0, StatusCode::NOT_FOUND);
+        let (status, added) =
+            send(app(pool), "POST", &checklist, Some(&team.member), Some(new)).await;
+        assert_eq!(status, StatusCode::CREATED);
+        assert_eq!(added["checklist"][0]["text"], "Width of the spine");
+        assert_eq!(added["checklist"][0]["done_at"], Value::Null);
+
+        let item = added["checklist"][0]["id"].as_str().unwrap();
+        let item = format!("{checklist}/{item}");
+        let (status, completed) = send(
+            app(pool),
+            "PATCH",
+            &item,
+            Some(&team.member),
+            Some(json!({ "done": true })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(completed["checklist"][0]["done_at"].is_string());
+        assert!(completed["checklist"][0]["done_by"].is_string());
+        assert_eq!(completed["state"], "to_do");
+
+        let (status, deleted) = send(app(pool), "DELETE", &item, Some(&team.member), None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(deleted["checklist"], json!([]));
+    }
+
+    #[tokio::test]
+    async fn administrators_make_templates_and_members_use_them() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let pool = &database.pool;
+        let team = team(pool).await;
+        let project = project(pool, &team).await;
+        let templates = format!("/api/v1/organizations/{}/task-templates", team.organization);
+        let new = json!({
+            "name": "Book",
+            "steps": [{ "title": "Copyedit", "days_before": 90, "checklist": ["Names"] }]
+        });
+        let create = |token: String| {
+            let (templates, new) = (templates.clone(), new.clone());
+            async move { send(app(pool), "POST", &templates, Some(&token), Some(new)).await }
+        };
+
+        assert_eq!(create(team.member.clone()).await.0, StatusCode::FORBIDDEN);
+        assert_eq!(create(team.outsider.clone()).await.0, StatusCode::NOT_FOUND);
+        let (status, made) = create(team.administrator.clone()).await;
+        assert_eq!(status, StatusCode::CREATED);
+        let (status, again) = create(team.administrator.clone()).await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(again["code"], "conflict");
+
+        let (status, list) = send(app(pool), "GET", &templates, Some(&team.member), None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(list, json!([made]));
+
+        let (status, tasks) = send(
+            app(pool),
+            "POST",
+            &format!("/api/v1/projects/{project}/tasks/batch"),
+            Some(&team.member),
+            Some(json!({ "tasks": [
+                { "title": "Copyedit", "due_date": "2027-01-01", "checklist": ["Names"] },
+                { "title": "Print" }
+            ] })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED);
+        assert_eq!(tasks[0]["checklist"][0]["text"], "Names");
+        assert_eq!(tasks[1]["due_date"], Value::Null);
+
+        let template = format!("/api/v1/task-templates/{}", made["id"].as_str().unwrap());
+        let refused = send(app(pool), "DELETE", &template, Some(&team.member), None).await;
+        assert_eq!(refused.0, StatusCode::FORBIDDEN);
+        let gone = send(
+            app(pool),
+            "DELETE",
+            &template,
+            Some(&team.administrator),
+            None,
+        );
+        assert_eq!(gone.await.0, StatusCode::NO_CONTENT);
+    }
+
+    #[tokio::test]
     async fn a_member_deletes_only_their_own_tasks() {
         let Some(database) = test_database().await else {
             return;
@@ -4903,6 +5031,14 @@ mod tests {
             ("/api/v1/tasks/{id}", "delete"),
             ("/api/v1/tasks/{id}/comments", "get"),
             ("/api/v1/tasks/{id}/comments", "post"),
+            ("/api/v1/tasks/{id}/checklist", "post"),
+            ("/api/v1/tasks/{id}/checklist/{item}", "patch"),
+            ("/api/v1/tasks/{id}/checklist/{item}", "delete"),
+            ("/api/v1/projects/{id}/tasks/batch", "post"),
+            ("/api/v1/organizations/{id}/task-templates", "get"),
+            ("/api/v1/organizations/{id}/task-templates", "post"),
+            ("/api/v1/task-templates/{id}", "put"),
+            ("/api/v1/task-templates/{id}", "delete"),
         ] {
             assert!(body["paths"][path][method].is_object(), "{method} {path}");
         }

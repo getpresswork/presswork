@@ -148,6 +148,34 @@ pub struct Task {
     pub number: i64,
     #[serde(default)]
     pub comment_count: i64,
+    /// A server without checklists does not send this list.
+    #[serde(default)]
+    pub checklist: Option<Vec<ChecklistItem>>,
+}
+
+/// One small step of a task.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct ChecklistItem {
+    pub id: Uuid,
+    pub text: String,
+    /// The person who completed the item, if the server still has this person.
+    pub done_by: Option<Uuid>,
+    /// The time when a person completed the item. An open item has no time.
+    #[schema(value_type = Option<String>, format = DateTime)]
+    pub done_at: Option<Timestamp>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct NewChecklistItem {
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct ChecklistItemChange {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub done: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -168,6 +196,9 @@ pub struct NewTask {
     #[serde(default)]
     #[schema(value_type = Option<String>, format = Date)]
     pub due_date: Option<Date>,
+    /// The texts of the checklist items.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub checklist: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -230,6 +261,21 @@ impl<T: Serialize> Serialize for Patch<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_task_of_an_older_server_has_no_checklist() {
+        let id = Uuid::from_u128(1);
+        let old = serde_json::json!({
+            "id": id, "project_id": id, "title": "Proof the cover", "description": "",
+            "state": "to_do", "assignee_id": null, "due_date": null, "created_by": null,
+            "created_at": "2026-11-20T10:00:00Z", "updated_at": "2026-11-20T10:00:00Z",
+            "number": 3, "comment_count": 0
+        });
+
+        let task: Task = serde_json::from_value(old).unwrap();
+
+        assert_eq!(task.checklist, None);
+    }
 
     #[test]
     fn task_states_have_snake_case_names() {

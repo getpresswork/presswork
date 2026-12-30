@@ -478,6 +478,122 @@ tasks-comment-placeholder = Escriba un comentario.
 tasks-comment = Comentar
 tasks-due-set = Fijar
 tasks-due-invalid = Escriba la fecha en el orden año-mes-día, por ejemplo 2026-12-24. Deje el campo vacío para quitarla.
+tasks-checklist = Lista de comprobación
+tasks-checklist-count = { $done } de { $count }
+tasks-checklist-placeholder = Nuevo punto
+tasks-checklist-add = Añadir
+tasks-checklist-done = Marcar como hecho
+tasks-checklist-not-done = Marcar como no hecho
+tasks-checklist-change = Cambiar el texto
+tasks-checklist-delete = Eliminar
+tasks-checklist-by = { $name }, { $time }
+tasks-templates = Plantillas
+tasks-start-template = Empezar con una plantilla
+
+templates-title = Plantillas de tareas
+templates-back = Volver a las tareas
+templates-ready = De Presswork
+templates-publication = Fecha de publicación
+templates-publication-note = Presswork calcula las fechas límite a partir de esta fecha. Si el campo está vacío, las tareas no tienen fecha límite.
+templates-use = { $count ->
+    [one] Añadir 1 tarea
+   *[other] Añadir { $count } tareas
+}
+templates-days = { $days ->
+    [0] El día de la publicación
+    [one] 1 día antes
+   *[other] { $days } días antes
+}
+templates-items = { $count ->
+    [one] 1 punto
+   *[other] { $count } puntos
+}
+templates-new = Nueva plantilla
+templates-from-project = Plantilla con estas tareas
+templates-change = Cambiar
+templates-copy = Hacer una copia
+templates-delete = Eliminar
+templates-keep = Conservar la plantilla
+templates-confirm-delete = Eliminar la plantilla
+templates-name = Nombre
+templates-tasks = Tareas
+templates-tasks-note = Escriba cada tarea en su propia línea. Antes del título, escriba los días que faltan para la publicación y dos puntos, por ejemplo 90: Corrección de estilo. Empiece un punto de la lista de comprobación con un guion, y una línea de la descripción con >.
+templates-count = { $count ->
+    [one] 1 tarea
+   *[other] { $count } tareas
+}
+templates-save = Guardar
+templates-cancel = Cancelar
+templates-taken = Ya existe una plantilla con este nombre. Escriba otro nombre.
+templates-old-server = Este servidor no puede guardar plantillas. Actualice el servidor a la versión más reciente.
+
+plan-problem-days = Línea { $line }: el número de días es demasiado grande.
+plan-problem-title = Línea { $line }: la tarea no tiene título.
+plan-problem-first = Línea { $line }: escriba una tarea antes de su lista de comprobación y su descripción.
+plan-book = Libro
+plan-book-tasks =
+    300: Manuscrito completo
+    - Todos los capítulos
+    - Permisos para las imágenes y las citas largas
+    - Páginas preliminares y finales
+    270: Edición de contenido
+    210: Corrección de estilo
+    - Libro de estilo
+    - Nombres, fechas y números
+    - Notas y bibliografía
+    180: Respuestas del autor o la autora
+    165: Composición de las páginas
+    - Diseño de página
+    - Encabezados
+    - Índice
+    150: Primera prueba
+    - Números de página y referencias cruzadas
+    - Pies de figura y tablas
+    - División de palabras y últimas líneas cortas
+    130: Correcciones
+    125: Índice analítico
+    120: Cubierta
+    - ISBN y código de barras
+    - Ancho del lomo
+    - Texto de la contracubierta
+    115: Prueba final
+    100: Archivos para la imprenta
+    - Comprobación del PDF de impresión
+    - Prueba de la imprenta
+    90: Libro electrónico
+    - Comprobación con EPUBCheck
+    - Descripciones de las imágenes
+    60: Ejemplares para reseñas
+    0: Publicación
+plan-issue = Número de una publicación periódica
+plan-issue-tasks =
+    90: Encargar los artículos
+    60: Todos los borradores recibidos
+    45: Editar los artículos
+    - Datos y nombres
+    - Extensión
+    30: Imágenes y pies de figura
+    - Permisos
+    21: Composición
+    - Índice
+    - Números de página
+    14: Prueba
+    10: Aprobar las páginas
+    7: Archivos para la imprenta
+    0: Publicación
+plan-report = Informe
+plan-report-tasks =
+    60: Borrador completo
+    45: Revisión
+    30: Edición
+    - Cifras y fuentes
+    - Nombres
+    20: Composición
+    - Figuras y tablas
+    - Descripciones de las imágenes
+    10: Prueba
+    3: Aprobación
+    0: Publicación
 
 library-title = Biblioteca · { $organization }
 library-add-source = Añadir una fuente
@@ -849,6 +965,9 @@ offline-change-ticket = Cambio de un ticket
 offline-new-task = Nueva tarea: { $title }
 offline-change-task = Cambio de una tarea
 offline-delete-task = Eliminación de una tarea
+offline-add-item = Nuevo punto de la lista: { $text }
+offline-change-item = Cambio de un punto de la lista
+offline-delete-item = Eliminación de un punto de la lista
 offline-task-comment = Comentario: { $text }
 offline-chat-message = Mensaje de chat: { $text }
 inbox-toggle = Bandeja de entrada
@@ -879,6 +998,9 @@ new-project-folder = Seleccionar una carpeta…
 new-project-place = Ubicación
 new-project-computer = En este equipo
 new-project-name = Nombre
+new-project-tasks = Tareas
+new-project-no-tasks = Sin tareas
+new-project-tasks-missing = El proyecto está en el servidor, pero sus tareas no. Abra Planificar y añádalas desde una plantilla.
 new-project-hint-server = Presswork crea el proyecto en el servidor. Todas las personas de la organización pueden abrirlo.
 new-project-make = Crear proyecto
 new-project-busy = Espere…

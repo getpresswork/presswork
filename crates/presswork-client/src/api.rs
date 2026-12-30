@@ -2,8 +2,8 @@ use std::time::Duration;
 
 use jiff::Timestamp;
 use presswork_api::{
-    AcceptInvite, AssignedTask, AssignedTicket, AuditEvent, Comment, Joined, NewPassword,
-    ResetRequest, Session,
+    AcceptInvite, AssignedTask, AssignedTicket, AuditEvent, ChecklistItemChange, Comment, Joined,
+    NewChecklistItem, NewPassword, NewTaskTemplate, NewTasks, ResetRequest, Session, TaskTemplate,
 };
 use presswork_api::{AccessToken, CreatedAccessToken, NewAccessToken, PasswordChange};
 use presswork_api::{Annotation, AnnotationChange, NewAnnotation};
@@ -680,6 +680,99 @@ impl Api {
     ) -> Result<Task, ClientError> {
         let path = format!("/api/v1/projects/{project}/tasks");
         answer(self.post(self.url(&path)).bearer_auth(token).json(new)).await
+    }
+
+    /// Makes all the tasks, or none of them.
+    pub async fn create_tasks(
+        &self,
+        token: &str,
+        project: Uuid,
+        tasks: Vec<NewTask>,
+    ) -> Result<Vec<Task>, ClientError> {
+        let path = format!("/api/v1/projects/{project}/tasks/batch");
+        let new = NewTasks { tasks };
+        answer(self.post(self.url(&path)).bearer_auth(token).json(&new)).await
+    }
+
+    pub async fn add_checklist_item(
+        &self,
+        token: &str,
+        task: Uuid,
+        text: &str,
+    ) -> Result<Task, ClientError> {
+        let path = format!("/api/v1/tasks/{task}/checklist");
+        let new = NewChecklistItem {
+            text: text.to_owned(),
+        };
+        answer(self.post(self.url(&path)).bearer_auth(token).json(&new)).await
+    }
+
+    pub async fn change_checklist_item(
+        &self,
+        token: &str,
+        task: Uuid,
+        item: Uuid,
+        change: &ChecklistItemChange,
+    ) -> Result<Task, ClientError> {
+        let path = format!("/api/v1/tasks/{task}/checklist/{item}");
+        answer(
+            self.http
+                .patch(self.url(&path))
+                .bearer_auth(token)
+                .json(change),
+        )
+        .await
+    }
+
+    pub async fn delete_checklist_item(
+        &self,
+        token: &str,
+        task: Uuid,
+        item: Uuid,
+    ) -> Result<Task, ClientError> {
+        let path = format!("/api/v1/tasks/{task}/checklist/{item}");
+        answer(self.http.delete(self.url(&path)).bearer_auth(token)).await
+    }
+
+    pub async fn task_templates(
+        &self,
+        token: &str,
+        organization: Uuid,
+    ) -> Result<Vec<TaskTemplate>, ClientError> {
+        let path = format!("/api/v1/organizations/{organization}/task-templates");
+        answer(self.http.get(self.url(&path)).bearer_auth(token)).await
+    }
+
+    pub async fn create_task_template(
+        &self,
+        token: &str,
+        organization: Uuid,
+        new: &NewTaskTemplate,
+    ) -> Result<TaskTemplate, ClientError> {
+        let path = format!("/api/v1/organizations/{organization}/task-templates");
+        answer(self.post(self.url(&path)).bearer_auth(token).json(new)).await
+    }
+
+    pub async fn replace_task_template(
+        &self,
+        token: &str,
+        template: Uuid,
+        new: &NewTaskTemplate,
+    ) -> Result<TaskTemplate, ClientError> {
+        let path = format!("/api/v1/task-templates/{template}");
+        answer(self.http.put(self.url(&path)).bearer_auth(token).json(new)).await
+    }
+
+    pub async fn delete_task_template(
+        &self,
+        token: &str,
+        template: Uuid,
+    ) -> Result<(), ClientError> {
+        let path = format!("/api/v1/task-templates/{template}");
+        match nothing(self.http.delete(self.url(&path)).bearer_auth(token)).await {
+            Err(ClientError::Refused { code, .. }) if code == "not_found" => Ok(()),
+            answer => answer,
+        }
     }
 
     pub async fn update_task(
@@ -1731,6 +1824,7 @@ mod tests {
             updated_at: Timestamp::UNIX_EPOCH,
             number: 1,
             comment_count: 0,
+            checklist: Some(Vec::new()),
         }
     }
 

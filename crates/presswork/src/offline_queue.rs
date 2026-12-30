@@ -5,7 +5,8 @@ use iced::alignment::Vertical;
 use iced::widget::{button, column, container, row};
 use iced::{Element, Fill, Task};
 use presswork_api::{
-    Comment, NewTask, NewTicket, Task as ProjectTask, TaskChange, Ticket, TicketChange,
+    ChecklistItemChange, Comment, NewTask, NewTicket, Task as ProjectTask, TaskChange, Ticket,
+    TicketChange,
 };
 use presswork_client::{Api, ClientError};
 use presswork_project::{read_kept_list, write_kept};
@@ -29,7 +30,10 @@ const NOT_FOUND: &str = "not_found";
 pub(crate) const PAUSE: Duration = Duration::from_secs(30);
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 14] = [
+pub(crate) const TEXT_IDS: [&str; 17] = [
+    "offline-add-item",
+    "offline-change-item",
+    "offline-delete-item",
     "offline-delete-task",
     "offline-task-comment",
     "offline-chat-message",
@@ -75,6 +79,19 @@ pub(crate) enum Change {
     TaskComment {
         task: Uuid,
         text: String,
+    },
+    AddItem {
+        task: Uuid,
+        text: String,
+    },
+    EditItem {
+        task: Uuid,
+        item: Uuid,
+        change: ChecklistItemChange,
+    },
+    DeleteItem {
+        task: Uuid,
+        item: Uuid,
     },
     ChatMessage {
         channel: Uuid,
@@ -164,6 +181,17 @@ pub(crate) async fn send(api: &Api, token: &str, change: &Change) -> Result<Sent
         },
         Change::TaskComment { task, text } => {
             Sent::Comment(*task, Box::new(api.comment_task(token, *task, text).await?))
+        }
+        Change::AddItem { task, text } => {
+            Sent::Task(Box::new(api.add_checklist_item(token, *task, text).await?))
+        }
+        Change::EditItem { task, item, change } => {
+            let changed = api.change_checklist_item(token, *task, *item, change);
+            Sent::Task(Box::new(changed.await?))
+        }
+        Change::DeleteItem { task, item } => {
+            let changed = api.delete_checklist_item(token, *task, *item);
+            Sent::Task(Box::new(changed.await?))
         }
         Change::ChatMessage {
             channel,
@@ -453,6 +481,12 @@ pub(crate) fn describe(change: &Change, localizer: &Localizer) -> String {
             args.set("text", short(text));
             "offline-task-comment"
         }
+        Change::AddItem { text, .. } => {
+            args.set("text", short(text));
+            "offline-add-item"
+        }
+        Change::EditItem { .. } => "offline-change-item",
+        Change::DeleteItem { .. } => "offline-delete-item",
         Change::ChatMessage { text, .. } => {
             args.set("text", short(text));
             "offline-chat-message"

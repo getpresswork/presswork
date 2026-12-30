@@ -17,6 +17,7 @@ use crate::house_style_panel;
 use crate::i18n::FluentArgs;
 use crate::library_view::LibraryView;
 use crate::live_session::{Arrived, LiveSession, State};
+use crate::new_project::{self, NewProject};
 use crate::proofs_view::ProofsView;
 use crate::recovery::Recovery;
 use crate::server_dialog::{Connection, Problem, main_document, problem_text};
@@ -538,6 +539,26 @@ impl App {
         }
     }
 
+    /// The list of task templates for the organization that the dialog shows.
+    pub(crate) fn load_plans(&self) -> Task<Message> {
+        let organization = self.new_project.as_ref().and_then(NewProject::organization);
+        let (Some((organization, _)), Some(connection)) = (organization, self.connection()) else {
+            return Task::none();
+        };
+        let Connection { api, token, .. } = connection;
+        let load = async move { api.task_templates(&token, organization).await };
+        Task::future(load).then(move |plans| match plans {
+            Ok(plans) => {
+                let loaded = new_project::Message::PlansLoaded(organization, plans);
+                Task::done(Message::NewProject(loaded))
+            }
+            Err(error) => {
+                tracing::warn!(%error, "The list of task templates did not load");
+                Task::none()
+            }
+        })
+    }
+
     pub(super) fn make_server_project(&mut self) -> Task<Message> {
         let Some(dialog) = self.new_project.as_ref().filter(|dialog| dialog.is_ready()) else {
             return Task::none();
@@ -566,8 +587,10 @@ impl App {
             || Source::Files(template_files(dialog.template, &name)),
             |root| Source::Folder(root.to_path_buf()),
         );
+        let tasks = dialog.tasks();
         dialog.start();
-        server_project::put(&connection, organization, name, source).map(Message::ServerProject)
+        server_project::put(&connection, organization, name, source, tasks)
+            .map(Message::ServerProject)
     }
 
     fn project_put(
@@ -598,6 +621,8 @@ impl App {
             let mut args = FluentArgs::new();
             args.set("files", put.refused.join(", "));
             self.notice = Some(self.localizer.format("share-refused", &args));
+        } else if put.without_tasks {
+            self.notice = Some(self.localizer.text("new-project-tasks-missing"));
         }
         Task::batch([opened, self.request_compile()])
     }
@@ -1564,6 +1589,7 @@ pub(super) mod tests {
             },
             texts,
             refused,
+            without_tasks: false,
         }
     }
 

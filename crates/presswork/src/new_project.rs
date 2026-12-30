@@ -3,6 +3,8 @@ use std::path::{Path, PathBuf};
 
 use iced::widget::{button, column, container, row, space};
 use iced::{Element, Fill};
+use jiff::civil::Date;
+use presswork_api::{NewTask, TaskTemplate, TemplateStep};
 use presswork_project::Template;
 use presswork_ui::control::WithKeys as _;
 use presswork_ui::style::{self, Tone};
@@ -13,9 +15,12 @@ use uuid::Uuid;
 
 use crate::files::folder_text;
 use crate::i18n::{FluentArgs, Localizer};
+use crate::task_plan::{self, Ready};
+
+const PUBLICATION_WIDTH: f32 = 140.0;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 14] = [
+pub(crate) const TEXT_IDS: [&str; 16] = [
     "new-project-heading",
     "new-project-hint",
     "new-project-hint-here",
@@ -27,6 +32,8 @@ pub(crate) const TEXT_IDS: [&str; 14] = [
     "new-project-name",
     "new-project-place",
     "new-project-computer",
+    "new-project-tasks",
+    "new-project-no-tasks",
     "share-heading",
     "share-hint",
     "share-put",
@@ -44,11 +51,28 @@ impl fmt::Display for Place {
     }
 }
 
+/// The tasks that a new project on a server gets.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Plan {
+    label: String,
+    steps: Vec<TemplateStep>,
+}
+
+impl fmt::Display for Plan {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.label)
+    }
+}
+
 #[derive(Debug, Clone)]
 pub(crate) enum Message {
     Choose(Template),
     Place(Place),
     Name(String),
+    Plan(Plan),
+    Publication(String),
+    /// The templates of an organization. Without an answer, only the ones of Presswork show.
+    PlansLoaded(Uuid, Vec<TaskTemplate>),
     SelectFolder,
     Make,
     Cancel,
@@ -66,6 +90,9 @@ pub(crate) struct NewProject {
     name: String,
     organizations: Vec<(Uuid, String)>,
     organization: Option<Uuid>,
+    plan: Option<Plan>,
+    own_plans: Option<(Uuid, Vec<TaskTemplate>)>,
+    publication: String,
     busy: bool,
     problem: Option<String>,
 }
@@ -116,7 +143,10 @@ impl NewProject {
     }
 
     pub(crate) fn is_ready(&self) -> bool {
-        !self.busy && self.organization().is_some() && !self.name().is_empty()
+        !self.busy
+            && self.organization().is_some()
+            && !self.name().is_empty()
+            && self.publication().is_ok()
     }
 
     pub(crate) fn is_busy(&self) -> bool {
@@ -136,12 +166,57 @@ impl NewProject {
     pub(crate) fn update(&mut self, message: &Message) {
         match message {
             Message::Choose(template) => self.template = *template,
-            Message::Place(place) => self.organization = place.organization,
+            Message::Place(place) => {
+                self.organization = place.organization;
+                self.plan = None;
+            }
+            Message::Plan(plan) => {
+                self.plan = Some(plan.clone()).filter(|plan| !plan.steps.is_empty());
+            }
+            Message::Publication(date) => self.publication.clone_from(date),
+            Message::PlansLoaded(organization, plans) => {
+                self.own_plans = Some((*organization, plans.clone()));
+            }
             Message::Name(name) => self.name.clone_from(name),
             Message::Previous => self.step(Template::ALL.len() - 1),
             Message::Next => self.step(1),
             Message::SelectFolder | Message::Make | Message::Cancel | Message::Enter => {}
         }
+    }
+
+    /// Nothing without tasks or without a date, and an error if the text is not a date.
+    fn publication(&self) -> Result<Option<Date>, ()> {
+        match (&self.plan, self.publication.trim()) {
+            (None, _) | (_, "") => Ok(None),
+            (Some(_), typed) => typed.parse().map(Some).map_err(drop),
+        }
+    }
+
+    pub(crate) fn tasks(&self) -> Vec<NewTask> {
+        let publication = self.publication().unwrap_or_default();
+        self.plan
+            .as_ref()
+            .map_or_default(|plan| task_plan::new_tasks(&plan.steps, publication))
+    }
+
+    fn plans(&self, localizer: &Localizer) -> Vec<Plan> {
+        let own = self
+            .own_plans
+            .iter()
+            .filter(|(organization, _)| Some(*organization) == self.organization)
+            .flat_map(|(_, plans)| plans)
+            .map(|plan| Plan {
+                label: plan.name.clone(),
+                steps: plan.steps.clone(),
+            });
+        let ready = Ready::ALL.into_iter().map(|ready| Plan {
+            label: ready.name(localizer),
+            steps: ready.steps(localizer),
+        });
+        std::iter::once(no_plan(localizer))
+            .chain(own)
+            .chain(ready)
+            .collect()
     }
 
     fn step(&mut self, by: usize) {
@@ -225,6 +300,7 @@ impl NewProject {
             ]
             .spacing(gap::XS)
         });
+        let tasks = on_server.then(|| self.tasks_view(localizer));
         let problem = self.problem.as_ref().map(|problem| {
             text(problem)
                 .size(font_size::SMALL)
@@ -240,6 +316,7 @@ impl NewProject {
             .push(templates)
             .push(place)
             .push(name)
+            .push(tasks)
             .push(hint)
             .push(problem)
             .push(self.buttons_view(localizer))
@@ -274,6 +351,33 @@ impl NewProject {
         templates.into()
     }
 
+    fn tasks_view(&self, localizer: &Localizer) -> Element<'_, Message> {
+        let selected = self.plan.clone().unwrap_or_else(|| no_plan(localizer));
+        let plan = column![
+            label(localizer, "new-project-tasks"),
+            pick_list(self.plans(localizer), Some(selected), Message::Plan)
+                .width(Fill)
+                .padding([gap::XS + gap::XXS, gap::S])
+                .style(style::choice)
+                .menu_style(style::choices)
+                .with_keys(),
+        ]
+        .spacing(gap::XS)
+        .width(Fill);
+        // The field stays in its place without tasks, so the buttons below do not move.
+        let mut field = text_input("2027-05-14", &self.publication)
+            .on_submit(Message::Make)
+            .padding([gap::XS + gap::XXS, gap::S])
+            .style(style::field_or_error(self.publication().is_ok()));
+        if self.plan.is_some() {
+            field = field.on_input(Message::Publication);
+        }
+        let publication = column![label(localizer, "templates-publication"), field]
+            .spacing(gap::XS)
+            .width(PUBLICATION_WIDTH);
+        row![plan, publication].spacing(gap::M).into()
+    }
+
     fn buttons_view<'a>(&self, localizer: &Localizer) -> Element<'a, Message> {
         let id = if self.folder.is_some() {
             "new-project-make"
@@ -298,6 +402,13 @@ impl NewProject {
         ]
         .spacing(gap::S)
         .into()
+    }
+}
+
+fn no_plan(localizer: &Localizer) -> Plan {
+    Plan {
+        label: localizer.text("new-project-no-tasks"),
+        steps: Vec::new(),
     }
 }
 
@@ -401,6 +512,88 @@ mod tests {
             [Message::SelectFolder]
         ));
         assert!(!dialog.is_ready());
+    }
+
+    fn plan(dialog: &NewProject, name: &str) -> Plan {
+        dialog
+            .plans(&Localizer::english())
+            .into_iter()
+            .find(|plan| plan.label == name)
+            .unwrap()
+    }
+
+    fn labels(dialog: &NewProject) -> Vec<String> {
+        dialog
+            .plans(&Localizer::english())
+            .into_iter()
+            .map(|plan| plan.label)
+            .collect()
+    }
+
+    #[test]
+    fn a_new_project_on_the_server_gets_the_tasks_of_a_template() {
+        let mut dialog = NewProject::new(press());
+        assert!(!shows(&dialog, "Tasks"));
+        on_server(&mut dialog, PRESS);
+        assert!(shows(&dialog, "Tasks"));
+        assert_eq!(dialog.tasks(), []);
+
+        dialog.update(&Message::Plan(plan(&dialog, "Book")));
+        dialog.update(&Message::Publication("2027-05-14".to_owned()));
+
+        let tasks = dialog.tasks();
+        assert!(tasks.len() > 5);
+        assert_eq!(
+            tasks.iter().filter_map(|task| task.due_date).max(),
+            Some(jiff::civil::date(2027, 5, 14))
+        );
+
+        dialog.update(&Message::Plan(plan(&dialog, "No tasks")));
+        assert_eq!(dialog.tasks(), []);
+    }
+
+    #[test]
+    fn a_wrong_publication_date_stops_the_dialog_only_with_tasks() {
+        let mut dialog = NewProject::new(press());
+        on_server(&mut dialog, PRESS);
+        dialog.update(&Message::Name("Atlas".to_owned()));
+        dialog.update(&Message::Publication("in May".to_owned()));
+        assert!(dialog.is_ready());
+
+        dialog.update(&Message::Plan(plan(&dialog, "Book")));
+        assert!(!dialog.is_ready());
+
+        dialog.update(&Message::Publication(String::new()));
+        assert!(dialog.is_ready());
+        assert!(dialog.tasks().iter().all(|task| task.due_date.is_none()));
+    }
+
+    #[test]
+    fn the_templates_of_an_organization_show_only_for_its_projects() {
+        let mut dialog = NewProject::new(vec![
+            (PRESS, "Field Press".to_owned()),
+            (NIGHT, "Night Press".to_owned()),
+        ]);
+        let own = TaskTemplate {
+            id: Uuid::nil(),
+            organization_id: PRESS,
+            name: "Atlas series".to_owned(),
+            steps: vec![TemplateStep {
+                title: "Draw the maps".to_owned(),
+                ..TemplateStep::default()
+            }],
+            updated_at: jiff::Timestamp::UNIX_EPOCH,
+        };
+        dialog.update(&Message::PlansLoaded(PRESS, vec![own]));
+
+        on_server(&mut dialog, PRESS);
+        assert_eq!(labels(&dialog)[..2], ["No tasks", "Atlas series"]);
+        dialog.update(&Message::Plan(plan(&dialog, "Atlas series")));
+        assert_eq!(dialog.tasks().len(), 1);
+
+        on_server(&mut dialog, NIGHT);
+        assert!(!labels(&dialog).contains(&"Atlas series".to_owned()));
+        assert_eq!(dialog.tasks(), []);
     }
 
     #[test]

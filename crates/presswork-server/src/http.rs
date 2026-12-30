@@ -204,6 +204,9 @@ impl From<WorkError> for HttpError {
             WorkError::InvalidName
             | WorkError::InvalidTitle
             | WorkError::LongDescription
+            | WorkError::InvalidItem
+            | WorkError::LongChecklist
+            | WorkError::TaskCount
             | WorkError::AssigneeNotMember => Self::Invalid(sentence(&error.to_string())),
             WorkError::NotFound => Self::NotFound,
             WorkError::Database(_) => Self::Internal(error.to_string()),

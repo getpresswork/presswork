@@ -27,6 +27,46 @@ Select **Board** or **Calendar** at the top of the project tasks to see the same
 - Drag a task to a different day to change its due date. The tasks without a due date are below the calendar. Drag a task there to remove its date.
 - Click a task to open its details.
 
+### Checklist of a task
+
+A checklist keeps the small steps of a task, for example the barcode and the width of the spine for a cover.
+
+1. Click the task. Type a step in **New item** and push Enter.
+2. Click a step when it is done. Click it again to set it back.
+
+- To change the text of a step or to delete it, right-click the step.
+- The row of the task shows how many steps are done, for example **2 of 5**.
+- Put the pointer on a done step to see who completed it, and when.
+
+### Start with a template
+
+![The page with the task templates](../images/task-templates.png)
+
+A template adds the usual tasks of a book, an issue of a periodical, or a report to a project.
+
+1. Click **Templates** at the top of the project tasks.
+2. Select a template on the left.
+3. Type the **Publication date**, for example `2027-05-14`. Presswork calculates the due dates back from this date, and shows them in the list.
+4. Click **Add** at the bottom.
+
+When you make a new project on a server, you can also select the template there, in **Tasks**.
+
+An administrator can make the templates of an organization:
+
+- To start from a template of Presswork, select it and click **Make a copy**. To use the tasks of the open project, click **Template from these tasks**. The last due date of the project is then the publication date.
+- Write each task on its own line. Before the title, write the number of days before the publication and a colon:
+
+  ```text
+  90: Copyedit
+  > Use the house style.
+  - Names, dates, and numbers
+  - Notes and bibliography
+  0: Publication
+  ```
+
+- A line with a hyphen is a step of the checklist. A line with `>` is a part of the description. A task without a number gets no due date.
+- To change or delete a template, select it and use the buttons at the bottom. The tasks that came from the template stay as they are.
+
 ### Comments on a task
 
 Use comments to ask a question about a task or to report how the work goes.

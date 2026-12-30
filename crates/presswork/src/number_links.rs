@@ -354,6 +354,7 @@ mod tests {
                     updated_at: Timestamp::UNIX_EPOCH,
                     number: 7,
                     comment_count: 0,
+                    checklist: Some(Vec::new()),
                 }),
                 project_name: "Field Notes".to_owned(),
             },

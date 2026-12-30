@@ -15,6 +15,7 @@ mod reference;
 mod revision;
 mod server;
 mod session;
+mod task_template;
 mod ticket;
 mod work;
 
@@ -52,11 +53,13 @@ pub use session::{
     AccessToken, CreatedAccessToken, NewAccessToken, PasswordChange, RecoveryCodes, Session,
     SignIn, SignedIn, TwoFactorCode, TwoFactorSetup,
 };
+pub use task_template::{NewTaskTemplate, NewTasks, TaskTemplate, TemplateStep};
 pub use ticket::{
     Anchor, AssignedTicket, Comment, Member, NewComment, NewTicket, Ticket, TicketChange,
     TicketState,
 };
 pub use work::{
-    AssignedTask, Membership, NewProject, NewTask, Patch, Project, ProjectChange, ProjectStage,
-    Stage, StageChange, Task, TaskChange, TaskState,
+    AssignedTask, ChecklistItem, ChecklistItemChange, Membership, NewChecklistItem, NewProject,
+    NewTask, Patch, Project, ProjectChange, ProjectStage, Stage, StageChange, Task, TaskChange,
+    TaskState,
 };

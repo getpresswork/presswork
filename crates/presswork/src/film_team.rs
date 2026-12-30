@@ -73,6 +73,7 @@ fn task(id: u128, title: &str, state: TaskState, day: i8) -> ProjectTask {
         updated_at: jiff::Timestamp::UNIX_EPOCH,
         number: i64::try_from(id).unwrap(),
         comment_count: 0,
+        checklist: Some(Vec::new()),
     }
 }
 

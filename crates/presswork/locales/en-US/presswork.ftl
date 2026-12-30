@@ -478,6 +478,122 @@ tasks-comment-placeholder = Write a comment.
 tasks-comment = Comment
 tasks-due-set = Set
 tasks-due-invalid = Write the date as year-month-day, for example 2026-12-24. Leave the field empty to remove the date.
+tasks-checklist = Checklist
+tasks-checklist-count = { $done } of { $count }
+tasks-checklist-placeholder = New item
+tasks-checklist-add = Add
+tasks-checklist-done = Mark as done
+tasks-checklist-not-done = Mark as not done
+tasks-checklist-change = Change the text
+tasks-checklist-delete = Delete
+tasks-checklist-by = { $name }, { $time }
+tasks-templates = Templates
+tasks-start-template = Start with a template
+
+templates-title = Task templates
+templates-back = Back to the tasks
+templates-ready = From Presswork
+templates-publication = Publication date
+templates-publication-note = Presswork calculates the due dates from this date. If the field is empty, the tasks get no due dates.
+templates-use = { $count ->
+    [one] Add 1 task
+   *[other] Add { $count } tasks
+}
+templates-days = { $days ->
+    [0] On the publication date
+    [one] 1 day before
+   *[other] { $days } days before
+}
+templates-items = { $count ->
+    [one] 1 item
+   *[other] { $count } items
+}
+templates-new = New template
+templates-from-project = Template from these tasks
+templates-change = Change
+templates-copy = Make a copy
+templates-delete = Delete
+templates-keep = Keep the template
+templates-confirm-delete = Delete the template
+templates-name = Name
+templates-tasks = Tasks
+templates-tasks-note = Write each task on its own line. Before the title, write the days before the publication and a colon, for example 90: Copyedit. Start a checklist item with a hyphen, and a line of the description with >.
+templates-count = { $count ->
+    [one] 1 task
+   *[other] { $count } tasks
+}
+templates-save = Save
+templates-cancel = Cancel
+templates-taken = A template with this name exists. Write a different name.
+templates-old-server = This server cannot keep templates. Update the server to the newest version.
+
+plan-problem-days = Line { $line }: the number of days is too large.
+plan-problem-title = Line { $line }: the task has no title.
+plan-problem-first = Line { $line }: write a task before its checklist and its description.
+plan-book = Book
+plan-book-tasks =
+    300: Manuscript complete
+    - All chapters
+    - Permissions for pictures and long quotations
+    - Front matter and back matter
+    270: Development edit
+    210: Copyedit
+    - House style
+    - Names, dates, and numbers
+    - Notes and bibliography
+    180: Author answers the queries
+    165: Typeset the pages
+    - Page design
+    - Running heads
+    - Contents
+    150: First proof
+    - Page numbers and cross-references
+    - Captions and tables
+    - Word divisions and short last lines
+    130: Corrections
+    125: Index
+    120: Cover
+    - ISBN and barcode
+    - Width of the spine
+    - Text on the back
+    115: Final proof
+    100: Files to the printer
+    - Check of the print PDF
+    - Proof from the printer
+    90: E-book
+    - Check with EPUBCheck
+    - Descriptions of the pictures
+    60: Review copies
+    0: Publication
+plan-issue = Issue of a periodical
+plan-issue-tasks =
+    90: Commission the articles
+    60: All drafts are in
+    45: Edit the articles
+    - Facts and names
+    - Length
+    30: Pictures and captions
+    - Permissions
+    21: Layout
+    - Contents
+    - Page numbers
+    14: Proof
+    10: Approve the pages
+    7: Files to the printer
+    0: Publication
+plan-report = Report
+plan-report-tasks =
+    60: Draft complete
+    45: Review
+    30: Edit
+    - Numbers and sources
+    - Names
+    20: Layout
+    - Figures and tables
+    - Descriptions of the pictures
+    10: Proof
+    3: Approval
+    0: Publication
 
 library-title = Library · { $organization }
 library-add-source = Add a source
@@ -849,6 +965,9 @@ offline-change-ticket = Change of a ticket
 offline-new-task = New task: { $title }
 offline-change-task = Change of a task
 offline-delete-task = Removal of a task
+offline-add-item = New checklist item: { $text }
+offline-change-item = Change of a checklist item
+offline-delete-item = Removal of a checklist item
 offline-task-comment = Comment: { $text }
 offline-chat-message = Chat message: { $text }
 inbox-toggle = Inbox
@@ -879,6 +998,9 @@ new-project-folder = Select a folder…
 new-project-place = Place
 new-project-computer = On this computer
 new-project-name = Name
+new-project-tasks = Tasks
+new-project-no-tasks = No tasks
+new-project-tasks-missing = The project is on the server, but its tasks are not. Open Plan and add them from a template.
 new-project-hint-server = Presswork makes the project on the server. All persons of the organization can open it.
 new-project-make = Make project
 new-project-busy = Wait…

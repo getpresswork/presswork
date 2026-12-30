@@ -6,6 +6,7 @@ pub mod audit;
 pub mod backup;
 pub mod chat;
 mod chat_files;
+mod checklists;
 pub mod cli;
 mod config;
 mod database;
@@ -36,6 +37,7 @@ pub mod server_admin;
 pub mod sessions;
 mod summaries;
 pub mod task_comments;
+mod task_templates;
 #[cfg(test)]
 mod testing;
 pub mod tickets;

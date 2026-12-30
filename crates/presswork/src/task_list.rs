@@ -28,9 +28,15 @@ use crate::server_dialog::{Account, Connection, Problem, problem, problem_text};
 use crate::your_tasks::due_text;
 
 mod board;
+mod checklist;
+mod templates;
 mod text_form;
 
 pub(crate) use board::{Layout, Place};
+use checklist::Checklist;
+use templates::Templates;
+#[cfg(test)]
+pub(crate) use templates::{Message as TemplatesMessage, Selected};
 use text_form::TextForm;
 
 pub(crate) const LIST_WIDTH: f32 = 640.0;
@@ -40,7 +46,9 @@ const ASSIGNEE_WIDTH: f32 = 88.0;
 const DUE_WIDTH: f32 = 148.0;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 40] = [
+pub(crate) const TEXT_IDS: [&str; 42] = [
+    "tasks-templates",
+    "tasks-start-template",
     "tasks-change-text",
     "tasks-text-title",
     "tasks-text-description",
@@ -120,6 +128,9 @@ pub(crate) enum Message {
     /// Opens the task with the question before the delete.
     OpenDelete(Uuid),
     Text(text_form::Message),
+    Checklist(checklist::Message),
+    OpenTemplates,
+    Templates(templates::Message),
     Delete,
     Keep,
     ConfirmDelete(Uuid),
@@ -155,6 +166,8 @@ pub(crate) struct TaskList {
     board: board::Board,
     account: Account,
     text_form: Option<TextForm>,
+    checklist: Checklist,
+    templates: Option<Templates>,
     deleting: bool,
 }
 
@@ -188,6 +201,8 @@ impl TaskList {
             board: board::Board::default(),
             account: Account::default(),
             text_form: None,
+            checklist: Checklist::default(),
+            templates: None,
             deleting: false,
         }
     }
@@ -304,7 +319,9 @@ impl TaskList {
                 self.deleting = false;
                 self.problem = Some(problem);
             }
-            Message::Link(_) => {}
+            Message::Link(_) | Message::OpenTemplates => {}
+            Message::Checklist(message) => return self.checklist_message(message, connection),
+            Message::Templates(message) => return self.templates_message(message, connection),
             Message::ChangeText(id) => {
                 self.text_form = self.task(id).map(TextForm::of);
                 return TextForm::focus();
@@ -328,12 +345,7 @@ impl TaskList {
             | Message::Drop(_)
             | Message::Release
             | Message::LetGo => return self.board_message(&message, connection),
-            Message::Commented(id, Ok(comment)) => {
-                if self.is_open(id) {
-                    self.comment_draft.clear();
-                }
-                self.commented(id, comment);
-            }
+            Message::Commented(id, Ok(comment)) => self.comment_sent(id, comment),
         }
         Task::none()
     }
@@ -345,7 +357,53 @@ impl TaskList {
     fn close(&mut self) {
         self.editing = None;
         self.text_form = None;
+        self.checklist.close();
         self.deleting = false;
+    }
+
+    /// The templates of Presswork are messages, so the page needs the language.
+    pub(crate) fn open_templates(
+        &mut self,
+        connection: &Connection,
+        localizer: &Localizer,
+    ) -> Task<Message> {
+        let Some(organization) = self.organization else {
+            return Task::none();
+        };
+        let administers = self.account.administers;
+        let (page, load) = Templates::open(
+            connection,
+            self.project,
+            organization,
+            administers,
+            localizer,
+        );
+        self.templates = Some(page);
+        load.map(Message::Templates)
+    }
+
+    fn templates_message(
+        &mut self,
+        message: templates::Message,
+        connection: &Connection,
+    ) -> Task<Message> {
+        match message {
+            templates::Message::Close => self.templates = None,
+            templates::Message::Used(Ok(tasks)) => {
+                self.templates = None;
+                for task in tasks {
+                    self.changed(task);
+                }
+            }
+            message => {
+                let tasks = self.tasks.as_deref().unwrap_or_default();
+                if let Some(page) = &mut self.templates {
+                    let next = page.update(message, tasks, connection);
+                    return next.map(Message::Templates);
+                }
+            }
+        }
+        Task::none()
     }
 
     fn text_message(
@@ -398,6 +456,9 @@ impl TaskList {
                 }
             }
             Change::DeleteTask { task } => self.removed(*task),
+            Change::AddItem { .. } | Change::EditItem { .. } | Change::DeleteItem { .. } => {
+                self.checklist.answered();
+            }
             _ => {}
         }
     }
@@ -481,6 +542,13 @@ impl TaskList {
         } else if let Some(task) = self.tasks.iter_mut().flatten().find(|task| task.id == id) {
             task.comment_count += 1;
         }
+    }
+
+    fn comment_sent(&mut self, id: Uuid, comment: Comment) {
+        if self.is_open(id) {
+            self.comment_draft.clear();
+        }
+        self.commented(id, comment);
     }
 
     fn mention(&mut self, person: Uuid) {
@@ -619,6 +687,10 @@ impl TaskList {
     }
 
     pub(crate) fn view<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
+        if let Some(page) = &self.templates {
+            let page = page.view(localizer).map(Message::Templates);
+            return in_page(page, Length::Fixed(templates::WIDTH));
+        }
         let mut args = FluentArgs::new();
         args.set("project", self.name.clone());
         let ready = !self.draft.trim().is_empty();
@@ -642,8 +714,10 @@ impl TaskList {
                     .size(font_size::TITLE)
                     .line_height(line_height::TITLE),
                 space::horizontal(),
+                self.templates_button("tasks-templates", style::link, localizer),
                 self.layouts(localizer),
             ]
+            .spacing(gap::S)
             .align_y(Vertical::Center),
             add,
         ]
@@ -661,9 +735,12 @@ impl TaskList {
                 .padding([gap::XS + gap::XXS, gap::S])
                 .gap(0.0)
                 .view(),
-            Some(tasks) if tasks.is_empty() => text(localizer.text("tasks-empty"))
-                .style(style::muted)
-                .into(),
+            Some(tasks) if tasks.is_empty() => column![
+                text(localizer.text("tasks-empty")).style(style::muted),
+                self.templates_button("tasks-start-template", style::secondary, localizer),
+            ]
+            .spacing(gap::M)
+            .into(),
             Some(tasks) => match self.board.layout {
                 Layout::List => scrollable(self.entries(tasks, localizer))
                     .height(Fill)
@@ -676,12 +753,18 @@ impl TaskList {
             Layout::List => Length::Fixed(LIST_WIDTH),
             Layout::Board | Layout::Calendar => Fill,
         };
-        container(content.push(list).width(width))
-            .center_x(Fill)
-            .padding(gap::XL)
-            .height(Fill)
-            .style(style::page)
-            .into()
+        in_page(content.push(list).into(), width)
+    }
+
+    fn templates_button<'a>(
+        &self,
+        id: &str,
+        look: fn(&Theme, button::Status) -> button::Style,
+        localizer: &Localizer,
+    ) -> Option<Element<'a, Message>> {
+        self.organization?;
+        let open = small_button(localizer.text(id), look).on_press(Message::OpenTemplates);
+        Some(open.into())
     }
 
     fn entries<'a>(
@@ -782,6 +865,9 @@ impl TaskList {
                     .size(font_size::SMALL)
                     .style(style::muted),
             );
+        }
+        if let Some(words) = checklist::progress(task, localizer) {
+            parts = parts.push(text(words).size(font_size::SMALL).style(style::muted));
         }
         if task.state == TaskState::InProgress {
             parts = parts.push(
@@ -898,6 +984,10 @@ impl TaskList {
         }
         details
             .push(self.words(task, localizer))
+            .push(
+                self.checklist_view(task, localizer)
+                    .map(|items| container(items).padding(padding::top(gap::XS))),
+            )
             .push(container(self.discussion(localizer)).padding(padding::top(gap::XS)))
             .into()
     }
@@ -1045,6 +1135,15 @@ impl TaskList {
     }
 }
 
+fn in_page(content: Element<'_, Message>, width: Length) -> Element<'_, Message> {
+    container(container(content).width(width))
+        .center_x(Fill)
+        .padding(gap::XL)
+        .height(Fill)
+        .style(style::page)
+        .into()
+}
+
 fn done_id(task: Uuid) -> String {
     format!("task-done-{task}")
 }
@@ -1110,6 +1209,7 @@ mod tests {
             updated_at: Timestamp::UNIX_EPOCH,
             number: 3,
             comment_count: 0,
+            checklist: Some(Vec::new()),
         }
     }
 
@@ -1143,8 +1243,13 @@ mod tests {
     fn each_text_of_the_list_is_in_the_english_messages() {
         let localizer = Localizer::english();
 
-        for id in TEXT_IDS {
-            assert_ne!(localizer.text(id), id, "{id} has no English text");
+        let ids = TEXT_IDS
+            .iter()
+            .chain(&checklist::TEXT_IDS)
+            .chain(&templates::TEXT_IDS)
+            .chain(&crate::task_plan::TEXT_IDS);
+        for id in ids {
+            assert_ne!(localizer.text(id), *id, "{id} has no English text");
         }
     }
 
@@ -1643,6 +1748,171 @@ mod tests {
         for message in messages {
             let _ = list.update(message, &connection());
         }
+    }
+
+    const NAMES: Uuid = Uuid::from_u128(71);
+    const DATES: Uuid = Uuid::from_u128(72);
+
+    fn item(id: Uuid, words: &str, done: bool) -> presswork_api::ChecklistItem {
+        presswork_api::ChecklistItem {
+            id,
+            text: words.to_owned(),
+            done_by: done.then_some(BOB),
+            done_at: done.then_some(jiff::Timestamp::UNIX_EPOCH),
+        }
+    }
+
+    fn with_checklist() -> TaskList {
+        let mut list = with_members();
+        let cover = ProjectTask {
+            checklist: Some(vec![
+                item(NAMES, "Names on the spine", false),
+                item(DATES, "Dates", true),
+            ]),
+            ..task(COVER, "Proof the cover", TaskState::ToDo)
+        };
+        send_all(&mut list, vec![Message::Loaded(Ok(vec![cover]))]);
+        list
+    }
+
+    fn checks(list: &TaskList) -> Vec<bool> {
+        let items = list.task(COVER).unwrap().checklist.as_ref().unwrap();
+        items.iter().map(|item| item.done_at.is_some()).collect()
+    }
+
+    #[test]
+    fn the_row_of_a_task_shows_how_much_of_its_checklist_is_done() {
+        let mut list = with_checklist();
+        assert!(shows(&list, "1 of 2"));
+        assert!(!shows(&list, "Names on the spine"));
+
+        send_all(&mut list, vec![Message::Edit(COVER)]);
+
+        assert!(shows(&list, "Names on the spine"));
+    }
+
+    #[test]
+    fn a_click_on_the_words_of_an_item_completes_it_and_opens_it_again() {
+        let mut list = with_checklist();
+        send_all(&mut list, vec![Message::Edit(COVER)]);
+
+        let click = clicks(&list, "Names on the spine");
+        send_all(&mut list, click);
+        assert_eq!(checks(&list), [true, true]);
+
+        let click = clicks(&list, "Names on the spine");
+        send_all(&mut list, click);
+        assert_eq!(checks(&list), [false, true]);
+    }
+
+    #[test]
+    fn a_late_answer_does_not_undo_a_newer_check() {
+        let mut list = with_checklist();
+        send_all(
+            &mut list,
+            vec![
+                Message::Edit(COVER),
+                Message::Checklist(checklist::Message::Check(DATES, false)),
+                Message::Checklist(checklist::Message::Check(NAMES, true)),
+            ],
+        );
+        let answer = |items| {
+            Message::Checklist(checklist::Message::Changed(Ok(ProjectTask {
+                checklist: Some(items),
+                ..task(COVER, "Proof the cover", TaskState::ToDo)
+            })))
+        };
+
+        let first = vec![
+            item(NAMES, "Names on the spine", false),
+            item(DATES, "Dates", false),
+        ];
+        send_all(&mut list, vec![answer(first)]);
+        assert_eq!(checks(&list), [true, false]);
+
+        let newest = vec![item(NAMES, "Names on the spine", true)];
+        send_all(&mut list, vec![answer(newest)]);
+        assert_eq!(checks(&list), [true]);
+    }
+
+    #[test]
+    fn a_new_item_leaves_the_field_free_and_comes_back_if_the_server_refuses_it() {
+        let mut list = with_checklist();
+        send_all(
+            &mut list,
+            vec![
+                Message::Edit(COVER),
+                Message::Checklist(checklist::Message::Draft("Barcode".to_owned())),
+            ],
+        );
+        assert!(shows(&list, "Barcode"));
+
+        send_all(&mut list, vec![Message::Checklist(checklist::Message::Add)]);
+        assert!(!shows(&list, "Barcode"));
+
+        let refused = checklist::Message::Added("Barcode".to_owned(), Err(Problem::Status(400)));
+        send_all(&mut list, vec![Message::Checklist(refused)]);
+        assert!(shows(&list, "Barcode"));
+    }
+
+    #[test]
+    fn an_item_gets_a_new_text_and_can_go() {
+        let mut list = with_checklist();
+        send_all(
+            &mut list,
+            vec![
+                Message::Edit(COVER),
+                Message::Checklist(checklist::Message::Edit(NAMES)),
+                Message::Checklist(checklist::Message::EditDraft("All names".to_owned())),
+            ],
+        );
+        let save = clicks(&list, "Save");
+        send_all(&mut list, save);
+        assert!(shows(&list, "All names"));
+
+        send_all(
+            &mut list,
+            vec![Message::Checklist(checklist::Message::Delete(NAMES))],
+        );
+        assert!(!shows(&list, "All names"));
+        assert_eq!(checks(&list), [true]);
+    }
+
+    #[test]
+    fn a_task_of_an_older_server_has_no_checklist() {
+        let mut list = with_members();
+        let cover = ProjectTask {
+            checklist: None,
+            ..task(COVER, "Proof the cover", TaskState::ToDo)
+        };
+        send_all(
+            &mut list,
+            vec![Message::Loaded(Ok(vec![cover])), Message::Edit(COVER)],
+        );
+
+        assert!(!shows(&list, "Checklist"));
+    }
+
+    #[test]
+    fn the_tasks_of_a_template_go_into_the_list() {
+        let mut list = loaded();
+        list.organization = Some(Uuid::from_u128(1));
+        assert!(matches!(
+            clicks(&list, "Templates").as_slice(),
+            [Message::OpenTemplates]
+        ));
+
+        let _ = list.open_templates(&connection(), &Localizer::english());
+        assert!(shows(&list, "Task templates"));
+        assert!(!shows(&list, "Order the paper"));
+
+        let made = vec![task(Uuid::from_u128(80), "Copyedit", TaskState::ToDo)];
+        send_all(
+            &mut list,
+            vec![Message::Templates(templates::Message::Used(Ok(made)))],
+        );
+        assert!(shows(&list, "Copyedit"));
+        assert!(shows(&list, "Order the paper"));
     }
 
     #[test]

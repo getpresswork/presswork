@@ -5,7 +5,7 @@ use std::{fs, io};
 
 use futures::StreamExt;
 use iced::Task;
-use presswork_api::{Document, ProjectFile};
+use presswork_api::{Document, NewTask, ProjectFile};
 use presswork_project::{MANIFEST, Project, ProjectError, default_manifest};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -43,6 +43,8 @@ pub(crate) struct Put {
     pub(crate) shelf: Shelf,
     pub(crate) texts: Vec<(PathBuf, String)>,
     pub(crate) refused: Vec<String>,
+    /// The project is on the server, but its tasks are not.
+    pub(crate) without_tasks: bool,
 }
 
 enum Content {
@@ -476,13 +478,14 @@ pub(crate) fn put(
     organization: (Uuid, String),
     name: String,
     source: Source,
+    tasks: Vec<NewTask>,
 ) -> Task<Message> {
     let root = match &source {
         Source::Folder(root) => Some(root.clone()),
         Source::Files(_) => None,
     };
     Task::perform(
-        put_all(connection.clone(), organization, name, source),
+        put_with_tasks(connection.clone(), organization, name, source, tasks),
         move |result| Message::Put(root.clone(), result),
     )
 }
@@ -514,6 +517,30 @@ fn read_source(source: Source) -> io::Result<Vec<(PathBuf, Content)>> {
         .collect())
 }
 
+/// The project stays on the server if its tasks fail. A person can add them later.
+async fn put_with_tasks(
+    connection: Connection,
+    organization: (Uuid, String),
+    name: String,
+    source: Source,
+    tasks: Vec<NewTask>,
+) -> Result<Put, Problem> {
+    let mut put = put_all(connection.clone(), organization, name, source).await?;
+    if tasks.is_empty() {
+        return Ok(put);
+    }
+    let Connection { api, token, .. } = connection;
+    let made = api
+        .once(Uuid::now_v7())
+        .create_tasks(&token, put.shelf.project.id, tasks)
+        .await;
+    if let Err(error) = made {
+        tracing::warn!(%error, "The tasks of a new project did not go to the server");
+        put.without_tasks = true;
+    }
+    Ok(put)
+}
+
 async fn put_all(
     connection: Connection,
     (organization_id, organization): (Uuid, String),
@@ -538,6 +565,7 @@ async fn put_all(
         },
         texts: Vec::new(),
         refused: Vec::new(),
+        without_tasks: false,
     };
     let mut last = None;
     for (path, content) in files {
@@ -891,7 +919,7 @@ mod tests {
     }
 
     #[test]
-    fn a_folder_goes_to_a_new_project_and_the_refused_files_are_told() {
+    fn a_folder_goes_to_a_new_project_and_the_refused_parts_are_told() {
         let project = Uuid::from_u128(9);
         let press = Uuid::from_u128(1);
         let made = presswork_api::Project {
@@ -932,6 +960,13 @@ mod tests {
             (press, "Field Press".to_owned()),
             "Atlas".to_owned(),
             Source::Folder(folder.path().to_path_buf()),
+            vec![NewTask {
+                title: "Copyedit".to_owned(),
+                description: String::new(),
+                assignee_id: None,
+                due_date: None,
+                checklist: Vec::new(),
+            }],
         ));
 
         let [Message::Put(Some(source), Ok(put))] = done.as_slice() else {
@@ -945,5 +980,6 @@ mod tests {
             (PathBuf::from(MAIN_FILE), "= Atlas".to_owned())
         );
         assert_eq!(put.refused, ["press.png"]);
+        assert!(put.without_tasks);
     }
 }

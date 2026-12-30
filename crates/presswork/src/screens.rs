@@ -68,7 +68,10 @@ use crate::server_panel::Message as ServerPanelMessage;
 use crate::settings_dialog::Message as SettingsMessage;
 use crate::support_bundle::Message as SupportMessage;
 use crate::table_builder::Message as TableMessage;
-use crate::task_list::{Layout as TaskLayout, Message as TaskListMessage};
+use crate::task_list::{
+    Layout as TaskLayout, Message as TaskListMessage, Selected, TemplatesMessage,
+};
+use crate::task_plan::Ready;
 use crate::team_packages::Organization;
 use crate::test_panel::{Step, Wish};
 use crate::ticket_panel::Message as TicketMessage;
@@ -2674,6 +2677,7 @@ fn render_tasks(app: &mut App) {
         updated_at: Timestamp::UNIX_EPOCH,
         number: i64::try_from(id).unwrap_or(0),
         comment_count: 0,
+        checklist: Some(Vec::new()),
     };
     let tasks = vec![
         task(1, "Order the paper", TaskState::Done, Some((2026, 11, 18))),
@@ -2684,7 +2688,10 @@ fn render_tasks(app: &mut App) {
             TaskState::InProgress,
             Some((2026, 11, 20)),
         ),
-        task(4, "Proof the cover", TaskState::ToDo, Some((2026, 11, 23))),
+        Task {
+            checklist: Some(cover_checklist()),
+            ..task(4, "Proof the cover", TaskState::ToDo, Some((2026, 11, 23)))
+        },
         task(
             5,
             "Send the proofs to the printer",
@@ -2748,7 +2755,60 @@ fn render_tasks(app: &mut App) {
         render(app, name);
     }
     send(app, Message::Tasks(TaskListMessage::Show(TaskLayout::List)));
+    render_task_templates(app);
     render_your_tasks(app);
+}
+
+fn cover_checklist() -> Vec<presswork_api::ChecklistItem> {
+    let done: Timestamp = "2026-11-20T16:45:00Z".parse().unwrap();
+    [
+        ("Width of the spine", true),
+        ("Names of the authors", false),
+        ("ISBN and barcode", false),
+    ]
+    .into_iter()
+    .zip(60..)
+    .map(|((words, is_done), id)| presswork_api::ChecklistItem {
+        id: Uuid::from_u128(id),
+        text: words.to_owned(),
+        done_by: is_done.then_some(Uuid::from_u128(11)),
+        done_at: is_done.then_some(done),
+    })
+    .collect()
+}
+
+fn render_task_templates(app: &mut App) {
+    let own = presswork_api::TaskTemplate {
+        id: Uuid::from_u128(70),
+        organization_id: Uuid::from_u128(1),
+        name: "Field guide".to_owned(),
+        steps: vec![presswork_api::TemplateStep {
+            title: "Order the paper".to_owned(),
+            description: String::new(),
+            days_before: Some(60),
+            checklist: Vec::new(),
+        }],
+        updated_at: Timestamp::UNIX_EPOCH,
+    };
+    let templates = |message| Message::Tasks(TaskListMessage::Templates(message));
+    send(app, Message::Tasks(TaskListMessage::OpenTemplates));
+    render(app, "task-templates-waiting");
+    send(app, templates(TemplatesMessage::Loaded(Ok(vec![own]))));
+    send(
+        app,
+        templates(TemplatesMessage::Select(Selected::Ready(Ready::Book))),
+    );
+    send(
+        app,
+        templates(TemplatesMessage::Publication("2027-05-14".to_owned())),
+    );
+    render(app, "task-templates");
+    send(
+        app,
+        templates(TemplatesMessage::Copy(Selected::Ready(Ready::Book))),
+    );
+    render(app, "task-templates-edit");
+    send(app, templates(TemplatesMessage::Close));
 }
 
 fn assigned_ticket() -> presswork_api::AssignedTicket {
@@ -2806,6 +2866,7 @@ fn render_your_tasks(app: &mut App) {
                 updated_at: Timestamp::UNIX_EPOCH,
                 number: i64::try_from(id).unwrap_or(0),
                 comment_count: 0,
+                checklist: Some(Vec::new()),
             },
         }
     };

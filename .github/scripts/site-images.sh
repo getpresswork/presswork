@@ -47,6 +47,7 @@ source source-beside
 source-checks source-checks
 suggestions suggestions
 table table-builder
+task-templates task-templates
 tasks server-tasks
 tests python-tests
 text-compare history-compare

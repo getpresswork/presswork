@@ -4910,6 +4910,9 @@ impl App {
         if let task_list::Message::Queued(change) = &message {
             self.queue_change(change.clone());
         }
+        if matches!(message, task_list::Message::OpenTemplates) {
+            return self.open_templates();
+        }
         match (&mut self.tasks, &self.live) {
             (Some(tasks), Some(live)) => {
                 tasks.set_account(self.server_dialog.account(tasks.organization()));
@@ -4917,6 +4920,16 @@ impl App {
             }
             _ => Task::none(),
         }
+    }
+
+    fn open_templates(&mut self) -> Task<Message> {
+        let (Some(tasks), Some(live)) = (&mut self.tasks, &self.live) else {
+            return Task::none();
+        };
+        tasks.set_account(self.server_dialog.account(tasks.organization()));
+        tasks
+            .open_templates(live.connection(), &self.localizer)
+            .map(Message::Tasks)
     }
 
     fn share(&mut self, changes: &ChangeSet) {
@@ -6413,6 +6426,9 @@ impl App {
                 if let Some(dialog) = &mut self.new_project {
                     dialog.update(message);
                 }
+                if matches!(message, new_project::Message::Place(_)) {
+                    return self.load_plans();
+                }
             }
         }
         Task::none()
@@ -6476,7 +6492,7 @@ impl App {
             }
             menu::Item::Share => {
                 self.share_project();
-                Task::none()
+                self.load_plans()
             }
             menu::Item::Connect if self.is_signed_in() => self.open_account(),
             menu::Item::Connect => {
@@ -14902,6 +14918,7 @@ mod tests {
                 updated_at: jiff::Timestamp::UNIX_EPOCH,
                 number: 7,
                 comment_count: 0,
+                checklist: Some(Vec::new()),
             }]))),
         );
 
@@ -14958,6 +14975,7 @@ mod tests {
                 updated_at: jiff::Timestamp::UNIX_EPOCH,
                 number: 7,
                 comment_count: 0,
+                checklist: Some(Vec::new()),
             },
         }
     }
@@ -14969,7 +14987,7 @@ mod tests {
                 jiff::civil::date(2026, 12, 1),
                 Ok(your_tasks::Assigned {
                     tasks: vec![cover_for_ann()],
-                    tickets: Vec::new(),
+                    ..your_tasks::Assigned::default()
                 }),
             )),
         );
@@ -15971,6 +15989,7 @@ mod tests {
             updated_at: jiff::Timestamp::UNIX_EPOCH,
             number: 7,
             comment_count: 0,
+            checklist: Some(Vec::new()),
         };
         send(
             &mut app,

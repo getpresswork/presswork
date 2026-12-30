@@ -149,7 +149,8 @@ The first part of the queue is for tickets and tasks of server projects (D232):
 - While the live connection is open, Presswork also tries again each 30 seconds. A request can end without an answer although the live connection stays.
 - The status bar shows **To send** with the number of changes. Click it to see the changes. **Send now** (an icon in the header, D316) sends again, also the refused changes. **Discard** removes a change.
 - Chat messages and replies also wait in the queue (D256). All chat messages go with `POST /api/v1/channels/{id}/messages`, also while the live connection is open (D478).
-- Checklists, and a local copy of the tickets and the tasks come later. A ticket that waits in the queue does not show in the tickets panel until the server accepts it.
+- The changes of a checklist also wait in the queue (D492).
+- A local copy of the tickets and the tasks comes later. A ticket that waits in the queue does not show in the tickets panel until the server accepts it.
 
 ## Co-publishing
 

@@ -195,6 +195,7 @@ mod tests {
             description: String::new(),
             assignee_id: None,
             due_date: None,
+            checklist: Vec::new(),
         }
     }
 

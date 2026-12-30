@@ -85,6 +85,8 @@ Each organization can add ticket types, for example "Query", "Correction", or "F
 
 ## Checklists
 
+Release 1.0 has a checklist for each task (D492) and templates for the tasks of a publication (D493). The other parts of this section come later.
+
 A checklist template is a list of items. Each item has:
 
 - A text, for example "All images have alternative text".

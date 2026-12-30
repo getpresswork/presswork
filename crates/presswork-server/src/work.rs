@@ -1,21 +1,30 @@
 use jiff_sqlx::{Date as SqlDate, Timestamp as SqlTimestamp, ToSqlx};
 use presswork_api::{
-    AssignedTask, Member, Membership, NewTask, Patch, Project, ProjectStage, Role, Stage,
-    StageChange, Task, TaskChange, TaskState,
+    AssignedTask, ChecklistItem, Member, Membership, NewTask, Patch, Project, ProjectStage, Role,
+    Stage, StageChange, Task, TaskChange, TaskState,
 };
-use sqlx::{FromRow as _, PgPool, Row as _};
+use sqlx::types::Json as SqlJson;
+use sqlx::{FromRow as _, PgConnection, PgPool, Row as _};
 use uuid::Uuid;
 
-use crate::references;
+use crate::{checklists, references};
 
 const MAX_PROJECT_NAME_CHARACTERS: usize = 200;
 const MAX_TITLE_CHARACTERS: usize = 300;
 const MAX_DESCRIPTION_CHARACTERS: usize = 100_000;
+/// The maximum number of tasks in one request, and in one template.
+pub(crate) const MAX_NEW_TASKS: usize = 200;
 const TASK_COLUMNS: &str = "tasks.id, tasks.project_id, tasks.title, tasks.description, \
                             tasks.state, tasks.assignee_id, tasks.due_date, tasks.created_by, \
                             tasks.created_at, tasks.updated_at, tasks.number, \
                             (SELECT count(*) FROM task_comments \
-                            WHERE task_comments.task_id = tasks.id)";
+                            WHERE task_comments.task_id = tasks.id), \
+                            (SELECT COALESCE(json_agg(json_build_object(\
+                            'id', checklist_items.id, 'text', checklist_items.text, \
+                            'done_by', checklist_items.done_by, \
+                            'done_at', checklist_items.done_at) \
+                            ORDER BY checklist_items.position), '[]') FROM checklist_items \
+                            WHERE checklist_items.task_id = tasks.id)";
 
 #[derive(Debug, thiserror::Error)]
 pub enum WorkError {
@@ -27,6 +36,12 @@ pub enum WorkError {
     LongDescription,
     #[error("the assignee must be a member of the organization")]
     AssigneeNotMember,
+    #[error("a checklist item must have 1 to 300 characters")]
+    InvalidItem,
+    #[error("a checklist can have 100 items or fewer")]
+    LongChecklist,
+    #[error("the number of tasks must be from 1 to 200")]
+    TaskCount,
     #[error("the item does not exist")]
     NotFound,
     #[error("the database failed: {0}")]
@@ -46,6 +61,7 @@ type TaskRow = (
     SqlTimestamp,
     i64,
     i64,
+    SqlJson<Vec<ChecklistItem>>,
 );
 
 fn task(row: TaskRow) -> Task {
@@ -62,6 +78,7 @@ fn task(row: TaskRow) -> Task {
         updated,
         number,
         comment_count,
+        SqlJson(checklist),
     ) = row;
     Task {
         id,
@@ -76,6 +93,7 @@ fn task(row: TaskRow) -> Task {
         updated_at: updated.to_jiff(),
         number,
         comment_count,
+        checklist: Some(checklist),
     }
 }
 
@@ -113,7 +131,7 @@ pub(crate) fn parse_title(title: &str) -> Result<&str, WorkError> {
     }
 }
 
-fn check_description(description: &str) -> Result<(), WorkError> {
+pub(crate) fn check_description(description: &str) -> Result<(), WorkError> {
     if description.chars().count() > MAX_DESCRIPTION_CHARACTERS {
         return Err(WorkError::LongDescription);
     }
@@ -293,33 +311,73 @@ pub async fn create_task(
     created_by: Uuid,
     new: &NewTask,
 ) -> Result<Task, WorkError> {
-    let title = parse_title(&new.title)?;
-    check_description(&new.description)?;
+    let made = create_tasks(pool, project_id, created_by, std::slice::from_ref(new)).await?;
+    made.into_iter().next().ok_or(WorkError::NotFound)
+}
+
+/// Makes all the tasks, or none of them.
+pub async fn create_tasks(
+    pool: &PgPool,
+    project_id: Uuid,
+    created_by: Uuid,
+    new: &[NewTask],
+) -> Result<Vec<Task>, WorkError> {
+    if !(1..=MAX_NEW_TASKS).contains(&new.len()) {
+        return Err(WorkError::TaskCount);
+    }
+    let checked = new
+        .iter()
+        .map(|new| {
+            check_description(&new.description)?;
+            let items = checklists::parse_items(&new.checklist)?;
+            Ok((parse_title(&new.title)?, items, new))
+        })
+        .collect::<Result<Vec<_>, WorkError>>()?;
     let organization_id = project_organization(pool, project_id)
         .await?
         .ok_or(WorkError::NotFound)?;
-    if let Some(assignee) = new.assignee_id {
+    for assignee in new.iter().filter_map(|new| new.assignee_id) {
         check_assignee(pool, organization_id, assignee).await?;
     }
     let mut transaction = pool.begin().await?;
-    let number = references::allocate(&mut transaction, organization_id).await?;
-    let row: TaskRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "INSERT INTO tasks (id, project_id, title, description, state, assignee_id, due_date, \
-         created_by, number) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING {TASK_COLUMNS}"
-    )))
-    .bind(Uuid::now_v7())
-    .bind(project_id)
-    .bind(title)
-    .bind(&new.description)
-    .bind(TaskState::ToDo.as_str())
-    .bind(new.assignee_id)
-    .bind(new.due_date.map(ToSqlx::to_sqlx))
-    .bind(created_by)
-    .bind(number)
-    .fetch_one(&mut *transaction)
-    .await?;
+    let mut made = Vec::with_capacity(checked.len());
+    for (title, items, new) in checked {
+        let id = Uuid::now_v7();
+        let number = references::allocate(&mut transaction, organization_id).await?;
+        sqlx::query(
+            "INSERT INTO tasks (id, project_id, title, description, state, assignee_id, \
+             due_date, created_by, number) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+        )
+        .bind(id)
+        .bind(project_id)
+        .bind(title)
+        .bind(&new.description)
+        .bind(TaskState::ToDo.as_str())
+        .bind(new.assignee_id)
+        .bind(new.due_date.map(ToSqlx::to_sqlx))
+        .bind(created_by)
+        .bind(number)
+        .execute(&mut *transaction)
+        .await?;
+        checklists::insert(&mut transaction, id, &items).await?;
+        made.push(touched_task(&mut transaction, id).await?);
+    }
     transaction.commit().await?;
-    Ok(task(row))
+    Ok(made)
+}
+
+/// Sets the time of the last change and gives the task as it is now.
+pub(crate) async fn touched_task(
+    connection: &mut PgConnection,
+    id: Uuid,
+) -> Result<Task, WorkError> {
+    let row: Option<TaskRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "UPDATE tasks SET updated_at = now() WHERE id = $1 RETURNING {TASK_COLUMNS}"
+    )))
+    .bind(id)
+    .fetch_optional(connection)
+    .await?;
+    row.map(task).ok_or(WorkError::NotFound)
 }
 
 pub async fn tasks(pool: &PgPool, project_id: Uuid) -> Result<Vec<Task>, WorkError> {
@@ -349,9 +407,9 @@ pub async fn assigned_tasks(pool: &PgPool, user_id: Uuid) -> Result<Vec<Assigned
     rows.iter()
         .map(|row| {
             Ok(AssignedTask {
-                organization_id: row.try_get(12)?,
-                organization_name: row.try_get(13)?,
-                project_name: row.try_get(14)?,
+                organization_id: row.try_get(13)?,
+                organization_name: row.try_get(14)?,
+                project_name: row.try_get(15)?,
                 task: task(TaskRow::from_row(row)?),
             })
         })
@@ -620,6 +678,35 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn tasks_together_get_numbers_in_their_sequence_and_come_all_or_none() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let pool = &database.pool;
+        let press = create_organization(pool, "Field Press").await.unwrap();
+        let ann = member(pool, press.id, "ann@example.org", Role::Member).await;
+        let notes = create_project(pool, press.id, "Notes").await.unwrap();
+        let with_items = NewTask {
+            checklist: vec!["Spine".to_owned()],
+            ..new_task("Proof the cover")
+        };
+
+        let made = create_tasks(pool, notes.id, ann.id, &[with_items, new_task("Print")])
+            .await
+            .unwrap();
+        let refused =
+            create_tasks(pool, notes.id, ann.id, &[new_task("Bind"), new_task(" ")]).await;
+
+        assert!(matches!(refused, Err(WorkError::InvalidTitle)));
+        assert_eq!(made[1].number, made[0].number + 1);
+        assert_eq!(made[0].checklist.as_ref().unwrap()[0].text, "Spine");
+        assert_eq!(made[1].checklist, Some(vec![]));
+        assert_eq!(tasks(pool, notes.id).await.unwrap(), made);
+        let none = create_tasks(pool, notes.id, ann.id, &[]).await;
+        assert!(matches!(none, Err(WorkError::TaskCount)));
+    }
+
+    #[tokio::test]
     async fn a_new_task_starts_to_do_with_its_fields() {
         let Some(database) = test_database().await else {
             return;
@@ -641,6 +728,7 @@ mod tests {
                 description: "Check the **spine** width.".to_owned(),
                 assignee_id: Some(ann.id),
                 due_date: Some(date(2026, 11, 23)),
+                checklist: Vec::new(),
             },
         )
         .await

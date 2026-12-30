@@ -98,6 +98,7 @@ mod tests {
                     updated_at: Timestamp::UNIX_EPOCH,
                     number: 7,
                     comment_count: 0,
+                    checklist: None,
                 }),
                 project_name: "Field Notes".to_owned(),
             },
