@@ -5035,3 +5035,10 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** An author knows the pages and the words of the book, but not the points in the output of pytest. The failures of the first tests had text such as `assert 81.86614173228347 > (60 * 2.834645669291339)`.
 - **Not in this version:** Values for the lines of helper functions. A sentence for a syntax error that comes from Typst syntax, in the tests panel.
 - **Other options:** A form that writes the tests. The project owner did not want this. Persons can know some Python. A change in pytest itself. The plugin functions of pytest are sufficient.
+
+## D496. The project tasks show the open tickets
+
+- **Status:** Accepted, 2026-12-30. **Origin:** Default. This adds to the decision on assigned tickets in **Your tasks**.
+- **Decision:** In a project on the server, the list **Project tasks** has the open tickets of the project between the open and the done tasks. A row has the columns of a task, and the file is in the place of the date. A click opens the ticket in its file, and the check box resolves it. The board and the calendar show only tasks.
+- **Reason:** A ticket is work for a person, and persons look for it in the list of tasks. The project owner did not find an assigned ticket there.
+- **Other options:** One object for tasks and tickets. A ticket belongs to a place in a file, and a task does not.

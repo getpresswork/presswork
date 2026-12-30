@@ -83,13 +83,14 @@ mod tests {
     use presswork_text::Position;
 
     use super::super::readiness::Check;
-    use super::super::send;
     use super::super::server_projects::tests::{
         CHAPTER, MAIN, PROJECT, all_arrive, opened, text_of,
     };
+    use super::super::{PlanList, send};
     use super::*;
     use crate::live_session;
     use crate::server_dialog::Problem;
+    use crate::task_list;
     use crate::workspace::Workspace;
 
     const QUERY: Uuid = Uuid::from_u128(21);
@@ -164,6 +165,41 @@ mod tests {
         arrived(&mut app, ticket_panel::Message::Loaded(Ok(vec![query])));
         assert_eq!(app.editor.selected_text(), "paper");
         assert!(shows(&app, "main.typ"));
+    }
+
+    #[test]
+    fn the_tasks_of_the_project_have_its_open_tickets_below_them() {
+        let (mut app, _receiver) = opened();
+        all_arrive(&mut app);
+        let query = ticket(
+            QUERY,
+            CHAPTER,
+            quote("paper"),
+            "Which paper?\nThe thin one?",
+        );
+        arrived(
+            &mut app,
+            ticket_panel::Message::ProjectLoaded(PROJECT, Ok(vec![query])),
+        );
+        send(&mut app, Message::SelectWorkspace(Workspace::Plan));
+        send(&mut app, Message::ShowPlan(PlanList::Project));
+        send(
+            &mut app,
+            Message::Tasks(task_list::Message::Loaded(Ok(Vec::new()))),
+        );
+
+        let mut ui = iced_test::simulator(app.plan_area().unwrap());
+        assert!(ui.find("#21").is_ok());
+        assert!(ui.find("chapters/one.typ").is_ok());
+        ui.click("Which paper?").unwrap();
+        let clicked: Vec<Message> = ui.into_messages().collect();
+        for message in clicked {
+            send(&mut app, message);
+        }
+
+        assert_eq!(app.workspace, Workspace::Write);
+        assert_eq!(app.tickets.document(), Some(CHAPTER));
+        assert!(app.tickets.is_open());
     }
 
     #[test]

@@ -410,19 +410,12 @@ fn ticket_entry<'a>(
     if ticket.number > 0 {
         place = format!("{place} · #{}", ticket.number);
     }
-    let words = ticket
-        .comments
-        .first()
-        .map_or(ticket.anchor.quote.as_str(), |comment| {
-            comment.text.as_str()
-        });
-    let first_line = words.lines().next().unwrap_or_default();
     let is_done = ticket.state == TicketState::Resolved;
     let row = row![
         checkbox(is_done).on_toggle(move |_| Message::ToggleTicket(id)),
         button(
             column![
-                line(first_line).width(Fill),
+                line(first_words(ticket)).width(Fill),
                 line(place)
                     .size(font_size::SMALL)
                     .style(style::muted)
@@ -442,9 +435,20 @@ fn ticket_entry<'a>(
         vec![
             right_click::open(localizer, Message::OpenTicket(id)),
             done(localizer, is_done, Message::ToggleTicket(id)),
-            right_click::copy(localizer, Message::Copy(words.to_owned())),
+            right_click::copy(localizer, Message::Copy(all_words(ticket).to_owned())),
         ]
     })
+}
+
+/// The first comment of the ticket, or its text in the book if it has no comment.
+pub(crate) fn all_words(ticket: &Ticket) -> &str {
+    let quote = ticket.anchor.quote.as_str();
+    let first = ticket.comments.first();
+    first.map_or(quote, |comment| &comment.text)
+}
+
+pub(crate) fn first_words(ticket: &Ticket) -> &str {
+    all_words(ticket).lines().next().unwrap_or_default()
 }
 
 pub(crate) fn due_text(

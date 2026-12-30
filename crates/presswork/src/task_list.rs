@@ -4,7 +4,9 @@ use iced::{Element, Fill, Length, Point, Task, Theme, padding};
 use jiff::ToSpan;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
-use presswork_api::{Comment, Member, NewTask, Patch, Task as ProjectTask, TaskChange, TaskState};
+use presswork_api::{
+    Comment, Member, NewTask, Patch, Task as ProjectTask, TaskChange, TaskState, Ticket,
+};
 use presswork_i18n::dates;
 use presswork_ui::context_menu::context_menu;
 use presswork_ui::icon::Icon;
@@ -31,6 +33,7 @@ mod board;
 mod checklist;
 mod templates;
 mod text_form;
+mod tickets;
 
 pub(crate) use board::{Layout, Place};
 use checklist::Checklist;
@@ -130,6 +133,12 @@ pub(crate) enum Message {
     Text(text_form::Message),
     Checklist(checklist::Message),
     OpenTemplates,
+    OpenTicket {
+        document: Uuid,
+        ticket: Uuid,
+    },
+    ResolveTicket(Uuid),
+    Copy(String),
     Templates(templates::Message),
     Delete,
     Keep,
@@ -319,7 +328,11 @@ impl TaskList {
                 self.deleting = false;
                 self.problem = Some(problem);
             }
-            Message::Link(_) | Message::OpenTemplates => {}
+            Message::Copy(words) => return iced::clipboard::write(words),
+            Message::Link(_)
+            | Message::OpenTemplates
+            | Message::OpenTicket { .. }
+            | Message::ResolveTicket(_) => {}
             Message::Checklist(message) => return self.checklist_message(message, connection),
             Message::Templates(message) => return self.templates_message(message, connection),
             Message::ChangeText(id) => {
@@ -686,7 +699,12 @@ impl TaskList {
         )
     }
 
-    pub(crate) fn view<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
+    /// The list also has the open tickets of the project, each with the path of its file.
+    pub(crate) fn view<'a>(
+        &'a self,
+        localizer: &Localizer,
+        tickets: Vec<(String, &'a Ticket)>,
+    ) -> Element<'a, Message> {
         if let Some(page) = &self.templates {
             let page = page.view(localizer).map(Message::Templates);
             return in_page(page, Length::Fixed(templates::WIDTH));
@@ -735,14 +753,18 @@ impl TaskList {
                 .padding([gap::XS + gap::XXS, gap::S])
                 .gap(0.0)
                 .view(),
-            Some(tasks) if tasks.is_empty() => column![
-                text(localizer.text("tasks-empty")).style(style::muted),
-                self.templates_button("tasks-start-template", style::secondary, localizer),
-            ]
-            .spacing(gap::M)
+            Some(tasks) if tasks.is_empty() => scrollable(
+                column![
+                    text(localizer.text("tasks-empty")).style(style::muted),
+                    self.templates_button("tasks-start-template", style::secondary, localizer),
+                    tickets::group(tickets, DUE_WIDTH, localizer),
+                ]
+                .spacing(gap::M),
+            )
+            .height(Fill)
             .into(),
             Some(tasks) => match self.board.layout {
-                Layout::List => scrollable(self.entries(tasks, localizer))
+                Layout::List => scrollable(self.entries(tasks, tickets, localizer))
                     .height(Fill)
                     .into(),
                 Layout::Board => self.board_view(tasks, localizer),
@@ -770,24 +792,18 @@ impl TaskList {
     fn entries<'a>(
         &'a self,
         tasks: &'a [ProjectTask],
+        tickets: Vec<(String, &'a Ticket)>,
         localizer: &Localizer,
     ) -> Element<'a, Message> {
         let (done, open): (Vec<&ProjectTask>, Vec<&ProjectTask>) =
             tasks.iter().partition(|task| task.state == TaskState::Done);
         let due_width = self.due_width(localizer);
         let entry = |task| self.entry(task, due_width, localizer);
-        let mut list = column(open.into_iter().map(entry));
+        let mut list =
+            column(open.into_iter().map(entry)).push(tickets::group(tickets, due_width, localizer));
         if !done.is_empty() {
             list = list
-                .push(
-                    container(
-                        text(localizer.text("tasks-done"))
-                            .font(font::UI_SEMIBOLD)
-                            .size(font_size::SMALL)
-                            .style(style::muted),
-                    )
-                    .padding([gap::S, gap::S]),
-                )
+                .push(group_title("tasks-done", localizer))
                 .extend(done.into_iter().map(entry));
         }
         list.into()
@@ -1164,6 +1180,14 @@ fn field(label: String, control: Element<'_, Message>) -> Element<'_, Message> {
     .into()
 }
 
+fn group_title<'a>(id: &str, localizer: &Localizer) -> Element<'a, Message> {
+    let title = text(localizer.text(id))
+        .font(font::UI_SEMIBOLD)
+        .size(font_size::SMALL)
+        .style(style::muted);
+    container(title).padding(gap::S).into()
+}
+
 #[cfg(test)]
 mod tests {
     use iced::widget::text_editor;
@@ -1229,12 +1253,14 @@ mod tests {
 
     fn shows(list: &TaskList, words: &str) -> bool {
         let localizer = Localizer::english();
-        simulator(list.view(&localizer)).find(words).is_ok()
+        simulator(list.view(&localizer, Vec::new()))
+            .find(words)
+            .is_ok()
     }
 
     fn clicks(list: &TaskList, label: &str) -> Vec<Message> {
         let localizer = Localizer::english();
-        let mut ui = simulator(list.view(&localizer));
+        let mut ui = simulator(list.view(&localizer, Vec::new()));
         ui.click(label).unwrap();
         ui.into_messages().collect()
     }
@@ -1274,7 +1300,7 @@ mod tests {
         let localizer = Localizer::english();
         for layout in [Layout::List, Layout::Board, Layout::Calendar] {
             let _ = list.update(Message::Show(layout), &connection());
-            let mut ui = simulator(list.view(&localizer));
+            let mut ui = simulator(list.view(&localizer, Vec::new()));
 
             assert!(right_click(&mut ui, "Proof the cover"), "{layout:?}");
 
@@ -1314,7 +1340,7 @@ mod tests {
         let _ = list.update(Message::Toggle(COVER), &connection());
         let _ = list.update(Message::Toggle(PAPER), &connection());
         let localizer = Localizer::english();
-        let mut ui = simulator(list.view(&localizer));
+        let mut ui = simulator(list.view(&localizer, Vec::new()));
 
         let open = ui.find("Order the paper").unwrap().bounds();
         let done = ui.find("Proof the cover").unwrap().bounds();
@@ -1362,7 +1388,7 @@ mod tests {
         let mut list = loaded();
 
         let localizer = Localizer::english();
-        let mut ui = simulator(list.view(&localizer));
+        let mut ui = simulator(list.view(&localizer, Vec::new()));
         ui.click(iced_test::selector::id(done_id(COVER))).unwrap();
         let messages: Vec<Message> = ui.into_messages().collect();
         assert!(
@@ -1450,7 +1476,7 @@ mod tests {
     #[test]
     fn an_empty_project_asks_for_the_first_task() {
         let mut list = TaskList::new(NOTES, "Field Notes".to_owned(), None);
-        assert!(waits(list.view(&Localizer::english())));
+        assert!(waits(list.view(&Localizer::english(), Vec::new())));
 
         let _ = list.update(Message::Loaded(Ok(Vec::new())), &connection());
 
@@ -1462,6 +1488,57 @@ mod tests {
 
     const ANN: Uuid = Uuid::from_u128(11);
     const BOB: Uuid = Uuid::from_u128(12);
+
+    fn open_ticket(id: u128, words: &str) -> Ticket {
+        Ticket {
+            id: Uuid::from_u128(id),
+            document_id: Uuid::from_u128(40),
+            anchor: presswork_api::Anchor {
+                start: vec![1],
+                end: vec![2],
+                quote: words.to_owned(),
+            },
+            state: presswork_api::TicketState::Open,
+            created_by: None,
+            created_at: Timestamp::UNIX_EPOCH,
+            updated_at: Timestamp::UNIX_EPOCH,
+            comments: Vec::new(),
+            assignee: Some(Member {
+                id: Uuid::from_u128(11),
+                name: "Ann".to_owned(),
+            }),
+            number: 6,
+        }
+    }
+
+    #[test]
+    fn the_open_tickets_are_between_the_open_and_the_done_tasks() {
+        let list = loaded();
+        let ticket = open_ticket(41, "fourtwelve");
+        let tickets = vec![("chapters/one.typ".to_owned(), &ticket)];
+        let localizer = Localizer::english();
+
+        let mut ui = simulator(list.view(&localizer, tickets.clone()));
+        let mut top = |words: &str| ui.find(words).unwrap().bounds().y;
+        let title = top("Tickets");
+        assert!(top("fourtwelve") > title);
+        assert!(top("Done") > top("fourtwelve"));
+        assert!((top("#6") - top("fourtwelve")).abs() < 4.0);
+        assert!((top("Ann") - top("fourtwelve")).abs() < 4.0);
+
+        let mut ui = simulator(list.view(&localizer, tickets));
+        ui.click("fourtwelve").unwrap();
+        assert!(matches!(
+            ui.into_messages().next(),
+            Some(Message::OpenTicket { document, ticket })
+                if document == Uuid::from_u128(40) && ticket == Uuid::from_u128(41)
+        ));
+        assert!(
+            simulator(list.view(&localizer, Vec::new()))
+                .find("Tickets")
+                .is_err()
+        );
+    }
 
     fn with_members() -> TaskList {
         let mut list = loaded();
@@ -1492,7 +1569,7 @@ mod tests {
                 let task = &list.tasks.as_ref().unwrap()[place];
                 due_text(task, list.today, &localizer).unwrap().0
             };
-            let mut ui = simulator(list.view(&localizer));
+            let mut ui = simulator(list.view(&localizer, Vec::new()));
             let [late, soon] = [words(0), words(1)].map(|words| {
                 let bounds = ui.find(words.as_str()).unwrap().bounds();
                 let whole = width_of(&words, font_size::SMALL, font::UI);
@@ -1517,7 +1594,7 @@ mod tests {
         let _ = list.update(Message::Loaded(Ok(vec![proof, order, send])), &connection());
 
         let localizer = Localizer::english();
-        let mut ui = simulator(list.view(&localizer));
+        let mut ui = simulator(list.view(&localizer, Vec::new()));
         let mut start = |words: &str| ui.find(words).unwrap().bounds().x;
 
         assert_eq!(start("Ann"), start("Bob"));
@@ -1653,7 +1730,7 @@ mod tests {
         ]);
         let mut list = loaded();
         let _ = list.update(Message::Edit(COVER), &connection());
-        assert!(waits(list.view(&Localizer::english())));
+        assert!(waits(list.view(&Localizer::english(), Vec::new())));
         let _ = list.update(
             Message::CommentsLoaded(COVER, Ok(Vec::new())),
             &connection(),
@@ -1699,7 +1776,7 @@ mod tests {
             "This server cannot keep comments on tasks. Update the server to the newest version."
         ));
         assert!(
-            simulator(list.view(&Localizer::english()))
+            simulator(list.view(&Localizer::english(), Vec::new()))
                 .find("Comment")
                 .is_err()
         );
@@ -1933,7 +2010,7 @@ mod tests {
             assert!(shows(&list, words), "{words} is not on the board");
         }
         let localizer = Localizer::english();
-        let mut ui = simulator(list.view(&localizer));
+        let mut ui = simulator(list.view(&localizer, Vec::new()));
         let open = ui.find("Proof the cover").unwrap().bounds();
         let done = ui.find("Order the paper").unwrap().bounds();
         assert!(open.x < done.x);
@@ -1979,7 +2056,7 @@ mod tests {
             ],
         );
         let localizer = Localizer::english();
-        let mut ui = simulator(list.view(&localizer));
+        let mut ui = simulator(list.view(&localizer, Vec::new()));
         let number = ui.find("26").unwrap().bounds();
         ui.point_at(Point::new(number.x - gap::S - gap::XXS, number.y));
         let _ = ui.simulate([iced::Event::Mouse(iced::mouse::Event::ButtonReleased(
@@ -2016,7 +2093,7 @@ mod tests {
         let _ = list.update(Message::Show(Layout::Calendar), &connection());
         let place = |list: &TaskList| {
             let localizer = Localizer::english();
-            let mut ui = simulator(list.view(&localizer));
+            let mut ui = simulator(list.view(&localizer, Vec::new()));
             ui.find("15").unwrap().bounds().y
         };
         let before = place(&list);
@@ -2044,7 +2121,7 @@ mod tests {
         for x in [150.0, 250.0] {
             let _ = list.update(Message::Move(Point::new(x, 100.0)), &connection());
             let localizer = Localizer::english();
-            let mut ui = simulator(list.view(&localizer));
+            let mut ui = simulator(list.view(&localizer, Vec::new()));
             places.push(ui.find("Proof the cover").unwrap().bounds().x);
         }
 
@@ -2114,7 +2191,7 @@ mod tests {
         // The calendar of the next month does not show the title a second time.
         let messages = clicks(&list, "Next");
         send_all(&mut list, messages);
-        let mut ui = simulator(list.view(&localizer));
+        let mut ui = simulator(list.view(&localizer, Vec::new()));
 
         let [title, close] =
             ["Proof the cover", "Close"].map(|words| ui.find(words).unwrap().bounds().center_y());
@@ -2171,9 +2248,13 @@ mod tests {
         let localizer = Localizer::english();
         let find = |height: f32, words: &str| {
             let size = iced::Size::new(1200.0, height);
-            iced_test::Simulator::with_size(iced::Settings::default(), size, list.view(&localizer))
-                .find(words)
-                .is_ok()
+            iced_test::Simulator::with_size(
+                iced::Settings::default(),
+                size,
+                list.view(&localizer, Vec::new()),
+            )
+            .find(words)
+            .is_ok()
         };
         assert!(find(400.0, "5 more"));
         assert!(find(3000.0, "Fold"));
@@ -2245,7 +2326,7 @@ mod tests {
 
     fn bounds(list: &TaskList, words: &str) -> iced::Rectangle {
         let localizer = Localizer::english();
-        let mut ui = simulator(list.view(&localizer));
+        let mut ui = simulator(list.view(&localizer, Vec::new()));
         ui.find(words).unwrap().bounds()
     }
 

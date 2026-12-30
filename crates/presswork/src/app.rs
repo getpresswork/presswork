@@ -14,7 +14,7 @@ use iced::{
     window,
 };
 use presswork_api::live::ServerMessage;
-use presswork_api::{Document, HouseStyleText, NotificationKind};
+use presswork_api::{Document, HouseStyleText, NotificationKind, TicketState};
 use presswork_editor::{
     CompletionEvent, CompletionItem, CompletionList, Editor, Emphasis, Labels, Mark, MarkKind, Vim,
     VimEffect, VimKey, VimMode,
@@ -4892,7 +4892,7 @@ impl App {
         } else {
             self.tasks
                 .as_ref()?
-                .view(&self.localizer)
+                .view(&self.localizer, self.project_tickets())
                 .map(Message::Tasks)
         };
         if self.live.is_none() {
@@ -4930,6 +4930,13 @@ impl App {
     fn task_message(&mut self, message: task_list::Message) -> Task<Message> {
         if let task_list::Message::Link(link) = message {
             return self.follow_link(link);
+        }
+        if let task_list::Message::OpenTicket { document, ticket } = message {
+            return self.open_project_ticket(document, ticket);
+        }
+        if let task_list::Message::ResolveTicket(id) = message {
+            let resolved = ticket_panel::Message::SetState(id, TicketState::Resolved);
+            return self.ticket_message(resolved);
         }
         if let task_list::Message::Queued(change) = &message {
             self.queue_change(change.clone());

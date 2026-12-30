@@ -43,7 +43,7 @@ Below the tickets of the open file, **In the other files** shows the open ticket
 
 Click a ticket, and select a member in **Assign to**. Select **Nobody** to remove the assignee. The ticket shows the initials of this member at the right. Point at the initials to see the full name.
 
-The tickets that are for you, from all your projects, are also in the list [Your tasks](tasks-chat-library.md#your-tasks).
+The tickets that are for you, from all your projects, are also in the list [Your tasks](tasks-chat-library.md#your-tasks). The list [Project tasks](tasks-chat-library.md) shows the open tickets of the project.
 
 ### Notify a member
 
