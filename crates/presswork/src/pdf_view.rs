@@ -7,10 +7,12 @@ use iced::alignment::{Horizontal, Vertical};
 use iced::futures::channel::oneshot;
 use iced::widget::scrollable::{AbsoluteOffset, Direction, Viewport as ScrollView};
 use iced::widget::{
-    Column, button, column, container, image, operation, pin, responsive, row, rule, space, stack,
-    tooltip,
+    Column, Id, Row, button, column, container, image, operation, pin, responsive, row, rule,
+    space, stack, tooltip,
 };
-use iced::{Color, ContentFit, Element, Fill, FillPortion, Point, Rectangle, Size, Task, window};
+use iced::{
+    Color, ContentFit, Element, Fill, FillPortion, Padding, Point, Rectangle, Size, Task, window,
+};
 use presswork_api::{Edition, PageArea, PageRange};
 use presswork_i18n::numbers;
 use presswork_library::page_labels;
@@ -39,7 +41,6 @@ use crate::pdf_page::{self, Gesture};
 use crate::right_click::entry;
 use crate::server_dialog::{Connection, Problem, problem, problem_text};
 
-const PAGES: &str = "pdf-pages";
 const PX_PER_PT: f32 = 96.0 / 72.0;
 const DENSITY: f32 = 2.0;
 const SMALLEST_DENSITY: f32 = 1.5;
@@ -63,7 +64,6 @@ const PERCENT_WIDTH: f32 = 48.0;
 const FIND_WIDTH: f32 = 220.0;
 /// The width that all tools need in one row.
 const ONE_ROW: f32 = 880.0;
-const FIND_INPUT: &str = "reader-find-input";
 const LINE: f32 = 48.0;
 /// The part of the window that a key for a page moves the text. The last lines stay in view.
 const PAGE_STEP: f32 = 0.9;
@@ -80,13 +80,14 @@ const SIGN: f32 = 14.0;
 const SIGN_GROUND: Color = Color::from_rgb(1.0, 0.84, 0.1);
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 33] = [
+pub(crate) const TEXT_IDS: [&str; 34] = [
     "reader-scan",
     "reader-recognize",
     "reader-recognize-files",
     "reader-recognizing",
     "reader-recognize-failed",
     "reader-beside",
+    "reader-detach",
     "reader-insert",
     "reader-insert-page",
     "reader-no-text",
@@ -180,11 +181,21 @@ pub(crate) enum Message {
     Notes(pdf_notes::Message),
     Cite,
     Insert,
-    Beside,
+    /// Moves the pages to a different place of the application.
+    Show(Spot),
     Recognize,
     Recognized(usize, Option<Arc<PageText>>),
     Escape,
     Close,
+}
+
+/// Where the pages of a source show.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Spot {
+    Research,
+    /// The pane next to the text.
+    Beside,
+    Window,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -248,6 +259,9 @@ pub(crate) struct PdfView {
     zoom: Zoom,
     density: f32,
     viewport: Option<Viewport>,
+    /// Two files can be open at the same time, so each has its own identifiers.
+    pages: Id,
+    find_input: Id,
     place: Place,
     images: HashMap<usize, (f32, image::Handle)>,
     /// The last image stays below the new one until that one is loaded.
@@ -332,6 +346,8 @@ impl PdfView {
             state: State::Loading,
             labels: Vec::new(),
             zoom: Zoom::FitWidth,
+            pages: Id::unique(),
+            find_input: Id::unique(),
             density: DENSITY,
             viewport: None,
             place: Place {
@@ -619,7 +635,7 @@ impl PdfView {
             }
             Message::Cite
             | Message::Insert
-            | Message::Beside
+            | Message::Show(_)
             | Message::Recognize
             | Message::OpenAddress(_)
             | Message::Close => Task::none(),
@@ -710,7 +726,8 @@ impl PdfView {
             ReaderKey::Start => self.move_by(f32::NEG_INFINITY),
             ReaderKey::End => self.move_by(f32::INFINITY),
             ReaderKey::Find => {
-                operation::focus(FIND_INPUT).chain(operation::select_all(FIND_INPUT))
+                let field = self.find_input.clone();
+                operation::focus(field.clone()).chain(operation::select_all(field))
             }
             ReaderKey::ZoomIn => self.update(Message::ZoomIn),
             ReaderKey::ZoomOut => self.update(Message::ZoomOut),
@@ -733,7 +750,7 @@ impl PdfView {
         let top = (viewport.top + distance).clamp(0.0, last);
         viewport.top = top;
         self.place = self.place_at(top, scale);
-        scroll_task(top)
+        self.scroll_task(top)
     }
 
     fn turn_page(&mut self, forward: bool) -> Task<Message> {
@@ -1012,7 +1029,22 @@ impl PdfView {
             return None;
         }
         viewport.top = top;
-        Some(scroll_task(top))
+        Some(self.scroll_task(top))
+    }
+
+    fn scroll_task(&self, top: f32) -> Task<Message> {
+        operation::scroll_to(
+            self.pages.clone(),
+            AbsoluteOffset {
+                x: None,
+                y: Some(top),
+            },
+        )
+    }
+
+    /// The pages move to a different window or pane. There they open at the same place.
+    pub(crate) fn keep_place(&mut self) {
+        self.viewport = None;
     }
 
     fn show(&mut self, page: usize, below: f32) -> Task<Message> {
@@ -1023,7 +1055,7 @@ impl PdfView {
         let scale = self.known_scale();
         let top = (self.top_of(self.place, scale) + below).max(0.0);
         self.place = self.place_at(top, scale);
-        scroll_task(top)
+        self.scroll_task(top)
     }
 
     fn set_zoom(&mut self, message: &Message) {
@@ -1331,27 +1363,54 @@ impl PdfView {
 
     pub(crate) fn view<'a>(&'a self, localizer: &'a Localizer) -> Element<'a, Message> {
         let content = responsive(move |size| {
-            let tools =
-                matches!(self.state, State::Ready(_)).then(|| self.tools(size.width, localizer));
+            let tools = matches!(self.state, State::Ready(_))
+                .then(|| self.tools(size.width, Spot::Research, localizer));
             let top = column![self.header(localizer)].push(tools);
-            self.framed(top, false, localizer)
+            self.framed(top, Spot::Research, localizer)
         });
         reader_keys(content, true, Message::Key)
     }
 
-    pub(crate) fn view_beside<'a>(&'a self, localizer: &'a Localizer) -> Element<'a, Message> {
+    pub(crate) fn view_at<'a>(
+        &'a self,
+        spot: Spot,
+        localizer: &'a Localizer,
+    ) -> Element<'a, Message> {
+        match spot {
+            Spot::Research => self.view(localizer),
+            Spot::Beside => self.view_beside(localizer),
+            Spot::Window => self.view_in_window(localizer),
+        }
+    }
+
+    fn view_beside<'a>(&'a self, localizer: &'a Localizer) -> Element<'a, Message> {
         let tools = matches!(self.state, State::Ready(_)).then(|| self.tools_beside(localizer));
-        let content = self.framed(column![].push(tools), true, localizer);
-        reader_keys(content, false, |key| match key {
-            ReaderKey::Escape => Message::Cancel,
-            key => Message::Key(key),
-        })
+        let content = self.framed(column![].push(tools), Spot::Beside, localizer);
+        reader_keys(content, false, key_without_close)
+    }
+
+    fn view_in_window<'a>(&'a self, localizer: &'a Localizer) -> Element<'a, Message> {
+        let content = responsive(move |size| {
+            let tools = matches!(self.state, State::Ready(_)).then(|| {
+                let tools = self.tools(size.width, Spot::Window, localizer);
+                let actions = self.actions(localizer).wrap();
+                let actions = column![actions].push(self.scan_line(localizer));
+                column![
+                    tools,
+                    actions
+                        .spacing(gap::S)
+                        .padding(Padding::from([0.0, gap::M]).bottom(gap::S))
+                ]
+            });
+            self.framed(column![].push(tools), Spot::Window, localizer)
+        });
+        reader_keys(content, true, key_without_close)
     }
 
     fn framed<'a>(
         &'a self,
         content: Column<'a, Message>,
-        beside: bool,
+        spot: Spot,
         localizer: &'a Localizer,
     ) -> Element<'a, Message> {
         let body: Element<'a, Message> = match &self.state {
@@ -1363,7 +1422,7 @@ impl PdfView {
                 note(problem_text(problem, localizer), Some(Tone::Danger))
             }
             State::Ready(reader) => {
-                let pages = responsive(move |size| self.pages_view(size, beside, localizer));
+                let pages = responsive(move |size| self.pages_view(size, spot, localizer));
                 let contents = self
                     .contents
                     .is_open()
@@ -1373,7 +1432,7 @@ impl PdfView {
                         .view(|page| self.label(page), self.key.is_some(), localizer)
                         .map(Message::Notes)
                 });
-                if beside {
+                if spot == Spot::Beside {
                     let line = || rule::horizontal(1).style(style::hairline);
                     column![]
                         .push(contents.map(|contents| {
@@ -1449,7 +1508,7 @@ impl PdfView {
         header.into()
     }
 
-    fn tools_beside<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
+    fn actions<'a>(&'a self, localizer: &Localizer) -> Row<'a, Message> {
         let action = |id: &str, message: Message| {
             small_button(localizer.text(id), style::secondary).on_press(message)
         };
@@ -1475,6 +1534,10 @@ impl PdfView {
             actions = actions
                 .push(small_button(localizer.text(words), style::primary).on_press(Message::Cite));
         }
+        actions
+    }
+
+    fn tools_beside<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
         column![
             row![
                 self.place_tools(localizer),
@@ -1483,10 +1546,11 @@ impl PdfView {
                 space::horizontal(),
             ]
             .push((!self.is_local).then(|| self.notes_tool(localizer)))
+            .push(detach_tool(localizer))
             .spacing(gap::M)
             .align_y(Vertical::Center),
             self.find_tools(localizer),
-            actions.wrap(),
+            self.actions(localizer).wrap(),
         ]
         .push(self.scan_line(localizer))
         .spacing(gap::S)
@@ -1621,13 +1685,14 @@ impl PdfView {
         )
     }
 
-    fn tools<'a>(&'a self, width: f32, localizer: &Localizer) -> Element<'a, Message> {
+    fn tools<'a>(&'a self, width: f32, spot: Spot, localizer: &Localizer) -> Element<'a, Message> {
         let beside = tool(
             Icon::PanelRight,
             false,
-            Some(Message::Beside),
+            Some(Message::Show(Spot::Beside)),
             localizer.text("reader-beside"),
         );
+        let detach = (spot != Spot::Window).then(|| detach_tool(localizer));
         let is_wide = width >= ONE_ROW;
         let first = row![
             self.place_tools(localizer),
@@ -1636,8 +1701,8 @@ impl PdfView {
             space::horizontal(),
         ]
         .push(is_wide.then(|| self.find_tools(localizer)))
-        .push(self.notes_tool(localizer))
-        .push(beside)
+        .push((!self.is_local).then(|| self.notes_tool(localizer)))
+        .push(row![beside].push(detach))
         .spacing(gap::L)
         .align_y(Vertical::Center);
         let second = (!is_wide).then(|| row![space::horizontal(), self.find_tools(localizer)]);
@@ -1667,7 +1732,7 @@ impl PdfView {
         tools
             .push(
                 text_input(&localizer.text("reader-find"), &self.query)
-                    .id(FIND_INPUT)
+                    .id(self.find_input.clone())
                     .on_input(Message::Query)
                     .on_submit(Message::Find)
                     .size(font_size::SMALL)
@@ -1693,7 +1758,7 @@ impl PdfView {
     fn pages_view<'a>(
         &'a self,
         size: Size,
-        beside: bool,
+        spot: Spot,
         localizer: &'a Localizer,
     ) -> Element<'a, Message> {
         let scale = self.scale(size);
@@ -1705,7 +1770,7 @@ impl PdfView {
             .map(|(page, (width, height))| {
                 let size = Size::new(width * scale, height * scale);
                 if near.contains(&page) {
-                    let entries = move || self.page_entries(page, beside, localizer);
+                    let entries = move || self.page_entries(page, spot, localizer);
                     let view = self.page_view(page, size, scale, localizer);
                     context_menu(view, ("page", page), entries)
                         .without_mark()
@@ -1722,7 +1787,7 @@ impl PdfView {
                 .align_x(Horizontal::Center)
                 .width(width),
         )
-        .id(PAGES)
+        .id(self.pages.clone())
         .direction(Direction::Both {
             vertical: scrollbar(),
             horizontal: scrollbar(),
@@ -1733,12 +1798,7 @@ impl PdfView {
         .into()
     }
 
-    fn page_entries(
-        &self,
-        page: usize,
-        beside: bool,
-        localizer: &Localizer,
-    ) -> Vec<Entry<Message>> {
+    fn page_entries(&self, page: usize, spot: Spot, localizer: &Localizer) -> Vec<Entry<Message>> {
         let item = |icon, id, message| entry(localizer, icon, id, message);
         let place = self.menu_at.filter(|(at, _)| *at == page);
         let place = place.map(|(_, place)| place);
@@ -1761,7 +1821,7 @@ impl PdfView {
                     Message::Comment,
                 ));
             }
-            if beside {
+            if spot != Spot::Research {
                 entries.push(item(
                     Icon::TextCursorInput,
                     "reader-insert",
@@ -1782,7 +1842,7 @@ impl PdfView {
         }
         let mut of_page = Vec::new();
         if self.selection.is_none() {
-            if beside {
+            if spot != Spot::Research {
                 of_page.push(item(
                     Icon::TextCursorInput,
                     "reader-insert-page",
@@ -1966,6 +2026,22 @@ fn open_reader(file: Vec<u8>) -> Result<PdfReader, Trouble> {
     })
 }
 
+fn detach_tool<'a>(localizer: &Localizer) -> Element<'a, Message> {
+    tool(
+        Icon::ExternalLink,
+        false,
+        Some(Message::Show(Spot::Window)),
+        localizer.text("reader-detach"),
+    )
+}
+
+fn key_without_close(key: ReaderKey) -> Message {
+    match key {
+        ReaderKey::Escape => Message::Cancel,
+        key => Message::Key(key),
+    }
+}
+
 fn window_density() -> Task<Message> {
     let scale = scale();
     window::oldest()
@@ -2025,16 +2101,6 @@ fn scaled(area: Area, scale: f32) -> Rectangle {
         width: area.width * scale,
         height: area.height * scale,
     }
-}
-
-fn scroll_task(top: f32) -> Task<Message> {
-    operation::scroll_to(
-        PAGES,
-        AbsoluteOffset {
-            x: None,
-            y: Some(top),
-        },
-    )
 }
 
 fn paper<'a>(content: impl Into<Element<'a, Message>>, size: Size) -> Element<'a, Message> {
@@ -2542,6 +2608,51 @@ mod tests {
     }
 
     #[test]
+    fn the_place_stays_in_a_different_window_of_the_same_size() {
+        let mut view = reading();
+        settle(&mut view, viewport(0.0));
+        settle(&mut view, viewport(1500.0));
+        let place = view.place;
+
+        view.keep_place();
+        let back = view.update(viewport(0.0));
+
+        assert_eq!(view.place, place);
+        assert!(back.units() > 0);
+    }
+
+    #[test]
+    fn two_open_files_do_not_share_their_identifiers() {
+        let (one, other) = (reading(), reading());
+
+        assert_ne!(one.pages, other.pages);
+        assert_ne!(one.find_input, other.find_input);
+    }
+
+    #[test]
+    fn the_reader_offers_its_own_window_only_outside_of_it() {
+        let view = reading();
+        let localizer = Localizer::english();
+        let clicked = |spot: Spot| {
+            let mut ui = simulator(view.view_at(spot, &localizer));
+            let found = ui.click(Icon::ExternalLink.unicode().to_string()).is_ok();
+            (found, ui.into_messages().collect::<Vec<_>>())
+        };
+
+        for spot in [Spot::Research, Spot::Beside] {
+            let (found, messages) = clicked(spot);
+            assert!(found, "{spot:?}");
+            assert!(
+                messages
+                    .iter()
+                    .any(|message| matches!(message, Message::Show(Spot::Window))),
+                "{spot:?}"
+            );
+        }
+        assert!(!clicked(Spot::Window).0);
+    }
+
+    #[test]
     fn a_different_edition_gives_no_citation() {
         let mut view = PdfView::new(&edition(Vec::new()), "Atlas".to_owned(), None, None);
         settle(&mut view, Message::Opened(Ok(book())));
@@ -2610,8 +2721,8 @@ mod tests {
         run_task(view.update(Message::Gesture(page, Gesture::Click(place))))
     }
 
-    fn words_of(view: &PdfView, page: usize, beside: bool) -> Vec<String> {
-        view.page_entries(page, beside, &Localizer::english())
+    fn words_of(view: &PdfView, page: usize, spot: Spot) -> Vec<String> {
+        view.page_entries(page, spot, &Localizer::english())
             .iter()
             .map(|entry| entry.words().to_owned())
             .collect()
@@ -2693,20 +2804,24 @@ mod tests {
 
         menu(&mut view, 0, Point::new(400.0, 400.0));
         let page = ["Cite this page", "Fit the width", "Fit the page"];
-        assert_eq!(words_of(&view, 0, false), page);
-        assert_eq!(words_of(&view, 1, false), page, "the pointer is on page 1");
-        assert_eq!(words_of(&view, 0, true)[0], "Insert the page");
+        assert_eq!(words_of(&view, 0, Spot::Research), page);
+        assert_eq!(
+            words_of(&view, 1, Spot::Research),
+            page,
+            "the pointer is on page 1"
+        );
+        assert_eq!(words_of(&view, 0, Spot::Beside)[0], "Insert the page");
 
         menu(&mut view, 0, TO_INK);
-        assert_eq!(words_of(&view, 0, false)[0], "Go to page 2");
+        assert_eq!(words_of(&view, 0, Spot::Research)[0], "Go to page 2");
         menu(&mut view, 0, TO_THE_WEB);
         assert_eq!(
-            words_of(&view, 0, false)[..2],
+            words_of(&view, 0, Spot::Research)[..2],
             ["Open the link", "Copy the address"]
         );
         menu(&mut view, 1, Point::new(100.0, 90.0));
         assert_eq!(
-            words_of(&view, 1, false)[..5],
+            words_of(&view, 1, Spot::Research)[..5],
             ["Open the comment", "Cite", "Edit", "Make private", "Delete"]
         );
 
@@ -2715,7 +2830,7 @@ mod tests {
         let area = view.texts[&0].areas(0, 3)[0];
         menu(&mut view, 0, Point::new(area.x + 5.0, area.y + 5.0));
         assert_eq!(
-            words_of(&view, 0, false)[..4],
+            words_of(&view, 0, Spot::Research)[..4],
             ["Copy", "Highlight", "Comment", "Cite the quotation"]
         );
     }

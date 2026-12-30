@@ -57,7 +57,7 @@ use crate::notifications::Message as NotificationsMessage;
 use crate::packages_view::Message as PackagesMessage;
 use crate::pdf_notes::Message as NotesMessage;
 use crate::pdf_page::Gesture;
-use crate::pdf_view::Message as ReaderMessage;
+use crate::pdf_view::{Message as ReaderMessage, Spot};
 use crate::project_search::Message as SearchMessage;
 use crate::proofreading::Message as ProofreadingMessage;
 use crate::proofs_view::Message as ProofsMessage;
@@ -1992,10 +1992,7 @@ fn render_reader(app: &mut App) {
         ReaderMessage::Gesture(0, Gesture::Press(Point::new(60.0, 90.0))),
         ReaderMessage::Gesture(0, Gesture::Drag(Point::new(330.0, 100.0))),
     ] {
-        let mut waiting = vec![Message::Library(LibraryMessage::Reader(edition, message))];
-        while let Some(message) = waiting.pop() {
-            waiting.extend(crate::testing::run_task(app.update(message)));
-        }
+        read(app, edition, message);
     }
     render(app, "server-library-reader");
     render_window(app, "server-library-reader-narrow", None, NARROW);
@@ -2004,6 +2001,14 @@ fn render_reader(app: &mut App) {
         app,
         Message::Library(LibraryMessage::Reader(edition, ReaderMessage::Close)),
     );
+}
+
+/// Sends a message to the reader, and waits for the pictures of its pages.
+fn read(app: &mut App, edition: Uuid, message: ReaderMessage) {
+    let mut waiting = vec![Message::Library(LibraryMessage::Reader(edition, message))];
+    while let Some(message) = waiting.pop() {
+        waiting.extend(crate::testing::run_task(app.update(message)));
+    }
 }
 
 fn page_text(reader: &presswork_ocr::PdfReader, page: usize) -> presswork_ocr::PageText {
@@ -2059,18 +2064,12 @@ fn render_reader_notes(app: &mut App, edition: Uuid, pages: &[presswork_ocr::Pag
             2,
             1,
             "Fold a sheet two times, one time in each direction.",
-            "",
-            "Cleo",
-        ),
-        note(
-            3,
-            2,
-            "Black ink is not one color.",
             "Dev, can you check the older edition?",
             "Cleo",
         ),
+        note(3, 2, "Black ink is not one color.", "", "Cleo"),
     ];
-    notes[2].replies = vec![
+    notes[1].replies = vec![
         reply(
             11,
             "The older edition has the same sentence, on page 41.",
@@ -2083,21 +2082,16 @@ fn render_reader_notes(app: &mut App, edition: Uuid, pages: &[presswork_ocr::Pag
         NotesMessage::Toggle,
         NotesMessage::Select(Uuid::from_u128(1)),
     ] {
-        let message = ReaderMessage::Notes(message);
-        send(
-            app,
-            Message::Library(LibraryMessage::Reader(edition, message)),
-        );
+        read(app, edition, ReaderMessage::Notes(message));
     }
     render(app, "server-library-notes");
-    let select = ReaderMessage::Notes(NotesMessage::Select(Uuid::from_u128(3)));
-    send(
-        app,
-        Message::Library(LibraryMessage::Reader(edition, select)),
-    );
+    let select = NotesMessage::Select(Uuid::from_u128(2));
+    read(app, edition, ReaderMessage::Notes(select));
     render(app, "server-library-replies");
-    let beside = LibraryMessage::Reader(edition, ReaderMessage::Beside);
-    send(app, Message::Library(beside));
+    read(app, edition, ReaderMessage::Show(Spot::Window));
+    let window = *app.windows().last().unwrap();
+    render_window(app, "source-window", Some(window), (900.0, 960.0));
+    read(app, edition, ReaderMessage::Show(Spot::Beside));
     render(app, "source-beside");
     send(app, Message::SelectWorkspace(Workspace::Research));
 }

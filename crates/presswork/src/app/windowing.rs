@@ -45,12 +45,13 @@ impl App {
     }
 
     pub(crate) fn owns(&self, id: window::Id) -> bool {
-        self.main_window == id || self.preview_window == Some(id)
+        self.windows().contains(&id)
     }
 
     pub(crate) fn windows(&self) -> Vec<window::Id> {
         std::iter::once(self.main_window)
             .chain(self.preview_window)
+            .chain(self.reader_window())
             .collect()
     }
 

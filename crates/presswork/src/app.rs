@@ -134,6 +134,8 @@ use crate::your_tasks::{self, YourTasks};
 
 use notices::NoticeAction;
 
+use reader_window::Reader;
+
 mod annotations;
 mod book_board;
 mod book_index;
@@ -167,6 +169,7 @@ mod project_tickets;
 mod proofs;
 mod python_files;
 mod quotations;
+mod reader_window;
 mod readiness;
 mod rename;
 mod reopening;
@@ -790,6 +793,9 @@ impl App {
 
     pub(crate) fn window_closed(&mut self, id: window::Id) -> bool {
         self.maximized.remove(&id);
+        if self.reader_window_closed(id) {
+            return false;
+        }
         if self.preview_window == Some(id) {
             self.preview_window = None;
             self.preview.set_detached(false);
@@ -812,10 +818,16 @@ impl App {
             ];
             return chrome::window(frame, content);
         }
+        if let Some(window) = self.view_reader_window(id) {
+            return window;
+        }
         self.view()
     }
 
     pub(crate) fn window_title(&self, id: window::Id) -> String {
+        if let Some(title) = self.reader_window_title(id) {
+            return title;
+        }
         if self.preview_window != Some(id) {
             return self.main_title();
         }
@@ -1887,10 +1899,9 @@ impl App {
     }
 
     fn shows_pane(&self, pane: Pane) -> bool {
-        let in_window = pane == Pane::Preview && self.preview_window.is_some();
         self.pane == pane
             && self.closed_pane != Some(pane)
-            && !in_window
+            && self.window_of_pane(pane).is_none()
             && self.room.shows_pane(self.has_side_panel())
     }
 
@@ -1912,9 +1923,7 @@ impl App {
     }
 
     fn toggle_pane(&mut self, pane: Pane) -> Task<Message> {
-        if pane == Pane::Preview
-            && let Some(id) = self.preview_window
-        {
+        if let Some(id) = self.window_of_pane(pane) {
             return window::gain_focus(id);
         }
         if !self.shows_pane(pane) {
@@ -2322,8 +2331,8 @@ impl App {
                     (self.opener.link)(address);
                     return Task::none();
                 }
-                pdf_view::Message::Insert => return self.insert_from_source(),
-                pdf_view::Message::Beside => return self.show_library_source(),
+                pdf_view::Message::Insert => return self.insert_from_source(Reader::Library),
+                pdf_view::Message::Show(spot) => return self.move_reader(Reader::Library, *spot),
                 pdf_view::Message::Close if self.pane == Pane::Source => {
                     self.pane = Pane::Preview;
                 }
@@ -2368,6 +2377,11 @@ impl App {
             self.keep_reading_place();
             self.beside.reading.save();
         }
+        let front = if matches!(message, library_view::Message::Read(..)) {
+            self.focus_library_window()
+        } else {
+            Task::none()
+        };
         let task = match (&mut self.library, &self.live) {
             (Some(library), Some(live)) => {
                 let dialog = message.dialog(self.main_window);
@@ -2377,7 +2391,7 @@ impl App {
             _ => Task::none(),
         };
         self.keep_reading_place();
-        task
+        Task::batch([task, front])
     }
 
     fn give_bibliography(&mut self) -> Task<Message> {
@@ -5643,6 +5657,7 @@ impl App {
             self.show_active_tab(),
             self.show_open_file(),
             self.show_current_heading(),
+            self.close_empty_reader_window(),
         ]);
         self.keep_one_in_each_group(&side);
         self.list_notice();
@@ -6046,6 +6061,7 @@ impl App {
         } else if self.admin.is_some() {
             Message::Admin(admin_panel::Message::Close)
         } else if self.workspace == Workspace::Research
+            && !self.is_in_window(Reader::Library)
             && let Some(close) = self.library.as_ref().and_then(LibraryView::close_reader)
         {
             Message::Library(close)
@@ -6061,7 +6077,7 @@ impl App {
     }
 
     fn close_window(&mut self, id: window::Id) -> Task<Message> {
-        if self.preview_window == Some(id) {
+        if self.preview_window == Some(id) || self.reader_window() == Some(id) {
             return window::close(id);
         }
         if id != self.main_window {
@@ -7097,7 +7113,12 @@ impl App {
         if workspace == Workspace::Research
             && let Some(library) = &self.library
         {
-            return island(library.view(&self.localizer).map(Message::Library));
+            let content = if self.is_in_window(Reader::Library) {
+                library.view_works(&self.localizer)
+            } else {
+                library.view(&self.localizer)
+            };
+            return island(content.map(Message::Library));
         }
         if workspace == Workspace::Publish {
             return island(self.publish_area());

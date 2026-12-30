@@ -13,6 +13,7 @@ use super::compiling::{first_error, lasting_problem, preview_words, problem_text
 use super::editor_menu::TextMenu;
 use super::git_packages::GitSource;
 use super::quotations::QuoteSearch;
+use super::reader_window::ReaderWindow;
 use super::team_packages::TeamSource;
 use super::{App, Message, Pane, Positions};
 use crate::compiler;
@@ -68,6 +69,7 @@ pub(super) struct Beside {
     pub(super) busy_closed: Option<Instant>,
     pub(super) quote_search: QuoteSearch,
     pub(super) reading: ReadingPlaces,
+    pub(super) reader_window: Option<ReaderWindow>,
 }
 
 #[derive(Debug, Default)]

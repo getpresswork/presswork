@@ -709,6 +709,7 @@ notes-more-replies = { $count ->
    *[other] { $count } respuestas anteriores
 }
 reader-beside = Mostrar junto al texto
+reader-detach = Abrir en su propia ventana
 reader-insert = Insertar el texto
 reader-insert-page = Insertar la página
 reader-no-text = Esta página no tiene texto que insertar.

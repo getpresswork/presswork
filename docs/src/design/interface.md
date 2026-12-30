@@ -41,6 +41,7 @@ The workspace bar at the top shows the workspaces in the sequence of a publicati
 - **New window** in the Presswork menu, the command of the same name, and Ctrl+Shift+N open one more project window (D314). It starts with the Home tab.
 - A window shows one project. If you open a project that is open in a different window, that window comes to the front. The project does not open two times.
 - The preview can detach into its own window, for example on a second screen. That window belongs to its project window.
+- A source of the library, or a PDF file of the project, can also move into its own window (D494). It belongs to its project window, and closes when its source closes.
 - All windows run in one process. They share the logs and the settings. A change of the settings in one window changes all windows.
 - The keys go only to the window that has the focus.
 - X at the top right closes only its window. **Quit** and Ctrl+Q close all windows. Each window first asks about its changes that are not saved.
@@ -51,7 +52,7 @@ These items are for a later version:
 
 - Presswork keeps the layout of the panels for each project.
 - The chat and the inbox can open in their own window, outside of a project.
-- Detach other panes than the preview.
+- Detach other panes than the preview and the source.
 
 ## Top bar
 

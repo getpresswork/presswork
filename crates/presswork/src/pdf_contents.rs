@@ -12,7 +12,6 @@ use presswork_ui::widget::scrollable;
 use presswork_ui::{font_size, size, space as gap, style};
 
 pub(crate) const PANEL_WIDTH: f32 = 260.0;
-const LIST: &str = "reader-contents-list";
 const INDENT: f32 = 14.0;
 const DEEPEST_INDENT: usize = 6;
 /// A longer title does not fit into its row.
@@ -30,11 +29,23 @@ impl From<Viewport> for Message {
     }
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(crate) struct Contents {
+    list: Id,
     open: bool,
     top: f32,
     current: Option<usize>,
+}
+
+impl Default for Contents {
+    fn default() -> Self {
+        Self {
+            list: Id::unique(),
+            open: false,
+            top: 0.0,
+            current: None,
+        }
+    }
 }
 
 impl Contents {
@@ -68,7 +79,7 @@ impl Contents {
         match self.current.filter(|_| self.open) {
             Some(current) => {
                 let top = rows(current).offset(current);
-                operate(reveal_row(Id::new(LIST), top, size::ROW))
+                operate(reveal_row(self.list.clone(), top, size::ROW))
             }
             None => Task::none(),
         }
@@ -85,7 +96,7 @@ impl Contents {
                 .extend(shown)
                 .push(space().height(rows.below(&visible)));
             scrollable(list.width(Fill))
-                .id(LIST)
+                .id(self.list.clone())
                 .on_scroll(Message::from)
                 .width(Fill)
                 .height(Fill)

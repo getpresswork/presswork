@@ -44,6 +44,7 @@ publish publish
 quotations server-library-quotations
 settings settings
 source source-beside
+source-window source-window
 source-checks source-checks
 suggestions suggestions
 table table-builder

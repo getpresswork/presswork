@@ -5007,3 +5007,16 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** Each book of a publisher has almost the same steps. The due dates depend on one date, and a person makes errors when they count back by hand.
 - **Not in this version:** Persons in a template, because a role is not a person. Due dates that move away from the weekend, and tasks that wait for a different task.
 - **Other options:** A form with fields for each task. A template with 15 tasks then needs more than 60 fields, and a person cannot paste a list from a different program. Templates in the project folder. Each project then has its own copy, and the organization cannot correct them in one place.
+
+## D494. A source opens in its own window
+
+- **Status:** Accepted, 2026-12-30. **Origin:** Project owner (the reader for sources can leave the main window). Default (the details).
+- **Decision:**
+  - The reader has a button that moves the pages into their own window. The button is in the Research workspace and in the pane next to the text.
+  - A project window has one window for a source. A different work of the library opens in the same window.
+  - While the source is in its window, the Research workspace shows the list of the works. The pane next to the text shows the preview again. The button of the pane brings the window to the front.
+  - A PDF file of the project folder can show in the pane while a source of the library is in the window. The opposite is also possible.
+  - When the window closes, the pages go back to their earlier place, at the same page. If the source closes, for example with the project, the window closes too.
+- **Reason:** A translator or an editor reads a source, writes the text, and looks at the preview at the same time. One window does not have the space for the three.
+- **Not in this version:** More than one window for sources. Presswork does not open this window again after a restart.
+- **Other options:** Open each source in its own window at all times. On a computer with one screen, the windows then cover each other.

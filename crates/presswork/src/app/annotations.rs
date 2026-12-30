@@ -39,7 +39,7 @@ impl App {
                 .map(Message::Library),
             _ => Task::none(),
         };
-        Task::batch([load, open])
+        Task::batch([load, open, self.focus_library_window()])
     }
 
     /// A file opens at the page that the person read last.

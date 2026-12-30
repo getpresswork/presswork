@@ -3,10 +3,11 @@ use std::path::Path;
 use iced::{Element, Task};
 use presswork_editor::Action;
 
+use super::reader_window::Reader;
 use super::{App, Message, Pane};
 use crate::files::display_path;
 use crate::library_view::LibraryView;
-use crate::pdf_view::{self, PdfView, Recognition};
+use crate::pdf_view::{self, PdfView, Recognition, Spot};
 use crate::picture_view::PictureView;
 use crate::text_recognition;
 use crate::toolchain_panel::sentence;
@@ -23,27 +24,17 @@ impl App {
         if let Some(picture) = &self.beside.picture {
             return Some(picture.title());
         }
-        match &self.beside.source {
-            Some(source) => Some(source.title()),
-            None => self.library.as_ref()?.reader_title(),
-        }
+        self.reader_title(self.reader_in_pane()?)
     }
 
     pub(super) fn source_area(&self) -> Option<Element<'_, Message>> {
         if let Some(picture) = &self.beside.picture {
             return Some(picture.view(&self.localizer));
         }
-        if let Some(source) = &self.beside.source {
-            return Some(source.view_beside(&self.localizer).map(Message::Source));
+        if let Some(reader) = self.reader_in_pane() {
+            return self.reader_pages(reader, Spot::Beside);
         }
-        let pages = self.library.as_ref()?.view_beside(&self.localizer)?;
-        Some(pages.map(Message::Library))
-    }
-
-    pub(super) fn show_library_source(&mut self) -> Task<Message> {
-        self.beside.source = None;
-        self.beside.picture = None;
-        self.show_pane(Pane::Source)
+        None
     }
 
     pub(super) fn open_picture(&mut self, file: &Path) -> Task<Message> {
@@ -67,7 +58,7 @@ impl App {
         self.beside.picture = None;
         let shown = self.beside.source.as_ref().map(PdfView::title);
         if shown == Some(title.as_str()) {
-            return Task::batch([read, self.show_pane(Pane::Source)]);
+            return Task::batch([read, self.show_project_file()]);
         }
         let mut source = PdfView::local(title);
         self.beside
@@ -83,7 +74,7 @@ impl App {
             None => Task::none(),
         };
         self.beside.source = Some(source);
-        Task::batch([read, engine, self.show_pane(Pane::Source)])
+        Task::batch([read, engine, self.show_project_file()])
     }
 
     fn load_recognition(&mut self) -> Task<Message> {
@@ -118,7 +109,8 @@ impl App {
 
     pub(super) fn source_message(&mut self, message: pdf_view::Message) -> Task<Message> {
         match message {
-            pdf_view::Message::Insert => return self.insert_from_source(),
+            pdf_view::Message::Insert => return self.insert_from_source(Reader::Project),
+            pdf_view::Message::Show(spot) => return self.move_reader(Reader::Project, spot),
             pdf_view::Message::Recognize => return self.load_recognition(),
             pdf_view::Message::OpenAddress(address) => {
                 (self.opener.link)(&address);
@@ -132,10 +124,10 @@ impl App {
         }
     }
 
-    pub(super) fn insert_from_source(&mut self) -> Task<Message> {
-        let found = match &self.beside.source {
-            Some(source) => source.insertion(),
-            None => self.library.as_ref().and_then(LibraryView::insertion),
+    pub(super) fn insert_from_source(&mut self, reader: Reader) -> Task<Message> {
+        let found = match reader {
+            Reader::Project => self.beside.source.as_ref().and_then(PdfView::insertion),
+            Reader::Library => self.library.as_ref().and_then(LibraryView::insertion),
         };
         let Some(found) = found else {
             return self.tell("reader-no-text");
@@ -164,18 +156,31 @@ impl App {
         words.push_str(&found.text);
         self.show_workspace(Workspace::Write);
         let inserted = self.edit(Action::Insert(words));
-        let next = match (&mut self.beside.source, &mut self.library) {
-            _ if !found.is_page => Task::none(),
-            (Some(source), _) => source.show_next_page().map(Message::Source),
-            (None, Some(library)) => library.show_next_page().map(Message::Library),
-            (None, None) => Task::none(),
+        let next = if found.is_page {
+            self.show_next_page(reader)
+        } else {
+            Task::none()
         };
         Task::batch([inserted, next, self.request_compile()])
+    }
+
+    fn show_next_page(&mut self, reader: Reader) -> Task<Message> {
+        let next = match reader {
+            Reader::Project => {
+                let source = self.beside.source.as_mut();
+                source.map(|source| source.show_next_page().map(Message::Source))
+            }
+            Reader::Library => {
+                let library = self.library.as_mut();
+                library.map(|library| library.show_next_page().map(Message::Library))
+            }
+        };
+        next.unwrap_or_else(Task::none)
     }
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use std::fs;
 
     use presswork_api::{Edition, Work};
@@ -211,7 +216,7 @@ mod tests {
         }
     }
 
-    fn reader(app: &mut App, message: pdf_view::Message) {
+    pub(in crate::app) fn reader(app: &mut App, message: pdf_view::Message) {
         let mut waiting = vec![Message::Library(library_view::Message::Reader(
             EDITION, message,
         ))];
@@ -220,7 +225,7 @@ mod tests {
         }
     }
 
-    fn opened(text: &str) -> (App, tempfile::TempDir) {
+    pub(in crate::app) fn opened(text: &str) -> (App, tempfile::TempDir) {
         let folder = tempfile::tempdir().unwrap();
         fs::write(
             folder.path().join("presswork.toml"),
@@ -251,7 +256,7 @@ mod tests {
         (app, folder)
     }
 
-    fn with_pages(app: &mut App) {
+    pub(in crate::app) fn with_pages(app: &mut App) {
         let page = |lines: &[&str]| presswork_ocr::testing::lines(lines);
         let file = presswork_ocr::testing::pdf(&[
             page(&["Good books cost $5 and", "start with good paper."]),
@@ -261,7 +266,7 @@ mod tests {
         reader(app, pdf_view::Message::Opened(Ok(reading)));
     }
 
-    fn text(app: &App) -> String {
+    pub(in crate::app) fn text(app: &App) -> String {
         app.editor.document().buffer().to_string()
     }
 
@@ -270,7 +275,7 @@ mod tests {
         let (mut app, _folder) = opened("");
         assert!(app.has_source());
 
-        reader(&mut app, pdf_view::Message::Beside);
+        reader(&mut app, pdf_view::Message::Show(Spot::Beside));
 
         assert_eq!((app.workspace, app.pane), (Workspace::Write, Pane::Source));
         assert_eq!(app.preview_title(), "Field Notes");
@@ -394,7 +399,7 @@ mod tests {
         app.beside.source = Some(PdfView::local("scan.pdf".to_owned()));
         assert_eq!(app.source_title(), Some("scan.pdf"));
 
-        reader(&mut app, pdf_view::Message::Beside);
+        reader(&mut app, pdf_view::Message::Show(Spot::Beside));
 
         assert_eq!(app.source_title(), Some("Field Notes"));
     }

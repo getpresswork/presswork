@@ -215,6 +215,18 @@ In this pane, **Cite the page** and **Cite the quotation** work as in the reader
 
 The text of a scanned page can have mistakes. Compare it with the page next to it.
 
+### Read a source in its own window
+
+Click **Open in its own window** at the top right of the reader, for example to put a source on a second screen. This button is also in the pane next to the text.
+
+![A source with its notes in its own window](../images/source-window.png)
+
+The other window stays free for your work. The pane next to the text can show the preview again, and the **Research** workspace shows the list of the works. If you read a different work, it opens in the same window.
+
+All commands of the reader work in this window. **Cite** and **Insert** put the text at the cursor of your document.
+
+Close the window to move the source back to its place, or click **Show next to the text**.
+
 ### Go through a file
 
 - If the file has a table of contents, the button **Contents of the file** shows it at the left. Click a chapter to go to it.

@@ -29,7 +29,7 @@ pub(crate) use crate::library_forms::{PickedFile, Target};
 use crate::library_keys::{Key, keys};
 use crate::library_list::{self, LIST, Sort, WorkList, clipped, hint, icon_button, readable};
 use crate::newest::Newest;
-use crate::pdf_view::{self, Insertion, PdfView};
+use crate::pdf_view::{self, Insertion, PdfView, Spot};
 use crate::proofreading::Revisions;
 use crate::quotation_view::{self, Quotations};
 use crate::quote_marks::{self, QuoteMarks};
@@ -811,13 +811,21 @@ impl LibraryView {
             .map(move |message| Message::Reader(edition, message))
     }
 
-    pub(crate) fn view_beside<'a>(
+    pub(crate) fn keep_place(&mut self) {
+        if let Some(reader) = &mut self.reader {
+            reader.keep_place();
+        }
+    }
+
+    /// The pages of the open file, outside of the list of the works.
+    pub(crate) fn view_pages<'a>(
         &'a self,
+        spot: Spot,
         localizer: &'a Localizer,
     ) -> Option<Element<'a, Message>> {
         let reader = self.reader.as_ref()?;
         let edition = reader.edition();
-        let pages = reader.view_beside(localizer);
+        let pages = reader.view_at(spot, localizer);
         Some(pages.map(move |message| Message::Reader(edition, message)))
     }
 
@@ -1190,6 +1198,11 @@ impl LibraryView {
                 .view(localizer)
                 .map(move |message| Message::Reader(edition, message));
         }
+        self.view_works(localizer)
+    }
+
+    /// The list of the works, also while a file is open in its own window.
+    pub(crate) fn view_works<'a>(&'a self, localizer: &'a Localizer) -> Element<'a, Message> {
         let narrow = Rc::new(Cell::new(false));
         let seen = Rc::clone(&narrow);
         let panels = responsive(move |size| {

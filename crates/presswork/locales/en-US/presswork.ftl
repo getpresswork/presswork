@@ -709,6 +709,7 @@ notes-more-replies = { $count ->
    *[other] { $count } earlier replies
 }
 reader-beside = Show next to the text
+reader-detach = Open in its own window
 reader-insert = Insert the text
 reader-insert-page = Insert the page
 reader-no-text = This page has no text to insert.

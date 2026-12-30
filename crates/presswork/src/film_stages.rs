@@ -20,7 +20,7 @@ use crate::film_colleague::{COLLEAGUE_NAME, Colleague};
 use crate::library_view::Message as LibraryMessage;
 use crate::live_session::Event as LiveEvent;
 use crate::menu;
-use crate::pdf_view::Message as ReaderMessage;
+use crate::pdf_view::{Message as ReaderMessage, Spot};
 use crate::screens::select;
 use crate::server_dialog::{Connection, Listed, Message as ServerMessage, Shelf};
 use crate::unsaved;
@@ -311,7 +311,7 @@ pub(crate) fn source_page() -> PageText {
 pub(crate) fn source_messages() -> [Message; 2] {
     [
         ReaderMessage::Opened(Ok(PdfReader::open(source_file()).unwrap())),
-        ReaderMessage::Beside,
+        ReaderMessage::Show(Spot::Beside),
     ]
     .map(|message| Message::Library(LibraryMessage::Reader(EDITION, message)))
 }
