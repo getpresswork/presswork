@@ -6245,6 +6245,7 @@ dependencies = [
  "presswork-api",
  "presswork-client",
  "presswork-domain",
+ "presswork-i18n",
  "presswork-language",
  "presswork-library",
  "presswork-ocr",

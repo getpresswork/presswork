@@ -3,13 +3,14 @@ use std::time::Instant;
 use axum::body::Bytes;
 use axum::extract::rejection::FormRejection;
 use axum::extract::{DefaultBodyLimit, Form, Path, State};
-use axum::http::{StatusCode, header};
+use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use presswork_api::live::{PROOF_LIST_PROTOCOL, PROOF_PROTOCOL, ServerMessage};
 use presswork_api::{ApiError, CreatedProof, NewProof, Proof, ProofComment};
 use presswork_domain::Action;
+use presswork_i18n::Region;
 use serde::Deserialize;
 use uuid::Uuid;
 
@@ -268,9 +269,17 @@ fn refused(error: &ProofError) -> Response {
     html(status, proof_page::notice(title, text))
 }
 
-async fn read_proof(State(state): State<AppState>, Path(token): Path<String>) -> Response {
+async fn read_proof(
+    State(state): State<AppState>,
+    Path(token): Path<String>,
+    headers: HeaderMap,
+) -> Response {
+    let region = headers
+        .get(header::ACCEPT_LANGUAGE)
+        .and_then(|languages| languages.to_str().ok())
+        .and_then(Region::of_header);
     match proofs::shared(&state.database, &token).await {
-        Ok(proof) => html(StatusCode::OK, proof_page::proof(&proof, &token)),
+        Ok(proof) => html(StatusCode::OK, proof_page::proof(&proof, &token, region)),
         Err(error) => refused(&error),
     }
 }

@@ -1,7 +1,10 @@
 use std::fmt::Write as _;
 
 use jiff::Timestamp;
+use jiff::civil::Date;
+use jiff::tz::TimeZone;
 use presswork_api::ProofComment;
+use presswork_i18n::{Language, Localizer, Region, Texts, dates};
 
 use crate::proofs::{SharedPage, SharedProof};
 
@@ -23,8 +26,18 @@ fn escape(text: &str) -> String {
     escaped
 }
 
-fn day(time: Timestamp) -> String {
-    time.strftime("%-d %B %Y").to_string()
+/// The page is in English, and its dates have the form of the country.
+fn formats(region: Option<Region>) -> Localizer {
+    let texts = Texts {
+        english: "",
+        spanish: "",
+    };
+    Localizer::new(Language::English, texts).in_region(region)
+}
+
+fn day(formats: &Localizer, time: Timestamp) -> String {
+    let date = time.to_zoned_datetime(TimeZone::UTC).date();
+    dates::day(formats, date, Date::MIN)
 }
 
 fn counted(count: usize, one: &str, more: &str) -> String {
@@ -51,14 +64,15 @@ pub(crate) fn notice(title: &str, text: &str) -> String {
     document(title, &body)
 }
 
-pub(crate) fn proof(proof: &SharedProof, token: &str) -> String {
+pub(crate) fn proof(proof: &SharedProof, token: &str, region: Option<Region>) -> String {
+    let formats = formats(region);
     let title = escape(&proof.title);
     let pages = counted(proof.pages.len(), "page", "pages");
     let mut body = format!(
         "<header>\n<h1>{title}</h1>\n<p>{pages}. This link works until {}.</p>\n\
          <p>To comment on a place, select it on the page. Each person with this link can read \
          the comments.</p>\n</header>\n<main>\n",
-        day(proof.expires_at)
+        day(&formats, proof.expires_at)
     );
     for page in &proof.pages {
         let comments: Vec<&ProofComment> = proof
@@ -66,13 +80,19 @@ pub(crate) fn proof(proof: &SharedProof, token: &str) -> String {
             .iter()
             .filter(|comment| comment.page == page.number)
             .collect();
-        push_page(&mut body, page, &comments, token);
+        push_page(&mut body, page, &comments, token, &formats);
     }
     body.push_str("</main>\n");
     document(&proof.title, &body)
 }
 
-fn push_page(body: &mut String, page: &SharedPage, comments: &[&ProofComment], token: &str) {
+fn push_page(
+    body: &mut String,
+    page: &SharedPage,
+    comments: &[&ProofComment],
+    token: &str,
+    formats: &Localizer,
+) {
     let number = page.number;
     let token = escape(token);
     let _ = write!(
@@ -98,7 +118,7 @@ fn push_page(body: &mut String, page: &SharedPage, comments: &[&ProofComment], t
         "<span class=\"place\" aria-hidden=\"true\" hidden></span>\n</div>\n<aside>\n\
          <h2 id=\"title-{number}\">Page {number}</h2>\n"
     );
-    push_comments(body, comments);
+    push_comments(body, comments, formats);
     let _ = write!(
         body,
         "<form method=\"post\" action=\"/proofs/{token}/comments\">\n\
@@ -122,7 +142,7 @@ fn push_page(body: &mut String, page: &SharedPage, comments: &[&ProofComment], t
     body.push_str("</aside>\n</section>\n");
 }
 
-fn push_comments(body: &mut String, comments: &[&ProofComment]) {
+fn push_comments(body: &mut String, comments: &[&ProofComment], formats: &Localizer) {
     if comments.is_empty() {
         body.push_str("<p class=\"muted\">No comments.</p>\n");
         return;
@@ -136,7 +156,7 @@ fn push_comments(body: &mut String, comments: &[&ProofComment]) {
             comment.id,
             index + 1,
             escape(&comment.author_name),
-            day(comment.created_at),
+            day(formats, comment.created_at),
             escape(&comment.text)
         );
     }
@@ -180,10 +200,10 @@ mod tests {
 
     #[test]
     fn the_page_shows_the_pages_and_the_comments_at_their_places() {
-        let html = proof(&shared(), "pwp_abc");
+        let html = proof(&shared(), "pwp_abc", None);
 
         assert!(html.contains("<title>Field Notes &amp; more</title>"));
-        assert!(html.contains("2 pages. This link works until 20 January 2027."));
+        assert!(html.contains("2 pages. This link works until January 20, 2027."));
         assert!(html.contains("src=\"/proofs/pwp_abc/pages/2\" width=\"420\" height=\"595\""));
         assert!(html.contains("data-x=\"0.2500\" data-y=\"0.5000\""));
         assert_eq!(html.matches("class=\"mark\"").count(), 1);
@@ -192,8 +212,16 @@ mod tests {
     }
 
     #[test]
+    fn a_date_has_the_form_of_the_country_of_the_reader() {
+        let html = proof(&shared(), "pwp_abc", Region::of_tag("en-GB"));
+
+        assert!(html.contains("until 20 January 2027."));
+        assert!(html.contains("<span class=\"muted\">21 December 2026</span>"));
+    }
+
+    #[test]
     fn text_from_people_cannot_add_markup() {
-        let html = proof(&shared(), "\"><script>");
+        let html = proof(&shared(), "\"><script>", None);
 
         assert_eq!(html.matches("<script").count(), 1);
         assert!(html.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
