@@ -69,7 +69,7 @@ landlock = "0.4.8"
 lettre = { version = "0.11.25", default-features = false, features = ["builder", "hostname", "pool", "ring", "rustls-native-certs", "smtp-transport", "tokio1-rustls"] }
 libc = "0.2.191"
 loro = { version = "1.18.0", default-features = false }
-lzma-rust2 = { version = "0.26.0", default-features = false, features = ["std", "xz"] }
+lzma-rust2 = { version = "0.27.0", default-features = false, features = ["std", "xz"] }
 lucide-icons = { version = "1.73.0", default-features = false }
 mimalloc = { version = "0.1.52", default-features = false, features = ["no_thp"] }
 moxcms = { version = "0.8.1", default-features = false }
