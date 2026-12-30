@@ -65,7 +65,7 @@ use crate::{
     notifications, references, revisions, server_admin, sessions, task_comments, tickets,
     two_factor, work,
 };
-use crate::{checklists, permissions, task_templates};
+use crate::{book_status, checklists, permissions, task_templates};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const MAX_READ: usize = 200;
@@ -134,6 +134,7 @@ const MAX_READ: usize = 200;
         annotations::add_reply,
         annotations::delete_reply,
         quotations::check_quotations,
+        book_status::list_book_status,
         checklists::add_checklist_item,
         checklists::change_checklist_item,
         checklists::delete_checklist_item,
@@ -445,6 +446,7 @@ fn chat_routes() -> Router<AppState> {
 
 fn library_routes() -> Router<AppState> {
     Router::new()
+        .merge(book_status::routes())
         .merge(checklists::routes())
         .merge(task_templates::routes())
         .merge(permissions::routes())

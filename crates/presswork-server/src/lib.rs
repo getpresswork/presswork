@@ -4,6 +4,7 @@ pub mod admin;
 mod annotations;
 pub mod audit;
 pub mod backup;
+mod book_status;
 pub mod chat;
 mod chat_files;
 mod checklists;

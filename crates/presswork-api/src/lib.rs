@@ -64,7 +64,7 @@ pub use ticket::{
     TicketState,
 };
 pub use work::{
-    AssignedTask, ChecklistItem, ChecklistItemChange, Membership, NewChecklistItem, NewProject,
-    NewTask, Patch, Project, ProjectChange, ProjectStage, Stage, StageChange, Task, TaskChange,
-    TaskState,
+    AssignedTask, BookStatus, ChecklistItem, ChecklistItemChange, Membership, NewChecklistItem,
+    NewProject, NewTask, NextTask, Patch, Project, ProjectChange, ProjectStage, Stage, StageChange,
+    Task, TaskChange, TaskState,
 };

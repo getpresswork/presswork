@@ -112,6 +112,34 @@ pub struct ProjectStage {
     pub updated_at: Timestamp,
 }
 
+/// How a book stands: its stage, its tasks and tickets, and its last change.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct BookStatus {
+    pub project_id: Uuid,
+    pub stage: Stage,
+    /// The date when the stage must be complete.
+    #[schema(value_type = Option<String>, format = Date)]
+    pub stage_due_date: Option<Date>,
+    pub tasks: i64,
+    pub tasks_done: i64,
+    /// The open tasks with a due date before today.
+    pub tasks_late: i64,
+    /// The open task with the earliest due date.
+    pub next_task: Option<NextTask>,
+    pub open_tickets: i64,
+    #[schema(value_type = Option<String>, format = DateTime)]
+    pub changed_at: Option<Timestamp>,
+    pub changed_by: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct NextTask {
+    pub id: Uuid,
+    pub title: String,
+    #[schema(value_type = String, format = Date)]
+    pub due_date: Date,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct StageChange {
     pub stage: Stage,

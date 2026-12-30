@@ -1,12 +1,13 @@
 use std::time::Duration;
 
 use jiff::Timestamp;
+use jiff::civil::Date;
 use presswork_api::{
     AcceptInvite, AssignedTask, AssignedTicket, AuditEvent, ChecklistItemChange, Comment, Joined,
     NewChecklistItem, NewPassword, NewTaskTemplate, NewTasks, ResetRequest, Session, TaskTemplate,
 };
 use presswork_api::{AccessToken, CreatedAccessToken, NewAccessToken, PasswordChange};
-use presswork_api::{Annotation, AnnotationChange, NewAnnotation};
+use presswork_api::{Annotation, AnnotationChange, BookStatus, NewAnnotation};
 use presswork_api::{
     ApiError, Document, EditStep, EditText, Edition, Membership, NewComment, NewDocument,
     NewEdition, NewProject, NewRevision, NewTask, NewTicket, NewWork, PageMap, PageRange, Project,
@@ -645,6 +646,16 @@ impl Api {
     pub async fn tasks(&self, token: &str, project: Uuid) -> Result<Vec<Task>, ClientError> {
         let path = format!("/api/v1/projects/{project}/tasks");
         answer(self.http.get(self.url(&path)).bearer_auth(token)).await
+    }
+
+    /// How each book of the user stands on this day.
+    pub async fn book_status(
+        &self,
+        token: &str,
+        today: Date,
+    ) -> Result<Vec<BookStatus>, ClientError> {
+        let address = self.url(&format!("/api/v1/book-status?today={today}"));
+        answer(self.http.get(address).bearer_auth(token)).await
     }
 
     pub async fn assigned_tasks(&self, token: &str) -> Result<Vec<AssignedTask>, ClientError> {
@@ -1375,7 +1386,7 @@ mod tests {
 
     use axum::body::Bytes;
     use axum::extract::{Path, Query};
-    use axum::http::{HeaderMap, StatusCode};
+    use axum::http::{HeaderMap, StatusCode, Uri};
     use axum::routing::{get, patch, post, put};
     use axum::{Json, Router};
     use jiff::Timestamp;
@@ -1975,6 +1986,39 @@ mod tests {
         assert_eq!(tasks.len(), 1);
         assert_eq!(tasks[0].title, "Proof the cover");
         assert_eq!(tasks[0].project_id, NOTES);
+    }
+
+    #[tokio::test]
+    async fn the_status_of_the_books_is_for_the_day_of_the_user() {
+        let press = Router::new().route(
+            "/api/v1/book-status",
+            get(async |headers: HeaderMap, uri: Uri| {
+                if !signed_in(&headers) || uri.query() != Some("today=2026-12-30") {
+                    return Err(refused());
+                }
+                Ok(Json([BookStatus {
+                    project_id: NOTES,
+                    stage: Stage::Proofs,
+                    stage_due_date: None,
+                    tasks: 4,
+                    tasks_done: 1,
+                    tasks_late: 1,
+                    next_task: None,
+                    open_tickets: 2,
+                    changed_at: None,
+                    changed_by: None,
+                }]))
+            }),
+        );
+        let api = Api::new(&serve(press).await).unwrap();
+
+        let books = api
+            .book_status("pws_ann", jiff::civil::date(2026, 12, 30))
+            .await
+            .unwrap();
+
+        assert_eq!(books.len(), 1);
+        assert_eq!((books[0].project_id, books[0].tasks), (NOTES, 4));
     }
 
     #[tokio::test]
