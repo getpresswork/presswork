@@ -1184,7 +1184,7 @@ docs-category-png = PNG
 docs-category-bundle = Bundle
 
 menu-focus = Modo sin distracciones
-focus-leave = Presione F11 para salir del modo sin distracciones.
+focus-leave = Presione { $shortcut } para salir del modo sin distracciones.
 menu-rename-label = Cambiar nombre de etiqueta…
 menu-format = Dar formato al archivo
 menu-lock-pages = Bloquear páginas…
