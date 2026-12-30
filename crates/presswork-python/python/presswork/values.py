@@ -71,6 +71,14 @@ DEFAULT = cast("Never", _MISSING)
 """The argument is not in the call, so Typst uses its own default."""
 
 
+NEAR = 0.05
+"""The largest difference in points between two equal measurements."""
+
+
+def _points(length: float | Length) -> float:
+    return length.measured() if isinstance(length, Length) else length
+
+
 def _number(value: float) -> str:
     text = f"{value:.{_DIGITS}f}".rstrip("0").rstrip(".")
     return "0" if text == "-0" else text
@@ -96,11 +104,58 @@ class Auto:
 @final
 @dataclass(frozen=True)
 class Length:
-    """A length. `pt`, `mm`, `cm`, `inch`, and `em` make one."""
+    """A length. `pt`, `mm`, `cm`, `inch`, and `em` make one.
+
+    A test can compare a measurement with it, for example `line.left > cm(3)`. Measurements
+    that differ by less than 0.05 points are equal.
+    """
 
     points: float = 0
     ems: float = 0
     _source: str | None = field(default=None, repr=False, compare=False)
+
+    @override
+    def __eq__(self, other: object) -> bool:
+        if isinstance(other, Length):
+            return (self.points, self.ems) == (other.points, other.ems)
+        if isinstance(other, float | int):
+            return abs(self.measured() - other) <= NEAR
+        return NotImplemented
+
+    @override
+    def __hash__(self) -> int:
+        return hash((self.points, self.ems))
+
+    def __lt__(self, other: float | Length) -> bool:
+        """Compare with a measurement in points, or with a length."""
+        return self.measured() < _points(other) - NEAR
+
+    def __le__(self, other: float | Length) -> bool:
+        """Compare with a measurement in points, or with a length."""
+        return self.measured() <= _points(other) + NEAR
+
+    def __gt__(self, other: float | Length) -> bool:
+        """Compare with a measurement in points, or with a length."""
+        return self.measured() > _points(other) + NEAR
+
+    def __ge__(self, other: float | Length) -> bool:
+        """Compare with a measurement in points, or with a length."""
+        return self.measured() >= _points(other) - NEAR
+
+    def __radd__(self, measurement: float) -> float:
+        """Add the length to a measurement in points."""
+        return measurement + self.measured()
+
+    def __rsub__(self, measurement: float) -> float:
+        """Subtract the length from a measurement in points."""
+        return measurement - self.measured()
+
+    def measured(self) -> float:
+        """Give the length in points, as the pages have it."""
+        if self.ems:
+            message = f"{self} depends on the type size. Multiply line.size by the number."
+            raise TypeError(message)
+        return self.points
 
     @override
     def __str__(self) -> str:

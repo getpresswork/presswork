@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -24,13 +24,18 @@ use presswork_git::testing::TestRepository;
 use presswork_i18n::Language;
 use presswork_language::{Dictionaries, Dictionary};
 use presswork_preview::Action as PreviewAction;
-use presswork_python::{Event, Outcome, Test};
+use presswork_project::TypesetSettings;
+use presswork_python::{
+    Event, Finding, LineValue, Mark, Measured, MeasuredPage, Outcome, Relation, Test, Unit, Value,
+};
 use presswork_sync::TextDocument;
 use presswork_text::{ChangeSet, Edit, Position, Suggestion, SuggestionKind};
 use presswork_toolchain::{
     Digest, PackageIndex, PackageInfo, Platform, Release, ReleaseFile, Version,
 };
-use presswork_typst::{CoverField, PageLayout, QuotedText, SourceRange};
+use presswork_typst::{
+    CoverField, LayoutLine, PageLayout, QuotedText, SourceRange, Typesetter, World,
+};
 use uuid::Uuid;
 
 use crate::admin_panel::{Message as AdminMessage, Section, Team};
@@ -40,6 +45,7 @@ use crate::chat_panel::Message as ChatPanelMessage;
 use crate::cover_dialog::Message as CoverMessage;
 use crate::design_dialog::Message as DesignMessage;
 use crate::docs_view::Message as DocsMessage;
+use crate::file_panel::Message as FileMessage;
 use crate::find_bar::Message as FindMessage;
 use crate::git_packages::GitMessage;
 use crate::history_view::Message as HistoryMessage;
@@ -73,7 +79,7 @@ use crate::task_list::{
 };
 use crate::task_plan::Ready;
 use crate::team_packages::Organization;
-use crate::test_panel::{Step, Wish};
+use crate::test_panel::{Message as TestMessage, Step, Wish};
 use crate::ticket_panel::Message as TicketMessage;
 use crate::toolchain_panel::Message as ToolchainMessage;
 use crate::typeset_view::Message as TypesetMessage;
@@ -365,69 +371,188 @@ fn render_screens() {
     render_home();
 }
 
+/// The tests in the pictures. Each value at the end of a line is a value of the sample book.
+const TEST_FILE: &str = "tests/test_book.py";
+const PAGE_TESTS: &str = r#""""The pages of the book."""
+
+from presswork import Layout
+from presswork.typst import cm, mm
+
+
+def test_the_title_is_high(book: Layout):
+    title = book.line("Field Notes")
+    assert title.top < cm(3)
+
+
+def test_the_margin_is_empty(book: Layout):
+    right = book.pages[0].area.right
+    for line in book.lines:
+        assert line.right < right + mm(1)
+
+
+def test_the_text_has_an_indent(book: Layout):
+    first = book.line("Good books")
+    assert first.left > mm(20)
+"#;
+
 fn render_python_tests() {
     let manifest = "[project]\nname = \"Field Notes\"\n[tests]\nbefore-export = true\n";
     let book = folder(&[("presswork.toml", manifest), ("main.typ", BOOK)]);
+    std::fs::create_dir(book.path().join("tests")).unwrap();
     let mut app = sample_app(None);
     open_folder(&mut app, book.path());
     app.compile_now();
     send(&mut app, Message::MenuItem(menu::Item::Tests));
     render(&mut app, "python-tests-setup");
 
+    std::fs::write(book.path().join(TEST_FILE), PAGE_TESTS).unwrap();
+    send(
+        &mut app,
+        Message::Files(FileMessage::Open(TEST_FILE.into())),
+    );
     app.test_panel().set_ready(true);
+    send(&mut app, Message::Tests(TestMessage::Examples));
+    render(&mut app, "python-tests-examples");
+    send(&mut app, Message::Tests(TestMessage::Examples));
     let run = app.test_panel().start(&Wish::All);
     render(&mut app, "python-tests-waiting");
-    let id = |name: &str| format!("tests/test_book.py::test_{name}");
-    let names = [
-        "typst_has_no_warnings",
-        "all_pages_have_the_same_size",
-        "the_headings_stay_on_their_pages",
-    ];
-    let tests = names.map(|name| Test {
-        id: id(name),
-        file: "tests/test_book.py".into(),
-        line: 4,
-    });
-    let localizer = crate::i18n::Localizer::english();
-    let collected = Event::Collected {
-        tests: tests.to_vec(),
+    let step = |app: &mut App, event: Event| {
+        send(
+            app,
+            Message::Tests(TestMessage::Step(run, Step::Event(event))),
+        );
     };
-    app.test_panel()
-        .step(run, Step::Event(collected), &localizer);
-    for name in names {
-        let differs = name.contains("headings");
-        let started = Event::Started { id: id(name) };
-        app.test_panel().step(run, Step::Event(started), &localizer);
-        if differs {
+    let id = |name: &str| format!("{TEST_FILE}::test_{name}");
+    let places = [
+        ("the_title_is_high", 7),
+        ("the_margin_is_empty", 12),
+        ("the_text_has_an_indent", 18),
+    ];
+    let tests = places.map(|(name, line)| Test {
+        id: id(name),
+        file: TEST_FILE.into(),
+        line,
+    });
+    let tests = tests.to_vec();
+    step(&mut app, Event::Collected { tests });
+    for (event, (name, _)) in measured_pages(book.path(), id).into_iter().zip(places) {
+        step(&mut app, Event::Started { id: id(name) });
+        if name.contains("indent") {
             render(&mut app, "python-tests-running");
         }
-        app.test_panel().step(
-            run,
-            Step::Event(Event::Finished {
-                id: id(name),
-                outcome: if differs {
-                    Outcome::Failed
-                } else {
-                    Outcome::Passed
-                },
-                seconds: 0.2,
-                message: if differs {
-                    "These measurements changed:\nheadings, Paper: 47 -> 49\nheadings, Presses: 70 -> 72"
-                        .to_owned()
-                } else {
-                    String::new()
-                },
-                line: differs.then_some(28),
-                differs,
-            }),
-            &localizer,
-        );
+        step(&mut app, event);
     }
-    app.test_panel().step(run, Step::Ended(Ok(())), &localizer);
+    let ended = Message::Tests(TestMessage::Step(run, Step::Ended(Ok(()))));
+    send(&mut app, ended);
     render(&mut app, "python-tests");
+    send(&mut app, Message::Tests(TestMessage::ShowPage(2)));
+    render(&mut app, "python-tests-page");
+    send(&mut app, Message::Tests(TestMessage::ClosePage));
 
     app.test_panel().ask(Wish::All);
     render(&mut app, "python-tests-question");
+}
+
+/// The results of the tests in the pictures, measured on the pages of the sample book.
+fn measured_pages(root: &Path, id: impl Fn(&str) -> String) -> [Event; 3] {
+    const MM: f64 = 72.0 / 25.4;
+    let world = World::open(
+        crate::compiler::fonts(),
+        None,
+        root.to_path_buf(),
+        Path::new("main.typ"),
+    );
+    let mut typesetter = Typesetter::new(world);
+    let main = Path::new("main.typ");
+    let typeset = typesetter
+        .typeset(main, BOOK, &[], &TypesetSettings::default())
+        .unwrap();
+    let page = &typeset.layout.pages[0];
+    let line = |words: &str| {
+        let found = page.lines.iter().find(|line| line.text.contains(words));
+        found.unwrap()
+    };
+    let (title, first) = (line("Field Notes"), line("Good books"));
+    let left = |line: &LayoutLine| line.runs[0].x;
+    let right = |line: &LayoutLine| line.runs.last().map_or(0.0, |run| run.x + run.width);
+    let rights = || {
+        let pages = typeset.layout.pages.iter();
+        pages.flat_map(|page| page.lines.iter().map(right))
+    };
+    let number = |line: usize, least: f64, most: f64| LineValue {
+        line,
+        value: Measured::Number {
+            least: least / MM,
+            most: most / MM,
+            digits: 1,
+            unit: Some(Unit::Mm),
+        },
+    };
+    let on_page = |line: usize| LineValue {
+        line,
+        value: Measured::Page {
+            words: vec![page.label.clone()],
+        },
+    };
+    let top = title.baseline - title.ascent;
+    let passed = |name: &str, values: Vec<LineValue>| Event::Finished {
+        id: id(name),
+        outcome: Outcome::Passed,
+        seconds: 0.2,
+        message: String::new(),
+        line: None,
+        differs: false,
+        finding: None,
+        page: None,
+        values,
+    };
+    let finding = Finding {
+        measure: "left".to_owned(),
+        value: Value::Number(left(first) / MM),
+        source: "first.left".to_owned(),
+        unit: Some(Unit::Mm),
+        digits: 1,
+        words: Some("Good books start with good paper. The\u{2026}".to_owned()),
+        page: Some(page.label.clone()),
+        other: None,
+        relation: Some(Relation::More),
+        wanted: Some(Value::Number(20.0)),
+    };
+    #[expect(clippy::cast_possible_truncation, reason = "A page is small.")]
+    let short = |length: f64| length as f32;
+    let picture = MeasuredPage {
+        width: short(page.width),
+        height: short(page.height),
+        marks: vec![Mark {
+            left: short(left(first)),
+            top: short(first.baseline - first.ascent),
+            right: short(right(first)),
+            bottom: short(first.baseline + first.descent),
+        }],
+        picture: typesetter.picture(main, BOOK, &[], 0, usize::MAX).unwrap(),
+    };
+    [
+        passed("the_title_is_high", vec![on_page(8), number(9, top, top)]),
+        passed(
+            "the_margin_is_empty",
+            vec![number(
+                15,
+                rights().fold(f64::MAX, f64::min),
+                rights().fold(0.0, f64::max),
+            )],
+        ),
+        Event::Finished {
+            id: id("the_text_has_an_indent"),
+            outcome: Outcome::Failed,
+            seconds: 0.2,
+            message: "assert 51 > 57".to_owned(),
+            line: Some(20),
+            differs: false,
+            finding: Some(Box::new(finding)),
+            page: Some(Box::new(picture)),
+            values: vec![on_page(19), number(20, left(first), left(first))],
+        },
+    ]
 }
 
 fn render_index() {

@@ -4,8 +4,9 @@ import json
 import os
 import subprocess
 from typing import IO, TYPE_CHECKING, Self, cast
+from weakref import WeakKeyDictionary
 
-from presswork.layout import Layout, Message
+from presswork.layout import Layout, Message, Page
 from presswork.package import Package
 
 if TYPE_CHECKING:
@@ -38,6 +39,7 @@ class Engine:
         self._process: subprocess.Popen[str] = subprocess.Popen(
             command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, encoding="utf-8"
         )
+        self._requests: WeakKeyDictionary[Page, Request] = WeakKeyDictionary()
 
     @classmethod
     def from_environment(cls) -> Self:
@@ -64,7 +66,15 @@ class Engine:
         layout = Layout(self._ask(request))
         if check and layout.errors:
             raise TypstError(layout.errors)
+        self._requests.update(dict.fromkeys(layout.pages, request))
         return layout
+
+    def picture(self, page: Page) -> str | None:
+        """Draw a page of a document that this program typeset. It is a PNG file in base64."""
+        request = self._requests.get(page)
+        if request is None:
+            return None
+        return self._ask({**request, "picture": page.number}).get("picture")
 
     def package(self, root: str) -> Package:
         """Read the names of the package in this folder.

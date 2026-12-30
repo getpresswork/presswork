@@ -6,11 +6,12 @@ All lengths are in points. A place on a page starts at the top left corner.
 import re
 from collections import defaultdict
 from dataclasses import dataclass, field
+from difflib import get_close_matches
 from functools import cached_property, lru_cache
 from typing import TYPE_CHECKING, override
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Sequence
+    from collections.abc import Iterator, Mapping, Sequence
 
     from presswork.facts import (
         Answer,
@@ -66,9 +67,17 @@ def _has(text: str, words: str) -> bool:
     return _search(words).search(text) is not None
 
 
+def shortened(text: str) -> str:
+    """Give the start of a text, with complete words."""
+    if len(text) <= _SHOWN_LETTERS:
+        return text
+    start = text[:_SHOWN_LETTERS]
+    words = start.rpartition(" ")[0] or start[:-1]
+    return f"{words.rstrip(' .,;:')}…"
+
+
 def _short(text: str) -> str:
-    text = _plain(text)
-    return repr(text if len(text) <= _SHOWN_LETTERS else f"{text[: _SHOWN_LETTERS - 1]}…")
+    return repr(shortened(_plain(text)))
 
 
 @dataclass(frozen=True)
@@ -178,6 +187,18 @@ class Line:
     def top(self) -> float:
         """The top edge of the line."""
         return self.baseline - self.ascent
+
+    @property
+    def space_above(self) -> float | None:
+        """The space to the line before it. The first line of a page or a column has none."""
+        before = None
+        for line in self.page.body:
+            if line is self:
+                break
+            before = line
+        if before is None or before.baseline >= self.baseline:
+            return None
+        return self.top - before.bottom
 
     @property
     def bottom(self) -> float:
@@ -492,16 +513,19 @@ class Layout:
         """Read the answer of the Presswork program."""
         self.messages: list[Message] = [_message(message) for message in answer["messages"]]
         self.pages: list[Page] = [_page(page) for page in answer["pages"]]
-        self.labels: dict[str, Label] = {
-            label["name"]: Label(
-                name=label["name"],
-                page=self.pages[label["page"] - 1],
-                x=label["x"],
-                y=label["y"],
-                text=label["text"],
+        self.labels: Mapping[str, Label] = _Labels(
+            (
+                label["name"],
+                Label(
+                    name=label["name"],
+                    page=self.pages[label["page"] - 1],
+                    x=label["x"],
+                    y=label["y"],
+                    text=label["text"],
+                ),
             )
             for label in answer["labels"]
-        }
+        )
         self.problems: list[Problem] = [
             _problem(self.pages, problem) for problem in answer["problems"]
         ]
@@ -564,7 +588,20 @@ class Layout:
             NotFoundError: No line, or more than one line, has the words.
         """
         found = [line for line in self.lines_with(words) if part in {None, line.part}]
-        return _only(found, f"line with {words!r}", self._near(words))
+        if not found and any(words in paragraph for paragraph in self.paragraphs):
+            message = (
+                f"No line has all the words {_quoted(words)}, because they go across two lines. "
+                "Search for fewer words, or use paragraph()."
+            )
+            raise NotFoundError(message)
+        headings = [line for line in found if line.part == "heading"]
+        if part is None and len(found) > 1 and len(headings) == 1:
+            message = (
+                f"There is more than one line with {_quoted(words)}. "
+                'Write part="heading" to find only the heading.'
+            )
+            raise NotFoundError(message)
+        return _only(found, f"line with {_quoted(words)}", self._near(words))
 
     def lines_with(self, words: str) -> list[Line]:
         """Find all lines with these words."""
@@ -577,11 +614,23 @@ class Layout:
             NotFoundError: No paragraph, or more than one, has the words.
         """
         found = [paragraph for paragraph in self.paragraphs if words in paragraph]
-        return _only(found, f"paragraph with {words!r}", self._near(words))
+        return _only(found, f"paragraph with {_quoted(words)}", self._near(words))
 
     def _near(self, words: str) -> list[Line]:
         first = _plain(words).split(" ")[0]
         return [line for line in self.lines if first and first in line]
+
+
+class _Labels(dict[str, Label]):
+    """The labels of a document. A search for an unknown label names the nearest one."""
+
+    def __missing__(self, name: str) -> Label:
+        """Report that the document does not have this label."""
+        near = get_close_matches(name, self, n=1) or list(self)[:_SHOWN_ITEMS]
+        message = f"There is no label <{name}>."
+        if near:
+            message += f" The nearest are: {', '.join(f'<{label}>' for label in near)}"
+        raise NotFoundError(message)
 
 
 def _only[T](found: Sequence[T], what: str, near: Sequence[object]) -> T:
@@ -597,7 +646,23 @@ def _only[T](found: Sequence[T], what: str, near: Sequence[object]) -> T:
 
 
 def _list(items: Sequence[object]) -> str:
-    return ", ".join(repr(item) for item in items[:_SHOWN_ITEMS])
+    return ", ".join(_in_words(item) for item in items[:_SHOWN_ITEMS])
+
+
+def _in_words(item: object) -> str:
+    match item:
+        case Line(text=text, page=page):
+            return f"{_quoted(shortened(_plain(text)))} on page {page.label}"
+        case Paragraph(text=text, pages=pages):
+            return f"{_quoted(shortened(_plain(text)))} on page {pages[0].label}"
+        case Page(label=label):
+            return f"page {label}"
+        case _:
+            return repr(item)
+
+
+def _quoted(words: str) -> str:
+    return f"\u201c{words}\u201d"
 
 
 def _place(facts: PlaceFacts | None) -> Place | None:

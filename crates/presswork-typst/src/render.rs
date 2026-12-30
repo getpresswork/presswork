@@ -3,6 +3,10 @@ use typst::utils::{Scalar, hash128};
 use typst_layout::{Page, PagedDocument};
 use typst_render::RenderOptions;
 
+const PIXELS_FOR_A_POINT: f32 = 2.0;
+/// The most pixels at one side of a picture.
+const LONGER_SIDE: f32 = 2_400.0;
+
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Insets {
     pub left: f32,
@@ -71,6 +75,28 @@ pub fn render_page(
     })
 }
 
+/// A PNG file with a page. A very large page, or a page with photos, has fewer pixels. `None`
+/// if the file is always larger than `most_bytes`.
+pub(crate) fn page_picture(
+    document: &PagedDocument,
+    index: usize,
+    most_bytes: usize,
+) -> Option<Vec<u8>> {
+    let page = document.pages().get(index)?;
+    let longer = points(page.frame.width().max(page.frame.height()));
+    let sharp = (LONGER_SIDE / longer).min(PIXELS_FOR_A_POINT);
+    [sharp, sharp / 2.0, sharp / 4.0]
+        .into_iter()
+        .find_map(|pixel_per_pt| {
+            let options = RenderOptions {
+                pixel_per_pt: Scalar::new(f64::from(pixel_per_pt)),
+                render_bleed: false,
+            };
+            let file = typst_render::render(page, &options).encode_png().ok()?;
+            (file.len() <= most_bytes).then_some(file)
+        })
+}
+
 fn shown_bleed(page: &Page, bleed: bool) -> Insets {
     if bleed {
         insets(page.bleed)
@@ -123,6 +149,21 @@ mod tests {
         assert_eq!((image.width, image.height), (200, 100));
         assert_eq!(image.rgba.len(), 200 * 100 * 4);
         assert_eq!(&image.rgba[..4], &[255, 255, 255, 255]);
+    }
+
+    #[test]
+    fn a_picture_with_too_many_bytes_has_fewer_pixels() {
+        let document = document("#set page(width: 100pt, height: 50pt)\n#lorem(12)");
+        // The width is in the first block of a PNG file.
+        let width = |most_bytes: usize| {
+            let file = page_picture(&document, 0, most_bytes)?;
+            Some(u32::from_be_bytes(file[16..20].try_into().unwrap()))
+        };
+        let sharp = page_picture(&document, 0, usize::MAX).unwrap().len();
+
+        assert_eq!(width(sharp), Some(200));
+        assert_eq!(width(sharp - 1), Some(100));
+        assert_eq!(width(10), None);
     }
 
     #[test]

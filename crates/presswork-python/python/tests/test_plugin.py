@@ -24,11 +24,23 @@ for line in sys.stdin:
         package = {"spec": "@preview/ink:1.0.0", "items": [{"name": "letter", "params": []}]}
         print(json.dumps({"package": package}), flush=True)
         continue
+    if request.get("picture"):
+        print(json.dumps({"picture": "UE5H"}), flush=True)
+        print(line, file=open("requests.txt", "a"), end="")
+        continue
     place = {"file": "a.typ", "line": 2, "column": 2}
     error = {"severity": "error", "text": "unknown", "hints": [], "place": place}
     error |= {"source": "#error", "length": 5}
     messages = [error] if text == "#error" else []
     pages = {"messages": messages, "problems": [], "pages": [], "labels": []}
+    if text == "Ink":
+        run = {"text": text, "x": 72, "baseline": 90, "width": 20, "size": 10, "font": "Inter"}
+        run |= {"weight": 400, "style": "normal", "color": None}
+        ink = {"part": "text", "paragraph": None, "baseline": 90, "ascent": 8, "descent": 2}
+        ink |= {"text": text, "runs": [run], "setting": None, "source": None}
+        margin = {"left": 0, "top": 0, "right": 0, "bottom": 0}
+        page = {"number": 1, "label": "i", "width": 200, "height": 300, "margin": margin}
+        pages["pages"] = [page | {"lines": [ink], "spaces": [], "drawings": []}]
     print(json.dumps(pages), flush=True)
     print(line, file=open("requests.txt", "a"), end="")
 """
@@ -182,6 +194,63 @@ def test_the_application_gets_an_event_for_each_test(
     assert str(finished[1]["message"]).startswith("assert 1 == 2")
     assert finished[2]["message"] == "Skipped: later"
     assert [event["differs"] for event in finished] == [False, False, False]
+
+
+def test_a_false_assertion_about_a_page_has_words_and_a_picture(
+    project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PRESSWORK_TEST_EVENTS", "1")
+    _ = project.makepyfile(
+        """
+        from presswork import MM
+
+        def test_a(typeset):
+            line = typeset("Ink").line("Ink")
+            assert line.left > 30 * MM, "too far left"
+        """
+    )
+
+    result = run(project)
+
+    result.stdout.fnmatch_lines(["*What the test measured*", "*Ink* starts 25.4 mm from the left*"])
+    lines = result.stderr.lines
+    events = [cast("dict[str, object]", json.loads(line)) for line in lines if line.startswith("{")]
+    [finished] = [event for event in events if event["event"] == "finished"]
+    assert finished["finding"] == {
+        "measure": "left",
+        "value": 25.4,
+        "source": "line.left",
+        "words": "Ink",
+        "page": "i",
+        "relation": "more",
+        "wanted": 30.0,
+        "unit": "mm",
+        "digits": 1,
+    }
+    assert finished["page"] == {
+        "width": 200,
+        "height": 300,
+        "marks": [{"left": 72, "top": 82, "right": 92, "bottom": 92}],
+        "picture": "UE5H",
+    }
+    assert finished["values"] == [
+        {"line": 4, "kind": "page", "words": ["i"]},
+        {"line": 5, "kind": "number", "least": 25.4, "most": 25.4, "digits": 1, "unit": "mm"},
+    ]
+    assert requests(project)[-1]["picture"] == 1
+
+
+def test_an_error_of_the_package_has_no_name(
+    project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PRESSWORK_TEST_EVENTS", "1")
+    _ = project.makepyfile("def test_a(typeset):\n    typeset('Ink').line('Paper')\n")
+
+    lines = run(project).stderr.lines
+
+    events = [cast("dict[str, object]", json.loads(line)) for line in lines if line.startswith("{")]
+    [finished] = [event for event in events if event["event"] == "finished"]
+    assert str(finished["message"]).startswith("There is no line with “Paper”.")
 
 
 def test_the_application_knows_that_a_measurement_differs(

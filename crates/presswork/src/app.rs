@@ -139,6 +139,7 @@ use reader_window::Reader;
 mod annotations;
 mod book_board;
 mod book_index;
+mod book_words;
 mod chat;
 mod compiling;
 mod covers;
@@ -457,6 +458,8 @@ enum ListCommand {
     IgnoreCheck(SourceCheck),
     Accept(std::ops::Range<Position>),
     Reject(std::ops::Range<Position>),
+    /// Adds the text at a different place than the cursor.
+    Insert(usize, String),
 }
 
 #[derive(Debug, Clone)]
@@ -3673,7 +3676,7 @@ impl App {
     }
 
     fn request_corrections(&mut self) -> Task<Message> {
-        if self.suggestion_choices() {
+        if self.suggestion_choices() || self.show_file_correction() {
             return Task::none();
         }
         let revision = self.editor.revision();
@@ -3825,6 +3828,11 @@ impl App {
                 ListCommand::IgnoreCheck(check) => self.ignore_check(check),
                 ListCommand::Accept(range) => self.edit(presswork_editor::Action::Accept(range)),
                 ListCommand::Reject(range) => self.edit(presswork_editor::Action::Reject(range)),
+                ListCommand::Insert(place, text) => {
+                    let place = Position::new(place);
+                    let change = vec![(place..place, text)];
+                    self.edit(presswork_editor::Action::ReplaceAll(change))
+                }
             };
         }
         let edited = match list.apply(index, self.cursor()) {
@@ -3840,7 +3848,9 @@ impl App {
 
     fn request_completions(&mut self, explicit: bool) -> Task<Message> {
         if self.edits_python() {
-            return self.request_python_completions(explicit);
+            return self
+                .suggest_book_words(explicit)
+                .unwrap_or_else(|| self.request_python_completions(explicit));
         }
         if !self.edits_typst() {
             self.suggest_data(explicit);
@@ -7073,6 +7083,7 @@ impl App {
             .language(self.language())
             .autofocus(true)
             .marks(self.marks())
+            .line_notes(self.line_notes())
             .on_hover(Message::Hover)
             .tooltip(self.help.tooltip.as_ref())
             .on_complete(Message::Complete)
@@ -7211,15 +7222,22 @@ impl App {
     }
 
     fn right_pane(&self) -> Element<'_, Message> {
-        let header = container(tool_header::view(
-            &self.localizer,
-            PANE,
-            self.preview_title(),
-            Vec::new(),
-            Message::Pane(self.pane),
-        ))
-        .padding([gap::S, gap::M])
-        .width(Fill);
+        let measured = self
+            .beside
+            .tests
+            .page()
+            .filter(|_| self.pane == Pane::Preview);
+        let (title, close) = if measured.is_some() {
+            let close = Message::Tests(test_panel::Message::ClosePage);
+            (self.localizer.text("tests-page"), close)
+        } else {
+            (self.preview_title(), Message::Pane(self.pane))
+        };
+        let header = tool_header::view(&self.localizer, PANE, title, Vec::new(), close);
+        let header = container(header).padding([gap::S, gap::M]).width(Fill);
+        if let Some(measured) = measured {
+            return column![header, hairline(), measured.view()].into();
+        }
         let document = (self.pane == Pane::Preview)
             .then(|| self.document_area())
             .flatten();

@@ -7,8 +7,8 @@ use iced::alignment::Vertical;
 use iced::futures::Stream;
 use iced::task::Handle;
 use iced::widget::{Button, button, column, container, row, rule};
-use iced::{Element, Fill, padding};
-use presswork_python::{Event, Outcome, Runner, Test, TestError};
+use iced::{Element, Fill, Task, padding};
+use presswork_python::{Event, Example, MeasuredPage, Outcome, Runner, Test, TestError};
 use presswork_toolchain::{Client, Uv};
 use presswork_typst::Downloader;
 use presswork_ui::context_menu::context_menu;
@@ -20,7 +20,10 @@ use presswork_ui::widget::{checkbox, scrollable, small_button, text};
 use presswork_ui::{font_size, size, space as gap};
 
 use crate::files::display_path;
+use crate::finding;
 use crate::i18n::{FluentArgs, Localizer};
+use crate::line_values::LineValues;
+use crate::measured_page::MeasuredView;
 use crate::right_click;
 use crate::tool_header;
 use crate::toolchain_panel::percent;
@@ -32,7 +35,10 @@ pub(crate) const SANDBOX_ARGUMENT: &str = "--python-sandbox";
 pub(crate) const RUN: &str = "tests-run-button";
 const LIST: &str = "tests-list";
 const OUTPUT: &str = "tests-output-button";
+const ADD: &str = "tests-add-button";
 const WAITING_ROWS: usize = 4;
+/// The pictures of the pages stay in memory until the next run.
+const MOST_PAGES: usize = 100;
 /// How many steps can wait for the window before they come together.
 const MOST_STEPS: usize = 1_000;
 const MEGABYTE: u64 = 1_000_000;
@@ -40,7 +46,7 @@ const MEGABYTE: u64 = 1_000_000;
 const PYTHON_BYTES: u64 = 35 * MEGABYTE;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 33] = [
+pub(crate) const TEXT_IDS: [&str; 37] = [
     "tests-needs-project",
     "tests-wait",
     "tests-title",
@@ -74,6 +80,10 @@ pub(crate) const TEXT_IDS: [&str; 33] = [
     "tests-export-error",
     "tests-show",
     "tests-export-anyway",
+    "tests-page",
+    "tests-show-page",
+    "tests-add",
+    "tests-add-words",
 ];
 
 #[derive(Debug, Clone)]
@@ -90,6 +100,12 @@ pub(crate) enum Message {
     Save(usize),
     /// Shows what the tests printed, at the part about this test.
     ShowOutput(Option<usize>),
+    /// Shows the page that a test measured.
+    ShowPage(usize),
+    ClosePage,
+    /// Opens or closes the list of examples.
+    Examples,
+    Add(usize),
     Copy(usize),
     BeforeExport(bool),
     ExportAnyway,
@@ -232,8 +248,12 @@ enum Look {
 #[derive(Debug)]
 struct Failure {
     message: String,
-    /// The message in one line.
+    /// The message in one line, or the words about the measurement.
     reason: String,
+    /// What the author of the test wrote about the assertion.
+    note: Option<String>,
+    is_explained: bool,
+    page: Option<Box<MeasuredPage>>,
     line: Option<usize>,
     differs: bool,
 }
@@ -291,6 +311,11 @@ pub(crate) struct TestPanel {
     /// The number of runs before this project opened.
     earlier_runs: u64,
     rows: Vec<Row>,
+    page: Option<MeasuredView>,
+    /// What the lines of the test files measured.
+    pub(crate) values: LineValues,
+    /// The examples in the list, while it is open.
+    examples: Vec<Example>,
     has_result: bool,
     problem: Option<Problem>,
     /// The program for the sandbox and for the pages. Without a value, it is Presswork.
@@ -347,6 +372,38 @@ impl TestPanel {
         self.asks.take()
     }
 
+    /// Shows the page that this test measured. Gives the task that scrolls to the mark.
+    pub(crate) fn show_page<M: Send + 'static>(&mut self, index: usize) -> Option<Task<M>> {
+        let Look::Failed(failure) = &self.rows.get(index)?.look else {
+            return None;
+        };
+        let page = MeasuredView::new(failure.page.as_deref()?, failure.reason.clone());
+        let task = page.go_to_mark();
+        self.page = Some(page);
+        Some(task)
+    }
+
+    pub(crate) fn toggle_examples(&mut self, examples: Vec<Example>) {
+        self.examples = if self.examples.is_empty() {
+            examples
+        } else {
+            Vec::new()
+        };
+    }
+
+    /// Closes the list and gives the example that the author selected.
+    pub(crate) fn take_example(&mut self, index: usize) -> Option<Example> {
+        std::mem::take(&mut self.examples).into_iter().nth(index)
+    }
+
+    pub(crate) fn close_page(&mut self) {
+        self.page = None;
+    }
+
+    pub(crate) fn page(&self) -> Option<&MeasuredView> {
+        self.page.as_ref()
+    }
+
     pub(crate) fn is_running(&self) -> bool {
         self.running.is_some()
     }
@@ -355,6 +412,8 @@ impl TestPanel {
     pub(crate) fn start(&mut self, wish: &Wish) -> u64 {
         self.runs += 1;
         self.problem = None;
+        self.page = None;
+        self.examples.clear();
         self.asks = None;
         let one = match wish {
             Wish::Save(id) => Some(id),
@@ -450,16 +509,25 @@ impl TestPanel {
                 message,
                 line,
                 differs,
+                finding,
+                page,
+                values,
                 ..
             } => {
+                let pages = self.rows.iter().filter(|row| row.has_page()).count();
                 let Some(row) = self.rows.iter_mut().find(|row| row.id == id) else {
                     return;
                 };
+                self.values.add(&row.file, values);
                 row.look = match outcome {
                     Outcome::Passed => Look::Passed,
                     Outcome::Skipped => Look::Skipped,
                     Outcome::Failed => Look::failed(message, line, differs, localizer),
                 };
+                if let (Look::Failed(failure), Some(finding)) = (&mut row.look, finding) {
+                    failure.explain(finding::in_words(&finding, localizer));
+                    failure.page = page.filter(|_| pages < MOST_PAGES);
+                }
             }
         }
     }
@@ -557,15 +625,21 @@ impl TestPanel {
         let action = action.map(|(symbol, words, message)| {
             tool_header::action(symbol, localizer.text(words), message, RUN)
         });
+        let add = (has_tests && !self.is_running() && !self.is_asking()).then(|| {
+            let words = localizer.text("tests-add");
+            tool_header::action(Icon::Plus, words, Message::Examples, ADD)
+        });
         let header = tool_header::inset(tool_header::view(
             localizer,
             "tests",
             localizer.text("tests-title"),
-            output.into_iter().chain(action).collect(),
+            output.into_iter().chain(add).chain(action).collect(),
             Message::Toggle,
         ));
         let body = if let Some(question) = self.question(localizer) {
             tool_header::inset(question)
+        } else if !self.examples.is_empty() {
+            self.example_list(localizer)
         } else if has_tests {
             self.results(localizer)
         } else {
@@ -598,6 +672,24 @@ impl TestPanel {
         .height(Fill)
         .style(style::page)
         .into()
+    }
+
+    fn example_list<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
+        let words = text(localizer.text("tests-add-words"))
+            .size(font_size::SMALL)
+            .style(style::muted);
+        let rows = self.examples.iter().enumerate().map(|(index, example)| {
+            button(text(localizer.text(&example_id(example))))
+                .width(Fill)
+                .padding([gap::XS, gap::S])
+                .style(style::list_item(false))
+                .on_press(Message::Add(index))
+                .into()
+        });
+        let rows = scrollable(column(rows).spacing(gap::XXS)).height(Fill);
+        column![tool_header::inset(words), rows]
+            .spacing(gap::S)
+            .into()
     }
 
     fn results<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
@@ -727,11 +819,18 @@ impl TestPanel {
             "tests-output",
             Message::ShowOutput(Some(index)),
         );
-        let entries = move || vec![open.clone(), output.clone(), copy.clone()];
+        let page = failure.page.is_some().then(|| {
+            let show = Message::ShowPage(index);
+            right_click::entry(localizer, Icon::ScanSearch, "tests-show-page", show)
+        });
+        let entries = move || {
+            let first = std::iter::once(open.clone()).chain(page.clone());
+            first.chain([output.clone(), copy.clone()]).collect()
+        };
         let reason = (!failure.reason.is_empty()).then(|| {
             let start = gap::S + size::ICON_SMALL + gap::S;
             let padding = padding::vertical(gap::XXS).left(start).right(gap::S);
-            reason(&failure.reason, Some(index)).padding(padding)
+            failure.view(index).padding(padding)
         });
         let can_save = failure.differs && !self.is_running();
         let save = failure.differs.then(|| {
@@ -742,6 +841,46 @@ impl TestPanel {
         context_menu(column![entry].push(reason).push(save), &row.id, entries)
             .without_mark()
             .into()
+    }
+}
+
+/// The text of an example in the list.
+pub(crate) fn example_id(example: &Example) -> String {
+    let name = example.name.trim_start_matches("test_");
+    format!("test-example-{}", name.replace('_', "-"))
+}
+
+impl Failure {
+    fn explain(&mut self, words: String) {
+        // Pytest starts its own words with the assertion.
+        let first = self.message.lines().next().unwrap_or_default();
+        self.note = (!first.starts_with("assert ")).then(|| first.to_owned());
+        self.reason = words;
+        self.is_explained = true;
+    }
+
+    /// The words about a measurement are complete. A click shows the measured page, or the
+    /// output of the tests if there is no page.
+    fn view(&self, index: usize) -> Button<'_, Message> {
+        if !self.is_explained {
+            return reason(&self.reason, Some(index));
+        }
+        let note = self
+            .note
+            .as_deref()
+            .map(|note| line(note).size(font_size::SMALL));
+        let words = text(&self.reason)
+            .size(font_size::SMALL)
+            .style(style::muted);
+        let click = if self.page.is_some() {
+            Message::ShowPage(index)
+        } else {
+            Message::ShowOutput(Some(index))
+        };
+        button(column![].push(note).push(words).spacing(gap::XXS))
+            .width(Fill)
+            .style(style::list_item(false))
+            .on_press(click)
     }
 }
 
@@ -764,6 +903,10 @@ impl Row {
         }
     }
 
+    fn has_page(&self) -> bool {
+        matches!(&self.look, Look::Failed(failure) if failure.page.is_some())
+    }
+
     fn has_result(&self) -> bool {
         !matches!(self.look, Look::Waiting | Look::Running)
     }
@@ -773,6 +916,9 @@ impl Look {
     fn failed(message: String, line: Option<usize>, differs: bool, localizer: &Localizer) -> Self {
         Self::Failed(Failure {
             reason: in_one_line(&message, differs, localizer),
+            note: None,
+            is_explained: false,
+            page: None,
             message,
             line,
             differs,
@@ -889,6 +1035,7 @@ fn name(id: &str) -> String {
 mod tests {
     use iced_test::selector::id;
     use iced_test::simulator;
+    use presswork_python::{Finding, Mark, Relation, Unit, Value};
 
     use super::*;
     use crate::testing::{right_click, waits};
@@ -913,6 +1060,9 @@ mod tests {
             message: message.to_owned(),
             line: (!message.is_empty()).then_some(12),
             differs,
+            finding: None,
+            page: None,
+            values: Vec::new(),
         })
     }
 
@@ -935,6 +1085,71 @@ mod tests {
         );
         panel
     }
+
+    fn finding() -> Finding {
+        Finding {
+            measure: "left".to_owned(),
+            value: Value::Number(28.9),
+            source: "line.left".to_owned(),
+            unit: Some(Unit::Mm),
+            digits: 1,
+            words: Some("Black ink".to_owned()),
+            page: Some("12".to_owned()),
+            other: None,
+            relation: Some(Relation::More),
+            wanted: Some(Value::Number(60.0)),
+        }
+    }
+
+    fn measured_page() -> MeasuredPage {
+        MeasuredPage {
+            width: 420.0,
+            height: 595.0,
+            marks: vec![Mark {
+                left: 82.0,
+                top: 70.0,
+                right: 200.0,
+                bottom: 80.0,
+            }],
+            picture: Vec::new(),
+        }
+    }
+
+    /// A panel after a run with one test that measured a line at the wrong place.
+    fn explained(message: &str, page: Option<MeasuredPage>) -> TestPanel {
+        let mut panel = TestPanel::default();
+        panel.set_ready(true);
+        let run = panel.start(&Wish::All);
+        let tests = vec![test(PAGES, 4)];
+        step(&mut panel, run, Step::Event(Event::Collected { tests }));
+        let Step::Event(Event::Finished {
+            id,
+            outcome,
+            seconds,
+            line,
+            differs,
+            ..
+        }) = finished(PAGES, message, false)
+        else {
+            unreachable!()
+        };
+        let event = Event::Finished {
+            id,
+            outcome,
+            seconds,
+            message: message.to_owned(),
+            line,
+            differs,
+            finding: Some(Box::new(finding())),
+            page: page.map(Box::new),
+            values: Vec::new(),
+        };
+        step(&mut panel, run, Step::Event(event));
+        panel
+    }
+
+    const MEASURED: &str = "“Black ink” on page 12 starts 28.9\u{a0}mm from the left edge of \
+                            the page. The test wants more than 60.0\u{a0}mm.";
 
     fn step(panel: &mut TestPanel, run: u64, step: Step) -> Option<End> {
         panel.step(run, step, &Localizer::english())
@@ -973,6 +1188,21 @@ mod tests {
     }
 
     #[test]
+    fn the_examples_are_in_a_list_in_place_of_the_results() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut panel = panel("assert 3 == 2", false);
+        panel.toggle_examples(presswork_python::examples(folder.path()));
+
+        assert!(!shows(&panel, "1 of 2 tests failed."));
+        let messages = click(&panel, "A chapter starts on a right-hand page");
+        assert!(matches!(messages[..], [Message::Add(0)]));
+
+        let example = panel.take_example(0).unwrap();
+        assert_eq!(example.name, "test_the_chapter_starts_on_a_right_hand_page");
+        assert!(shows(&panel, "1 of 2 tests failed."));
+    }
+
+    #[test]
     fn a_project_without_tests_offers_the_setup_with_its_size() {
         let panel = TestPanel::default();
 
@@ -998,6 +1228,53 @@ mod tests {
         let file = Path::new("tests/test_book.py");
         assert_eq!(panel.place(0), Some((file, 4)));
         assert_eq!(panel.place(1), Some((file, 12)));
+    }
+
+    #[test]
+    fn a_failed_measurement_has_plain_words_and_opens_its_page() {
+        let mut panel = explained("assert 81.9 > 170.1", Some(measured_page()));
+
+        assert!(!shows(&panel, "assert 81.9 > 170.1"));
+        let messages = click(&panel, MEASURED);
+        assert!(matches!(messages[..], [Message::ShowPage(0)]));
+
+        assert!(panel.show_page::<()>(0).is_some());
+        assert!(panel.page().is_some());
+        panel.start(&Wish::All);
+        assert!(panel.page().is_none());
+    }
+
+    #[test]
+    fn a_failed_measurement_without_a_page_opens_the_output() {
+        let mut panel = explained("assert 81.9 > 170.1", None);
+
+        let messages = click(&panel, MEASURED);
+
+        assert!(matches!(messages[..], [Message::ShowOutput(Some(0))]));
+        assert!(panel.show_page::<()>(0).is_none());
+    }
+
+    #[test]
+    fn the_words_of_the_author_stay_above_the_measurement() {
+        let panel = explained("Quotations need an indent\nassert 81.9 > 170.1", None);
+
+        assert!(shows(&panel, "Quotations need an indent"));
+        assert!(shows(&panel, MEASURED));
+    }
+
+    #[test]
+    fn the_menu_of_a_failed_test_has_the_page_only_if_there_is_one() {
+        let label = "Show the measured page";
+        let has_entry = |page| {
+            let panel = explained("assert 81.9 > 170.1", page);
+            let view = panel.view(&Localizer::english(), None, false);
+            let mut ui = simulator(view);
+            right_click(&mut ui, "The pages stay");
+            ui.find(label).is_ok()
+        };
+
+        assert!(has_entry(Some(measured_page())));
+        assert!(!has_entry(None));
     }
 
     #[test]

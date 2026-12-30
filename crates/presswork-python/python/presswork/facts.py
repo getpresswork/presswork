@@ -11,6 +11,8 @@ class Request(TypedDict):
     text: NotRequired[str]
     inputs: NotRequired[dict[str, str]]
     package: NotRequired[bool]
+    picture: NotRequired[int]
+    """The number of the page that the program draws. The first page is 1."""
 
 
 class PlaceFacts(TypedDict):
@@ -163,3 +165,4 @@ class Answer(TypedDict):
     pages: list[PageFacts]
     labels: list[LabelFacts]
     package: NotRequired[PackageFacts]
+    picture: NotRequired[str]

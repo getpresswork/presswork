@@ -5020,3 +5020,18 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** A translator or an editor reads a source, writes the text, and looks at the preview at the same time. One window does not have the space for the three.
 - **Not in this version:** More than one window for sources. Presswork does not open this window again after a restart.
 - **Other options:** Open each source in its own window at all times. On a computer with one screen, the windows then cover each other.
+
+## D495. Help with Python tests for persons who know Typst
+
+- **Status:** Accepted, 2026-12-30. **Origin:** Project owner (plain words for a failure, the measured page, examples, Typst habits, words of the book, measured values in the editor; persons can know some Python). Default (the details). This adds to the decisions on Python tests.
+- **Decision:**
+  - The pytest plugin of Presswork reads a false assertion again and finds the measurement in it. The panel then writes one sentence with the text of the line, its page, the measured value, and the wanted value. Lengths are in millimeters, and type sizes are in points. If the plugin does not find a measurement, the panel shows the reason of pytest. The full output of pytest stays in the Logs panel.
+  - The plugin sends a picture of the measured page with marks. The panel can show it in the pane of the preview, also for a small document that only the test typesets.
+  - The plugin watches the lines of a test while it runs. The editor shows the measured values in gray after the lines. The values belong to the text of the run. A line that changes loses its value. A line that runs more than 20,000 times has no value.
+  - The panel has a list of examples. The examples are correct Python files in the repository, and the tests of the project run them. Presswork puts words of the open book into an example.
+  - The editor marks Typst syntax in a Python file, and offers the correction. It marks a place only if Python cannot read it, or if it has an undefined name such as `none`.
+  - The editor completes the first argument of `book.line` with the headings, and the key of `book.labels` with the labels.
+  - A measurement can be compared with a length, for example `line.left > cm(6)`.
+- **Reason:** An author knows the pages and the words of the book, but not the points in the output of pytest. The failures of the first tests had text such as `assert 81.86614173228347 > (60 * 2.834645669291339)`.
+- **Not in this version:** Values for the lines of helper functions. A sentence for a syntax error that comes from Typst syntax, in the tests panel.
+- **Other options:** A form that writes the tests. The project owner did not want this. Persons can know some Python. A change in pytest itself. The plugin functions of pytest are sufficient.

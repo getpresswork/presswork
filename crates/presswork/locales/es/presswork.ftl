@@ -1801,6 +1801,15 @@ proofreading-no-corrections = Presswork no tiene correcciones para el texto en e
 
 data-unknown-key = Presswork no conoce la clave “{ $name }”.
 data-unknown-key-similar = Presswork no conoce la clave “{ $name }”. La clave “{ $similar }” es parecida.
+habit-unit = Python no tiene unidades. Escriba { $text }.
+habit-argument = En Python, este argumento se escribe { $text }.
+habit-value = En Python, este valor se escribe { $text }.
+habit-dictionary = En Python, los nombres van entre comillas y el conjunto entre { "{ }" }.
+habit-content = Python no admite texto entre corchetes. Escriba el texto entre comillas, como primer argumento.
+habit-let = Python no tiene “let”. Escriba solo el nombre.
+habit-comment = En Python, un comentario empieza con #.
+habit-block = En Python, un bloque no va entre { "{ }" }. Termine la línea con dos puntos y sangre las líneas siguientes.
+python-import = Importar { $name }
 
 key-project = El nombre y el archivo principal del proyecto.
 key-project-name = El nombre del proyecto. Esta clave es obligatoria.
@@ -2114,6 +2123,80 @@ tests-export-stopped = Pruebas de Python fallidas: { $failed } de { $count }. Po
 tests-export-error = Las pruebas de Python no se ejecutaron, así que Presswork no exportó los archivos.
 tests-show = Mostrar las pruebas
 tests-export-anyway = Exportar sin las pruebas
+tests-page = La página que midió la prueba
+tests-show-page = Mostrar la página medida
+tests-add = Añadir una prueba
+tests-add-words = Elija una prueba. Presswork la escribe en su archivo de pruebas, y usted cambia las palabras y los números.
+test-example-the-chapter-starts-on-a-right-hand-page = Un capítulo empieza en página derecha
+test-example-the-heading-is-on-its-page = Un título está en su página
+test-example-the-table-stays-on-one-page = Una tabla cabe en una sola página
+test-example-the-figure-is-on-its-page = Una figura está en su página
+test-example-the-headings-have-the-same-space-above = Los títulos tienen el mismo espacio por encima
+test-example-no-line-goes-into-the-margin = Ninguna línea invade el margen
+test-example-the-text-has-one-font = El texto tiene una sola fuente
+test-example-the-pages-fill-complete-sheets = Las páginas completan los pliegos
+test-example-a-quotation-has-an-indent = Una cita tiene sangría
+test-example-the-text-has-its-font = El texto tiene su fuente
+test-example-the-page-has-its-width = La página tiene su ancho
+test-example-the-heading-has-its-space = Un título tiene su espacio por debajo
+
+finding-line = “{ $words }”, en la página { $page },
+finding-line-only = “{ $words }”
+finding-of-page = La página { $page }
+finding-page-number = la página { $page }
+finding-quoted = “{ $words }”
+finding-next-line = la línea siguiente
+finding-left = { $it } empieza a { $value } del borde izquierdo de la página.
+finding-right = { $it } termina a { $value } del borde izquierdo de la página.
+finding-center = { $it } tiene su centro a { $value } del borde izquierdo de la página.
+finding-top = { $it } tiene su borde superior a { $value } del borde superior de la página.
+finding-bottom = { $it } tiene su borde inferior a { $value } del borde superior de la página.
+finding-baseline = { $it } tiene su línea base a { $value } del borde superior de la página.
+finding-width = { $it } mide { $value } de ancho.
+finding-height = { $it } mide { $value } de alto.
+finding-indent = { $it } tiene una sangría de { $value }.
+finding-space-above = { $it } tiene un espacio de { $value } por encima.
+finding-size = { $it } tiene un cuerpo de letra de { $value }.
+finding-font = { $it } tiene la fuente { $value }.
+finding-weight = { $it } tiene el grosor de letra { $value }.
+finding-style = { $it } tiene el estilo de letra { $value }.
+finding-color = { $it } tiene el color { $value }.
+finding-number = { $it } es la página { $value } del archivo.
+finding-label = { $it } tiene el número de página { $value }.
+finding-page = { $it } está en { $value }.
+finding-space = { $it } y { $other } tienen un espacio de { $value } entre sí.
+finding-words = { $is ->
+    [yes] { $it } contiene las palabras { $wanted }.
+   *[no] { $it } no contiene las palabras { $wanted }.
+}
+finding-is-right-hand = { $is ->
+    [yes] { $it } es una página derecha.
+   *[no] { $it } no es una página derecha.
+}
+finding-is-empty = { $is ->
+    [yes] { $it } está vacía.
+   *[no] { $it } no está vacía.
+}
+finding-is-first = { $is ->
+    [yes] { $it } es la primera línea de su párrafo.
+   *[no] { $it } no es la primera línea de su párrafo.
+}
+finding-is-last = { $is ->
+    [yes] { $it } es la última línea de su párrafo.
+   *[no] { $it } no es la última línea de su párrafo.
+}
+finding-is-hyphenated = { $is ->
+    [yes] { $it } termina con un guion.
+   *[no] { $it } no termina con un guion.
+}
+finding-value = { $it } es { $value }.
+finding-wants-equal = La prueba espera { $wanted }.
+finding-wants-different = La prueba espera un valor distinto.
+finding-wants-more = La prueba espera más de { $wanted }.
+finding-wants-at-least = La prueba espera { $wanted } o más.
+finding-wants-less = La prueba espera menos de { $wanted }.
+finding-wants-at-most = La prueba espera { $wanted } o menos.
+finding-and-wants = { $finding } { $wish }
 key-tests = Los ajustes de las pruebas de Python.
 key-tests-before-export = true ejecuta las pruebas de Python antes de cada exportación. Si una prueba falla, Presswork pregunta antes de exportar.
 key-packages = Los paquetes que este proyecto obtiene de repositorios de Git.

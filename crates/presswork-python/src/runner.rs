@@ -14,6 +14,7 @@ use tokio::process::Command;
 use tokio::time::timeout;
 use tokio::try_join;
 
+use crate::finding::{Finding, LineValue, MeasuredPage};
 use crate::place::Place;
 use crate::setup::{has_pytest, write_files};
 use crate::{packages, plugin, records};
@@ -85,6 +86,11 @@ pub enum Event {
         /// Whether a measurement is not the saved one. `record` saves the new one.
         #[serde(default)]
         differs: bool,
+        /// What the test measured, if it compares the pages with a value.
+        finding: Option<Box<Finding>>,
+        page: Option<Box<MeasuredPage>>,
+        #[serde(default)]
+        values: Vec<LineValue>,
     },
     End {
         status: i32,
@@ -107,7 +113,10 @@ impl Event {
                 *file = file.take().filter(|file| records::is_inside(file));
                 shorten(message);
             }
-            Self::Finished { message, .. } => shorten(message),
+            Self::Finished { message, page, .. } => {
+                shorten(message);
+                *page = page.take().filter(|page| page.is_usable());
+            }
             Self::Started { .. } | Self::End { .. } => {}
         }
         self
@@ -664,6 +673,9 @@ exit 1
                     message: "a: 1 -> 2".to_owned(),
                     line: Some(4),
                     differs: false,
+                    finding: None,
+                    page: None,
+                    values: Vec::new(),
                 },
                 Event::End {
                     status: 1,
@@ -749,6 +761,28 @@ echo '{"event":"end","status":0,"seconds":0.1}' >&2
         let (done, _) = run("#!/bin/sh\ncat /dev/zero >&2\n", &[], false);
 
         assert!(done.unwrap_err().to_string().contains("too long"));
+    }
+
+    #[test]
+    fn an_event_has_no_page_with_a_file_that_is_not_a_picture() {
+        let event = |picture: &str| -> Event {
+            serde_json::from_value(serde_json::json!({
+                "event": "finished",
+                "id": "a",
+                "outcome": "failed",
+                "seconds": 0.1,
+                "message": "",
+                "page": { "width": 10, "height": 10, "marks": [], "picture": picture },
+            }))
+            .unwrap()
+        };
+
+        for (picture, is_shown) in [("iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB", true), ("UE5H", false)] {
+            let Event::Finished { page, .. } = event(picture).checked() else {
+                panic!("a different event");
+            };
+            assert_eq!(page.is_some(), is_shown);
+        }
     }
 
     #[test]

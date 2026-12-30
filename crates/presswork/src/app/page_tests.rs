@@ -1,18 +1,23 @@
 //! The Python tests of the project.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use iced::widget::{column, row};
+use iced::widget::{column, operation, row};
 use iced::{Element, Task};
-use presswork_python::{has_own_programs, has_tests};
+use presswork_editor::{Action, LineNote};
+use presswork_python::{Event, Test, examples, has_own_programs, has_tests};
+use presswork_text::{Position, line_replacements};
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{small_button, text};
 use presswork_ui::{font_size, space as gap};
 
-use super::{App, Message};
+use super::python_files::is_python;
+use super::{App, EDITOR, Message, Pane};
+use crate::files;
 use crate::i18n::FluentArgs;
 use crate::log_panel;
 use crate::publish_view;
+use crate::test_examples::{self, BookWords};
 use crate::test_panel::{
     self, ENGINE_ARGUMENT, End, Job, Message as TestMessage, SANDBOX_ARGUMENT, Step, Wish,
 };
@@ -71,6 +76,19 @@ impl App {
                 let show = log_panel::Message::ShowTests(id.map(str::to_owned));
                 return self.logs_message(show);
             }
+            TestMessage::ShowPage(index) => {
+                if let Some(scroll) = self.beside.tests.show_page(index) {
+                    let pane = self.show_pane(Pane::Preview);
+                    return pane.chain(scroll);
+                }
+            }
+            TestMessage::ClosePage => self.beside.tests.close_page(),
+            TestMessage::Examples => {
+                if let Some(project) = &self.project {
+                    self.beside.tests.toggle_examples(examples(project.root()));
+                }
+            }
+            TestMessage::Add(index) => return self.add_test(index),
             TestMessage::Copy(index) => {
                 let message = self.beside.tests.message(index);
                 return message.map_or_else(Task::none, iced::clipboard::write);
@@ -165,6 +183,11 @@ impl App {
             }
             return Task::none();
         }
+        if let Step::Event(Event::Collected { tests }) = &step
+            && self.beside.tests.runs(run)
+        {
+            self.start_values(tests);
+        }
         let wrote = matches!(step, Step::Written);
         let end = self.beside.tests.step(run, step, &self.localizer);
         let shared = if wrote || end.is_some() {
@@ -191,6 +214,31 @@ impl App {
         shared
     }
 
+    /// Keeps the text of each test file, because an author can change it during the run.
+    fn start_values(&mut self, tests: &[Test]) {
+        let Some(project) = &self.project else {
+            return;
+        };
+        let mut files: Vec<_> = tests.iter().map(|test| &test.file).collect();
+        files.sort();
+        files.dedup();
+        for file in files {
+            if let Ok(text) = files::read_text(&project.root().join(file)) {
+                self.beside.tests.values.start(file, text);
+            }
+        }
+    }
+
+    /// The measured values at the end of the lines of the open test file.
+    pub(super) fn line_notes(&self) -> Vec<LineNote> {
+        let Some(file) = self.active_file() else {
+            return Vec::new();
+        };
+        let text = || self.editor.document().buffer().text().to_string();
+        let values = &self.beside.tests.values;
+        values.notes(file, self.editor.revision(), text, &self.localizer)
+    }
+
     fn open_test(&mut self, index: usize) -> Task<Message> {
         let Some((file, line)) = self.beside.tests.place(index) else {
             return Task::none();
@@ -200,6 +248,42 @@ impl App {
             return Task::none();
         }
         self.go_to_line(line)
+    }
+
+    /// Adds an example to the open test file, or to the first one of the project.
+    fn add_test(&mut self, index: usize) -> Task<Message> {
+        let example = self.beside.tests.take_example(index);
+        let Some((example, file)) = example.zip(self.test_file()) else {
+            return Task::none();
+        };
+        if !self.open_file(&file) {
+            return Task::none();
+        }
+        let words = self.pages_analysis.as_ref().map(BookWords::of);
+        let text = self.editor.document().buffer().text();
+        let added = test_examples::add(&text, &example, &words.unwrap_or_default());
+        let changes = line_replacements(&text, &added.text).into_iter();
+        let changes = changes.map(|(range, words)| {
+            let place = Position::new(range.start)..Position::new(range.end);
+            (place, words)
+        });
+        let shown = self.select_workspace(Workspace::Write);
+        let edited = self.edit(Action::ReplaceAll(changes.collect()));
+        let selected = self.select_range(added.value.start, added.value.end);
+        Task::batch([shown, edited, selected, operation::focus(EDITOR)])
+    }
+
+    fn test_file(&self) -> Option<PathBuf> {
+        let is_test = |path: &Path| {
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            is_python(path) && name.starts_with("test_")
+        };
+        let open = self.active_file().filter(|path| is_test(path));
+        let open = open.map(Path::to_path_buf);
+        open.or_else(|| {
+            let files = self.project.as_ref()?.files();
+            files.iter().find(|path| is_test(path)).cloned()
+        })
     }
 
     fn test_before_export(&mut self, on: bool) -> Task<Message> {
@@ -326,7 +410,7 @@ exec "$@"
                 r#"{{"event":"collected","tests":[{{"id":"{ID}","file":"tests/test_book.py","line":3}}]}}"#
             ),
             format!(
-                r#"{{"event":"finished","id":"{ID}","outcome":"{outcome}","seconds":0.1,"message":"{message}","line":5,"differs":true}}"#
+                r#"{{"event":"finished","id":"{ID}","outcome":"{outcome}","seconds":0.1,"message":"{message}","line":5,"differs":true,"values":[{{"line":5,"kind":"number","least":3,"most":28.9,"digits":1,"unit":"mm"}}]}}"#
             ),
             r#"{"event":"end","status":0,"seconds":0.2}"#.to_owned(),
         ]
@@ -433,6 +517,97 @@ exec "$@"
         assert!(app.logs.shows_tests());
         let output = app.logs.update(log_panel::Message::Copy).unwrap();
         assert_eq!(output, "____ test_pages ____\nE assert 3 == 2\n");
+    }
+
+    /// A failure with the page that the test measured. The picture has one pixel.
+    fn measured_events() -> String {
+        let picture = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9\
+                       awAAAABJRU5ErkJggg==";
+        let finished = serde_json::json!({
+            "event": "finished", "id": ID, "outcome": "failed", "seconds": 0.1,
+            "message": "assert 81.9 > 170.1", "line": 5, "differs": false,
+            "finding": {
+                "measure": "left", "value": 28.9, "source": "line.left", "unit": "mm",
+                "digits": 1, "words": "Black ink", "page": "12",
+                "relation": "more", "wanted": 60.0,
+            },
+            "page": {
+                "width": 420.0, "height": 595.0, "picture": picture,
+                "marks": [{"left": 82.0, "top": 70.0, "right": 200.0, "bottom": 80.0}],
+            },
+        });
+        let passed = events("passed");
+        let (collected, rest) = passed.split_once('\n').unwrap();
+        let (_, end) = rest.split_once('\n').unwrap();
+        format!("{collected}\n{finished}\n{end}")
+    }
+
+    #[test]
+    fn a_failed_measurement_shows_its_page_in_the_place_of_the_preview() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut app = opened(&folder, &TESTS, "");
+        fs::write(folder.path().join("book/events"), measured_events()).unwrap();
+        app.beside.trusted.add(&folder.path().join("book"));
+        finish(&mut app, tests(TestMessage::Run));
+        let shows_page = |app: &App| {
+            let size = iced::Size::new(1600.0, 1000.0);
+            let settings = iced::Settings::default();
+            let view = app.view();
+            let mut ui = iced_test::Simulator::with_size(settings, size, view);
+            ui.find("The page that the test measured").is_ok()
+        };
+        assert!(!shows_page(&app));
+
+        finish(&mut app, tests(TestMessage::ShowPage(0)));
+        assert!(shows_page(&app));
+
+        finish(&mut app, tests(TestMessage::ClosePage));
+        assert!(!shows_page(&app));
+    }
+
+    #[test]
+    fn a_line_of_the_test_shows_what_it_measured() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut app = opened(&folder, &TESTS, "");
+        write_events(&folder, "passed");
+        finish(&mut app, tests(TestMessage::Run));
+        finish(&mut app, tests(TestMessage::Trust(true)));
+        assert_eq!(app.line_notes(), []);
+
+        assert!(app.open_file(Path::new("tests/test_book.py")));
+
+        let [note] = &app.line_notes()[..] else {
+            panic!("{:?}", app.line_notes());
+        };
+        assert_eq!(note.line, 4);
+        assert_eq!(note.words, "3.0\u{2013}28.9\u{a0}mm");
+        send(&mut app, Message::Editor(Action::Insert("\n".to_owned())));
+        assert_eq!(app.line_notes()[0].line, 5);
+    }
+
+    #[test]
+    fn an_example_goes_to_the_test_file_with_a_heading_of_the_book() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut app = opened(&folder, &TESTS, "");
+        send(
+            &mut app,
+            Message::Editor(Action::Insert("= Ink\n#pagebreak()\n= Paper\n".to_owned())),
+        );
+        app.compile_now();
+
+        send(&mut app, tests(TestMessage::Examples));
+        send(&mut app, tests(TestMessage::Add(1)));
+
+        assert_eq!(app.active_file(), Some(Path::new("tests/test_book.py")));
+        let text = app.editor.document().buffer().to_string();
+        assert!(text.starts_with("import a\nfrom presswork import Layout\n"));
+        assert!(text.ends_with(
+            "    heading = book.line(\"Ink\", part=\"heading\")\n    \
+             assert heading.page.label == \"1\"\n"
+        ));
+        let selection = app.editor.document().selection().primary();
+        let selected = selection.start().offset()..selection.end().offset();
+        assert_eq!(&text[selected], "Ink");
     }
 
     #[test]

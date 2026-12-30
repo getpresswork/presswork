@@ -2,7 +2,7 @@
 
 A test measures the pages of your book. It fails if a page is not as it must be, for example if a heading moves to a different page. The tests are Python programs that use [pytest](https://docs.pytest.org). You do not need Python on your computer.
 
-![The Python tests panel with a test that failed, because two headings moved to a different page](../images/tests.png)
+![The Python tests panel with a test that failed. It shows what the test measured and what it wants. The editor shows the measured values at the ends of the lines](../images/tests.png)
 
 ## Set up the tests
 
@@ -30,13 +30,29 @@ While the tests run, the list marks the test that runs now. The line above the l
 
 Click a test to open its file. If the test failed, the cursor goes to the line that stopped it.
 
-Below a test that failed, the panel shows the reason in one line. If one measurement changed, the line shows its old and its new value. If Python cannot read a test file, the line shows the place of the error, for example `Line 9: invalid syntax`.
-
-Click the reason to see all that pytest and the test printed. The **Logs** panel opens at the part about this test, in the tab **Python tests**. The **Show the output** icon at the top of the tests panel opens the same tab. There you can select and copy a part of the output. The **Copy the output** icon copies the selected part, or all of it. The tab keeps the last 5,000 lines of the last run.
-
 Presswork asks you once for each project, before the first run. Refer to [What a test can do](#what-a-test-can-do).
 
 To run the tests before each export, turn on **Run the tests before each export** at the bottom of the panel. If a test fails, the export waits, and you select what to do.
+
+Below a test that failed, the panel shows what the test measured and what it wants:
+
+> “Good books start with good paper. The…” on page 1 starts 18.0 mm from the left edge of the page. The test wants more than 20.0 mm.
+
+If one saved measurement changed, the panel shows its old and its new value. If Python cannot read a test file, the panel shows the place of the error, for example `Line 9: invalid syntax`.
+
+### See the measured page
+
+Click the reason. The page opens in the pane of the preview, with a mark around the line that the test measured. This also shows the pages of a small document that only the test typesets. When you close the page, the pane shows the preview again.
+
+![The page that a test measured, with a mark around the measured line](../images/tests-page.png)
+
+### See the measured values
+
+After a run, the editor shows in gray what each line of the test measured, at the end of the line. For example, `28.9 mm` after an `assert` line helps you to select the limit for your test. If a line ran more than one time, the editor shows the smallest and the largest value. If a value does not fit in the pane, the editor does not show it. When you change a line, its value goes away.
+
+### See the output
+
+To see all that pytest and the test printed, right-click a test that failed and select **Show the output**. The **Logs** panel opens at the part about this test, in the tab **Python tests**. If a test did not measure a page, a click on its reason opens the same part. The **Show the output** icon at the top of the tests panel opens the same tab. There you can select and copy a part of the output. The **Copy the output** icon copies the selected part, or all of it. The tab keeps the last 5,000 lines of the last run.
 
 ### In a project on a server
 
@@ -62,20 +78,34 @@ A sandbox can have a fault, as each program can. Run the tests only if you trust
 
 ## Write a test
 
+### Start with an example
+
+1. Click the plus sign at the top of the panel.
+2. Select a test in the list, for example **A chapter starts on a right-hand page**.
+
+Presswork writes the test at the end of your test file, together with the lines that it needs at the top of the file. The words come from your book, for example its first heading. The editor selects the first value that you can change.
+
+![The list of examples in the Python tests panel](../images/tests-examples.png)
+
+### Write your own test
+
 A test is a function with a name that starts with `test_`. An `assert` line shows what must be true:
 
 ```python
-from presswork import MM, Layout
+from presswork import Layout
+from presswork.typst import cm
 
 
 def test_the_preface_starts_on_a_right_hand_page(book: Layout) -> None:
     preface = book.line("Preface", part="heading")
 
     assert preface.page.is_right_hand
-    assert preface.top > 40 * MM
+    assert preface.top > cm(4)
 ```
 
-`book` has the pages of the main file of the project. To examine a small document, use `typeset`:
+`book` has the pages of the main file of the project. When you type `book.line("`, the editor shows the headings of your book. After `book.labels["`, it shows the labels.
+
+To examine a small document, use `typeset`:
 
 ```python
 from presswork import Typeset
@@ -92,6 +122,22 @@ def test_a_quote_has_an_indent_at_both_sides(typeset: Typeset) -> None:
 
 The paths in the text start in the folder of the test. A path that starts with `/` starts in the project folder. `typeset(file="appendix.typ")` typesets a file. `inputs={"format": "a5"}` gives values to `sys.inputs`.
 
+### If you write Typst by habit
+
+Python and Typst write some things differently. The editor marks these places and shows what Python needs. Put the cursor on the mark and press Ctrl+. (period) to correct it, or use the right-click menu.
+
+| Typst | Python |
+| --- | --- |
+| `2cm` | `cm(2)` |
+| `first-line-indent: 1em` | `first_line_indent=em(1)` |
+| `true`, `false`, `none`, `auto` | `True`, `False`, `None`, `typst.auto` |
+| `(left: 1cm, right: 2cm)` | `{"left": cm(1), "right": cm(2)}` |
+| `typst.heading[Ink]` | `typst.heading("Ink")` |
+| `let width = 2` | `width = 2` |
+| `// A comment` | `# A comment` |
+
+If a name of `presswork` is not imported, the same menu adds the `import` line.
+
 ### Find a place
 
 | Expression | Result |
@@ -107,11 +153,11 @@ The paths in the text start in the folder of the test. A path that starts with `
 
 ### Measure it
 
-All lengths are in points, from the left or the top edge of the page. `MM` is one millimeter in points.
+All lengths are in points, from the left or the top edge of the page. Compare them with a length: `line.left > cm(2)`, `line.size == pt(10)`, or `line.right < page.area.right + mm(1)`. Lengths that differ by less than 0.05 points are equal.
 
 | Item | Measurements |
 | --- | --- |
-| Line | `page`, `part`, `text`, `left`, `right`, `top`, `bottom`, `baseline`, `size`, `font`, `weight`, `style`, `color` |
+| Line | `page`, `part`, `text`, `left`, `right`, `top`, `bottom`, `baseline`, `space_above`, `size`, `font`, `weight`, `style`, `color` |
 | Line of a paragraph | also `indent`, `ratio`, `is_first`, `is_last`, `is_hyphenated` |
 | Paragraph | `text`, `lines`, `pages` |
 | Page | `number`, `label`, `width`, `height`, `margin`, `lines`, `body`, `notes`, `header`, `footer`, `spaces`, `drawings`, `is_right_hand`, `is_empty` |
@@ -123,7 +169,7 @@ The `part` of a line is `text`, `heading`, `caption`, `contents`, `note`, `heade
 `typst` has all elements of Typst as Python classes, so a test does not need the signs of the Typst language. The editor completes their names and shows their parameters:
 
 ```python
-from presswork import Typeset, about, typst
+from presswork import Typeset, typst
 from presswork.typst import cm, percent
 
 
@@ -133,8 +179,8 @@ def test_the_columns_have_the_same_width(typeset: Typeset) -> None:
         typst.table("Paper", "Weight", columns=[percent(50), percent(50)], inset=cm(0)),
     )
 
-    assert layout.line("Paper").left == about(cm(2))
-    assert layout.line("Weight").left == about(cm(6))
+    assert layout.line("Paper").left == cm(2)
+    assert layout.line("Weight").left == cm(6)
 ```
 
 - `typst.par.set(justify=True)` is a set rule. `typst.heading.show(...)` is a show rule.
@@ -142,7 +188,7 @@ def test_the_columns_have_the_same_width(typeset: Typeset) -> None:
 - Text in an element stays as it is. `typst.heading("100% of #1")` shows these words, because Python writes the signs of Typst correctly.
 - A string that you give to `typeset` itself is in the language of Typst. Each part starts on its own line. To put parts on one line, use `+`: `"Refer to " + typst.ref("ink") + "."`.
 - `typst.heading("Ink").label("ink")` gives a label.
-- `about(cm(2))` permits a difference of 0.05 points.
+- `about(cm(2), within=1)` permits a larger difference, here 1 point.
 
 If a name or a parameter is wrong, the test stops at that line. It also shows the nearest correct name: `Did you mean 'columns'?`
 

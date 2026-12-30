@@ -5,13 +5,26 @@ from typing import TYPE_CHECKING
 import pytest
 
 from presswork import Layout, NotFoundError, about, typst
+from presswork.layout import shortened
 
 if TYPE_CHECKING:
-    from presswork.facts import LineFacts, MessageFacts, PageFacts, ProblemFacts, SettingFacts
+    from presswork.facts import (
+        LabelFacts,
+        LineFacts,
+        MessageFacts,
+        PageFacts,
+        ProblemFacts,
+        SettingFacts,
+    )
 
 
 def line(
-    text: str, *, paragraph: int | None = None, end: str = "word", index: int = 0
+    text: str,
+    *,
+    paragraph: int | None = None,
+    end: str = "word",
+    index: int = 0,
+    baseline: float = 100.0,
 ) -> LineFacts:
     """Make a line with one font."""
     setting: SettingFacts | None = None
@@ -29,7 +42,7 @@ def line(
     return {
         "part": "text",
         "paragraph": paragraph,
-        "baseline": 100.0,
+        "baseline": baseline,
         "ascent": 7.0,
         "descent": 2.0,
         "text": text,
@@ -37,7 +50,7 @@ def line(
             {
                 "text": text,
                 "x": 50.0,
-                "baseline": 100.0,
+                "baseline": baseline,
                 "width": 120.0,
                 "size": 10.0,
                 "font": "Libertinus Serif",
@@ -95,13 +108,52 @@ def test_a_search_without_one_result_names_the_nearest_lines() -> None:
     pages = layout(page(1, "1", line("Black ink"), line("Black paper")))
 
     with pytest.raises(
-        NotFoundError, match=r"no line with 'Black oil'.*<line 'Black ink' on page 1>"
+        NotFoundError, match=r"no line with “Black oil”.*“Black ink” on page 1, “Black paper”"
     ):
         _ = pages.line("Black oil")
-    with pytest.raises(NotFoundError, match="more than one line with 'Black'"):
+    with pytest.raises(NotFoundError, match="more than one line with “Black”"):
         _ = pages.line("Black")
     with pytest.raises(NotFoundError, match="no page 7"):
         _ = pages.page(7)
+
+
+def test_words_that_are_also_in_the_contents_have_a_message_of_their_own() -> None:
+    contents, heading = line("Ink"), line("Ink")
+    contents["part"], heading["part"] = "contents", "heading"
+    pages = layout(page(1, "1", contents), page(2, "2", heading))
+
+    with pytest.raises(NotFoundError, match='Write part="heading"'):
+        _ = pages.line("Ink")
+    assert pages.line("Ink", part="heading").page.label == "2"
+
+
+def test_words_across_two_lines_have_a_message_of_their_own() -> None:
+    pages = layout(
+        page(1, "1", line("Good ink dries", paragraph=1), line("slowly in winter.", paragraph=1))
+    )
+
+    with pytest.raises(NotFoundError, match="they go across two lines"):
+        _ = pages.line("dries slowly")
+
+
+def test_a_search_for_an_unknown_label_names_the_nearest_one() -> None:
+    label: LabelFacts = {"name": "plates", "page": 1, "x": 0.0, "y": 0.0, "text": "Plate 1"}
+    pages = Layout(
+        {"pages": [page(1, "1", line("Ink"))], "messages": [], "labels": [label], "problems": []}
+    )
+
+    assert pages.labels["plates"].text == "Plate 1"
+    with pytest.raises(NotFoundError, match=r"no label <plate>\. The nearest are: <plates>"):
+        _ = pages.labels["plate"]
+
+
+def test_a_line_has_the_space_above_it() -> None:
+    first, second = line("Ink", baseline=100.0), line("Paper", baseline=120.0)
+    lines = layout(page(1, "1", first, second, line("Column", baseline=100.0))).pages[0].lines
+
+    assert lines[0].space_above is None
+    assert lines[1].space_above == lines[1].top - lines[0].bottom
+    assert lines[2].space_above is None
 
 
 @pytest.mark.parametrize(
@@ -172,3 +224,16 @@ def test_a_line_outside_a_paragraph_has_no_indent() -> None:
 
     with pytest.raises(ValueError, match="not a line of a paragraph"):
         _ = found.indent
+
+
+@pytest.mark.parametrize(
+    ("text", "shown"),
+    [
+        ("Good ink dries slowly.", "Good ink dries slowly."),
+        ("Good books start with good paper. The weight", "Good books start with good paper. The…"),
+        ("Good books start with very good paper, and it", "Good books start with very good paper…"),
+        ("x" * 50, "x" * 39 + "…"),
+    ],
+)
+def test_a_long_text_ends_with_a_complete_word(text: str, shown: str) -> None:
+    assert shortened(text) == shown

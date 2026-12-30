@@ -51,6 +51,8 @@ table table-builder
 task-templates task-templates
 tasks server-tasks
 tests python-tests
+tests-examples python-tests-examples
+tests-page python-tests-page
 text-compare history-compare
 tickets tickets
 toolchains toolchains

@@ -10,6 +10,8 @@ use presswork_library::{BIBLIOGRAPHY_KEYS, bibliography_problems, is_bibliograph
 use presswork_project::{
     HOUSE_STYLE, MANIFEST, MANIFEST_KEYS, ManifestProblem, ManifestProblemKind, manifest_problems,
 };
+use presswork_python::module_of;
+use presswork_python_text::{Habit, HabitKind};
 use presswork_text::Position;
 
 use crate::book_details;
@@ -158,7 +160,18 @@ pub(crate) enum FileProblemKind {
     Python {
         text: String,
         is_error: bool,
+        /// The module and the name of the import that this file does not have.
+        import: Option<(&'static str, String)>,
     },
+    /// A part of a Python file that has the form of Typst, and its text in Python.
+    Habit(HabitKind, Option<String>),
+}
+
+/// A change that removes the problem.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum FileCorrection {
+    Text(Range<usize>, String),
+    Import { module: &'static str, name: String },
 }
 
 impl From<ManifestProblem> for Problem {
@@ -170,16 +183,44 @@ impl From<ManifestProblem> for Problem {
     }
 }
 
-impl From<presswork_python_ide::Problem> for Problem {
-    fn from(problem: presswork_python_ide::Problem) -> Self {
+impl From<Habit> for Problem {
+    fn from(habit: Habit) -> Self {
         Self {
-            range: problem.range,
-            kind: FileProblemKind::Python {
-                text: problem.text,
-                is_error: problem.is_error,
-            },
+            range: habit.range,
+            kind: FileProblemKind::Habit(habit.kind, habit.text),
         }
     }
+}
+
+/// The problems of a Python file. The type checker does not understand the form of Typst, so its
+/// words about the same line do not help.
+pub(crate) fn python_problems(
+    text: &str,
+    found: Vec<presswork_python_ide::Problem>,
+) -> Vec<Problem> {
+    let habits = presswork_python_text::habits(text);
+    let line_of = |range: &Range<usize>| text[..range.start].matches('\n').count();
+    let lines: Vec<usize> = habits.iter().map(|habit| line_of(&habit.range)).collect();
+    let found = found
+        .into_iter()
+        .filter(|problem| !lines.contains(&line_of(&problem.range)))
+        .map(|problem| {
+            let name = problem
+                .is_unknown_name
+                .then(|| &text[problem.range.clone()]);
+            let import = name.and_then(|name| Some((module_of(name)?, name.to_owned())));
+            Problem {
+                range: problem.range,
+                kind: FileProblemKind::Python {
+                    text: problem.text,
+                    is_error: problem.is_error,
+                    import,
+                },
+            }
+        });
+    let mut problems: Vec<Problem> = habits.into_iter().map(Problem::from).chain(found).collect();
+    problems.sort_by_key(|problem| problem.range.start);
+    problems
 }
 
 impl Checks {
@@ -234,6 +275,24 @@ impl Checks {
             .find(|problem| problem.range.contains(&offset))
             .map(|problem| problem.kind.text(localizer))
     }
+
+    /// The correction for the cursor. The cursor can also be at the end of the problem.
+    pub(crate) fn correction_at(&self, offset: usize) -> Option<FileCorrection> {
+        let is_at = |range: &Range<usize>| (range.start..=range.end).contains(&offset);
+        self.problems
+            .iter()
+            .find_map(|problem| match &problem.kind {
+                _ if !is_at(&problem.range) => None,
+                FileProblemKind::Habit(_, text) => {
+                    Some(FileCorrection::Text(problem.range.clone(), text.clone()?))
+                }
+                FileProblemKind::Python { import, .. } => {
+                    let (module, name) = import.clone()?;
+                    Some(FileCorrection::Import { module, name })
+                }
+                FileProblemKind::Data(_) => None,
+            })
+    }
 }
 
 /// Moves the problems that the change does not touch, and drops the others.
@@ -258,6 +317,7 @@ impl FileProblemKind {
         match self {
             Self::Data(kind) => is_error(kind),
             Self::Python { is_error, .. } => *is_error,
+            Self::Habit(..) => true,
         }
     }
 
@@ -265,6 +325,7 @@ impl FileProblemKind {
         match self {
             Self::Data(kind) => problem_text(kind, localizer),
             Self::Python { text, .. } => sentence(text),
+            Self::Habit(kind, text) => habit_text(*kind, text.as_deref(), localizer),
         }
     }
 }
@@ -275,6 +336,22 @@ fn is_error(problem: &ManifestProblemKind) -> bool {
         problem,
         ManifestProblemKind::Data(ProblemKind::Invalid(_)) | ManifestProblemKind::Profile(_)
     )
+}
+
+fn habit_text(kind: HabitKind, text: Option<&str>, localizer: &Localizer) -> String {
+    let id = match kind {
+        HabitKind::Unit => "habit-unit",
+        HabitKind::Argument => "habit-argument",
+        HabitKind::Value => "habit-value",
+        HabitKind::Dictionary => "habit-dictionary",
+        HabitKind::Content => "habit-content",
+        HabitKind::Let => "habit-let",
+        HabitKind::Comment => "habit-comment",
+        HabitKind::Block => "habit-block",
+    };
+    let mut args = FluentArgs::new();
+    args.set("text", text.unwrap_or_default());
+    localizer.format(id, &args)
 }
 
 fn problem_text(problem: &ManifestProblemKind, localizer: &Localizer) -> String {

@@ -28,8 +28,8 @@ fn run(folder: &Path, options: &[&str]) -> io::Result<Ran> {
     let mut output = tempfile::tempfile()?;
     let mut program = Command::new(env!("CARGO_BIN_EXE_presswork-cli"))
         .arg("test")
-        .args(options)
         .arg(folder)
+        .args(options)
         .env("PRESSWORK_PASSWORD", "a secret word")
         .stdin(Stdio::null())
         .stdout(output.try_clone()?)
@@ -110,6 +110,53 @@ fn the_tests_of_a_new_book_run_and_find_a_moved_heading() {
         "{}",
         moved.text
     );
+}
+
+const TWO_PARTS: &str = "#set page(width: 100mm, height: 140mm, numbering: \"1\")\n\
+                         = Ink\n\
+                         #figure(table[First words of the table][Last words of the table]) <plate>\n\
+                         #for _ in range(15) { pagebreak(); [More words.] }\n";
+
+#[test]
+#[ignore = "downloads uv, Python, and pytest"]
+fn the_examples_for_a_book_are_correct() {
+    let folder = tempfile::tempdir().unwrap();
+    // Presswork puts these words of the book into an example.
+    let examples = include_str!("../../presswork-python/templates/examples_book.py")
+        .replace("LABEL PAGE", "1")
+        .replace("LABEL", "plate")
+        .replace("PAGE", "1")
+        .replace("HEADING", "Ink");
+    let files = [
+        ("presswork.toml", "[project]\nname = \"A\"\n"),
+        ("main.typ", TWO_PARTS),
+        ("tests/test_examples.py", examples.as_str()),
+    ];
+    write(folder.path(), &files).unwrap();
+
+    let ran = test(folder.path(), &["--set-up", "--", "tests/test_examples.py"]);
+
+    assert!(ran.is_correct, "{}", ran.text);
+    assert!(ran.text.contains("9 passed"), "{}", ran.text);
+}
+
+#[test]
+#[ignore = "downloads uv, Python, and pytest"]
+fn the_examples_for_a_package_are_correct() {
+    let folder = tempfile::tempdir().unwrap();
+    let manifest = "[package]\nname = \"a\"\nversion = \"0.1.0\"\nentrypoint = \"lib.typ\"\n";
+    let examples = include_str!("../../presswork-python/templates/examples_package.py");
+    let files = [
+        ("typst.toml", manifest),
+        ("lib.typ", "#let letter(body) = body\n"),
+        ("tests/test_examples.py", examples),
+    ];
+    write(folder.path(), &files).unwrap();
+
+    let ran = test(folder.path(), &["--set-up", "--", "tests/test_examples.py"]);
+
+    assert!(ran.is_correct, "{}", ran.text);
+    assert!(ran.text.contains("3 passed"), "{}", ran.text);
 }
 
 const PROJECT: &str = "[project]\nname = \"x-tests\"\nversion = \"0\"\n\

@@ -8,11 +8,14 @@ use presswork_python::{environment, write_package};
 use presswork_python_ide::{
     Completions, Definition, Engine, Param, Project, STACK_SIZE, Signature, Tooltip,
 };
+use presswork_python_text::{Search, import_of};
 use presswork_text::Position;
+use presswork_typst::LabelTarget;
 
 use super::hints::{call_parts, shown_params};
-use super::{App, Message};
+use super::{App, ListCommand, Message};
 use crate::assist;
+use crate::data_file::{FileCorrection, python_problems};
 use crate::i18n::FluentArgs;
 
 /// The problems of a half-written line must not show while the author types.
@@ -26,6 +29,14 @@ pub(crate) enum PythonMessage {
         offset: usize,
         is_explicit: bool,
         found: Option<Completions>,
+    },
+    /// The labels of the book for a text that finds one.
+    Labels {
+        revision: u64,
+        offset: usize,
+        is_explicit: bool,
+        search: Search,
+        found: Vec<LabelTarget>,
     },
     Hint {
         revision: u64,
@@ -184,18 +195,18 @@ impl App {
         };
         let text = self.editor.document().buffer().text();
         self.beside.data.start(version, &text);
-        let check = async {
+        let (compiled, map) = self.compile_text();
+        let check = async move {
             tokio::time::sleep(PAUSE).await;
-            answer.await.unwrap_or_default()
+            python_problems(&compiled, answer.await.unwrap_or_default())
         };
-        let map = self.preview_map();
         let (check, handle) = Task::perform(check, move |problems| Message::DataChecked {
             version,
             problems: problems
                 .into_iter()
                 .map(|mut problem| {
                     problem.range = map.range_to_editor(problem.range);
-                    problem.into()
+                    problem
                 })
                 .collect(),
         })
@@ -203,6 +214,42 @@ impl App {
         // A new check stops the one that waits.
         self.beside.python_check = Some(handle.abort_on_drop());
         check
+    }
+
+    /// Shows the correction of the problem at the cursor. Gives false if there is none.
+    pub(super) fn show_file_correction(&mut self) -> bool {
+        let Some(correction) = self.beside.data.correction_at(self.cursor().offset()) else {
+            return false;
+        };
+        let revision = self.editor.revision();
+        match correction {
+            FileCorrection::Text(range, text) => {
+                self.corrections_found(revision, range, vec![text], None);
+            }
+            FileCorrection::Import { module, name } => {
+                let text = self.editor.document().buffer().text();
+                let Some(import) = import_of(&text, module, &name) else {
+                    return false;
+                };
+                let mut args = FluentArgs::new();
+                args.set("name", name);
+                self.commands = vec![ListCommand::Insert(import.place, import.text)];
+                self.help.completions = Some(CompletionList {
+                    from: self.cursor(),
+                    to: Some(self.cursor()),
+                    items: vec![CompletionItem {
+                        label: self.localizer.format("python-import", &args),
+                        detail: None,
+                        text: String::new(),
+                        select: 0..0,
+                    }],
+                    labels: Labels::Words,
+                    selected: 0,
+                });
+                self.help.is_explicit = false;
+            }
+        }
+        true
     }
 
     /// Frees the memory of the engine when no Python file is open.
@@ -224,6 +271,17 @@ impl App {
                 if revision == self.editor.revision() && offset == self.cursor().offset() {
                     self.help.completions = found.map(|found| self.python_list(found));
                     self.help.is_explicit = is_explicit && self.help.completions.is_some();
+                }
+            }
+            PythonMessage::Labels {
+                revision,
+                offset,
+                is_explicit,
+                search,
+                found,
+            } => {
+                if revision == self.editor.revision() && offset == self.cursor().offset() {
+                    self.show_book_words(search, found, is_explicit);
                 }
             }
             PythonMessage::Hint {
@@ -305,12 +363,12 @@ impl App {
     }
 }
 
-fn is_python(path: &Path) -> bool {
+pub(super) fn is_python(path: &Path) -> bool {
     path.extension()
         .is_some_and(|extension| extension == "py" || extension == "pyi")
 }
 
-fn perform<T: Send + 'static>(
+pub(super) fn perform<T: Send + 'static>(
     answer: Option<impl Future<Output = Option<T>> + Send + 'static>,
     message: impl Fn(Option<T>) -> PythonMessage + Send + 'static,
 ) -> Task<Message> {
@@ -511,6 +569,63 @@ mod tests {
             app.help.tooltip.unwrap().text,
             "Name `missing` used when not defined."
         );
+    }
+
+    /// The words at the cursor and the corrections, after the check of the file.
+    fn help_at_cursor(app: &mut App) -> (Option<String>, Vec<String>) {
+        let task = check(app);
+        finish(app, task);
+        let words = app.data_tip(app.cursor().offset());
+        let _ = app.request_corrections();
+        (words, labels(app).into_iter().map(str::to_owned).collect())
+    }
+
+    #[test]
+    fn a_length_of_typst_has_a_correction() {
+        let (mut app, _folder) = opened("from presswork.typst import cm\n\nassert 3 > 2|cm\n");
+
+        let (words, corrections) = help_at_cursor(&mut app);
+        assert_eq!(words.as_deref(), Some("Python has no units. Write cm(2)."));
+        assert_eq!(corrections, ["cm(2)"]);
+        assert_eq!(app.marks().len(), 1);
+
+        send(&mut app, Message::Complete(CompletionEvent::Accept));
+        assert_eq!(
+            text(&app),
+            "from presswork.typst import cm\n\nassert 3 > cm(2)|\n"
+        );
+    }
+
+    #[test]
+    fn a_name_of_presswork_has_its_import_as_the_correction() {
+        let (mut app, _folder) = opened("import json\n\n\na = typ|st.par(\"Ink\")\n");
+
+        let (words, corrections) = help_at_cursor(&mut app);
+        assert_eq!(
+            words.as_deref(),
+            Some("Name `typst` used when not defined.")
+        );
+        assert_eq!(corrections, ["Import typst"]);
+
+        send(&mut app, Message::Complete(CompletionEvent::Accept));
+        assert_eq!(
+            text(&app),
+            "import json\nfrom presswork import typst\n\n\na = typ|st.par(\"Ink\")\n"
+        );
+    }
+
+    #[test]
+    fn a_block_in_braces_has_words_but_no_correction() {
+        let (mut app, _folder) = opened("if 1 |{\n    a = 1\n}\n");
+
+        let (words, corrections) = help_at_cursor(&mut app);
+
+        assert!(
+            words
+                .unwrap()
+                .starts_with("Python has no { } around a block.")
+        );
+        assert_eq!(corrections, Vec::<String>::new());
     }
 
     #[test]

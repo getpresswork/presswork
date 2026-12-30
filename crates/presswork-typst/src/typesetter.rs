@@ -6,11 +6,12 @@ use typst::foundations::Value;
 use typst::syntax::ast::{self, AstNode as _};
 use typst::syntax::{LinkedNode, Source, SyntaxNode};
 
-use crate::compile::{Diagnostic, clean_cache, compile_beside};
+use crate::compile::{Compilation, Diagnostic, clean_cache, compile_beside};
 use crate::ide::Analysis;
 use crate::layout::{Layout, Place};
 use crate::outline::{SourceRange, text_of};
 use crate::preflight::Problem;
+use crate::render::page_picture;
 use crate::signature::{SignatureParam, params_of};
 use crate::world::World;
 
@@ -58,11 +59,7 @@ impl Typesetter {
         inputs: &[(&str, String)],
         settings: &TypesetSettings,
     ) -> Option<Typeset> {
-        self.world.read_files_again();
-        let mut world = self.world.for_document(main, inputs)?;
-        world.set_main_text(text);
-        let compilation = compile_beside(&world);
-        clean_cache(false);
+        let (world, compilation) = self.compile(main, text, inputs)?;
         let messages = compilation.diagnostics.into_iter();
         let messages = messages.map(|message| located(&world, message)).collect();
         let analysis = Analysis::new(world, compilation.document);
@@ -76,6 +73,34 @@ impl Typesetter {
             problems: problems.collect(),
             layout: analysis.layout().unwrap_or_default(),
         })
+    }
+
+    /// A PNG file with one page of a document. `None` if the document does not have the page,
+    /// or if the file has too many bytes.
+    pub fn picture(
+        &mut self,
+        main: &Path,
+        text: &str,
+        inputs: &[(&str, String)],
+        page: usize,
+        most_bytes: usize,
+    ) -> Option<Vec<u8>> {
+        let (_, compilation) = self.compile(main, text, inputs)?;
+        page_picture(&compilation.document?, page, most_bytes)
+    }
+
+    fn compile(
+        &mut self,
+        main: &Path,
+        text: &str,
+        inputs: &[(&str, String)],
+    ) -> Option<(World, Compilation)> {
+        self.world.read_files_again();
+        let mut world = self.world.for_document(main, inputs)?;
+        world.set_main_text(text);
+        let compilation = compile_beside(&world);
+        clean_cache(false);
+        Some((world, compilation))
     }
 
     /// The name and version for an import of the package in the folder of the project.

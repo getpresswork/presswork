@@ -4,6 +4,7 @@ use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use data_encoding::BASE64;
 use presswork_project::{MANIFEST, Manifest, TypesetSettings};
 use presswork_typst::{
     Fonts, Layout, PackageItem, PageLayout, Place, ProblemKind, Refinements, Severity,
@@ -12,6 +13,8 @@ use presswork_typst::{
 use serde::{Deserialize, Serialize};
 
 const PACKAGE: &str = "typst.toml";
+/// A picture goes through a line of JSON, and the application refuses a longer line.
+const MOST_BYTES: usize = 2 * 1024 * 1024;
 
 #[derive(Debug, Deserialize)]
 struct Request {
@@ -25,6 +28,8 @@ struct Request {
     /// The answer has the names of the package in the folder, and no pages.
     #[serde(default)]
     package: bool,
+    /// The answer has a picture of this page, and no text. The first page is 1.
+    picture: Option<usize>,
 }
 
 #[derive(Debug, Serialize)]
@@ -38,6 +43,10 @@ enum Answer {
     },
     Package {
         package: Package,
+    },
+    /// A PNG file in base64.
+    Picture {
+        picture: Option<String>,
     },
     Problem {
         problem: String,
@@ -137,8 +146,15 @@ impl Service {
             .iter()
             .map(|(name, value)| (name.as_str(), value.clone()))
             .collect();
-        let typeset = self
-            .typesetter(&request.root, manifest.as_ref())
+        let typesetter = self.typesetter(&request.root, manifest.as_ref());
+        if let Some(number) = request.picture {
+            let page = number.saturating_sub(1);
+            let picture = typesetter.picture(&main, &text, &inputs, page, MOST_BYTES);
+            return Ok(Answer::Picture {
+                picture: picture.map(|picture| BASE64.encode(&picture)),
+            });
+        }
+        let typeset = typesetter
             .typeset(&main, &text, &inputs, &settings)
             .ok_or_else(|| format!("{} is not in the project", main.display()))?;
         Ok(Answer::Pages {
@@ -354,6 +370,26 @@ mod tests {
             })
         );
         assert!(answers[1]["problem"].is_string());
+    }
+
+    #[test]
+    fn a_request_for_a_picture_gets_the_page_as_a_file() {
+        let folder = project(&[(MANIFEST, "[project]\nname = \"A\"\n")]);
+        let request = |page: usize| {
+            json!({
+                "root": folder.path(),
+                "main": "test.typ",
+                "text": "#set page(width: 100pt, height: 50pt)\nOne\n#pagebreak()\nTwo",
+                "picture": page,
+            })
+        };
+
+        let answers = answers(&[request(2), request(3)]);
+
+        let file = BASE64.decode(answers[0]["picture"].as_str().unwrap().as_bytes());
+        // The width and the height are in the first block of a PNG file.
+        assert_eq!(file.unwrap()[16..24], [0, 0, 0, 200, 0, 0, 0, 100]);
+        assert_eq!(answers[1], json!({ "picture": null }));
     }
 
     #[test]

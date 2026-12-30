@@ -7,7 +7,7 @@ from pathlib import PurePath
 import pytest
 
 from presswork import typst
-from presswork.typst import Element, em, function, mm, percent, pt
+from presswork.typst import Element, cm, em, function, mm, percent, pt
 from presswork.values import Value, call, escape, source
 
 
@@ -112,3 +112,32 @@ def test_each_element_knows_its_name() -> None:
 
     assert {typst.heading, typst.table, typst.table.cell} < set(elements)
     assert all(element.typst_name for element in elements)
+
+
+def test_a_measurement_in_points_compares_with_a_length() -> None:
+    left = 56.693
+
+    assert left == cm(2)
+    assert left >= cm(2)
+    assert left <= cm(2)
+    assert not left > cm(2)
+    assert not left < cm(2)
+    assert left > mm(19)
+    assert left < mm(21)
+    assert left != mm(21)
+
+
+def test_two_lengths_compare_with_each_other() -> None:
+    assert cm(1) < cm(2)
+    assert cm(1) == mm(10)
+    assert len({cm(1), mm(10), mm(11)}) == 2
+
+
+def test_a_length_that_depends_on_the_type_size_refuses_a_measurement() -> None:
+    with pytest.raises(TypeError, match="1em depends on the type size"):
+        _ = em(1) > 12.0
+
+
+def test_a_length_goes_to_a_measurement() -> None:
+    assert 10.0 + pt(2) == pytest.approx(12.0)
+    assert 10.0 - pt(2) == pytest.approx(8.0)

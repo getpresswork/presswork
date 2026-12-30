@@ -2,12 +2,13 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-const FILES: [(&str, &str); 9] = [
+const FILES: [(&str, &str); 11] = [
     (
         "__init__.py",
         include_str!("../python/presswork/__init__.py"),
     ),
     ("engine.py", include_str!("../python/presswork/engine.py")),
+    ("explain.py", include_str!("../python/presswork/explain.py")),
     ("facts.py", include_str!("../python/presswork/facts.py")),
     ("layout.py", include_str!("../python/presswork/layout.py")),
     ("package.py", include_str!("../python/presswork/package.py")),
@@ -15,7 +16,27 @@ const FILES: [(&str, &str); 9] = [
     ("records.py", include_str!("../python/presswork/records.py")),
     ("typst.py", include_str!("../python/presswork/typst.py")),
     ("values.py", include_str!("../python/presswork/values.py")),
+    ("watch.py", include_str!("../python/presswork/watch.py")),
 ];
+
+/// The modules with the names for a test. The first one that has a name is the usual one.
+const MODULES: [(&str, &str); 2] = [
+    ("presswork", "__init__.py"),
+    ("presswork.typst", "typst.py"),
+];
+
+/// The module of the package that a test imports for this name.
+#[must_use]
+pub fn module_of(name: &str) -> Option<&'static str> {
+    let entry = format!("\n    \"{name}\",\n");
+    let module = MODULES.iter().find(|(_, file)| {
+        let text = FILES.iter().find(|(other, _)| other == file);
+        let names = text.and_then(|(_, text)| text.split_once("\n__all__ = ["));
+        let names = names.and_then(|(_, rest)| rest.split_once("\n]"));
+        names.is_some_and(|(names, _)| format!("{names}\n").contains(&entry))
+    });
+    module.map(|(module, _)| *module)
+}
 
 /// Writes the Python package of this version of Presswork, and gives the folder
 /// for the search path of Python.
@@ -48,6 +69,15 @@ fn has_text(path: &Path, text: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_name_of_the_package_has_its_module() {
+        assert_eq!(module_of("typst"), Some("presswork"));
+        assert_eq!(module_of("about"), Some("presswork"));
+        assert_eq!(module_of("cm"), Some("presswork.typst"));
+        assert_eq!(module_of("par"), Some("presswork.typst"));
+        assert_eq!(module_of("json"), None);
+    }
 
     #[test]
     fn an_old_file_gets_the_text_of_this_version() {
