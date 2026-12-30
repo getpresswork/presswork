@@ -84,7 +84,8 @@ The reference computer has four processor cores and 16 GB of memory.
 | --- | --- |
 | Start to an open window | 1 second |
 | Start to an open 300-page book | 2 seconds |
-| Keystroke to the character on the screen | 16 ms |
+| Each action that follows the hand: a keystroke, the cursor, a scroll, a drag, the pointer | 16 ms |
+| Each other action: a click, a menu, a panel, a tab, a different file | 100 ms |
 | Edit to the new preview of a 300-page book | 150 ms |
 | Search in 10,000 library pages | 100 ms |
 | Memory for a 300-page book with its preview | 768 MB |
@@ -107,12 +108,27 @@ The CI job "Performance" measures a part of these limits in a release build (D27
 | Memory for a 300-page book | The highest memory of the test process on Linux, for each of the two books. |
 | Outline | The headings and the figures with their positions in the text. The window waits for this work. |
 | Checks | The typesetting problems, the baseline grid, the number of words, and the problems for a PDF export. |
+| Each action | See the next section. |
 
-CI does not measure the start to an open window and the time from a keystroke to the screen. To run the measurements on your computer, use this command:
+CI does not measure the start to an open window. To run the measurements on your computer, use these commands:
 
 ```sh
 cargo test --release --package presswork-search --package presswork-typst --test limits --test complicated_book -- --ignored --nocapture
+cargo test --release --package presswork --lib pace_tests -- --ignored --nocapture
+PRESSWORK_ACTION_TIMES=/tmp/times.txt cargo test --release --package presswork --lib
+python3 .github/scripts/check-action-times.py /tmp/times.txt
 ```
+
+#### The time of each action
+
+All actions of the app go through one function, `App::update`. It measures each of them (D501). The window cannot draw during that time, so an action without an entry of its own has the limit of one frame, 16 ms. An action that needs more has an entry with its limit and a reason in `pace.rs`. A new action needs no entry and thus always has a limit.
+
+Two measurements use this clock:
+
+- A test opens a book with 300 pages and does each common action 40 times: a letter, undo, a scroll, a drag of a pane edge, a new window size, a different file, a menu. It also opens and closes the menus, the panels, the dialogs, and the workspaces. A second test has a file with 19 other persons who type. Both tests measure the action, and the layout and the drawing list of the window after it. Nine of ten runs must stay within the limit.
+- All tests of the app write the time of each of their actions to a file. For each action, the middle time must stay within its limit.
+
+On the computer of a person, an action over its limit writes one line to **Logs**. The line has the name of the action and its time, and no text of the book.
 
 ### Complete views
 

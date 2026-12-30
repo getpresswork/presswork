@@ -84,6 +84,7 @@ mod offline_queue;
 mod open_windows;
 mod outline_panel;
 mod own_packages;
+mod pace;
 mod packages_view;
 mod page_comments;
 mod page_compare_view;

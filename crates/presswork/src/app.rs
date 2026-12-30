@@ -85,6 +85,7 @@ use crate::notifications::{self, Notifications};
 use crate::number_links::{self, NumberLinks};
 use crate::offline_queue::{self, OfflineQueue};
 use crate::outline_panel::{self, OutlinePanel};
+use crate::pace;
 use crate::packages_view::{self, PackagesView};
 use crate::page_compare_view;
 use crate::page_lock::OpenText;
@@ -158,6 +159,8 @@ mod keyboard_tests;
 mod notices;
 mod organizations;
 mod outside;
+#[cfg(test)]
+mod pace_tests;
 mod packages;
 mod page_gaps;
 mod page_locks;
@@ -5671,6 +5674,14 @@ impl App {
     }
 
     pub(crate) fn update(&mut self, message: Message) -> Task<Message> {
+        let action = pace::name(&message);
+        let start = Instant::now();
+        let task = self.act(message);
+        self.beside.pace.end(action, start.elapsed());
+        task
+    }
+
+    fn act(&mut self, message: Message) -> Task<Message> {
         let side = self.open_side_tools();
         let shown = self.shown_form();
         let covered = self.covers_text();
@@ -13629,7 +13640,7 @@ mod tests {
         );
     }
 
-    const SERVER_DOCUMENT: uuid::Uuid = uuid::Uuid::from_u128(4);
+    pub(super) const SERVER_DOCUMENT: uuid::Uuid = uuid::Uuid::from_u128(4);
 
     pub(super) fn signed_in(app: &mut App) {
         signed_in_at(app, "https://press.example.com");
@@ -13648,7 +13659,7 @@ mod tests {
         );
     }
 
-    fn open_server_document(
+    pub(super) fn open_server_document(
         app: &mut App,
     ) -> futures::channel::mpsc::UnboundedReceiver<ClientMessage> {
         signed_in(app);
@@ -13667,7 +13678,7 @@ mod tests {
         receiver
     }
 
-    fn server_with(text: &str) -> TextDocument {
+    pub(super) fn server_with(text: &str) -> TextDocument {
         let mut server = TextDocument::new();
         server
             .apply(
@@ -13678,7 +13689,7 @@ mod tests {
         server
     }
 
-    fn subscribed(app: &mut App, server: &TextDocument) {
+    pub(super) fn subscribed(app: &mut App, server: &TextDocument) {
         send(
             app,
             Message::Live(live_session::Event::Received(ServerMessage::Subscribed {

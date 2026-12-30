@@ -1,0 +1,372 @@
+//! The time of each action in a book of 300 pages, from the event to the new picture.
+//!
+//! The CI job Performance runs this test in a release build. It does not count the time in
+//! which the graphics card draws.
+
+use std::fmt::Write as _;
+use std::ops::Range;
+use std::time::Duration;
+
+use iced::Point;
+use iced::keyboard::key::Named;
+use iced::mouse::{self, ScrollDelta};
+use iced_test::simulator;
+use presswork_api::live::{Peer, Presence, Selection, ServerMessage};
+use presswork_editor::Action::{Redo, Undo};
+use presswork_sync::TextDocument;
+use presswork_text::{ChangeSet, Edit};
+
+use super::tests::{
+    SERVER_DOCUMENT, app, move_to, open, open_server_document, server_with, subscribed,
+};
+use super::*;
+use crate::pace::{self, ANSWER, FRAME};
+use crate::testing::{Hands, key_press};
+
+const CHAPTERS: usize = 30;
+const PARAGRAPHS: usize = 30;
+const WORDS: usize = 95;
+const TIMES: usize = 40;
+const HEAD: &str = "#set page(\"a5\", numbering: \"1\")\n\
+                    #set par(justify: true, first-line-indent: 1em)\n\
+                    #set text(lang: \"en\")\n\
+                    #set heading(numbering: \"1.1\")\n\
+                    #show heading.where(level: 1): it => { pagebreak(weak: true); it }\n\
+                    #outline()\n";
+const SYLLABLES: [&str; 16] = [
+    "pa", "per", "ink", "ma", "ter", "fo", "lio", "ble", "ra", "ton", "se", "ver", "li", "na",
+    "dor", "mi",
+];
+
+fn word(seed: &mut u64) -> String {
+    let mut next = || {
+        *seed = seed
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        usize::try_from(*seed >> 33).unwrap()
+    };
+    let count = 1 + next() % 4;
+    (0..count).map(|_| SYLLABLES[next() % 16]).collect()
+}
+
+fn chapter(number: usize, seed: &mut u64) -> String {
+    let mut text = format!("= Chapter {number}\n\n");
+    for paragraph in 1..=PARAGRAPHS {
+        if paragraph % 15 == 0 {
+            let _ = write!(text, "== Section {paragraph}\n\n");
+        }
+        let words: Vec<String> = (0..WORDS).map(|_| word(seed)).collect();
+        text.push_str(&words.join(" "));
+        if paragraph % 10 == 0 {
+            let _ = write!(text, "#footnote[{}]", word(seed));
+        }
+        text.push_str(".\n\n");
+    }
+    text
+}
+
+fn book() -> tempfile::TempDir {
+    let folder = tempfile::tempdir().unwrap();
+    let mut seed = 1455;
+    let mut main = HEAD.to_owned();
+    for number in 1..=CHAPTERS {
+        let name = format!("chapter-{number:02}.typ");
+        std::fs::write(folder.path().join(&name), chapter(number, &mut seed)).unwrap();
+        let _ = writeln!(main, "#include \"{name}\"");
+    }
+    std::fs::write(folder.path().join("main.typ"), main).unwrap();
+    std::fs::write(
+        folder.path().join("presswork.toml"),
+        "[project]\nname = \"The Book\"\n",
+    )
+    .unwrap();
+    folder
+}
+
+struct Bench {
+    hands: Hands,
+    slow: Vec<String>,
+}
+
+impl Bench {
+    /// Does an action many times. Nine of ten must be within the limit.
+    fn act(&mut self, name: &str, limit: Duration, mut act: impl FnMut(&mut Hands, usize)) {
+        let mut times: Vec<Duration> = (0..TIMES)
+            .map(|index| {
+                self.hands.take_time();
+                act(&mut self.hands, index);
+                self.hands.take_time()
+            })
+            .collect();
+        times.sort();
+        let (time, median) = (times[times.len() * 9 / 10], times[times.len() / 2]);
+        eprintln!("{name}: {time:?}, median {median:?} (limit {limit:?})");
+        if time > limit {
+            self.slow.push(format!("{name} took {time:?}"));
+        }
+    }
+}
+
+impl Bench {
+    fn opens_and_closes(&mut self) {
+        for button in [
+            Message::ToggleMenu,
+            Message::ToggleBrightness,
+            Message::Logs(log_panel::Message::Toggle),
+            Message::ProjectSearch(project_search::Message::Toggle),
+            Message::Notifications(notifications::Message::Toggle),
+        ] {
+            let name = format!("open and close: {}", pace::name(&button));
+            self.act(&name, ANSWER, |hands, _| hands.does(button.clone()));
+        }
+        for dialog in [
+            Message::DoubleShift,
+            Message::MenuItem(menu::Item::Settings),
+        ] {
+            let name = format!("open and close: {}", pace::name(&dialog));
+            self.act(&name, ANSWER, |hands, index| {
+                hands.does(if index % 2 == 0 {
+                    dialog.clone()
+                } else {
+                    Message::Escape
+                });
+            });
+        }
+        for pane in Pane::ALL {
+            self.act(&format!("show the pane {pane:?}"), ANSWER, |hands, _| {
+                hands.does(Message::Pane(pane));
+            });
+        }
+        for workspace in [
+            Workspace::Home,
+            Workspace::Plan,
+            Workspace::Research,
+            Workspace::Typeset,
+            Workspace::Publish,
+        ] {
+            let name = format!("go to {workspace:?} and back");
+            self.act(&name, ANSWER, |hands, index| {
+                hands.does(Message::SelectWorkspace(if index % 2 == 0 {
+                    workspace
+                } else {
+                    Workspace::Write
+                }));
+            });
+        }
+    }
+}
+
+fn press() -> iced::Event {
+    iced::Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
+}
+
+fn release() -> iced::Event {
+    iced::Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
+}
+
+fn wheel(lines: f32) -> iced::Event {
+    iced::Event::Mouse(mouse::Event::WheelScrolled {
+        delta: ScrollDelta::Lines { x: 0.0, y: lines },
+    })
+}
+
+fn pixels(number: usize) -> f32 {
+    u16::try_from(number).map_or(0.0, f32::from)
+}
+
+const OVER_TEXT: Point = Point::new(520.0, 400.0);
+const OVER_PAGES: Point = Point::new(1050.0, 400.0);
+
+#[test]
+#[ignore = "a performance limit, which the CI job Performance checks in a release build"]
+fn each_action_in_a_book_of_three_hundred_pages_is_fast() {
+    let folder = book();
+    let mut app = app();
+    open(&mut app, &folder);
+    let chapter = |number: usize| {
+        folder
+            .path()
+            .join(format!("chapter-{:02}.typ", 1 + number % 30))
+    };
+    send(&mut app, Message::ShowSource(chapter(14)));
+    app.compile_now();
+    let pages = app.preview.page_count();
+    assert!((280..330).contains(&pages), "the book has {pages} pages");
+    let mut bench = Bench {
+        hands: Hands::on(app),
+        slow: Vec::new(),
+    };
+    bench.hands.redraw();
+    let middle = bench.hands.app.editor.document().buffer().len() / 2;
+
+    bench.act("move the cursor", FRAME, |hands, index| {
+        hands.does(move_to(middle + index * 70));
+    });
+    bench.act("type a letter", FRAME, |hands, _| {
+        hands.frame(simulator::typewrite("a").collect());
+    });
+    bench.act("delete a letter", FRAME, |hands, _| {
+        hands.frame(vec![key_press(Named::Backspace)]);
+    });
+    bench.act("undo", FRAME, |hands, _| hands.does(Message::Editor(Undo)));
+    bench.act("redo", FRAME, |hands, _| hands.does(Message::Editor(Redo)));
+    bench.hands.moves_to(OVER_TEXT);
+    bench.act("move the pointer over the text", FRAME, |hands, index| {
+        hands.moves_to(OVER_TEXT + iced::Vector::new(0.0, pixels(index)));
+    });
+    bench.act("scroll the text", FRAME, |hands, index| {
+        hands.frame(vec![wheel(if index % 20 < 10 { -3.0 } else { 3.0 })]);
+    });
+    bench.hands.moves_to(OVER_PAGES);
+    bench.act("scroll the pages", FRAME, |hands, index| {
+        hands.frame(vec![wheel(if index % 20 < 10 { -3.0 } else { 3.0 })]);
+    });
+    let divider = (560..1000)
+        .map(|x| Point::new(pixels(x), 400.0))
+        .find(|place| {
+            bench.hands.moves_to(*place);
+            bench.hands.pointer() == mouse::Interaction::ResizingColumn
+        })
+        .unwrap();
+    bench.hands.frame(vec![press()]);
+    bench.act("drag the edge between two panes", FRAME, |hands, index| {
+        hands.moves_to(divider - iced::Vector::new(pixels(index) * 4.0, 0.0));
+    });
+    bench.hands.frame(vec![release()]);
+    bench.act("change the size of the window", FRAME, |hands, index| {
+        hands.resizes_to(iced::Size::new(1280.0 - pixels(index) * 4.0, 800.0));
+    });
+    bench.act("maximize the window", ANSWER, |hands, index| {
+        hands.resizes_to(if index % 2 == 0 {
+            iced::Size::new(1920.0, 1080.0)
+        } else {
+            iced::Size::new(1280.0, 800.0)
+        });
+    });
+    bench.act("show another file", ANSWER, |hands, index| {
+        hands.does(Message::ShowSource(chapter(index)));
+    });
+    bench.opens_and_closes();
+
+    assert!(bench.slow.is_empty(), "{}", bench.slow.join("\n"));
+}
+
+/// A person at another computer.
+struct Other {
+    document: TextDocument,
+    connection: u64,
+    place: usize,
+}
+
+impl Other {
+    fn types(&mut self, letter: &str) -> Vec<u8> {
+        let place = Position::new(self.place);
+        let changes = ChangeSet::new(self.document.text().len(), [Edit::insert(place, letter)]);
+        self.place += letter.len();
+        self.document.apply(&changes.unwrap(), None).unwrap()
+    }
+
+    fn receives(&mut self, updates: &[Vec<u8>]) {
+        let cursor = self.document.cursor(Position::new(self.place)).unwrap();
+        for update in updates {
+            self.document.merge(update).unwrap();
+        }
+        self.place = self.document.position(&cursor).unwrap().offset();
+    }
+
+    fn messages(&self, data: Vec<u8>) -> Vec<Message> {
+        let cursor = self.document.cursor(Position::new(self.place)).unwrap();
+        let messages = [
+            ServerMessage::Updates {
+                document: SERVER_DOCUMENT,
+                data,
+            },
+            ServerMessage::Presence {
+                document: SERVER_DOCUMENT,
+                peer: Peer {
+                    connection: self.connection,
+                    user: uuid::Uuid::from_u128(u128::from(self.connection)),
+                    name: format!("Reader {}", self.connection),
+                },
+                presence: Box::new(Presence {
+                    selections: vec![Selection {
+                        anchor: cursor.clone(),
+                        head: cursor.clone(),
+                    }],
+                    view: Some(cursor),
+                    following: None,
+                }),
+            },
+        ];
+        messages
+            .map(|message| Message::Live(live_session::Event::Received(message)))
+            .into()
+    }
+}
+
+#[test]
+#[ignore = "a performance limit, which the CI job Performance checks in a release build"]
+fn each_action_with_twenty_persons_in_one_file_is_fast() {
+    let mut seed = 1751;
+    let text: String = (1..=10).map(|number| chapter(number, &mut seed)).collect();
+    let mut app = app();
+    let _receiver = open_server_document(&mut app);
+    let server = server_with(&text);
+    subscribed(&mut app, &server);
+    let start = server
+        .updates_since(&TextDocument::new().version())
+        .unwrap();
+    let mut others: Vec<Other> = (1..20)
+        .map(|connection| Other {
+            document: TextDocument::load(&start).unwrap(),
+            connection: 100 + connection,
+            place: 1000 + 60 * usize::try_from(connection).unwrap(),
+        })
+        .collect();
+    let mut bench = Bench {
+        hands: Hands::on(app),
+        slow: Vec::new(),
+    };
+    bench.hands.does(move_to(1000));
+    let arrive = |hands: &mut Hands, others: &mut [Other], writers: Range<usize>| {
+        let updates: Vec<Vec<u8>> = others[writers]
+            .iter_mut()
+            .map(|other| {
+                let update = other.types("a");
+                for message in other.messages(update.clone()) {
+                    hands.tell(message);
+                }
+                update
+            })
+            .collect();
+        hands.does(Message::CloseMenu);
+        for other in others {
+            other.receives(&updates);
+        }
+    };
+    for _ in 0..50 {
+        arrive(&mut bench.hands, &mut others, 0..19);
+    }
+
+    // When 19 persons type fast, about two letters come in the time of one frame.
+    bench.act("take in the letters of 3 persons", FRAME, |hands, index| {
+        let first = index * 3 % 18;
+        arrive(hands, &mut others, first..first + 3);
+    });
+    bench.act("take in one letter of each person", ANSWER, |hands, _| {
+        arrive(hands, &mut others, 0..19);
+    });
+    bench.act("type a letter beside 19 persons", FRAME, |hands, _| {
+        hands.frame(simulator::typewrite("a").collect());
+    });
+    bench.act("undo beside 19 persons", FRAME, |hands, _| {
+        hands.does(Message::Editor(Undo));
+    });
+    let list = Message::People(people::Message::ToggleList);
+    bench.act("open the list of 19 persons", ANSWER, |hands, _| {
+        hands.does(list.clone());
+    });
+
+    assert_eq!(bench.hands.app.people.cursors().len(), 19);
+    assert!(bench.slow.is_empty(), "{}", bench.slow.join("\n"));
+}

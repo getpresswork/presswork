@@ -20,6 +20,7 @@ use crate::compiler;
 use crate::data_file::Checks;
 use crate::files;
 use crate::i18n::{FluentArgs, Localizer};
+use crate::pace::Watch;
 use crate::panes::Panes;
 use crate::pdf_view::PdfView;
 use crate::picture_view::PictureView;
@@ -72,6 +73,7 @@ pub(super) struct Beside {
     pub(super) quote_search: QuoteSearch,
     pub(super) reading: ReadingPlaces,
     pub(super) reader_window: Option<ReaderWindow>,
+    pub(super) pace: Watch,
 }
 
 #[derive(Debug, Default)]

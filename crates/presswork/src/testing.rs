@@ -4,6 +4,7 @@ use std::net::TcpListener;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Once};
 use std::task::{Context, Poll, Wake, Waker};
+use std::time::{Duration, Instant};
 
 use iced::Task;
 use iced::futures::{Stream, StreamExt};
@@ -12,7 +13,7 @@ use iced_test::core::renderer::Headless;
 use iced_test::core::widget::operation::{Outcome, black_box};
 use iced_test::core::widget::{Id, Operation};
 use iced_test::core::{Pixels, clipboard, mouse};
-use iced_test::runtime::user_interface::{Cache, UserInterface};
+use iced_test::runtime::user_interface::{Cache, State, UserInterface};
 use iced_test::selector::{Candidate, Selector, id};
 use iced_test::simulator;
 use presswork_ui::skeleton;
@@ -154,6 +155,11 @@ pub(crate) struct Hands {
     pub(crate) app: App,
     cache: Cache,
     renderer: iced::Renderer,
+    size: iced::Size,
+    cursor: mouse::Cursor,
+    /// The time of the work that a person waits for. It does not count the first layout of a
+    /// step, because the window has that layout already.
+    time: Duration,
 }
 
 pub(crate) fn load_fonts() {
@@ -181,14 +187,86 @@ impl Hands {
             app,
             cache: Cache::default(),
             renderer,
+            size: iced::Size::new(1280.0, 800.0),
+            cursor: mouse::Cursor::Unavailable,
+            time: Duration::ZERO,
         }
     }
 
     pub(crate) fn tell(&mut self, message: app::Message) {
         let runtime = runtime();
         let _inside = runtime.enter();
+        let start = Instant::now();
         let task = self.app.update(message);
+        self.time += start.elapsed();
         self.run(task);
+    }
+
+    /// Returns the time since the last call.
+    pub(crate) fn take_time(&mut self) -> Duration {
+        std::mem::take(&mut self.time)
+    }
+
+    /// Gives the events to the window and draws it one time.
+    pub(crate) fn frame(&mut self, events: Vec<iced::Event>) {
+        self.events(events);
+        self.draw();
+    }
+
+    pub(crate) fn does(&mut self, message: app::Message) {
+        self.tell(message);
+        self.draw();
+    }
+
+    pub(crate) fn moves_to(&mut self, place: iced::Point) {
+        self.cursor = mouse::Cursor::Available(place);
+        self.frame(vec![iced::Event::Mouse(mouse::Event::CursorMoved {
+            position: place,
+        })]);
+    }
+
+    pub(crate) fn resizes_to(&mut self, size: iced::Size) {
+        self.size = size;
+        self.does(app::Message::WindowResized(self.app.main_window(), size));
+    }
+
+    /// Makes the layout and the list of the things to draw, as the window does for each frame.
+    fn draw(&mut self) {
+        let mut messages = Vec::new();
+        let cache = std::mem::take(&mut self.cache);
+        let start = Instant::now();
+        let mut ui = UserInterface::build(self.app.view(), self.size, cache, &mut self.renderer);
+        let event = iced::Event::Window(iced::window::Event::RedrawRequested(start));
+        let _ = ui.update(
+            &[event],
+            self.cursor,
+            &mut self.renderer,
+            &mut clipboard::Null,
+            &mut messages,
+        );
+        let style = iced::advanced::renderer::Style {
+            text_color: iced::Color::BLACK,
+        };
+        ui.draw(&mut self.renderer, &self.app.theme(), &style, self.cursor);
+        self.cache = ui.into_cache();
+        self.time += start.elapsed();
+        for message in messages {
+            self.tell(message);
+        }
+    }
+
+    pub(crate) fn pointer(&mut self) -> mouse::Interaction {
+        let cursor = self.cursor;
+        let (state, _) = self.with_ui(|ui, renderer, messages| {
+            ui.update(&[], cursor, renderer, &mut clipboard::Null, messages)
+                .0
+        });
+        match state {
+            State::Updated {
+                mouse_interaction, ..
+            } => mouse_interaction,
+            State::Outdated => mouse::Interaction::None,
+        }
     }
 
     fn run(&mut self, task: Task<app::Message>) {
@@ -263,10 +341,11 @@ impl Hands {
 
     fn events(&mut self, events: Vec<iced::Event>) {
         for event in events {
+            let cursor = self.cursor;
             let (status, mut messages) = self.with_ui(|ui, renderer, messages| {
                 let (_, statuses) = ui.update(
                     std::slice::from_ref(&event),
-                    mouse::Cursor::Unavailable,
+                    cursor,
                     renderer,
                     &mut clipboard::Null,
                     messages,
@@ -298,9 +377,10 @@ impl Hands {
     ) -> (T, Vec<app::Message>) {
         let mut messages = Vec::new();
         let cache = std::mem::take(&mut self.cache);
-        let size = iced::Size::new(1280.0, 800.0);
-        let mut ui = UserInterface::build(self.app.view(), size, cache, &mut self.renderer);
+        let mut ui = UserInterface::build(self.app.view(), self.size, cache, &mut self.renderer);
+        let start = Instant::now();
         let result = act(&mut ui, &mut self.renderer, &mut messages);
+        self.time += start.elapsed();
         self.cache = ui.into_cache();
         (result, messages)
     }

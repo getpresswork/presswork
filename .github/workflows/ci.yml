@@ -142,12 +142,25 @@ jobs:
           --package presswork-search --package presswork-typst --test limits --test complicated_book
           -- --ignored --nocapture 2>&1 | tee performance.txt
         shell: bash
+      - name: Measure the common actions in a long book
+        run: >-
+          cargo test --release --locked --package presswork --lib pace_tests
+          -- --ignored --nocapture 2>&1 | tee -a performance.txt
+        shell: bash
+      - name: Measure each action that the tests of the app use
+        env:
+          PRESSWORK_ACTION_TIMES: ${{ runner.temp }}/action-times.txt
+        run: |
+          cargo test --release --locked --package presswork --lib
+          python3 .github/scripts/check-action-times.py "${PRESSWORK_ACTION_TIMES}" | tee actions.txt
+        shell: bash
       - if: always()
         run: |
           {
             echo '## Performance limits'
             echo '```text'
             grep -E 'limit|panicked' performance.txt
+            cat actions.txt
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -169,6 +182,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: bash .github/scripts/next-version-test.sh
       - run: bash .github/scripts/release-title-test.sh
+      - run: bash .github/scripts/check-action-times-test.sh
       - run: bash .github/scripts/add-to-release-test.sh
       - run: bash .github/scripts/typst-digests-test.sh
       - run: bash .github/scripts/typst-patches-test.sh
