@@ -298,6 +298,10 @@ impl LiftDialog {
             return Task::none();
         };
         check.cells.retain(|cell| *cell != (row, column));
+        // The corrected text can be one of the missing words.
+        if let Some(cutout) = &self.cutout {
+            check.missing = presswork_lift::check(&table.content, &cutout.lines).missing;
+        }
         let next = check
             .cells
             .iter()
@@ -921,6 +925,7 @@ mod tests {
                 .find("Row 2, column 2")
                 .is_err()
         );
+        assert!(shows(&dialog, "lift-correct"), "200 is not missing now");
         assert!(dialog.code().unwrap().contains("[Cover], [200],"));
     }
 
