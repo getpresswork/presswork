@@ -1,6 +1,6 @@
 use std::iter;
 
-use iced::widget::{Column, column, container, row, space};
+use iced::widget::{Column, Container, column, container, row, space};
 use iced::{Element, Length};
 
 use crate::{font_size, line_height, space as gap, style};
@@ -36,6 +36,19 @@ pub fn skeleton(rows: usize) -> Skeleton {
 #[must_use]
 pub fn line<'a, Message: 'a>() -> Element<'a, Message> {
     container(bar(font_size::SMALL, LINES[0][1])).id(ID).into()
+}
+
+/// One line of small text that ends at the right edge.
+#[must_use]
+pub fn line_at_the_end<'a, Message: 'a>() -> Element<'a, Message> {
+    let width = LINES[0][1];
+    container(row![
+        space().width(Length::FillPortion(WHOLE - width)),
+        letters(font_size::SMALL).width(Length::FillPortion(width))
+    ])
+    .center_y(line_height::BODY_PIXELS)
+    .id(ID)
+    .into()
 }
 
 impl Skeleton {
@@ -83,14 +96,17 @@ impl Skeleton {
 /// A bar in the place of one line of text. The bar has the height of the
 /// letters, and the space around it has the height of the line.
 fn bar<'a, Message: 'a>(size: f32, width: u16) -> Element<'a, Message> {
-    let letters = container(space())
-        .width(Length::FillPortion(width))
-        .height(size * 0.7)
-        .style(style::skeleton);
-    row![letters, space().width(Length::FillPortion(WHOLE - width))]
-        .height(line_height::BODY_PIXELS)
-        .align_y(iced::Center)
-        .into()
+    row![
+        letters(size).width(Length::FillPortion(width)),
+        space().width(Length::FillPortion(WHOLE - width))
+    ]
+    .height(line_height::BODY_PIXELS)
+    .align_y(iced::Center)
+    .into()
+}
+
+fn letters<'a, Message: 'a>(size: f32) -> Container<'a, Message> {
+    container(space()).height(size * 0.7).style(style::skeleton)
 }
 
 #[cfg(test)]

@@ -1,18 +1,20 @@
-//! The right side of the Home page: the work that waits for the person, and the news.
+//! The two cards at the top of the Home page: the work that waits for the person, and the news.
 
 use std::sync::LazyLock;
 
-use iced::alignment::{Horizontal, Vertical};
+use iced::Length::FillPortion;
+use iced::alignment::Vertical;
 use iced::widget::{button, column, container, image, row, space, stack};
 use iced::{Color, Element, Fill, Padding, border};
 use jiff::civil::Date;
 use presswork_api::{AssignedTask, AssignedTicket};
 use presswork_i18n::dates;
+use presswork_ui::control::WithKeys as _;
 use presswork_ui::icon::{Icon, icon};
-use presswork_ui::line::line;
+use presswork_ui::line::{line, width_of};
 use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::text;
+use presswork_ui::widget::{dialog, dialog_button, scrollable, text};
 use presswork_ui::{font, font_size, line_height, radius, size, space as gap};
 
 use crate::app::Message;
@@ -23,22 +25,30 @@ use crate::news::Release;
 use crate::release_name;
 use crate::your_tasks::{self, Assigned, due_text, first_words};
 
-/// The list keeps the height of this number of rows, so the news never move.
+/// The two cards have the same height, with this number of rows in each.
 const ROWS: usize = 5;
-const ROW_HEIGHT: f32 = 42.0;
-const BANNER: f32 = 120.0;
+const HEIGHT: f32 = 220.0;
+const ROW_HEIGHT: f32 = 34.0;
+const NEWS_ROW: f32 = 26.0;
+const DUE_WIDTH: f32 = 130.0;
+const BANNER: f32 = 72.0;
 /// The left edge of the picture has this color, so the picture has no visible edge.
 const BLUE: Color = Color::from_rgb8(0x38, 0x71, 0xe1);
 const PICTURE_WIDTH: f32 = 221.0;
 const PICTURE: &[u8] = include_bytes!("../splash/news.png");
+const DIALOG_WIDTH: f32 = 620.0;
+const DIALOG_HEIGHT: f32 = 320.0;
+const VERSIONS_WIDTH: f32 = 150.0;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 5] = [
+pub(crate) const TEXT_IDS: [&str; 7] = [
     "home-waiting",
     "home-waiting-all",
     "home-waiting-none",
     "home-waiting-problem",
     "home-news",
+    "home-news-close",
+    "home-news-in",
 ];
 
 pub(crate) struct Waiting<'a> {
@@ -49,60 +59,65 @@ pub(crate) struct Waiting<'a> {
     pub(crate) failed: bool,
 }
 
-fn title<'a>(words: String) -> Element<'a, Message> {
-    text(words).font(font::UI_SEMIBOLD).into()
-}
-
 pub(crate) fn waiting<'a>(localizer: &Localizer, work: &Waiting<'a>) -> Element<'a, Message> {
-    let mut rows = Vec::new();
-    if work.unread > 0 {
-        rows.push(unread_row(localizer, work.unread));
-    }
-    let (mut tasks, mut tickets): (&[AssignedTask], &[AssignedTicket]) = (&[], &[]);
-    if let Some(assigned) = work.assigned {
-        (tasks, tickets) = (&assigned.tasks, &assigned.tickets);
-    }
-    let all = rows.len() + tasks.len() + tickets.len();
-    rows.extend(
-        tasks
-            .iter()
-            .map(|assigned| task_row(localizer, assigned, work.today)),
-    );
-    rows.extend(tickets.iter().map(ticket_row));
-    rows.truncate(ROWS);
-    let more = (all > ROWS).then(|| {
-        button(text(localizer.text("home-waiting-all")).size(font_size::SMALL))
-            .padding(0)
-            .style(style::link)
-            .on_press(Message::Home(Action::ShowWork))
-    });
-    let list: Element<'a, Message> = if work.failed {
-        note(localizer.text("home-waiting-problem"))
-    } else if work.assigned.is_none() {
-        skeleton(ROWS)
-            .lines(2)
-            .padding([gap::XS, gap::S])
+    let list: Element<'a, Message> = match work.assigned {
+        _ if work.failed => note(localizer.text("home-waiting-problem")),
+        None => skeleton(ROWS)
+            .padding([(ROW_HEIGHT - line_height::BODY_PIXELS) / 2.0, gap::S])
             .gap(0.0)
-            .view()
-    } else if rows.is_empty() {
-        note(localizer.text("home-waiting-none"))
-    } else {
-        column(rows).into()
+            .view(),
+        Some(assigned) => {
+            let unread = (work.unread > 0).then(|| unread_row(localizer, work.unread));
+            let dates: Vec<_> = assigned
+                .tasks
+                .iter()
+                .take(ROWS)
+                .map(|assigned| due_text(&assigned.task, work.today, localizer))
+                .collect();
+            let width = dates
+                .iter()
+                .flatten()
+                .map(|(words, _)| width_of(words, font_size::SMALL, font::UI).ceil())
+                .fold(DUE_WIDTH, f32::max);
+            let tasks = assigned
+                .tasks
+                .iter()
+                .zip(dates)
+                .map(|(assigned, due)| task_row(assigned, due, width));
+            let tickets = assigned
+                .tickets
+                .iter()
+                .map(|assigned| ticket_row(assigned, width));
+            let rows: Vec<_> = unread
+                .into_iter()
+                .chain(tasks)
+                .chain(tickets)
+                .take(ROWS)
+                .collect();
+            if rows.is_empty() {
+                note(localizer.text("home-waiting-none"))
+            } else {
+                column(rows).into()
+            }
+        }
     };
-    let head = row![title(localizer.text("home-waiting")), space::horizontal()]
-        .push(more)
-        .align_y(Vertical::Center)
-        .padding(Padding::from([0.0, gap::S]).bottom(gap::XS));
-    let list = container(list).height(ROW_HEIGHT * rows_as_height());
+    let all = button(text(localizer.text("home-waiting-all")).size(font_size::SMALL))
+        .padding(0)
+        .style(style::link)
+        .on_press(Message::Home(Action::ShowWork));
+    let head = row![
+        text(localizer.text("home-waiting")).font(font::UI_SEMIBOLD),
+        space::horizontal(),
+        all
+    ]
+    .align_y(Vertical::Center)
+    .padding(Padding::from([0.0, gap::S]).bottom(gap::XS));
     container(column![head, list])
-        .padding([gap::M, gap::S])
+        .padding(Padding::from([gap::M, gap::S]).bottom(gap::S))
         .width(Fill)
+        .height(HEIGHT)
         .style(style::card)
         .into()
-}
-
-fn rows_as_height() -> f32 {
-    u16::try_from(ROWS).map_or(0.0, f32::from)
 }
 
 fn note<'a>(words: String) -> Element<'a, Message> {
@@ -111,26 +126,46 @@ fn note<'a>(words: String) -> Element<'a, Message> {
         .into()
 }
 
+/// The last columns of a row. The column of the dates has the width of the longest date, so
+/// no date is cut in a language with long dates.
+struct Details<'a> {
+    book: &'a str,
+    due: Option<(String, Tone)>,
+    due_width: f32,
+}
+
+/// One line: what waits, its book, and its date.
 fn entry<'a>(
     shape: Icon,
     words: Element<'a, Message>,
-    detail: Element<'a, Message>,
+    details: Option<Details<'a>>,
     message: Message,
 ) -> Element<'a, Message> {
-    button(
-        row![
-            icon(shape).size(size::ICON).style(style::muted),
-            column![words, detail].width(Fill)
-        ]
-        .spacing(gap::S)
-        .align_y(Vertical::Center),
-    )
-    .width(Fill)
-    .height(ROW_HEIGHT)
-    .padding([gap::XS, gap::S])
-    .style(style::list_item(false))
-    .on_press(message)
-    .into()
+    let mut content = row![
+        icon(shape).size(size::ICON).style(style::muted),
+        container(words).width(FillPortion(5))
+    ]
+    .height(Fill)
+    .spacing(gap::S)
+    .align_y(Vertical::Center);
+    if let Some(details) = details {
+        let book = line(details.book)
+            .size(font_size::SMALL)
+            .style(style::muted);
+        let due = details
+            .due
+            .map(|(words, tone)| line(words).size(font_size::SMALL).style(due_style(tone)));
+        content = content
+            .push(container(book).width(FillPortion(2)))
+            .push(container(row![].push(due)).align_right(details.due_width));
+    }
+    button(content)
+        .width(Fill)
+        .height(ROW_HEIGHT)
+        .padding([0.0, gap::S])
+        .style(style::list_item(false))
+        .on_press(message)
+        .into()
 }
 
 fn unread_row<'a>(localizer: &Localizer, unread: usize) -> Element<'a, Message> {
@@ -139,32 +174,25 @@ fn unread_row<'a>(localizer: &Localizer, unread: usize) -> Element<'a, Message> 
     entry(
         Icon::Inbox,
         text(localizer.format("home-unread", &args)).into(),
-        text(localizer.text("inbox-title"))
-            .size(font_size::SMALL)
-            .style(style::muted)
-            .into(),
+        None,
         Message::Inbox(inbox_panel::Message::Toggle),
     )
 }
 
-fn task_row<'a>(
-    localizer: &Localizer,
-    assigned: &'a AssignedTask,
-    today: Date,
-) -> Element<'a, Message> {
-    let mut detail = row![
-        line(&assigned.project_name)
-            .size(font_size::SMALL)
-            .style(style::muted)
-    ]
-    .spacing(gap::S);
-    if let Some((words, tone)) = due_text(&assigned.task, today, localizer) {
-        detail = detail.push(text(words).size(font_size::SMALL).style(due_style(tone)));
-    }
+fn task_row(
+    assigned: &AssignedTask,
+    due: Option<(String, Tone)>,
+    due_width: f32,
+) -> Element<'_, Message> {
+    let details = Details {
+        book: &assigned.project_name,
+        due,
+        due_width,
+    };
     entry(
         Icon::Circle,
         line(&assigned.task.title).into(),
-        detail.into(),
+        Some(details),
         Message::YourTasks(your_tasks::Message::Open(assigned.task.id)),
     )
 }
@@ -180,67 +208,43 @@ pub(crate) fn due_style(tone: Tone) -> impl Fn(&iced::Theme) -> iced::widget::te
     }
 }
 
-fn ticket_row(assigned: &AssignedTicket) -> Element<'_, Message> {
+fn ticket_row(assigned: &AssignedTicket, due_width: f32) -> Element<'_, Message> {
+    let details = Details {
+        book: &assigned.project_name,
+        due: None,
+        due_width,
+    };
     entry(
         Icon::MessageSquareText,
         line(first_words(&assigned.ticket)).into(),
-        line(&assigned.project_name)
-            .size(font_size::SMALL)
-            .style(style::muted)
-            .into(),
+        Some(details),
         Message::YourTasks(your_tasks::Message::OpenTicket(assigned.ticket.id)),
     )
 }
 
+/// The news of the newest version. A click shows them in full.
 pub(crate) fn news<'a>(
     localizer: &Localizer,
     releases: &'static [Release],
-    shown: usize,
     today: Date,
 ) -> Option<Element<'a, Message>> {
-    let release = releases.get(shown).or(releases.first())?;
-    let items = release.news.iter().map(|news| {
-        column![
-            text(&news.title).font(font::UI_SEMIBOLD),
-            text(&news.text).style(style::muted)
-        ]
-        .spacing(gap::XXS)
-        .into()
-    });
-    let others = releases
-        .iter()
-        .enumerate()
-        .filter(|(_, other)| other.version != release.version)
-        .map(|(index, other)| {
-            button(
-                row![
-                    text(release_name::number(localizer, &other.version)).width(Fill),
-                    text(dates::day(localizer, other.date, today))
-                        .size(font_size::SMALL)
-                        .style(style::muted),
-                    icon(Icon::ChevronRight)
-                        .size(size::ICON_SMALL)
-                        .style(style::muted)
-                ]
-                .spacing(gap::S)
-                .align_y(Vertical::Center),
-            )
-            .width(Fill)
-            .padding([gap::XS, gap::S])
-            .style(style::list_item(false))
-            .on_press(Message::Home(Action::ShowRelease(index)))
+    let release = releases.first()?;
+    let titles = release.news.iter().take(ROWS).map(|news| {
+        container(line(news.title.as_str()))
+            .center_y(NEWS_ROW)
             .into()
-        });
+    });
     let content = column![
         banner(localizer, release, today),
-        column(items).spacing(gap::M).padding(gap::L),
-        column(others).padding(Padding::from([0.0, gap::S]).bottom(gap::S))
+        column(titles).padding([gap::S, gap::L])
     ];
     Some(
-        container(content)
+        button(content)
             .padding(1)
             .width(Fill)
-            .style(style::card)
+            .height(HEIGHT)
+            .style(style::card_button)
+            .on_press(Message::Home(Action::ShowNews))
             .into(),
     )
 }
@@ -261,15 +265,13 @@ fn banner<'a>(localizer: &Localizer, release: &Release, today: Date) -> Element<
             }),
         }
     };
+    let mut args = FluentArgs::new();
+    args.set("version", release_name::number(localizer, &release.version));
     let words = column![
-        text(localizer.text("home-news"))
-            .size(font_size::SMALL)
-            .style(white(0.9)),
-        space::vertical(),
-        text(release_name::number(localizer, &release.version))
+        text(localizer.format("home-news-in", &args))
             .font(font::UI_SEMIBOLD)
-            .size(font_size::TITLE)
-            .line_height(line_height::TITLE)
+            .size(font_size::LARGE)
+            .line_height(line_height::LARGE)
             .style(white(1.0)),
         text(dates::day(localizer, release.date, today))
             .size(font_size::SMALL)
@@ -284,12 +286,70 @@ fn banner<'a>(localizer: &Localizer, release: &Release, today: Date) -> Element<
         });
     stack![
         ground,
-        container(words)
-            .padding([gap::M, gap::L])
-            .height(BANNER)
-            .align_x(Horizontal::Left)
+        container(words).padding([0.0, gap::L]).center_y(BANNER)
     ]
     .into()
+}
+
+/// The news of each version: the versions on the left, and the news of one of them.
+pub(crate) fn news_dialog<'a>(
+    localizer: &Localizer,
+    releases: &'static [Release],
+    shown: usize,
+    today: Date,
+) -> Element<'a, Message> {
+    let versions = releases.iter().enumerate().map(|(index, release)| {
+        button(
+            column![
+                text(release_name::number(localizer, &release.version)),
+                text(dates::day(localizer, release.date, today))
+                    .size(font_size::SMALL)
+                    .style(style::muted)
+            ]
+            .spacing(gap::XXS),
+        )
+        .width(Fill)
+        .padding([gap::XS, gap::S])
+        .style(style::list_item(index == shown))
+        .on_press(Message::Home(Action::ShowRelease(index)))
+        .into()
+    });
+    let news = releases.get(shown).into_iter().flat_map(|release| {
+        release.news.iter().map(|news| {
+            column![
+                text(&news.title).font(font::UI_SEMIBOLD),
+                text(&news.text).style(style::muted)
+            ]
+            .spacing(gap::XXS)
+            .into()
+        })
+    });
+    let content = row![
+        scrollable(column(versions)).width(VERSIONS_WIDTH),
+        scrollable(column(news).spacing(gap::M).width(Fill)).width(Fill)
+    ]
+    .spacing(gap::L)
+    .height(DIALOG_HEIGHT);
+    let card = column![
+        text(localizer.text("home-news"))
+            .font(font::UI_SEMIBOLD)
+            .size(font_size::LARGE)
+            .line_height(line_height::LARGE),
+        content,
+        row![
+            space::horizontal(),
+            dialog_button(localizer.text("home-news-close"), style::primary)
+                .on_press(Message::Home(Action::CloseNews))
+                .with_keys()
+        ]
+    ]
+    .spacing(gap::L);
+    dialog(
+        container(card)
+            .width(DIALOG_WIDTH)
+            .padding(gap::XL)
+            .style(style::popup),
+    )
 }
 
 #[cfg(test)]
@@ -353,7 +413,7 @@ mod tests {
     }
 
     #[test]
-    fn each_text_of_the_side_is_in_the_english_messages() {
+    fn each_text_of_the_cards_is_in_the_english_messages() {
         let localizer = Localizer::english();
 
         for id in TEXT_IDS {
@@ -414,7 +474,46 @@ mod tests {
     }
 
     #[test]
-    fn the_news_do_not_move_when_the_work_loads() {
+    fn a_click_on_the_news_shows_them_in_full() {
+        let releases = releases(Language::English);
+        let mut ui = simulator(news(&Localizer::english(), releases, TODAY).unwrap());
+
+        assert!(ui.find(releases[0].news[0].text.as_str()).is_err());
+        ui.click(releases[0].news[0].title.as_str()).unwrap();
+
+        assert!(matches!(
+            messages(ui).as_slice(),
+            [Message::Home(Action::ShowNews)]
+        ));
+    }
+
+    #[test]
+    fn the_text_of_a_row_is_in_its_middle() {
+        let assigned = Assigned {
+            tasks: vec![task(1, "Proof the cover", None)],
+            ..Assigned::default()
+        };
+        let mut ui = simulator(shown(Some(&assigned), 0, false));
+        let head = ui.find("For you").unwrap().bounds();
+
+        let text = ui.find("Proof the cover").unwrap().bounds();
+
+        let top = head.y + line_height::BODY_PIXELS + gap::XS;
+        assert!((text.center_y() - top - ROW_HEIGHT / 2.0).abs() < 1.0);
+    }
+
+    #[test]
+    fn the_work_and_the_news_have_one_height() {
+        let releases = releases(Language::English);
+        let assigned = Assigned::default();
+
+        let news = height(news(&Localizer::english(), releases, TODAY).unwrap());
+
+        assert!((height(shown(Some(&assigned), 0, false)) - news).abs() < 0.5);
+    }
+
+    #[test]
+    fn the_page_does_not_move_when_the_work_loads() {
         let some = Assigned {
             tasks: vec![task(5, "Proof the cover", None)],
             ..Assigned::default()
@@ -433,10 +532,10 @@ mod tests {
     }
 
     #[test]
-    fn the_newest_news_show_and_a_click_shows_an_older_version() {
+    fn the_dialog_shows_the_news_of_one_version_and_a_click_shows_a_different_one() {
         let releases = releases(Language::English);
         let localizer = Localizer::english();
-        let view = |index| news(&localizer, releases, index, TODAY).unwrap();
+        let view = |index| news_dialog(&localizer, releases, index, TODAY);
         let mut ui = simulator(view(0));
 
         assert!(ui.find(releases[0].news[0].title.as_str()).is_ok());

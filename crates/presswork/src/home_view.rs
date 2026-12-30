@@ -1,26 +1,29 @@
 use std::borrow::Cow;
 use std::path::PathBuf;
 
+use iced::Length::FillPortion;
 use iced::alignment::{Horizontal, Vertical};
+use iced::widget::text::Wrapping;
 use iced::widget::{Button, Column, button, column, container, responsive, row, space, tooltip};
-use iced::{Element, Fill};
+use iced::{Element, Fill, Length};
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use presswork_api::{BookStatus, Stage};
 use presswork_i18n::{dates, fold};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::line::line;
-use presswork_ui::skeleton::skeleton;
+use presswork_ui::skeleton::{self, skeleton};
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::scrollable;
 use presswork_ui::widget::{text, text_input};
-use presswork_ui::{font, font_size, size, space as gap};
+use presswork_ui::{font, font_size, line_height, size, space as gap};
 
 use crate::app::Message;
+use crate::book_rows::BookRows;
 use crate::books::stage_id;
 use crate::chrome;
 use crate::files::folder_text;
-use crate::home_side::{self, Waiting, due_style};
+use crate::home_cards::{self, Waiting, due_style};
 use crate::i18n::{FluentArgs, Localizer};
 use crate::menu;
 use crate::news;
@@ -29,16 +32,18 @@ use crate::right_click;
 use crate::server_dialog::{self, Problem, Shelf, Shelves, problem_text};
 use crate::your_tasks::due_date_text;
 
-/// The page has two columns from this width.
-const TWO_COLUMNS: f32 = 1080.0;
+/// From this width, the two cards at the top are side by side, and each book has all columns.
+const WIDE: f32 = 1000.0;
 const WIDTH: f32 = 1240.0;
-const NARROW_WIDTH: f32 = 880.0;
-const SIDE_WIDTH: f32 = 340.0;
+const NEWS_WIDTH: f32 = 380.0;
+const SEARCH_WIDTH: f32 = 320.0;
+/// The row of each project has this height.
+const ROW_HEIGHT: f32 = 42.0;
 /// With a server, only this number of projects of the computer show at first.
 const FEW: usize = 4;
-const STAGE_WIDTH: f32 = 120.0;
-const WORK_WIDTH: f32 = 108.0;
-const NEXT_WIDTH: f32 = 160.0;
+const STAGE_WIDTH: f32 = 112.0;
+const WORK_WIDTH: f32 = 100.0;
+const NEXT_WIDTH: f32 = 174.0;
 const TRACK: f32 = 4.0;
 const TRACK_ROW: f32 = 16.0;
 const TILE: f32 = 28.0;
@@ -76,6 +81,8 @@ pub(crate) enum Action {
     CopyPath(PathBuf),
     ShowAll,
     ShowWork,
+    ShowNews,
+    CloseNews,
     ShowRelease(usize),
     Books(Result<Vec<BookStatus>, Problem>),
 }
@@ -86,9 +93,10 @@ pub(crate) struct State {
     pub(crate) search: String,
     /// A person asked for all projects of this computer.
     pub(crate) shows_all: bool,
-    /// The version whose news show.
-    pub(crate) release: usize,
+    /// The version whose news show in the dialog.
+    pub(crate) news: Option<usize>,
     pub(crate) books: Option<Result<Vec<BookStatus>, Problem>>,
+    pub(crate) rows: BookRows,
 }
 
 pub(crate) struct Server<'a> {
@@ -111,31 +119,35 @@ pub(crate) fn view<'a>(localizer: &'a Localizer, home: Home<'a>) -> Element<'a, 
 }
 
 fn page<'a>(localizer: &'a Localizer, home: &Home<'a>, width: f32) -> Element<'a, Message> {
-    let is_wide = width >= TWO_COLUMNS;
-    let side = column![]
-        .push(
-            home.server
-                .as_ref()
-                .map(|server| home_side::waiting(localizer, &server.work)),
-        )
-        .push(home_side::news(
-            localizer,
-            news::releases(localizer.language()),
-            home.state.release,
-            home.today,
-        ))
-        .spacing(gap::L);
-    let projects = column![header(localizer, home), projects(localizer, home)].spacing(gap::L);
-    let content: Element<'a, Message> = if is_wide {
-        row![projects.width(Fill), side.width(SIDE_WIDTH)]
-            .spacing(gap::XL)
-            .into()
+    let is_wide = width >= WIDE;
+    let news = home_cards::news(localizer, news::releases(localizer.language()), home.today);
+    let projects = projects(localizer, home, is_wide);
+    let content = column![header(localizer, home)].spacing(gap::L);
+    let content = if is_wide {
+        let news = news.map(|news| container(news).width(NEWS_WIDTH));
+        match &home.server {
+            Some(server) => content
+                .push(
+                    row![home_cards::waiting(localizer, &server.work)]
+                        .push(news)
+                        .spacing(gap::L),
+                )
+                .push(projects),
+            None => content.push(
+                row![container(projects).width(Fill)]
+                    .push(news)
+                    .spacing(gap::L),
+            ),
+        }
     } else {
-        column![projects, side].spacing(gap::XL).into()
+        let work = home.server.as_ref();
+        content
+            .push(work.map(|server| home_cards::waiting(localizer, &server.work)))
+            .push(projects)
+            .push(news)
     };
-    let content = container(content).max_width(if is_wide { WIDTH } else { NARROW_WIDTH });
     scrollable(
-        container(content)
+        container(content.max_width(WIDTH))
             .padding(gap::XL)
             .width(Fill)
             .align_x(Horizontal::Center),
@@ -144,10 +156,17 @@ fn page<'a>(localizer: &'a Localizer, home: &Home<'a>, width: f32) -> Element<'a
     .into()
 }
 
-/// The projects of this computer come first. Their number is known at once, so the books of
-/// the server do not move while they load.
-fn projects<'a>(localizer: &'a Localizer, home: &Home<'a>) -> Element<'a, Message> {
+/// The books of the server come first. Their place has its final height while they load, so
+/// the projects of this computer do not move.
+fn projects<'a>(localizer: &'a Localizer, home: &Home<'a>, is_wide: bool) -> Element<'a, Message> {
     let words = fold(home.state.search.trim());
+    let mut list = column![].spacing(gap::L);
+    let mut found = 0;
+    if let Some(server) = &home.server {
+        let (groups, count) = server_groups(localizer, server, home, &words, is_wide);
+        found += count;
+        list = list.extend(groups);
+    }
     let recent: Vec<(usize, &'a RecentProject)> = home
         .recent
         .iter()
@@ -156,8 +175,7 @@ fn projects<'a>(localizer: &'a Localizer, home: &Home<'a>) -> Element<'a, Messag
             matches(&project.name, &words) || matches(&project.folder.display().to_string(), &words)
         })
         .collect();
-    let mut found = recent.len();
-    let mut list = column![].spacing(gap::L);
+    found += recent.len();
     if words.is_empty() || !recent.is_empty() {
         let mut group = group(localizer.text("home-on-computer"));
         if home.recent.is_empty() {
@@ -177,12 +195,6 @@ fn projects<'a>(localizer: &'a Localizer, home: &Home<'a>) -> Element<'a, Messag
             group = group.push(show_all(localizer, all));
         }
         list = list.push(group);
-    }
-    if let Some(server) = &home.server {
-        let books = home.state.books.as_ref();
-        let (groups, count) = server_groups(localizer, server, books, home.today, &words);
-        found += count;
-        list = list.extend(groups);
     }
     if found == 0 && !words.is_empty() {
         list = list.push(note(localizer.text("home-no-match")));
@@ -246,8 +258,10 @@ fn header<'a>(localizer: &Localizer, home: &Home<'a>) -> Element<'a, Message> {
         Message::OpenScratchpad,
     ))
     .spacing(gap::S);
+    let search =
+        (!is_first).then(|| container(container(search).max_width(SEARCH_WIDTH)).width(Fill));
     row![]
-        .push((!is_first).then_some(search))
+        .push(search)
         .push(buttons)
         .spacing(gap::S)
         .align_y(Vertical::Center)
@@ -292,31 +306,76 @@ fn note<'a>(words: String) -> Element<'a, Message> {
         .into()
 }
 
+/// The height of the groups with these numbers of rows.
+fn height_of(groups: &[usize]) -> f32 {
+    let number = |count: usize| u16::try_from(count).map_or(0.0, f32::from);
+    let rows: usize = groups.iter().sum();
+    let titles = number(groups.len()) * line_height::BODY_PIXELS;
+    let between = number(groups.len().saturating_sub(1)) * gap::L;
+    titles + between + number(rows) * (ROW_HEIGHT + gap::XXS)
+}
+
+/// A note in the place of the books of a server.
+fn in_place_of_books<'a>(
+    host: &str,
+    rows: &[usize],
+    note: Element<'a, Message>,
+) -> Element<'a, Message> {
+    container(group(host.to_owned()).push(note))
+        .height(height_of(rows))
+        .into()
+}
+
 fn problem_note<'a>(localizer: &Localizer, problem: &Problem) -> Element<'a, Message> {
     container(text(problem_text(problem, localizer)).style(style::tone(Tone::Danger)))
         .padding([gap::XS, gap::S])
         .into()
 }
 
+/// The number of projects in each organization, in the order of the page.
+pub(crate) fn rows_of(shelves: &[Shelf]) -> Vec<usize> {
+    let mut groups: Vec<(&str, usize)> = Vec::new();
+    for shelf in shelves {
+        match groups
+            .iter_mut()
+            .find(|(name, _)| *name == shelf.organization)
+        {
+            Some((_, count)) => *count += 1,
+            None => groups.push((&shelf.organization, 1)),
+        }
+    }
+    groups.into_iter().map(|(_, count)| count).collect()
+}
+
+fn books_load<'a>(host: &str, rows: &[usize]) -> Element<'a, Message> {
+    let groups = rows.iter().enumerate().map(|(index, count)| {
+        let title = if index == 0 {
+            group(host.to_owned())
+        } else {
+            column![container(skeleton::line()).padding([0.0, gap::S])].spacing(gap::XXS)
+        };
+        let rows = skeleton(*count)
+            .lines(2)
+            .padding([gap::XS, gap::S])
+            .gap(gap::XXS);
+        title.push(rows.view()).into()
+    });
+    column(groups).spacing(gap::L).into()
+}
+
 fn server_groups<'a>(
     localizer: &Localizer,
     server: &Server<'a>,
-    books: Option<&'a Result<Vec<BookStatus>, Problem>>,
-    today: Date,
+    home: &Home<'a>,
     words: &str,
+    is_wide: bool,
 ) -> (Vec<Element<'a, Message>>, usize) {
+    let rows = home.state.rows.of(server.host);
     let shelves = match &server.shelves {
-        Shelves::Loading => {
-            let rows = skeleton(2)
-                .lines(2)
-                .padding([gap::XS, gap::S])
-                .gap(gap::XXS);
-            let waiting = group(server.host.to_owned()).push(rows.view());
-            return (vec![waiting.into()], 0);
-        }
+        Shelves::Loading => return (vec![books_load(server.host, rows)], 0),
         Shelves::Failed(problem) => {
-            let failed = group(server.host.to_owned()).push(problem_note(localizer, problem));
-            return (vec![failed.into()], 0);
+            let failed = problem_note(localizer, problem);
+            return (vec![in_place_of_books(server.host, rows, failed)], 0);
         }
         Shelves::Loaded([]) => {
             let id = if server.administrator {
@@ -324,11 +383,12 @@ fn server_groups<'a>(
             } else {
                 "server-no-projects"
             };
-            let empty = group(server.host.to_owned()).push(note(localizer.text(id)));
-            return (vec![empty.into()], 0);
+            let empty = note(localizer.text(id));
+            return (vec![in_place_of_books(server.host, rows, empty)], 0);
         }
         Shelves::Loaded(shelves) => *shelves,
     };
+    let books = home.state.books.as_ref();
     let mut groups: Vec<(&'a str, Column<'a, Message>)> = Vec::new();
     let mut found = 0;
     for shelf in shelves {
@@ -344,7 +404,7 @@ fn server_groups<'a>(
                 .find(|book| book.project_id == shelf.project.id)
                 .map_or(Status::Unknown, Status::Known),
         };
-        let shown = server_row(localizer, shelf, &status, today);
+        let shown = server_row(localizer, shelf, &status, home.today, is_wide);
         if let Some(index) = groups
             .iter()
             .position(|(name, _)| *name == shelf.organization)
@@ -391,46 +451,66 @@ enum Status<'a> {
     Unknown,
 }
 
+/// In a narrow window, the last change is below the name, not in a column.
 fn server_row<'a>(
     localizer: &Localizer,
     shelf: &'a Shelf,
     status: &Status<'a>,
     today: Date,
+    is_wide: bool,
 ) -> Element<'a, Message> {
+    let small = |words: String| line(words).size(font_size::SMALL).style(style::muted);
     let detail = match status {
-        Status::Known(book) => changed_text(localizer, book),
-        Status::Loads | Status::Unknown => {
+        Status::Known(book) => Some(changed_text(localizer, book, is_wide)),
+        Status::Unknown => {
             let mut args = FluentArgs::new();
             args.set("count", shelf.documents.len());
-            localizer.format("home-documents", &args)
+            Some(localizer.format("home-documents", &args))
         }
+        Status::Loads => None,
     };
-    let details = column![
-        line(&shelf.project.name).font(font::UI_SEMIBOLD),
-        line(detail).size(font_size::SMALL).style(style::muted)
-    ]
-    .spacing(gap::XXS);
-    button(
-        row![tile(&shelf.project.name), details.width(Fill)]
-            .extend(status_cells(localizer, status, today))
-            .spacing(gap::M)
-            .align_y(Vertical::Center),
-    )
-    .width(Fill)
-    .padding([gap::XS, gap::S])
-    .style(style::list_item(false))
-    .on_press(Message::Server(server_dialog::Message::OpenProject(
-        shelf.project.id,
-    )))
-    .into()
+    let detail: Element<'a, Message> = match detail {
+        Some(words) if is_wide => container(small(words)).align_right(Fill).into(),
+        Some(words) => small(words).into(),
+        None if is_wide => skeleton::line_at_the_end(),
+        None => skeleton::line(),
+    };
+    let name = line(&shelf.project.name).font(font::UI_SEMIBOLD);
+    let content = row![tile(&shelf.project.name)]
+        .spacing(gap::M)
+        .align_y(Vertical::Center);
+    let content = if is_wide {
+        content
+            .push(container(name).width(FillPortion(23)))
+            .extend(status_cells(localizer, status, today, is_wide))
+            .push(container(detail).width(FillPortion(16)))
+    } else {
+        content
+            .push(column![name, detail].spacing(gap::XXS).width(Fill))
+            .extend(status_cells(localizer, status, today, is_wide))
+    };
+    button(content)
+        .width(Fill)
+        .height(ROW_HEIGHT)
+        .padding([gap::XS, gap::S])
+        .style(style::list_item(false))
+        .on_press(Message::Server(server_dialog::Message::OpenProject(
+            shelf.project.id,
+        )))
+        .into()
 }
 
 fn status_cells<'a>(
     localizer: &Localizer,
     status: &Status<'a>,
     today: Date,
+    is_wide: bool,
 ) -> Vec<Element<'a, Message>> {
-    let widths = [STAGE_WIDTH, WORK_WIDTH, NEXT_WIDTH];
+    let widths = if is_wide {
+        [Length::Fixed(STAGE_WIDTH), FillPortion(10), FillPortion(16)]
+    } else {
+        [STAGE_WIDTH, WORK_WIDTH, NEXT_WIDTH].map(Length::Fixed)
+    };
     let cells: [Element<'a, Message>; 3] = match status {
         Status::Unknown => return Vec::new(),
         Status::Loads => widths.map(|_| skeleton(1).lines(2).view()),
@@ -504,22 +584,23 @@ fn next_cell<'a>(localizer: &Localizer, book: &'a BookStatus, today: Date) -> El
     let (due, tone) = due_date_text(date, today, localizer);
     column![
         line(words),
-        text(due).size(font_size::SMALL).style(due_style(tone))
+        line(due).size(font_size::SMALL).style(due_style(tone))
     ]
     .spacing(gap::XXS)
     .into()
 }
 
-fn changed_text(localizer: &Localizer, book: &BookStatus) -> String {
+/// A narrow window has space only for the day of the last change.
+fn changed_text(localizer: &Localizer, book: &BookStatus, is_wide: bool) -> String {
     let Some(changed) = book.changed_at else {
         return localizer.text("home-no-changes");
     };
-    let time = dates::day_and_time(
-        localizer,
-        changed,
-        jiff::Timestamp::now(),
-        &TimeZone::system(),
-    );
+    let (now, zone) = (jiff::Timestamp::now(), TimeZone::system());
+    let time = if is_wide {
+        dates::day_and_time(localizer, changed, now, &zone)
+    } else {
+        dates::day_of(localizer, changed, now, &zone)
+    };
     let Some(person) = &book.changed_by else {
         return time;
     };
@@ -529,54 +610,58 @@ fn changed_text(localizer: &Localizer, book: &BookStatus) -> String {
     localizer.format("home-changed", &args)
 }
 
+/// The button that removes a project shows only when the folder is not there. For the other
+/// projects, the command is in the menu of the row.
 fn recent_row<'a>(
     localizer: &Localizer,
     index: usize,
     project: &'a RecentProject,
 ) -> Element<'a, Message> {
-    let mut details = column![
-        text(&project.name).font(font::UI_SEMIBOLD),
-        text(folder_text(&project.folder))
+    let small = |words: String| text(words).size(font_size::SMALL).wrapping(Wrapping::None);
+    let is_missing = !project.folder.is_dir();
+    let details = column![
+        line(&project.name).font(font::UI_SEMIBOLD),
+        line(folder_text(&project.folder))
             .size(font_size::SMALL)
             .style(style::muted)
     ]
     .spacing(gap::XXS);
-    if !project.folder.is_dir() {
-        details = details.push(
-            text(localizer.text("home-missing"))
-                .size(font_size::SMALL)
-                .style(style::tone(Tone::Danger)),
-        );
-    }
-    let opened = project.opened.map(|opened| {
-        text(opened_text(
-            localizer,
-            opened,
-            jiff::Timestamp::now(),
-            &TimeZone::system(),
-        ))
-        .size(font_size::SMALL)
-        .style(style::muted)
-    });
+    let state = if is_missing {
+        Some(small(localizer.text("home-missing")).style(style::tone(Tone::Danger)))
+    } else {
+        project.opened.map(|opened| {
+            small(opened_text(
+                localizer,
+                opened,
+                jiff::Timestamp::now(),
+                &TimeZone::system(),
+            ))
+            .style(style::muted)
+        })
+    };
     let details = row![tile(&project.name), details.width(Fill)]
-        .push(opened)
+        .push(state)
         .spacing(gap::M)
         .align_y(Vertical::Center);
     let open = button(details)
         .width(Fill)
+        .height(ROW_HEIGHT)
         .padding([gap::XS, gap::S])
         .style(style::list_item(false))
         .on_press(Message::OpenRecent(project.folder.clone()));
-    let remove = container(chrome::tip(
-        button(icon(Icon::X).size(size::ICON_SMALL))
-            .padding(gap::XS)
-            .style(style::ghost)
-            .on_press(Message::Home(Action::Forget(project.folder.clone()))),
-        localizer.text("home-remove"),
-        tooltip::Position::Left,
-    ))
-    .id(format!("recent-remove-{index}"));
-    let row = row![open, remove]
+    let remove = is_missing.then(|| {
+        container(chrome::tip(
+            button(icon(Icon::X).size(size::ICON_SMALL))
+                .padding(gap::XS)
+                .style(style::ghost)
+                .on_press(Message::Home(Action::Forget(project.folder.clone()))),
+            localizer.text("home-remove"),
+            tooltip::Position::Left,
+        ))
+        .id(format!("recent-remove-{index}"))
+    });
+    let row = row![open]
+        .push(remove)
         .spacing(gap::XS)
         .align_y(Vertical::Center);
     let folder = project.folder.clone();
@@ -623,6 +708,7 @@ mod tests {
 
     use super::*;
     use crate::testing::{from_menu, waits};
+    use iced::Rectangle;
 
     const ATLAS: Uuid = Uuid::from_u128(3);
     const TODAY: Date = date(2026, 12, 30);
@@ -744,7 +830,6 @@ mod tests {
         let projects = projects();
         let mut ui = simulator(local(&projects, ""));
 
-        assert!(ui.find("On this computer").is_ok());
         ui.click("The Press").unwrap();
 
         assert!(
@@ -753,7 +838,7 @@ mod tests {
     }
 
     #[test]
-    fn a_recent_project_can_leave_the_list() {
+    fn a_project_without_its_folder_can_leave_the_list() {
         let projects = projects();
         let mut ui = simulator(local(&projects, ""));
 
@@ -762,6 +847,20 @@ mod tests {
         assert!(
             matches!(messages(ui).as_slice(), [Message::Home(Action::Forget(folder))] if folder == &PathBuf::from("books/notes"))
         );
+    }
+
+    #[test]
+    fn a_project_with_its_folder_has_no_button_that_removes_it() {
+        let place = tempfile::tempdir().unwrap();
+        let projects = [RecentProject {
+            name: "The Press".to_owned(),
+            folder: place.path().to_path_buf(),
+            opened: None,
+        }];
+        let mut ui = simulator(local(&projects, ""));
+
+        assert!(ui.find("The Press").is_ok());
+        assert!(ui.find(selector::id("recent-remove-0")).is_err());
     }
 
     #[test]
@@ -809,7 +908,7 @@ mod tests {
     }
 
     fn row<'a>(shelf: &'a Shelf, status: &Status<'a>) -> Element<'a, Message> {
-        server_row(english(), shelf, status, TODAY)
+        server_row(english(), shelf, status, TODAY, true)
     }
 
     #[test]
@@ -908,13 +1007,14 @@ mod tests {
     }
 
     #[test]
-    fn the_projects_of_the_server_show_below_the_local_projects() {
+    fn the_books_of_the_server_show_above_the_projects_of_the_computer() {
         let shelves = shelves();
         let mut ui = simulator(with_server(Shelves::Loaded(&shelves), false, None, ""));
+        let mut top = |words: &str| ui.find(words).unwrap().bounds().y;
 
-        assert!(ui.find("Field Press · press.example.com").is_ok());
-        assert!(ui.find("Night Press · press.example.com").is_ok());
-        assert!(ui.find("1 document").is_ok());
+        assert!(top("For you") < top("Field Press · press.example.com"));
+        assert!(top("Field Press · press.example.com") < top("Night Press · press.example.com"));
+        assert!(top("Night Press · press.example.com") < top("On this computer"));
         assert!(ui.find("Connect to a server…").is_err());
         ui.click("Atlas").unwrap();
 
@@ -922,6 +1022,80 @@ mod tests {
             messages(ui).as_slice(),
             [Message::Server(server_dialog::Message::OpenProject(ATLAS))]
         ));
+    }
+
+    fn top_of_the_computer(shelves: Shelves<'_>, rows: Vec<usize>) -> f32 {
+        let state = Box::leak(Box::new(State::default()));
+        state.rows.set("press.example.com", rows);
+        let server = Server {
+            host: "press.example.com",
+            shelves,
+            problem: None,
+            administrator: false,
+            work: Waiting {
+                assigned: None,
+                unread: 0,
+                today: TODAY,
+                failed: false,
+            },
+        };
+        let home = Home {
+            recent: &[],
+            server: Some(server),
+            state,
+            today: TODAY,
+        };
+        let mut ui = simulator(view(english(), home));
+        ui.find("On this computer").unwrap().bounds().y
+    }
+
+    #[test]
+    fn the_projects_of_the_computer_do_not_move_when_the_books_load() {
+        let shelves = shelves();
+        let top = |shelves| top_of_the_computer(shelves, vec![1, 1]);
+
+        let loaded = top(Shelves::Loaded(&shelves));
+
+        assert!((top(Shelves::Loading) - loaded).abs() < 0.5);
+        assert!((top(Shelves::Failed(&Problem::Status(502))) - loaded).abs() < 0.5);
+    }
+
+    #[test]
+    fn the_rows_have_the_order_and_the_number_of_the_groups() {
+        let mut shelves = shelves();
+        shelves.push(shelves[0].clone());
+
+        assert_eq!(rows_of(&shelves), [2, 1]);
+        assert_eq!(rows_of(&[]), Vec::<usize>::new());
+    }
+
+    fn place(ui: &mut Simulator<'_, Message>, words: &str) -> Rectangle {
+        ui.find(words).unwrap().bounds()
+    }
+
+    #[test]
+    fn a_wide_window_has_the_last_change_in_a_column_and_a_narrow_one_below_the_name() {
+        let (shelves, book) = (shelves(), atlas());
+        let row = |is_wide| {
+            server_row(
+                english(),
+                &shelves[1],
+                &Status::Known(&book),
+                TODAY,
+                is_wide,
+            )
+        };
+        let changed = |is_wide| changed_text(english(), &book, is_wide);
+
+        let mut wide = simulator(row(true));
+        let name = place(&mut wide, "Atlas");
+        let change = place(&mut wide, &changed(true));
+        assert!(change.x > name.x + 100.0);
+        let mut narrow = simulator(row(false));
+        let name = place(&mut narrow, "Atlas");
+        let change = place(&mut narrow, &changed(false));
+        assert!((change.x - name.x).abs() < 0.5);
+        assert!(change.y > name.y);
     }
 
     #[test]

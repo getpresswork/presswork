@@ -865,6 +865,8 @@ home-unread =
        *[other] { $count } mensajes sin leer
     }
 home-news = Novedades de Presswork
+home-news-in = Nuevo en { $version }
+home-news-close = Cerrar
 home-show-all = Mostrar los { $count } proyectos
 home-tasks =
     { $count ->

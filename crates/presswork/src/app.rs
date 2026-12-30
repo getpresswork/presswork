@@ -49,6 +49,7 @@ use crate::appearance::{self, Appearance, Scale};
 use crate::assist;
 use crate::autosave::{self, Autosave};
 use crate::book_details::{self, BookDetails};
+use crate::book_rows::{self, BookRows};
 use crate::books::{self, Books};
 use crate::chat_files;
 use crate::chat_panel::{self, ChatPanel};
@@ -650,6 +651,7 @@ impl App {
         app.places = WindowPlaces::load(window_places::window_places_file());
         app.beside.reading = ReadingPlaces::load(reading_places::reading_places_file());
         app.beside.panes = Panes::load(panes::panes_file());
+        app.home.rows = BookRows::load(book_rows::book_rows_file());
         app.server_folder = server_project::projects_folder();
         app.appearance = Appearance::load(appearance::appearance_file());
         app.set_localizer(app.appearance.localizer());

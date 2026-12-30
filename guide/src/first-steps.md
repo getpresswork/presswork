@@ -30,10 +30,10 @@ Presswork starts with the **Home** tab. It has:
 
 - A search field for the projects, and the buttons **New project…**, **Open folder…**, and **Connect to a server…**.
 - **Scratchpad**, which opens the Typst scratchpad.
-- **On this computer** shows the last 10 projects that you opened. Click a project to open it. The **X** button removes a project from the list. The folder stays on the disk.
-- With a server, a group for each of your organizations. Each book shows who changed it last, its stage, the finished tasks, the open tickets, and the next date. Click it to open the book.
 - With a server, **For you**: your unread messages, and the tasks and tickets that wait for you. Click one to open it.
-- **New in Presswork**: the changes in this version. Click an older version to see its changes.
+- The changes in this version. Click them to read more, and to see the changes in older versions.
+- With a server, a group for each of your organizations. Each book shows its stage, the finished tasks, the open tickets, the next date, and who changed it last. Click it to open the book.
+- **On this computer** shows the last 10 projects that you opened. Click a project to open it. To remove a project from the list, right-click it and select **Remove from the list**. The folder stays on the disk.
 
 ## The scratchpad
 

@@ -44,7 +44,7 @@ A new password ends all your sessions on other devices.
 
 1. Select **Connect to a server…** in the Presswork menu or on the Home tab.
 2. Type the server address, your email address, and your password. Select **Sign in**.
-3. The dialog closes. The Home tab shows the projects of your organizations below the projects on this computer.
+3. The dialog closes. The Home tab shows the projects of your organizations above the projects on this computer.
 
 Presswork keeps your session in the credential store of the system. On Windows, this is Windows Credential Manager. On macOS, it is the Keychain. On Linux, it is the Secret Service, for example KWallet or the keyring of your desktop.
 

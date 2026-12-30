@@ -2433,6 +2433,10 @@ fn render_server(app: &mut App) {
     render(app, "server-home-loads");
     fill_server_home(app);
     render(app, "server-home");
+    render_window(app, "server-home-narrow", None, NARROW);
+    send(app, Message::Home(crate::home_view::Action::ShowNews));
+    render(app, "home-news");
+    send(app, Message::Escape);
     send(app, Message::MenuItem(menu::Item::NewProject));
     render(app, "server-new-project");
     send(app, Message::Escape);

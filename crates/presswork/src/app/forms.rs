@@ -8,9 +8,9 @@ use presswork_ui::focus::{self, Step};
 use super::{App, EDITOR, Message, escape_key};
 use crate::table_builder::TableBuilder;
 use crate::{
-    book_details, cover_dialog, design_dialog, export_form, file_panel, files, image_dialog,
-    lock_dialog, math_builder, menu, new_project, publish_view, rename_dialog, search_everywhere,
-    server_dialog, support_bundle, table_builder, unsaved,
+    book_details, cover_dialog, design_dialog, export_form, file_panel, files, home_view,
+    image_dialog, lock_dialog, math_builder, menu, new_project, publish_view, rename_dialog,
+    search_everywhere, server_dialog, support_bundle, table_builder, unsaved,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,6 +28,7 @@ pub(super) enum Form {
     Math,
     Rename,
     Lock,
+    News,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -55,6 +56,7 @@ impl Form {
             Self::Math => Message::Math(math_builder::Message::Cancel),
             Self::Rename => Message::Rename(rename_dialog::Message::Cancel),
             Self::Lock => Message::Lock(lock_dialog::Message::Close),
+            Self::News => Message::Home(home_view::Action::CloseNews),
         }
     }
 }
@@ -79,6 +81,7 @@ impl App {
             (dialogs.cover.is_some(), Form::Cover),
             (dialogs.rename.is_some(), Form::Rename),
             (dialogs.lock.is_some(), Form::Lock),
+            (self.home.news.is_some(), Form::News),
         ]
         .into_iter()
         .rfind(|(open, _)| *open)
@@ -127,6 +130,7 @@ impl App {
                     .map(Message::Rename),
             ),
             Form::Lock => self.lock_view(),
+            Form::News => self.news_view(),
         }
     }
 

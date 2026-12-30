@@ -865,6 +865,8 @@ home-unread =
        *[other] { $count } unread messages
     }
 home-news = New in Presswork
+home-news-in = New in { $version }
+home-news-close = Close
 home-show-all = Show all { $count } projects
 home-tasks =
     { $count ->

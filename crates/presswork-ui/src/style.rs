@@ -404,6 +404,24 @@ pub fn card(theme: &Theme) -> container::Style {
     }
 }
 
+/// A card that is one button.
+#[must_use]
+pub fn card_button(theme: &Theme, status: button::Status) -> button::Style {
+    let colors = colors(theme);
+    let line = match status {
+        button::Status::Hovered | button::Status::Pressed => colors.ink_faint,
+        button::Status::Active | button::Status::Disabled => colors.rule,
+    };
+    button::Style {
+        border: Border {
+            color: line,
+            width: 1.0,
+            radius: radius::MEDIUM.into(),
+        },
+        ..flat(Some(colors.raised), colors.ink)
+    }
+}
+
 #[must_use]
 pub fn popup(theme: &Theme) -> container::Style {
     container::Style {
