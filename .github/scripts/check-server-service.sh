@@ -36,6 +36,8 @@ packages=(ocrmypdf tesseract-ocr-eng)
 if ! command -v pg_lsclusters > /dev/null; then
   packages+=(postgresql)
 fi
+# The list of packages on the runner can name files that are gone.
+sudo apt-get update --quiet
 sudo apt-get install --yes --no-install-recommends "${packages[@]}"
 sudo systemctl start postgresql
 sudo -u postgres psql --quiet --command "CREATE ROLE presswork LOGIN PASSWORD 'check-password'"
