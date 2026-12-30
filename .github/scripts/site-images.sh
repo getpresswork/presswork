@@ -27,6 +27,7 @@ home home
 image-dialog image
 inbox inbox
 library server-library
+lift lift-result
 live presence
 members admin-members
 notes server-library-notes

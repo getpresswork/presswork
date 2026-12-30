@@ -73,6 +73,7 @@ use crate::index_panel::{self, IndexPanel};
 use crate::instance;
 use crate::invite_link::InviteLink;
 use crate::library_view::{self, LibraryView};
+use crate::lift_dialog::{self, LiftDialog};
 use crate::linked_text::TextLink;
 use crate::links;
 use crate::live_session::{self, Chat, LiveSession};
@@ -158,6 +159,7 @@ mod home;
 mod images;
 #[cfg(test)]
 mod keyboard_tests;
+mod lifting;
 mod notices;
 mod organizations;
 mod outside;
@@ -240,6 +242,7 @@ struct Dialogs {
     cover: Option<CoverDialog>,
     details: Option<BookDetails>,
     image: Option<ImageDialog>,
+    lift: Option<LiftDialog>,
 }
 
 /// What the editor shows at the text: tooltips and completions.
@@ -586,6 +589,7 @@ pub(crate) enum Message {
     HouseStyle(uuid::Uuid, Result<HouseStyleText, server_dialog::Problem>),
     Support(support_bundle::Message),
     Table(table_builder::Message),
+    Lift(lift_dialog::Message),
     Design(design_dialog::Message),
     Cover(cover_dialog::Message),
     Details(book_details::Message),
@@ -2342,6 +2346,10 @@ impl App {
                     return Task::none();
                 }
                 pdf_view::Message::Insert => return self.insert_from_source(Reader::Library),
+                pdf_view::Message::Lift => return self.start_lift(Reader::Library),
+                pdf_view::Message::Lifted(cutout) => {
+                    return self.open_lift(Reader::Library, Arc::clone(cutout));
+                }
                 pdf_view::Message::Show(spot) => return self.move_reader(Reader::Library, *spot),
                 pdf_view::Message::Close if self.pane == Pane::Source => {
                     self.pane = Pane::Preview;
@@ -4601,6 +4609,7 @@ impl App {
             }
             Message::Support(message) => return self.support_message(message),
             Message::Table(message) => return self.table_message(message),
+            Message::Lift(message) => return self.lift_message(message),
             Message::Design(message) => return self.design_message(message),
             Message::Cover(message) => return self.cover_message(message),
             Message::Details(message) => return self.details_message(message),

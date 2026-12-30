@@ -789,6 +789,10 @@ impl LibraryView {
         }
     }
 
+    pub(crate) fn is_framing(&self) -> bool {
+        self.reader.as_ref().is_some_and(PdfView::is_framing)
+    }
+
     pub(crate) fn has_reader(&self) -> bool {
         self.reader.is_some()
     }

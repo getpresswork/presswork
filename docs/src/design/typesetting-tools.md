@@ -61,7 +61,7 @@ The lift function rebuilds content from an area of a PDF page as Typst code. The
 | Chart | Presswork reads the axes, the ticks, the labels, and the marks in the vector graphics. It finds the chart type and calculates the data values from the positions and the axis scales. | A data file and a Typst chart that uses it. The chart opens in the chart builder. |
 | Chart, as a fallback | If Presswork cannot find the chart type, it copies the vector paths and the text. | Typst code for the shapes and the text, which you can edit. |
 | Chart in an image | AI assistance reads the image and proposes the data values. A person checks each value. | A draft data file and a Typst chart. |
-| Table | Presswork finds the cells, the rows, the columns, the spans, and the header rows from the text positions. For scanned pages, it uses the optical character recognition (OCR) result. | A Typst table. It opens in the table builder. |
+| Table | Claude reads the cells, the rows, the columns, the spans, and the header rows from the picture. Presswork compares each text with the words of the page (D505). For scanned pages, it uses the optical character recognition (OCR) result. | A Typst table. It opens in the table builder. |
 | Equation | Presswork uses the glyphs and their positions in vector PDF files. For images, it uses AI assistance. | Typst math. It opens in the math builder. |
 
 Presswork shows the original area and the result side by side. The result is a suggestion.

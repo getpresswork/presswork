@@ -5966,6 +5966,7 @@ version = "1.0.0-alpha.5"
 dependencies = [
  "apple-native-keyring-store",
  "arboard",
+ "data-encoding",
  "directories",
  "futures",
  "iced",
@@ -5983,6 +5984,7 @@ dependencies = [
  "presswork-i18n",
  "presswork-language",
  "presswork-library",
+ "presswork-lift",
  "presswork-log",
  "presswork-ocr",
  "presswork-package",

@@ -12,6 +12,7 @@ use presswork_typst::{Analysis, Jump, Output, PagePoint, Resized, SourceRange};
 use super::compiling::{first_error, lasting_problem, preview_words, problem_text};
 use super::editor_menu::TextMenu;
 use super::git_packages::GitSource;
+use super::lifting::Lifting;
 use super::quotations::QuoteSearch;
 use super::reader_window::ReaderWindow;
 use super::team_packages::TeamSource;
@@ -64,6 +65,7 @@ pub(super) struct Beside {
     pub(super) team: TeamSource,
     pub(super) waiting: WaitingExports,
     pub(super) price: PriceView,
+    pub(super) lifting: Option<Lifting>,
     /// The notice about a save that failed.
     pub(super) save_problem: Option<String>,
     pub(super) panes: Panes,

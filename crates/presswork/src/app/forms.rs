@@ -9,8 +9,8 @@ use super::{App, EDITOR, Message, escape_key};
 use crate::table_builder::TableBuilder;
 use crate::{
     book_details, cover_dialog, design_dialog, export_form, file_panel, files, home_view,
-    image_dialog, lock_dialog, math_builder, menu, new_project, publish_view, rename_dialog,
-    search_everywhere, server_dialog, support_bundle, table_builder, unsaved,
+    image_dialog, lift_dialog, lock_dialog, math_builder, menu, new_project, publish_view,
+    rename_dialog, search_everywhere, server_dialog, support_bundle, table_builder, unsaved,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,6 +28,7 @@ pub(super) enum Form {
     Math,
     Rename,
     Lock,
+    Lift,
     News,
 }
 
@@ -56,6 +57,7 @@ impl Form {
             Self::Math => Message::Math(math_builder::Message::Cancel),
             Self::Rename => Message::Rename(rename_dialog::Message::Cancel),
             Self::Lock => Message::Lock(lock_dialog::Message::Close),
+            Self::Lift => Message::Lift(lift_dialog::Message::Cancel),
             Self::News => Message::Home(home_view::Action::CloseNews),
         }
     }
@@ -81,6 +83,7 @@ impl App {
             (dialogs.cover.is_some(), Form::Cover),
             (dialogs.rename.is_some(), Form::Rename),
             (dialogs.lock.is_some(), Form::Lock),
+            (dialogs.lift.is_some(), Form::Lift),
             (self.home.news.is_some(), Form::News),
         ]
         .into_iter()
@@ -130,6 +133,7 @@ impl App {
                     .map(Message::Rename),
             ),
             Form::Lock => self.lock_view(),
+            Form::Lift => Some(dialogs.lift.as_ref()?.view(localizer).map(Message::Lift)),
             Form::News => self.news_view(),
         }
     }

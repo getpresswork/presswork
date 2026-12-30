@@ -35,6 +35,7 @@ use uuid::Uuid;
 use crate::chrome;
 use crate::i18n::{FluentArgs, Localizer};
 use crate::pdf_contents::{self, Contents};
+use crate::pdf_frame::{Cutout, Framing};
 use crate::pdf_keys::{ReaderKey, reader_keys};
 use crate::pdf_notes::{self, Notes, place_of};
 use crate::pdf_page::{self, Gesture};
@@ -80,7 +81,7 @@ const SIGN: f32 = 14.0;
 const SIGN_GROUND: Color = Color::from_rgb(1.0, 0.84, 0.1);
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 34] = [
+pub(crate) const TEXT_IDS: [&str; 37] = [
     "reader-scan",
     "reader-recognize",
     "reader-recognize-files",
@@ -115,6 +116,9 @@ pub(crate) const TEXT_IDS: [&str; 34] = [
     "reader-open-link",
     "reader-copy-link",
     "reader-go-to-page",
+    "reader-lift",
+    "reader-lift-hint",
+    "reader-lift-failed",
 ];
 
 #[derive(Debug, Clone)]
@@ -181,6 +185,11 @@ pub(crate) enum Message {
     Notes(pdf_notes::Message),
     Cite,
     Insert,
+    /// Starts or stops the frame around a table.
+    Lift,
+    Cut(Option<Arc<Cutout>>),
+    /// The app reads the table in this part of a page.
+    Lifted(Arc<Cutout>),
     /// Moves the pages to a different place of the application.
     Show(Spot),
     Recognize,
@@ -280,6 +289,7 @@ pub(crate) struct PdfView {
     menu_at: Option<(usize, Point)>,
     pressed: Option<(usize, usize)>,
     selection: Option<Letters>,
+    framing: Framing,
     page_input: Option<String>,
     query: String,
     search: Option<Search>,
@@ -369,6 +379,7 @@ impl PdfView {
             menu_at: None,
             pressed: None,
             selection: None,
+            framing: Framing::Off,
             page_input: None,
             query: String::new(),
             search: None,
@@ -638,6 +649,7 @@ impl PdfView {
             | Message::Show(_)
             | Message::Recognize
             | Message::OpenAddress(_)
+            | Message::Lifted(_)
             | Message::Close => Task::none(),
             read => self.read(read),
         };
@@ -652,6 +664,23 @@ impl PdfView {
     /// Takes a part of the file that a thread read.
     fn read(&mut self, message: Message) -> Task<Message> {
         match message {
+            Message::Lift => {
+                self.framing = if self.framing.is_on() {
+                    Framing::Off
+                } else {
+                    Framing::Waits
+                };
+                self.selection = None;
+                Task::none()
+            }
+            Message::Cut(cutout) => {
+                if let Some(cutout) = cutout {
+                    self.framing = Framing::Off;
+                    return Task::done(Message::Lifted(cutout));
+                }
+                self.framing = Framing::Failed;
+                Task::none()
+            }
             Message::Opened(Ok(reader)) => {
                 self.opened(reader);
                 Task::none()
@@ -704,7 +733,9 @@ impl PdfView {
 
     /// Escape ends the last thing that the person started. After that, it closes the file.
     fn cancel_one(&mut self) -> bool {
-        if self.notes.is_editing() {
+        if self.framing.is_on() {
+            self.framing = Framing::Off;
+        } else if self.notes.is_editing() {
             let _ = self.notes.update(pdf_notes::Message::Cancel);
         } else if self.search.take().is_some() {
             self.query.clear();
@@ -1099,7 +1130,57 @@ impl PdfView {
         }
     }
 
+    pub(crate) fn is_framing(&self) -> bool {
+        self.framing.is_on()
+    }
+
+    fn page_size(&self, page: usize) -> Size {
+        self.sizes()
+            .get(page)
+            .map_or(Size::ZERO, |(width, height)| Size::new(*width, *height))
+    }
+
+    fn draw_frame(&mut self, page: usize, gesture: Gesture) -> Task<Message> {
+        match gesture {
+            Gesture::Press(place) | Gesture::Word(place) => self.framing.press(page, place),
+            Gesture::Drag(place) => self.framing.drag(page, place),
+            Gesture::Click(_) | Gesture::Release => {
+                let size = self.page_size(page);
+                if let Some((page, area)) = self.framing.release(size) {
+                    return self.cut(page, area);
+                }
+            }
+            Gesture::Menu(_) => {}
+        }
+        Task::none()
+    }
+
+    fn cut(&self, page: usize, area: Area) -> Task<Message> {
+        let State::Ready(reader) = &self.state else {
+            return Task::none();
+        };
+        let scale = presswork_lift::scale(area);
+        let (sender, receiver) = oneshot::channel();
+        reader.image(page, scale, move |drawn: PageImage| {
+            let _ = sender.send(drawn);
+        });
+        let text = self.texts.get(&page).cloned();
+        let key = self.key.as_ref();
+        let citation = key.map(|key| format!("@{key}[p. {}]", self.label(page)));
+        self.ask(
+            async move {
+                let image = receiver.await.ok()?;
+                let cut = move || Cutout::new(&image, scale, area, text.as_deref(), citation);
+                tokio::task::spawn_blocking(cut).await.ok()?.map(Arc::new)
+            },
+            Message::Cut,
+        )
+    }
+
     fn gesture(&mut self, page: usize, gesture: Gesture) -> Task<Message> {
+        if self.framing.is_on() {
+            return self.draw_frame(page, gesture);
+        }
         match gesture {
             Gesture::Click(place) => {
                 self.pressed = None;
@@ -1423,6 +1504,11 @@ impl PdfView {
             }
             State::Ready(reader) => {
                 let pages = responsive(move |size| self.pages_view(size, spot, localizer));
+                let hint = self
+                    .framing
+                    .is_on()
+                    .then(|| frame_hint(self.framing == Framing::Failed, localizer));
+                let pages = stack![pages].push(hint);
                 let contents = self
                     .contents
                     .is_open()
@@ -1544,6 +1630,7 @@ impl PdfView {
                 self.page_tools(localizer),
                 self.zoom_tools(localizer),
                 space::horizontal(),
+                self.lift_tool(localizer),
             ]
             .push((!self.is_local).then(|| self.notes_tool(localizer)))
             .push(detach_tool(localizer))
@@ -1670,6 +1757,15 @@ impl PdfView {
         .into()
     }
 
+    fn lift_tool<'a>(&self, localizer: &Localizer) -> Element<'a, Message> {
+        tool(
+            Icon::Table,
+            self.framing.is_on(),
+            Some(Message::Lift),
+            localizer.text("reader-lift"),
+        )
+    }
+
     fn notes_tool<'a>(&self, localizer: &Localizer) -> Element<'a, Message> {
         let mut notes = row![icon(Icon::StickyNote)].spacing(gap::XS);
         if self.notes.count() > 0 {
@@ -1701,6 +1797,7 @@ impl PdfView {
             space::horizontal(),
         ]
         .push(is_wide.then(|| self.find_tools(localizer)))
+        .push(self.lift_tool(localizer))
         .push((!self.is_local).then(|| self.notes_tool(localizer)))
         .push(row![beside].push(detach))
         .spacing(gap::L)
@@ -1852,6 +1949,7 @@ impl PdfView {
             if can_cite {
                 of_page.push(item(Icon::Quote, "reader-cite-page", Message::Cite));
             }
+            of_page.push(item(Icon::Table, "reader-lift", Message::Lift));
         }
         let views = [
             item(Icon::MoveHorizontal, "reader-fit-width", Message::FitWidth)
@@ -1960,6 +2058,7 @@ impl PdfView {
         let letters = pdf_page::PageText::new(size, move |gesture| {
             Message::Gesture(page, gesture.scaled(1.0 / scale))
         })
+        .frames(self.framing.is_on(), self.frame_on(page, scale))
         .marks(self.marks(page, scale))
         .hands(self.hands(page, scale))
         .on_copy(selected.then_some(Message::Copy))
@@ -1968,6 +2067,11 @@ impl PdfView {
         stack![paper(picture, size), edge, letters]
             .extend(self.hints(page, scale, localizer))
             .into()
+    }
+
+    fn frame_on(&self, page: usize, scale: f32) -> Option<Rectangle> {
+        let frame = self.framing.frame().filter(|frame| frame.page == page)?;
+        Some(scaled(frame.area(self.page_size(page)), scale))
     }
 
     fn highlights(&self, page: usize, scale: f32) -> Vec<(Rectangle, Color)> {
@@ -2024,6 +2128,28 @@ fn open_reader(file: Vec<u8>) -> Result<PdfReader, Trouble> {
         tracing::warn!(%error, "The PDF file did not open");
         Trouble::File
     })
+}
+
+fn frame_hint<'a>(failed: bool, localizer: &Localizer) -> Element<'a, Message> {
+    let id = if failed {
+        "reader-lift-failed"
+    } else {
+        "reader-lift-hint"
+    };
+    let hint = row![
+        text(localizer.text(id)).size(font_size::SMALL),
+        small_button(localizer.text("table-cancel"), style::secondary).on_press(Message::Lift),
+    ]
+    .spacing(gap::M)
+    .align_y(Vertical::Center);
+    container(
+        container(hint)
+            .padding([gap::S, gap::M])
+            .style(style::popup),
+    )
+    .center_x(Fill)
+    .padding(gap::S)
+    .into()
 }
 
 fn detach_tool<'a>(localizer: &Localizer) -> Element<'a, Message> {
@@ -2803,7 +2929,12 @@ mod tests {
         };
 
         menu(&mut view, 0, Point::new(400.0, 400.0));
-        let page = ["Cite this page", "Fit the width", "Fit the page"];
+        let page = [
+            "Cite this page",
+            "Lift a table",
+            "Fit the width",
+            "Fit the page",
+        ];
         assert_eq!(words_of(&view, 0, Spot::Research), page);
         assert_eq!(
             words_of(&view, 1, Spot::Research),

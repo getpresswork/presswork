@@ -22,6 +22,7 @@ presswork-git.workspace = true
 presswork-i18n.workspace = true
 presswork-language.workspace = true
 presswork-library.workspace = true
+presswork-lift.workspace = true
 presswork-log.workspace = true
 presswork-ocr = { workspace = true, features = ["ocrs"] }
 presswork-package.workspace = true
@@ -37,6 +38,7 @@ presswork-toolchain.workspace = true
 presswork-typst.workspace = true
 presswork-ui.workspace = true
 
+data-encoding.workspace = true
 directories.workspace = true
 futures.workspace = true
 iced = { workspace = true, features = ["advanced", "image-without-codecs", "markdown", "tokio"] }

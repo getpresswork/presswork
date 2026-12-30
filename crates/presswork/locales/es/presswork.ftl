@@ -209,14 +209,23 @@ audit-role-changed = { $actor } cambió el rol de { $subject } a { $role }.
 audit-member-removed = { $actor } quitó a { $subject }.
 audit-permission-requested = { $permission ->
     [see_price] { $actor } solicitó ver el precio de un ejemplar de { $project }.
+    [use_claude] { $actor } solicitó usar Claude en { $project }.
    *[other] { $actor } solicitó un permiso en { $project }.
 }
 audit-permission-allowed = { $permission ->
     [see_price] { $actor } permitió a { $subject } ver el precio de un ejemplar de { $project }.
+    [use_claude] { $project ->
+        [none] { $actor } permitió a { $subject } usar Claude.
+       *[other] { $actor } permitió a { $subject } usar Claude en { $project }.
+    }
    *[other] { $actor } dio a { $subject } un permiso en { $project }.
 }
 audit-permission-refused = { $permission ->
     [see_price] { $actor } no permitió a { $subject } ver el precio de un ejemplar de { $project }.
+    [use_claude] { $project ->
+        [none] { $actor } no permitió a { $subject } usar Claude.
+       *[other] { $actor } no permitió a { $subject } usar Claude en { $project }.
+    }
    *[other] { $actor } denegó a { $subject } un permiso en { $project }.
 }
 support-title = Crear un paquete de soporte
@@ -743,6 +752,9 @@ reader-previous-match = Resultado anterior
 reader-next-match = Resultado siguiente
 reader-open-link = Abrir el enlace
 reader-copy-link = Copiar la dirección
+reader-lift = Extraer una tabla
+reader-lift-hint = Dibuje un marco alrededor de la tabla, con su título y sus notas.
+reader-lift-failed = No se creó la imagen de la tabla. Dibuje el marco de nuevo.
 library-add-edition = Añadir edición…
 library-other-edition = No es la edición de referencia
 library-standard = Edición de referencia
@@ -1029,18 +1041,22 @@ inbox-task-mentioned = { $name } le mencionó en una tarea
 inbox-task-commented = { $name } comentó una tarea
 inbox-permission-requested = { $permission ->
     [see_price] { $name } quiere ver el precio de un ejemplar
+    [use_claude] { $name } quiere usar Claude
    *[other] { $name } solicita un permiso que esta versión de Presswork no conoce
 }
 inbox-permission-day = { $permission ->
     [see_price] { $name } le permite ver el precio de un ejemplar durante un día
+    [use_claude] { $name } le permite usar Claude durante un día
    *[other] { $name } le dio un permiso durante un día
 }
 inbox-permission-week = { $permission ->
     [see_price] { $name } le permite ver el precio de un ejemplar durante una semana
+    [use_claude] { $name } le permite usar Claude durante una semana
    *[other] { $name } le dio un permiso durante una semana
 }
 inbox-permission-refused = { $permission ->
     [see_price] { $name } no le permite ver el precio de un ejemplar
+    [use_claude] { $name } no le permite usar Claude
    *[other] { $name } denegó un permiso
 }
 inbox-allow-day = Permitir un día
@@ -2292,3 +2308,59 @@ key-tests-before-export = true ejecuta las pruebas de Python antes de cada expor
 key-packages = Los paquetes que este proyecto obtiene de repositorios de Git.
 key-packages-name = Un paquete. Una importación de “@local/nombre:1.2.0” obtiene la etiqueta “v1.2.0” o “1.2.0” de su repositorio.
 key-packages-git = La dirección del repositorio de Git. Empieza por https:// o ssh://.
+
+lift-title = Extraer una tabla
+lift-original = Original
+lift-result = Su tabla
+lift-before = Claude recibe esta imagen a través de su servidor. Una tabla suele costar menos de un centavo.
+lift-before-text = Claude recibe esta imagen y su texto a través de su servidor. Una tabla suele costar menos de un centavo.
+lift-read = Leer la tabla
+lift-reads = Claude lee la tabla…
+lift-again = Leer de nuevo con { $reader }
+lift-again-cost = Cuesta unos { $cents } centavos
+lift-retry = Intentar de nuevo
+lift-insert = Insertar
+lift-copy = Copiar el código
+lift-close = Cerrar
+lift-lines = Líneas como en el original
+lift-cite = Citar la fuente
+lift-cost = Costo: { $cents } centavos
+lift-correct = Todas las palabras y los números son como en la página.
+lift-no-words = Esta página no tiene texto para una comprobación. Compare cada celda con la imagen.
+lift-doubts = Compare estas celdas con el original. Intro confirma una celda.
+lift-place = Fila { $row }, columna { $column }
+lift-caption = Compare el título y las notas con el original.
+lift-missing = { $more ->
+    [0] En la página, pero no en la tabla: { $words }
+   *[other] En la página, pero no en la tabla: { $words }. Hay { $more } más.
+}
+lift-cell-correct = Esta celda es correcta
+lift-no-preview = Presswork no puede mostrar esta tabla.
+lift-no-table = Claude no encontró ninguna tabla en la imagen.
+lift-too-long = La tabla es demasiado larga para una imagen. Dibuje un marco alrededor de una parte.
+lift-refused = Claude no leyó esta imagen.
+lift-over-limit = El dinero de este mes no alcanza para esta tabla. Un administrador puede cambiar el límite.
+lift-busy = Claude no responde ahora. Inténtelo de nuevo en unos minutos.
+lift-account = Claude no aceptó la clave del servidor, o su cuenta no tiene dinero. Hable con la persona que administra el servidor.
+lift-failed = No se leyó la tabla. Inténtelo de nuevo.
+lift-not-permitted = Un administrador decide quién puede usar Claude. Pídaselo, o abra un proyecto del servidor para enviar una solicitud.
+lift-not-permitted-ask = Un administrador decide quién puede usar Claude. Puede solicitarlo.
+lift-asked = Un administrador tiene su solicitud. La respuesta llegará a su bandeja de entrada.
+lift-no-key = Este servidor no tiene ninguna clave para Claude. La persona que administra el servidor puede añadir una.
+lift-off = Claude está desactivado en su organización. Un administrador puede fijar un límite para cada mes.
+lift-old-server = Este servidor es demasiado antiguo para leer tablas.
+lift-needs-server = Claude lee las tablas a través de un servidor. Primero inicie sesión en su servidor.
+
+admin-section-claude = Claude
+claude-no-key = Este servidor no tiene ninguna clave para Claude. La persona que administra el servidor puede añadir una.
+claude-off = Claude está desactivado porque el límite es cero.
+claude-old-server = Este servidor es demasiado antiguo para Claude.
+claude-limit = Límite para cada mes
+claude-limit-hint = En dólares estadounidenses. Claude se detiene antes de que los costos de un mes superen el límite.
+claude-save = Guardar
+claude-spent = Usado este mes
+claude-people = Estas personas pueden usar Claude
+claude-used = { $tables ->
+    [one] 1 tabla, { $cents } centavos
+   *[other] { $tables } tablas, { $cents } centavos
+}

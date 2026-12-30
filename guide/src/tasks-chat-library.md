@@ -228,6 +228,27 @@ All commands of the reader work in this window. **Cite** and **Insert** put the 
 
 Close the window to move the source back to its place, or click **Show next to the text**.
 
+### Lift a table
+
+Claude can read a table on a page and write it as Typst code. This works in a PDF file of the library or of the project, also for a scan. You must be signed in to a server, and an administrator must permit it to you.
+
+1. Click **Lift a table** in the tools of the reader, or right-click the page.
+2. Draw a frame around the table, with its title and its notes.
+3. Look at the picture, then select **Read the table**. One table usually costs less than a cent.
+4. Compare the yellow cells with the original. Correct a cell in the list if it is wrong, then press **Enter** or click the check mark.
+5. Select **Insert**. The table goes to the cursor in your document.
+
+![A table from a book and its copy, with two yellow cells](../images/lift.png)
+
+Presswork compares each word and each number of the table with the text of the page. A cell becomes yellow if the page does not have its text, or has it in a different place. The list also shows the words of the page that are not in the table. For a scan, Presswork compares the table with the recognized text, so a yellow cell can also be correct. If a scan has no recognized text, there is no check, and you must compare each cell.
+
+- **Lines as in the original** draws the same horizontal lines as the book. Without it, the table has the lines of your other tables.
+- **Cite the source** adds the work and the page to the title of the table.
+- **Read again with Opus** uses a stronger model. The tooltip shows the estimated cost. Use it if many cells are yellow.
+- **Copy the code** copies the Typst code of the table.
+
+If you cannot use Claude, you can ask for it in the same dialog while a project of the server is open. The administrators get your request in their inbox.
+
 ### Go through a file
 
 - If the file has a table of contents, the button **Contents of the file** shows it at the left. Click a chapter to go to it.

@@ -13,9 +13,9 @@ use presswork_ui::{font, font_size};
 
 use presswork_api::live::{ChatMessage, ServerMessage as LiveMessage};
 use presswork_api::{
-    Annotation, AnnotationReply, Comment, Document, Edition, FileState, LabelStyle, LibraryFile,
-    PageArea, Project, QuotationCheck, QuotationState, SearchHit, Stage, Task, TaskState,
-    TeamPackage, Work,
+    Annotation, AnnotationReply, ClaudeAccess, Comment, Document, Edition, FileState, LabelStyle,
+    LibraryFile, PageArea, Project, QuotationCheck, QuotationState, SearchHit, Stage, Task,
+    TaskState, TeamPackage, Work,
 };
 use presswork_client::Api;
 use presswork_editor::{Action as EditorAction, Motion, VimKey};
@@ -42,6 +42,7 @@ use crate::admin_panel::{Message as AdminMessage, Section, Team};
 use crate::app::{App, Message, Pane, PlanList, resize, send};
 use crate::book_details::{Field as DetailsField, Message as DetailsMessage};
 use crate::chat_panel::Message as ChatPanelMessage;
+use crate::claude_panel::Message as ClaudeMessage;
 use crate::cover_dialog::Message as CoverMessage;
 use crate::date_field::DateText;
 use crate::design_dialog::Message as DesignMessage;
@@ -57,6 +58,7 @@ use crate::library_view::{
     Imported, Menu as LibraryMenu, Message as LibraryMessage, Part as LibraryPart, PickedFile,
     Target,
 };
+use crate::lift_dialog::Message as LiftMessage;
 use crate::live_session::Event as LiveEvent;
 use crate::lock_dialog::Message as LockMessage;
 use crate::math_builder::Message as MathMessage;
@@ -2011,6 +2013,7 @@ fn render_library(app: &mut App) {
     render_page_map(app);
     render_new_work(app);
     render_reader(app);
+    render_lift(app, Uuid::from_u128(20));
     render_import(app);
 }
 
@@ -2186,6 +2189,117 @@ fn render_reader(app: &mut App) {
         app,
         Message::Library(LibraryMessage::Reader(edition, ReaderMessage::Close)),
     );
+}
+
+const WEIGHTS: &str = r#"
+#set page(width: 380pt, height: 520pt, margin: 40pt)
+#set text(font: "Libertinus Serif", size: 10pt)
+#set par(justify: true)
+The weight of a sheet decides how a book opens, and how much it costs to send. A heavy sheet
+hides the print on its back, but the spine of a thick book breaks sooner.
+#v(6pt)
+#align(center)[*Table 4.* Papers for the text and the cover]
+#table(
+  columns: (1fr, auto, auto, auto),
+  align: (left, right, right, right),
+  stroke: none,
+  table.hline(),
+  table.header(
+    table.cell(rowspan: 2, align: bottom)[Paper], table.cell(colspan: 2, align: center)[Weight], [Sheets],
+    [g/m#super[2]], [lb], [per cm],
+  ),
+  table.hline(stroke: 0.5pt),
+  [Bible paper], [40], [27], [213],
+  [Book, uncoated], [80], [54], [104],
+  [Book, coated], [115], [78], [118],
+  [Laid, handmade], [120], [81], [57],
+  [Cover, matte#super[a]], [270], [100], [31],
+  [Cover, linen], [300], [111], [26],
+  table.hline(),
+)
+#text(size: 8.5pt)[#super[a] With a film on the outer side.]
+#v(6pt)
+Examine each sheet in the light of the window before the first proof.
+"#;
+
+fn render_lift(app: &mut App, edition: Uuid) {
+    let output = crate::compiler::Compiler::new().run_now(WEIGHTS).unwrap();
+    let settings = presswork_typst::ExportSettings {
+        print_profile: None,
+        format: presswork_typst::Format::Pdf,
+        standards: Vec::new(),
+        pixel_per_pt: 1.0,
+        date: None,
+        pages: None,
+    };
+    let analysis = output.analysis.unwrap();
+    let file = analysis.export(&settings).unwrap().remove(0);
+    let reader = presswork_ocr::PdfReader::open(file).unwrap();
+    send(app, Message::Library(LibraryMessage::Read(edition, None)));
+    read(app, edition, ReaderMessage::Opened(Ok(reader)));
+    let lift = LibraryMessage::Reader(edition, ReaderMessage::Lift);
+    send(app, Message::Library(lift));
+    let access = LiftMessage::Access(Ok(ClaudeAccess::Ready));
+    send(app, Message::Lift(access));
+    for gesture in [
+        Gesture::Press(Point::new(34.0, 88.0)),
+        Gesture::Drag(Point::new(346.0, 264.0)),
+    ] {
+        read(app, edition, ReaderMessage::Gesture(0, gesture));
+    }
+    render(app, "lift-frame");
+    read(app, edition, ReaderMessage::Gesture(0, Gesture::Release));
+    render(app, "lift-before");
+    app.lift_now(sample_table());
+    render(app, "lift-result");
+    render_window(app, "lift-result-narrow", None, NARROW);
+    send(app, Message::Lift(LiftMessage::Cancel));
+    let reader = LibraryMessage::Reader(edition, ReaderMessage::Close);
+    send(app, Message::Library(reader));
+}
+
+/// An answer with one wrong number and one cell that was not readable.
+fn sample_table() -> presswork_api::LiftedTable {
+    let row = |cells: [&str; 4]| cells.map(str::to_owned).to_vec();
+    let merged = |row, column, down, across| presswork_api::MergedCell {
+        row,
+        column,
+        down,
+        across,
+    };
+    presswork_api::LiftedTable {
+        id: Uuid::from_u128(90),
+        state: presswork_api::LiftState::Done,
+        reader: presswork_api::TableReader::Quick,
+        cost: Some(1_150_000),
+        table: Some(presswork_api::TableContent {
+            caption: "Papers for the text and the cover".to_owned(),
+            columns: vec![
+                presswork_api::ColumnSide::Left,
+                presswork_api::ColumnSide::Right,
+                presswork_api::ColumnSide::Right,
+                presswork_api::ColumnSide::Right,
+            ],
+            header_rows: 2,
+            rows: vec![
+                row(["Paper", "Weight", "", "Sheets"]),
+                row(["", "g/m<sup>2</sup>", "lb", "per cm"]),
+                row(["Bible paper", "40", "27", "213"]),
+                row(["Book, uncoated", "80", "54", "104"]),
+                row(["Book, coated", "115", "78", "113"]),
+                row(["Laid, handmade", "120", "81", "57"]),
+                row(["Cover, matte<sup>a</sup>", "270", "100", "31"]),
+                row(["Cover, linen", "300", "[?]", "26"]),
+            ],
+            merged: vec![merged(0, 0, 2, 1), merged(0, 1, 1, 2)],
+            lines: vec![0, 2, 8],
+            notes: vec!["<sup>a</sup> With a film on the outer side.".to_owned()],
+        }),
+        second: Some(presswork_api::SecondReader {
+            name: "Opus".to_owned(),
+            cost: 40_800_000,
+        }),
+    }
 }
 
 /// Sends a message to the reader, and waits for the pictures of its pages.
@@ -2665,7 +2779,38 @@ fn render_members(app: &mut App) {
     send(app, Message::Admin(AdminMessage::Show(Section::Users)));
     render(app, "admin-users");
     render_shared_style(app);
+    render_claude_panel(app);
     send(app, Message::Admin(AdminMessage::Close));
+}
+
+fn render_claude_panel(app: &mut App) {
+    let person = |id: u128, name: &str, administrator, permitted, tables, spent| {
+        presswork_api::ClaudePerson {
+            user_id: Uuid::from_u128(id),
+            name: name.to_owned(),
+            administrator,
+            permitted,
+            tables,
+            spent,
+        }
+    };
+    let state = presswork_api::ClaudeState {
+        access: ClaudeAccess::Ready,
+        account: Some(presswork_api::ClaudeAccount {
+            monthly_limit: 500,
+            spent: 87_400_000,
+            people: vec![
+                person(10, "Ann", true, true, 14, 15_900_000),
+                person(11, "Ben Cole", false, true, 9, 71_500_000),
+                person(12, "Cora Lind", false, false, 0, 0),
+                person(13, "Dev Rao", false, false, 0, 0),
+            ],
+        }),
+    };
+    send(app, Message::Admin(AdminMessage::Show(Section::Claude)));
+    let loaded = ClaudeMessage::Loaded(Uuid::from_u128(1), Ok(state));
+    send(app, Message::Admin(AdminMessage::Claude(loaded)));
+    render(app, "admin-claude");
 }
 
 fn render_shared_style(app: &mut App) {

@@ -6,8 +6,11 @@ use iced::keyboard::{self, Key};
 use iced::{
     Border, Color, Element, Event, Length, Point, Rectangle, Renderer, Size, Theme, Vector, window,
 };
+use presswork_ui::theme::colors;
 
 const MARK_RADIUS: f32 = 2.0;
+const FRAME_WIDTH: f32 = 2.0;
+const FRAME_ALPHA: f32 = 0.08;
 /// A hand moves a little during a click.
 const CLICK_DISTANCE: f32 = 4.0;
 
@@ -42,6 +45,8 @@ pub(crate) struct PageText<'a, Message> {
     size: Size,
     marks: Vec<(Rectangle, Color)>,
     hands: Vec<Rectangle>,
+    frames: bool,
+    frame: Option<Rectangle>,
     on_gesture: Box<dyn Fn(Gesture) -> Message + 'a>,
     on_copy: Option<Message>,
     on_scale: Option<fn(f32) -> Message>,
@@ -53,6 +58,8 @@ impl<'a, Message> PageText<'a, Message> {
             size,
             marks: Vec::new(),
             hands: Vec::new(),
+            frames: false,
+            frame: None,
             on_gesture: Box::new(on_gesture),
             on_copy: None,
             on_scale: None,
@@ -67,6 +74,13 @@ impl<'a, Message> PageText<'a, Message> {
     /// The areas where a click does something.
     pub(crate) fn hands(mut self, hands: Vec<Rectangle>) -> Self {
         self.hands = hands;
+        self
+    }
+
+    /// The person draws a frame on the page and does not select text.
+    pub(crate) fn frames(mut self, frames: bool, frame: Option<Rectangle>) -> Self {
+        self.frames = frames;
+        self.frame = frame;
         self
     }
 
@@ -193,7 +207,9 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for PageText<'_, Message> 
         let Some(place) = cursor.position_in(layout.bounds()) else {
             return mouse::Interaction::None;
         };
-        if self.hands.iter().any(|area| area.contains(place)) {
+        if self.frames {
+            mouse::Interaction::Crosshair
+        } else if self.hands.iter().any(|area| area.contains(place)) {
             mouse::Interaction::Pointer
         } else {
             mouse::Interaction::Text
@@ -204,7 +220,7 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for PageText<'_, Message> 
         &self,
         _tree: &Tree,
         renderer: &mut Renderer,
-        _theme: &Theme,
+        theme: &Theme,
         _style: &renderer::Style,
         layout: Layout<'_>,
         _cursor: mouse::Cursor,
@@ -227,6 +243,21 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for PageText<'_, Message> 
                     ..Quad::default()
                 },
                 *color,
+            );
+        }
+        if let Some(frame) = self.frame {
+            let accent = colors(theme).accent;
+            renderer.fill_quad(
+                Quad {
+                    bounds: frame + offset,
+                    border: Border {
+                        color: accent,
+                        width: FRAME_WIDTH,
+                        radius: MARK_RADIUS.into(),
+                    },
+                    ..Quad::default()
+                },
+                accent.scale_alpha(FRAME_ALPHA),
             );
         }
     }
@@ -312,6 +343,19 @@ mod tests {
         assert_eq!(
             ui.into_messages().collect::<Vec<_>>(),
             [Some(Gesture::Menu(Point::new(10.0, 20.0)))]
+        );
+    }
+
+    #[test]
+    fn the_pointer_is_a_cross_while_a_person_draws_a_frame() {
+        let pointer = |page: PageText<'_, Option<Gesture>>| {
+            crate::testing::pointer_over(page.into(), Point::new(10.0, 20.0))
+        };
+
+        assert_eq!(pointer(page()), mouse::Interaction::Text);
+        assert_eq!(
+            pointer(page().frames(true, None)),
+            mouse::Interaction::Crosshair
         );
     }
 

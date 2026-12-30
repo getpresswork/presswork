@@ -5149,3 +5149,19 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** The language of the interface was American English, but its dates had the British form.
 - **Not in this version:** A setting for the form of dates in Presswork, and the separate setting for 12 or 24 hours of a desktop, for example of GNOME. Numbers and measures still depend only on the language.
 - **Other options:** The ICU data. It has all of the rules, but it adds some megabytes to the program for four small lists. A setting in Presswork. Most systems already have one.
+
+## D505. Claude lifts a table out of a book
+
+- **Status:** Accepted, 2026-12-30. This is the first part of D67 to D71. It changes D55 for tables, and it changes D72. **Origin:** Project owner (the function, access for selected persons, low costs, "Haiku first, Opus on a click"). Default (the details).
+- **Decision:**
+  - A person draws a frame around a table in the PDF reader. Claude reads the picture, and Presswork shows the original and the typeset table side by side. **Insert** puts the table into the document.
+  - Claude Haiku 5.5 reads each table. If the result has faults, a person can correct them or select **Read again with Opus** for Claude Opus 5.6. Presswork never starts the second request itself. The settings of the server can name other models.
+  - Claude gives the content of the table in a fixed form, and Presswork writes the Typst code. So each table has correct code, and an answer needs few tokens.
+  - Presswork compares each cell with the words of the page on the computer of the person, without costs. It marks a cell if the page does not have its text or has it in a different place, and it lists the words that the table does not have.
+  - The key is only on the server, and it comes only from an environment variable. The server has no request to read it.
+  - An administrator sets a limit for each month and selects the persons. The first limit is zero, so Claude is off. An administrator of the organization can always use Claude. Other persons can ask for the permission, as for the price (D498).
+  - The server reserves the highest possible cost before each request, and records the real cost after it. So requests at the same time cannot go above the limit.
+  - The request has the picture and the text of the area, and no names. The desktop shows the picture before it goes out.
+- **Reason:** The project owner has a small budget for each month and needs correct tables. A token of the strong model costs 40 times more. A small model can read a wrong number, and a person does not see it easily. The comparison with the page finds such a number.
+- **Not in this version:** A table on two or more pages, vertical lines, charts, and equations. The general AI policy, the removal of personal data, and local models of D68 and D71.
+- **Other options:** The strong model for each table. An automatic second request if a cell is in doubt. In a scan with weak recognized text, that is most tables, so the costs are not predictable. A table only from the positions of the text. It fails for merged cells and for most scans.

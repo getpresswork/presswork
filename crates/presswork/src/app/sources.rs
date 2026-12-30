@@ -110,6 +110,8 @@ impl App {
     pub(super) fn source_message(&mut self, message: pdf_view::Message) -> Task<Message> {
         match message {
             pdf_view::Message::Insert => return self.insert_from_source(Reader::Project),
+            pdf_view::Message::Lift => return self.start_lift(Reader::Project),
+            pdf_view::Message::Lifted(cutout) => return self.open_lift(Reader::Project, cutout),
             pdf_view::Message::Show(spot) => return self.move_reader(Reader::Project, spot),
             pdf_view::Message::Recognize => return self.load_recognition(),
             pdf_view::Message::OpenAddress(address) => {
@@ -135,25 +137,10 @@ impl App {
         if !self.edits_typst() {
             return self.tell("design-needs-typst");
         }
-        let text = self.editor.document().buffer().text();
-        let cursor = self
-            .editor
-            .document()
-            .selection()
-            .primary()
-            .start()
-            .offset();
-        let before = &text[..cursor];
-        let mut words = String::new();
-        if found.is_page && !before.trim().is_empty() {
-            if !before.ends_with('\n') {
-                words.push('\n');
-            }
-            if found.starts_paragraph && !before.ends_with("\n\n") {
-                words.push('\n');
-            }
+        let mut words = found.text;
+        if found.is_page {
+            words.insert_str(0, self.new_lines(found.starts_paragraph));
         }
-        words.push_str(&found.text);
         self.show_workspace(Workspace::Write);
         let inserted = self.edit(Action::Insert(words));
         let next = if found.is_page {
@@ -162,6 +149,22 @@ impl App {
             Task::none()
         };
         Task::batch([inserted, next, self.request_compile()])
+    }
+
+    /// The line ends that a text needs before it, to start on its own line at the cursor.
+    pub(super) fn new_lines(&self, starts_paragraph: bool) -> &'static str {
+        let document = self.editor.document();
+        let text = document.buffer().text();
+        let before = &text[..document.selection().primary().start().offset()];
+        if before.trim().is_empty() || before.ends_with("\n\n") {
+            ""
+        } else if starts_paragraph && !before.ends_with('\n') {
+            "\n\n"
+        } else if starts_paragraph || !before.ends_with('\n') {
+            "\n"
+        } else {
+            ""
+        }
     }
 
     fn show_next_page(&mut self, reader: Reader) -> Task<Message> {

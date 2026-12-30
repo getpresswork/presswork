@@ -2,6 +2,8 @@
 
 This chapter describes how Presswork uses AI models. AI assistance is off by default. An administrator must turn it on for the organization.
 
+Release 1.0 has one AI function: Claude lifts a table out of a book. Refer to [Lift a table](#lift-a-table). All other functions in this chapter come after release 1.0.
+
 ## Principles
 
 - AI proposes, and persons decide. Each AI result goes into a Presswork object that a person examines. The object is a suggestion, a comment, a ticket, a draft record, or a draft data table.
@@ -9,6 +11,25 @@ This chapter describes how Presswork uses AI models. AI assistance is off by def
 - AI uses the same links, search, and permissions as a person. Refer to [Connections](connections.md).
 - AI acts only through Presswork commands. So an AI action gets the same checks as the same action by a person.
 - AI requests go only to the provider that the administrator selects. Presswork does not collect usage data.
+
+## Lift a table
+
+A person draws a frame around a table on a page of a PDF file. Claude reads the picture, and Presswork writes the table as Typst code (D505).
+
+1. The desktop cuts the area out of the page, with 4 pixels for each point or less. It also reads the words of the area from the text layer.
+2. The desktop sends the picture to the server. If the PDF file has an exact text layer, the text of the area goes with it.
+3. The server examines the permission of the person and the limit of the organization. It reserves the highest possible cost, sends the request, and records the tokens and the cost.
+4. Claude answers with the content in a fixed form: the cells, the columns, the merged cells, the lines, the title, and the notes. It writes no Typst code.
+5. The desktop compares each text with the words of the page. A cell is in doubt if the page does not have its text, or has it in a different place.
+6. A person compares the cells in doubt with the original, and inserts the table.
+
+| Crate | Part |
+| --- | --- |
+| `presswork-lift` | The picture, the check, and the Typst code. It needs no server and no AI. |
+| `presswork-ai` | The request to Claude, the prompt in `table.txt`, the models, and their prices. |
+| `presswork-server` | The key, the permissions, the limits, and the record of the costs. |
+
+A quick model reads each table first. A person can ask a careful model to read the same picture again. The person who runs the server can change both models.
 
 ## Inline tools and the assistant
 
@@ -51,10 +72,10 @@ The assistant cannot apply a change, run a routine, or send a message without th
 
 | Provider | Use |
 | --- | --- |
-| Anthropic API | Claude models. The default model for all functions is Claude Opus 5.5. An administrator can select a different Claude model. |
+| Anthropic API | Claude models. Claude Haiku 5.5 reads tables, and Claude Opus 5.6 reads a table again on request. The default model for all other functions is Claude Opus 5.6. An administrator can select different Claude models. |
 | Local models | A local model server with an OpenAI-compatible API, for example Ollama, llama.cpp, or vLLM. The content stays on the computers of the organization. |
 
-Presswork calls the Anthropic Messages API directly over secure HTTP (HTTPS), because there is no official Rust software development kit (SDK). The adapter uses these API functions:
+Presswork calls the Anthropic Messages API with the official Rust software development kit (SDK), the crate `anthropic`. The adapter uses these API functions:
 
 - Structured outputs, so that each result is a valid list of suggestions.
 - Citations on PDF documents, so that each answer from the library has page locations.
@@ -120,5 +141,5 @@ Semantic search finds library passages by meaning. A local embedding model makes
 ## Tests and quality
 
 - Unit tests use recorded responses. No test calls a real provider.
-- Each function has an evaluation set that measures the quality of its results. The team runs it before a change to a prompt or to a model.
+- Each function has an evaluation set that measures the quality of its results. The team runs it before a change to a prompt or to a model. For tables, this is `cargo run --release --package presswork-lift --example measure_tables quick`. It reads 8 tables with known content, each in a clean PDF file and in a scan, and it prints the highest possible cost before the first request.
 - Prompts are files in the repository, with versions.

@@ -21,6 +21,7 @@ use presswork_ui::widget::scrollable;
 use presswork_ui::widget::small_button;
 
 use crate::account_panel::{self, AccountPanel};
+use crate::claude_panel::{self, ClaudePanel};
 use crate::confirm::{self, Asked};
 use crate::house_style_panel::{self, HouseStylePanel};
 use crate::i18n::{FluentArgs, Localizer};
@@ -109,6 +110,7 @@ pub(crate) enum Section {
     Members,
     Invites,
     HouseStyle,
+    Claude,
     Activity,
     Server,
     Organizations,
@@ -129,11 +131,12 @@ impl Section {
         Self::TwoFactor,
         Self::Email,
     ];
-    const ORGANIZATION: [Self; 5] = [
+    const ORGANIZATION: [Self; 6] = [
         Self::Overview,
         Self::Members,
         Self::Invites,
         Self::HouseStyle,
+        Self::Claude,
         Self::Activity,
     ];
     const SERVER: [Self; 4] = [Self::Server, Self::Organizations, Self::Users, Self::Jobs];
@@ -148,6 +151,7 @@ impl Section {
             | Self::Members
             | Self::Invites
             | Self::HouseStyle
+            | Self::Claude
             | Self::Activity
             | Self::Sessions
             | Self::Tokens
@@ -174,6 +178,7 @@ impl Section {
             Self::Members => "admin-section-members",
             Self::Invites => "admin-section-invites",
             Self::HouseStyle => "admin-section-house-style",
+            Self::Claude => "admin-section-claude",
             Self::Activity => "admin-section-activity",
             Self::Server => "admin-section-server",
             Self::Organizations => "admin-section-organizations",
@@ -193,6 +198,7 @@ impl Section {
             Self::Members => Icon::Users,
             Self::Invites => Icon::MailPlus,
             Self::HouseStyle => Icon::SpellCheck,
+            Self::Claude => Icon::Table,
             Self::Activity => Icon::History,
             Self::Server => Icon::Server,
             Self::Organizations => Icon::Building2,
@@ -213,6 +219,7 @@ pub(crate) enum Message {
     Server(server_panel::Message),
     Account(account_panel::Message),
     HouseStyle(house_style_panel::Message),
+    Claude(claude_panel::Message),
     Loaded(Uuid, Result<Team, Problem>),
     Role(Uuid, Choice<Role>),
     Changed(Result<OrganizationMember, Problem>),
@@ -238,6 +245,7 @@ pub(crate) struct AdminPanel {
     server: Option<ServerPanel>,
     account: AccountPanel,
     house_style: Option<HouseStylePanel>,
+    claude: Option<ClaudePanel>,
     team: Option<Team>,
     email: String,
     role: Role,
@@ -277,6 +285,7 @@ impl AdminPanel {
             server,
             account,
             house_style: None,
+            claude: None,
             team: None,
             email: String::new(),
             role: Role::Member,
@@ -308,6 +317,24 @@ impl AdminPanel {
         task.map(Message::HouseStyle)
     }
 
+    /// The costs change while the administration is open, so each visit loads them again.
+    fn open_claude(&mut self) -> Task<Message> {
+        let Some(organization) = self
+            .organization
+            .filter(|_| self.section == Section::Claude)
+        else {
+            return Task::none();
+        };
+        let task = if let Some(claude) = &self.claude {
+            claude.load()
+        } else {
+            let (panel, task) = ClaudePanel::open(self.connection.clone(), organization);
+            self.claude = Some(panel);
+            task
+        };
+        task.map(Message::Claude)
+    }
+
     fn load(&mut self) -> Task<Message> {
         let Some(organization) = self.organization else {
             return Task::none();
@@ -332,7 +359,10 @@ impl AdminPanel {
 
     pub(crate) fn update(&mut self, message: Message) -> Task<Message> {
         match message {
-            Message::Show(section) => self.section = section,
+            Message::Show(section) => {
+                self.section = section;
+                return self.open_claude();
+            }
             Message::Server(message) => {
                 if let Some(server) = &mut self.server {
                     return server.update(message).map(Message::Server);
@@ -346,14 +376,20 @@ impl AdminPanel {
                     return style.update(message).map(Message::HouseStyle);
                 }
             }
+            Message::Claude(message) => {
+                if let Some(claude) = &mut self.claude {
+                    return claude.update(message).map(Message::Claude);
+                }
+            }
             Message::Organization(choice) => {
                 if Some(choice.value) != self.organization {
                     self.organization = Some(choice.value);
                     self.team = None;
+                    self.claude = None;
                     self.created = None;
                     self.removing = None;
                     self.problem = None;
-                    return Task::batch([self.load(), self.open_house_style()]);
+                    return Task::batch([self.load(), self.open_house_style(), self.open_claude()]);
                 }
             }
             Message::Loaded(organization, result) => {
@@ -542,6 +578,8 @@ impl AdminPanel {
             self.account.view(page, localizer).map(Message::Account)
         } else if let (Section::HouseStyle, Some(style)) = (self.section, &self.house_style) {
             style.view(localizer).map(Message::HouseStyle)
+        } else if let (Section::Claude, Some(claude)) = (self.section, &self.claude) {
+            claude.view(localizer).map(Message::Claude)
         } else {
             match (self.section.page(), &self.server, &self.team) {
                 (Some(page), Some(server), _) => server.view(page, localizer).map(Message::Server),
@@ -924,7 +962,11 @@ fn event_text(event: &AuditEvent, localizer: &Localizer) -> String {
     };
     args.set("role", role);
     if event.action.is_about_permission() {
-        let (permission, project) = event.detail.split_once(": ").unwrap_or_default();
+        // A permission without an end is not about one project.
+        let (permission, project) = event
+            .detail
+            .split_once(": ")
+            .unwrap_or((&event.detail, "none"));
         args.set("permission", permission.to_owned());
         args.set("project", project.to_owned());
     }

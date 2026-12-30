@@ -174,15 +174,39 @@ pub(crate) fn load_fonts() {
     });
 }
 
+fn renderer() -> iced::Renderer {
+    load_fonts();
+    iced::futures::executor::block_on(<iced::Renderer as Headless>::new(
+        presswork_ui::font::UI,
+        Pixels(presswork_ui::font_size::BODY),
+        Some("tiny-skia"),
+    ))
+    .unwrap()
+}
+
+/// The shape of the pointer at a place of an element.
+pub(crate) fn pointer_over<Message>(
+    element: iced::Element<'_, Message>,
+    place: iced::Point,
+) -> mouse::Interaction {
+    let mut renderer = renderer();
+    let size = iced::Size::new(1280.0, 800.0);
+    let mut ui = UserInterface::build(element, size, Cache::default(), &mut renderer);
+    let cursor = mouse::Cursor::Available(place);
+    let moved = iced::Event::Mouse(mouse::Event::CursorMoved { position: place });
+    let clipboard = &mut clipboard::Null;
+    let (state, _) = ui.update(&[moved], cursor, &mut renderer, clipboard, &mut Vec::new());
+    match state {
+        State::Updated {
+            mouse_interaction, ..
+        } => mouse_interaction,
+        State::Outdated => mouse::Interaction::None,
+    }
+}
+
 impl Hands {
     pub(crate) fn on(app: App) -> Self {
-        load_fonts();
-        let renderer = iced::futures::executor::block_on(<iced::Renderer as Headless>::new(
-            presswork_ui::font::UI,
-            Pixels(presswork_ui::font_size::BODY),
-            Some("tiny-skia"),
-        ))
-        .unwrap();
+        let renderer = renderer();
         Self {
             app,
             cache: Cache::default(),

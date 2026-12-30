@@ -209,14 +209,23 @@ audit-role-changed = { $actor } changed the role of { $subject } to { $role }.
 audit-member-removed = { $actor } removed { $subject }.
 audit-permission-requested = { $permission ->
     [see_price] { $actor } asked to see the price of one copy of { $project }.
+    [use_claude] { $actor } asked to use Claude in { $project }.
    *[other] { $actor } asked for a permission in { $project }.
 }
 audit-permission-allowed = { $permission ->
     [see_price] { $actor } let { $subject } see the price of one copy of { $project }.
+    [use_claude] { $project ->
+        [none] { $actor } let { $subject } use Claude.
+       *[other] { $actor } let { $subject } use Claude in { $project }.
+    }
    *[other] { $actor } gave { $subject } a permission in { $project }.
 }
 audit-permission-refused = { $permission ->
     [see_price] { $actor } did not let { $subject } see the price of one copy of { $project }.
+    [use_claude] { $project ->
+        [none] { $actor } did not let { $subject } use Claude.
+       *[other] { $actor } did not let { $subject } use Claude in { $project }.
+    }
    *[other] { $actor } refused { $subject } a permission in { $project }.
 }
 support-title = Make a support bundle
@@ -743,6 +752,9 @@ reader-previous-match = Previous match
 reader-next-match = Next match
 reader-open-link = Open the link
 reader-copy-link = Copy the address
+reader-lift = Lift a table
+reader-lift-hint = Draw a frame around the table, with its title and its notes.
+reader-lift-failed = The picture of the table was not made. Draw the frame again.
 library-add-edition = Add edition…
 library-other-edition = Not the standard edition
 library-standard = Standard edition
@@ -1029,18 +1041,22 @@ inbox-task-mentioned = { $name } wrote your name in a task
 inbox-task-commented = { $name } wrote a comment on a task
 inbox-permission-requested = { $permission ->
     [see_price] { $name } wants to see the price of one copy
+    [use_claude] { $name } wants to use Claude
    *[other] { $name } asks for a permission that this version of Presswork does not know
 }
 inbox-permission-day = { $permission ->
     [see_price] { $name } lets you see the price of one copy for a day
+    [use_claude] { $name } lets you use Claude for a day
    *[other] { $name } gave you a permission for a day
 }
 inbox-permission-week = { $permission ->
     [see_price] { $name } lets you see the price of one copy for a week
+    [use_claude] { $name } lets you use Claude for a week
    *[other] { $name } gave you a permission for a week
 }
 inbox-permission-refused = { $permission ->
     [see_price] { $name } does not let you see the price of one copy
+    [use_claude] { $name } does not let you use Claude
    *[other] { $name } refused a permission
 }
 inbox-allow-day = Allow for a day
@@ -2292,3 +2308,59 @@ key-tests-before-export = true runs the Python tests before each export. If a te
 key-packages = The packages that this project gets from Git repositories.
 key-packages-name = A package. An import of “@local/name:1.2.0” gets the tag “v1.2.0” or “1.2.0” of its repository.
 key-packages-git = The address of the Git repository. It starts with https:// or ssh://.
+
+lift-title = Lift a table
+lift-original = Original
+lift-result = Your table
+lift-before = Claude gets this picture through your server. One table usually costs less than a cent.
+lift-before-text = Claude gets this picture and the text in it through your server. One table usually costs less than a cent.
+lift-read = Read the table
+lift-reads = Claude reads the table…
+lift-again = Read again with { $reader }
+lift-again-cost = Costs about { $cents } cents
+lift-retry = Try again
+lift-insert = Insert
+lift-copy = Copy the code
+lift-close = Close
+lift-lines = Lines as in the original
+lift-cite = Cite the source
+lift-cost = Cost: { $cents } cents
+lift-correct = All words and numbers are as on the page.
+lift-no-words = This page has no text for a check. Compare each cell with the picture.
+lift-doubts = Compare these cells with the original. Enter confirms a cell.
+lift-place = Row { $row }, column { $column }
+lift-caption = Compare the title and the notes with the original.
+lift-missing = { $more ->
+    [0] On the page, but not in the table: { $words }
+   *[other] On the page, but not in the table: { $words }. There are { $more } more.
+}
+lift-cell-correct = This cell is correct
+lift-no-preview = Presswork cannot show this table.
+lift-no-table = Claude found no table in the picture.
+lift-too-long = The table is too long for one picture. Draw a frame around a part of it.
+lift-refused = Claude did not read this picture.
+lift-over-limit = The money for this month is not sufficient for this table. An administrator can change the limit.
+lift-busy = Claude does not answer now. Try again in a few minutes.
+lift-account = Claude did not accept the key of the server, or its account has no money. Speak to the person who runs the server.
+lift-failed = The table was not read. Try again.
+lift-not-permitted = An administrator decides who can use Claude. Ask for it, or open a project of the server to send a request.
+lift-not-permitted-ask = An administrator decides who can use Claude. You can ask for it.
+lift-asked = An administrator has your request. The answer comes to your inbox.
+lift-no-key = This server has no key for Claude. The person who runs the server can add one.
+lift-off = Claude is off in your organization. An administrator can set a limit for each month.
+lift-old-server = This server is too old to read tables.
+lift-needs-server = Claude reads tables through a server. Sign in to your server first.
+
+admin-section-claude = Claude
+claude-no-key = This server has no key for Claude. The person who runs the server can add one.
+claude-off = Claude is off, because the limit is zero.
+claude-old-server = This server is too old for Claude.
+claude-limit = Limit for each month
+claude-limit-hint = In US dollars. Claude stops before the costs of a month are more than the limit.
+claude-save = Save
+claude-spent = Used this month
+claude-people = These persons can use Claude
+claude-used = { $tables ->
+    [one] 1 table, { $cents } cents
+   *[other] { $tables } tables, { $cents } cents
+}
