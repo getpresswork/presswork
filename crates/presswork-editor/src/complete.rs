@@ -25,7 +25,7 @@ pub struct CompletionItem {
 pub enum Labels {
     /// Each label is code or the name of code.
     Code,
-    /// Each label tells what the item does.
+    /// Each label describes what the item does.
     Words,
 }
 

@@ -2908,7 +2908,7 @@ Good books start with good paper. The weight, the grain, and the color of the pa
 
 == Ink
 
-The ink must dry before you fold the sheets. @paper tells why the paper comes first.#footnote[Most inks dry in 24 hours.]
+The ink must dry before you fold the sheets. @paper explains why the paper comes first.#footnote[Most inks dry in 24 hours.]
 
 $ "coverage" = "ink area" / "page area" $
 "#;

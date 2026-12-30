@@ -401,7 +401,7 @@ impl LibraryView {
         !self.known_works().is_empty()
     }
 
-    /// Tells if the library has works, or can still get them.
+    /// Returns `true` if the library has works, or can still get them.
     fn can_have_works(&self) -> bool {
         self.works
             .as_ref()

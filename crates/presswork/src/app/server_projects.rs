@@ -328,7 +328,7 @@ impl App {
             .is_some_and(|open| open.editor.revision() != open.saved)
     }
 
-    /// Tells if the folder does not have all texts of the server yet.
+    /// Returns `true` if the folder does not have all texts of the server yet.
     pub(super) fn texts_arrive(&self) -> bool {
         self.server_project.is_some()
             && self.live.as_ref().is_some_and(|live| {

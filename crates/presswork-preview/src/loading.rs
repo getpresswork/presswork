@@ -6,7 +6,7 @@ use iced::Task;
 use iced::widget::image::Handle;
 use iced_runtime::image::allocate;
 
-/// The library can tell only when the pictures are ready for the main window. A second
+/// The library can report only when the pictures are ready for the main window. A second
 /// window loads them at the same time, and this time is for that window.
 const SECOND_WINDOW: Duration = Duration::from_millis(500);
 

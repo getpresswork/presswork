@@ -348,7 +348,7 @@ mod tests {
         assert!(shows(
             &state,
             &["1.7", A_2B, "ua-1"],
-            "veraPDF can tell if this file agrees with PDF/A-2b and PDF/UA-1. The download has 79 MB."
+            "veraPDF can check if this file agrees with PDF/A-2b and PDF/UA-1. The download has 79 MB."
         ));
     }
 

@@ -74,7 +74,7 @@ class Engine:
         """
         answer = self._ask({"root": root, "package": True})
         if "package" not in answer:
-            message = "The Presswork program did not tell the names of the package."
+            message = "The Presswork program did not report the names of the package."
             raise EngineError(message)
         return Package(answer["package"])
 

@@ -155,7 +155,7 @@ fn convert(world: &World, diagnostic: &SourceDiagnostic) -> Diagnostic {
     }
 }
 
-/// Tells which line gives the name of a function to a different value.
+/// Reports which line gives the name of a function to a different value.
 fn hidden_function(world: &World, span: DiagSpan) -> Option<String> {
     let source = world.source(span.id()?).ok()?;
     let place = world.range(span)?;

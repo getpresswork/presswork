@@ -117,7 +117,7 @@ impl App {
         self.notice = None;
     }
 
-    /// Tells about the packages that do not come without the person.
+    /// Reports about the packages that do not come without the person.
     pub(super) fn show_packages_offer(&mut self, notice: Option<(String, NoticeAction)>) {
         self.offers.retain(|offer| {
             !matches!(
@@ -138,7 +138,7 @@ impl App {
         }
     }
 
-    /// Tells that other programs keep the computer busy. All other offers show first.
+    /// Reports that other programs keep the computer busy. All other offers show first.
     pub(super) fn tell_busy(&mut self, is_busy: bool, now: Instant) {
         self.offers
             .retain(|offer| offer.action != NoticeAction::HideBusy);

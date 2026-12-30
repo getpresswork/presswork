@@ -851,7 +851,7 @@ fn in_one_line(message: &str, differs: bool, localizer: &Localizer) -> String {
     }
 }
 
-/// The line that tells most about the end of a program: the error of uv, or the last
+/// The line that shows most about the end of a program: the error of uv, or the last
 /// line of Python.
 fn cause(problem: &str) -> String {
     let mut lines = problem.lines().filter(|line| !line.trim().is_empty());

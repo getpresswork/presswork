@@ -123,7 +123,7 @@ impl Store {
     }
 }
 
-/// Tells if a folder has all files of a different folder.
+/// Returns `true` if a folder has all files of a different folder.
 fn has_files_of(folder: &Path, other: &Path) -> bool {
     let Ok(entries) = fs::read_dir(other) else {
         return false;

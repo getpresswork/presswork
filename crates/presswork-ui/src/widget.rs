@@ -51,7 +51,7 @@ pub fn checkbox<'a, Message>(checked: bool) -> Checkbox<'a, Message> {
         .style(style::check)
 }
 
-/// A card on the scrim. A person can move it, as [`movable`] tells.
+/// A card on the scrim. A person can move it, as [`movable`] describes.
 #[track_caller]
 pub fn dialog<'a, Message: 'a>(card: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
     opaque(

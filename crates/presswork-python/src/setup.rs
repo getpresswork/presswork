@@ -16,7 +16,7 @@ const PACKAGE_TEXT: &str = include_str!("../templates/test_package.py");
 const DEPTH: usize = 4;
 pub(crate) const OWN_FILES: [&str; 4] = [PROJECT, "uv.lock", BOOK_TEST, PACKAGE_TEST];
 
-/// Tells if a project has Python tests and the file that names their packages.
+/// Returns `true` if a project has Python tests and the file that names their packages.
 #[must_use]
 pub fn has_tests(root: &Path) -> bool {
     root.join(PROJECT).is_file() && has_test_file(&root.join(TESTS), DEPTH)
@@ -37,7 +37,7 @@ fn has_test_file(folder: &Path, depth: usize) -> bool {
     })
 }
 
-/// Tells if the project already has a file that can give a program to the tests. If
+/// Returns `true` if the project already has a file that can give a program to the tests. If
 /// not, the tests run only the files that the setup writes.
 #[must_use]
 pub fn has_own_programs(root: &Path) -> bool {
@@ -93,7 +93,7 @@ pub(crate) fn write_files(root: &Path) -> io::Result<Vec<PathBuf>> {
     Ok(written)
 }
 
-/// Tells if uv installs pytest from the project file.
+/// Returns `true` if uv installs pytest from the project file.
 pub(crate) fn has_pytest(root: &Path) -> bool {
     let text = fs::read_to_string(root.join(PROJECT)).unwrap_or_default();
     let Ok(project) = text.parse::<DocumentMut>() else {

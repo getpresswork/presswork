@@ -194,7 +194,7 @@ impl PageLocks {
     }
 
     /// Compares the new pages with the pages before them and with the locks. The
-    /// result is `true` if a notice must tell about a page.
+    /// result is `true` if a notice must show a page.
     pub(crate) fn follow(&mut self, pages: Vec<u128>, texts: Option<Vec<OpenText>>) -> bool {
         if !self.pages.is_empty() && self.pages != pages {
             self.edited = changed_pages(&self.pages, &pages);

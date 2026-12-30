@@ -154,7 +154,7 @@ mod tests {
         fs::write(folder.path().join("main.typ"), MAIN).unwrap();
         fs::write(
             folder.path().join("two.typ"),
-            "== Ink <ink>\nAs @paper[Chapter] tells, #ref(<paper>).\n",
+            "== Ink <ink>\nAs @paper[Chapter] shows, #ref(<paper>).\n",
         )
         .unwrap();
         let mut app = App::with_toolchains(presswork_log::LogStore::with_capacity(10), None);
@@ -203,7 +203,7 @@ mod tests {
             &*app
                 .project_text(folder.path(), Path::new("two.typ"))
                 .unwrap(),
-            "== Ink <ink>\nAs @stock[Chapter] tells, #ref(<stock>).\n"
+            "== Ink <ink>\nAs @stock[Chapter] shows, #ref(<stock>).\n"
         );
         assert_eq!(app.notice, None);
     }

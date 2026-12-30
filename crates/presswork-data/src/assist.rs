@@ -21,7 +21,7 @@ pub struct Suggestions {
 #[derive(Debug, Clone)]
 pub struct Suggestion {
     pub label: &'static str,
-    /// The identifier of the text that tells what a key does.
+    /// The identifier of the text that describes what a key does.
     pub text: Option<&'static str>,
     pub insert: String,
     /// The cursor after the insertion.

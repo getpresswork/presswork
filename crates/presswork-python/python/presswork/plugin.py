@@ -108,7 +108,7 @@ def share_new_folders() -> None:
 
 
 def pytest_configure(config: pytest.Config) -> None:
-    """Tell the application about the tests, if it started them."""
+    """Report the tests to the application, if it started them."""
     if os.environ.get(EVENTS):
         _ = config.pluginmanager.register(Events(), "presswork-events")
 
@@ -230,7 +230,7 @@ class Events:
         self._out.flush()
 
     def pytest_collection_finish(self, session: pytest.Session) -> None:
-        """Tell the names and the places of the tests."""
+        """Report the names and the places of the tests."""
         root = session.config.rootpath
         tests: list[dict[str, object]] = []
         for item in session.items:
@@ -245,21 +245,21 @@ class Events:
         call: pytest.CallInfo[object],
         report: pytest.CollectReport | pytest.TestReport,
     ) -> None:
-        """Tell about a test file that Python cannot read."""
+        """Report a test file that Python cannot read."""
         if isinstance(report, pytest.CollectReport) and call.excinfo is not None:
             facts = _fault(call.excinfo.value, node.config.rootpath)
             self._write("problem", id=report.nodeid, **facts)
 
     def pytest_internalerror(self, excrepr: object) -> None:
-        """Tell about a fault of pytest or of a plugin."""
+        """Report a fault of pytest or of a plugin."""
         self._write("problem", id="pytest", message=str(excrepr))
 
     def pytest_runtest_logstart(self, nodeid: str) -> None:
-        """Tell which test runs now."""
+        """Report which test runs now."""
         self._write("started", id=nodeid)
 
     def pytest_runtest_logreport(self, report: pytest.TestReport) -> None:
-        """Tell the result of a test."""
+        """Report the result of a test."""
         if report.when != "call" and report.outcome == "passed":
             return
         message, line = _failure(report)
@@ -274,7 +274,7 @@ class Events:
         )
 
     def pytest_sessionfinish(self, exitstatus: int) -> None:
-        """Tell that all tests are complete."""
+        """Report that all tests are complete."""
         seconds = round(time.monotonic() - self._start, 3)
         self._write("end", status=int(exitstatus), seconds=seconds)
 

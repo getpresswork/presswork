@@ -410,7 +410,7 @@ impl<'a> Walk<'a> {
 
     fn give_name(&mut self, check: SourceCheck, node: &LinkedNode<'_>, name: ast::Ident<'_>) {
         self.names.insert(name.span());
-        // A name that starts with an underscore tells that nothing uses it.
+        // A name that starts with an underscore shows that nothing uses it.
         if name.as_str().starts_with('_') {
             return;
         }
@@ -646,7 +646,7 @@ impl LabelUse {
         self.calculated || self.used.contains(name)
     }
 
-    /// The document tells what each label is on.
+    /// The document shows what each label is on.
     fn problems(&self, document: &PagedDocument) -> Vec<(usize, Found)> {
         let introspector = document.introspector();
         let mut seen: HashMap<&str, usize> = HashMap::new();

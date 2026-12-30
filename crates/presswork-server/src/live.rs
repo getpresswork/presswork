@@ -1331,7 +1331,7 @@ mod tests {
         );
         drop(ann);
         let ServerMessage::Left { connection, .. } = next(&mut bob.live).await else {
-            panic!("the server did not tell that Ann left");
+            panic!("the server did not report that Ann left");
         };
         assert_ne!(connection, 0);
     }

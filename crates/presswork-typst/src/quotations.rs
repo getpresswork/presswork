@@ -436,7 +436,7 @@ mod tests {
     #[test]
     fn quotation_marks_without_a_citation_are_not_quotations() {
         for source in [
-            "The \"good\" paper costs more, as @moxon tells.",
+            "The \"good\" paper costs more, as @moxon writes.",
             "The \"good\n\npaper\" @moxon",
             "The paper of @moxon is \"good\".",
             "`\"good\"` @moxon",

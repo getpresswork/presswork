@@ -183,7 +183,7 @@ impl FilePanel {
         folded
     }
 
-    /// Opens the folders of the file. Tells if the file is new here.
+    /// Opens the folders of the file. Returns `true` if the file is new here.
     pub(crate) fn follow(&mut self, file: Option<&Path>, files: &[PathBuf]) -> bool {
         if self.followed.as_deref() == file {
             return false;

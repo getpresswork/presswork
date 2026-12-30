@@ -6008,7 +6008,7 @@ impl App {
         ])
     }
 
-    /// Each window tells when it shows a picture, but only while a preview keeps its place.
+    /// Each window reports when it shows a picture, but only while a preview keeps its place.
     /// Each message makes a new picture, so without this limit the pictures do not stop.
     fn kept_places(&self) -> Subscription<Message> {
         if self.preview.keeps_position() || self.beside.document.keeps_position() {

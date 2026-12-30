@@ -146,7 +146,7 @@ fn target(buffer: &Buffer, text: &str, range: SelectionRange) -> Range<usize> {
     }
 }
 
-/// Tells if the position is between two marks that a first push of the keys
+/// Returns `true` if the position is between two marks that a first push of the keys
 /// made. Marks at the side of a word belong to other text.
 fn is_in_empty_pair(text: &str, at: usize, emphasis: Emphasis) -> bool {
     let (mark, _) = emphasis.marks();

@@ -41,7 +41,7 @@ pub fn step<T: Send + 'static>(step: Step) -> impl Operation<T> {
     }
 }
 
-/// Tells which element has the focus. A control without a name has the name
+/// Reports which element has the focus. A control without a name has the name
 /// [`CONTROL`].
 #[must_use]
 pub fn focused() -> impl Operation<Option<Id>> {

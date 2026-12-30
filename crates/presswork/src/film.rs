@@ -856,7 +856,7 @@ impl Recorder {
     }
 
     /// Gives no picture if it is the same as the last one. As in the real window, the
-    /// widgets tell when they want a new picture.
+    /// widgets report when they want a new picture.
     fn picture(&mut self, now: Instant) -> Option<Vec<u8>> {
         let is_due = match self.redraw {
             RedrawRequest::NextFrame => true,

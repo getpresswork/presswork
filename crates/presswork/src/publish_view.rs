@@ -604,7 +604,7 @@ impl PublishView {
     }
 }
 
-/// The mark at the start tells that a click goes to the source.
+/// The mark at the start shows that a click goes to the source.
 pub(crate) fn problem_line<'a, M: 'a>(words: Text<'a>, has_source: bool) -> Element<'a, M> {
     let mark = has_source.then(|| {
         icon(Icon::SquarePen)

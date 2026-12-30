@@ -62,7 +62,7 @@ pub fn test_files(root: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-/// Tells if a path stays in its folder.
+/// Returns `true` if a path stays in its folder.
 pub(crate) fn is_inside(path: &Path) -> bool {
     path.components()
         .all(|part| matches!(part, Component::Normal(_)))

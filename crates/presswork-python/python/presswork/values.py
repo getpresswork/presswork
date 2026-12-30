@@ -418,7 +418,7 @@ def typst_name(name: str) -> str:
 
 
 def suggestion(name: str, known: Collection[str]) -> str:
-    """Tell which known name is the nearest one, or all of them."""
+    """Report which known name is the nearest one, or all of them."""
     near = get_close_matches(name, known, n=1)
     if near:
         return f" Is it {near[0]}?"

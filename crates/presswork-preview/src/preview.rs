@@ -373,7 +373,7 @@ impl Preview {
         lines
     }
 
-    /// Keeps the place on the pages in the next layout. The scroll area tells its new
+    /// Keeps the place on the pages in the next layout. The scroll area reports its new
     /// position before the window shows that layout, so `layout_shown` must follow.
     pub fn keep_position(&mut self) {
         self.layout = Layout::Changed;

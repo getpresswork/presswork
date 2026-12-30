@@ -902,7 +902,7 @@ async fn put_page_map(
         content(("application/pdf"))
     ),
     responses(
-        (status = 202, description = "The work with the file in the state `reading`. A job reads the text of the pages, and the WebSocket tells the members when the file is ready.", body = Work),
+        (status = 202, description = "The work with the file in the state `reading`. A job reads the text of the pages, and the WebSocket notifies the members when the file is ready.", body = Work),
         (status = 400, description = "The file is not a PDF file that the server can read, or it is encrypted.", body = ApiError),
         (status = 404, description = "The edition does not exist for this user.", body = ApiError),
         (status = 413, description = "The file is larger than 64 MiB.")
@@ -1678,7 +1678,7 @@ async fn add_channel_members(
             Ok(Some(channel)) => state.hub.add_channel(*member, channel).await,
             Ok(None) => {}
             Err(error) => {
-                tracing::error!(%error, "The server cannot tell a member about a channel");
+                tracing::error!(%error, "The server cannot notify a member about a channel");
             }
         }
     }
@@ -1884,7 +1884,7 @@ async fn create_direct_channel(
             Ok(Some(channel)) => state.hub.add_channel(*member, channel).await,
             Ok(None) => {}
             Err(error) => {
-                tracing::error!(%error, "The server cannot tell a member about a channel");
+                tracing::error!(%error, "The server cannot notify a member about a channel");
             }
         }
     }

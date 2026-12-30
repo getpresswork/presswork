@@ -664,7 +664,7 @@ mod tests {
         = Paper <paper>\nGood _paper_.#footnote[Dry it first.] See @fig:weights.\n\
         == Weights\n#figure(table(columns: 2)[A][B], caption: [Weights]) <fig:weights>\n\
         $ x^2 $\n#image(\"dot.png\")\n#image(\"dot.png\", alt: \"A dot\")\n\
-        = Ink\nAs #link(<paper>)[Paper] tells: a < b \\ c.\n#rect(width: 1cm)\n";
+        = Ink\nAs #link(<paper>)[Paper] shows: a < b \\ c.\n#rect(width: 1cm)\n";
     const DOT: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAA\
                        AABJRU5ErkJggg==";
 
@@ -791,7 +791,7 @@ mod tests {
     }
 
     #[test]
-    fn the_package_tells_about_the_book() {
+    fn the_package_describes_the_book() {
         let (files, _, _) = made(BOOK);
 
         let package = &files["EPUB/book.opf"];
@@ -852,7 +852,7 @@ mod tests {
     }
 
     #[test]
-    fn the_package_tells_how_accessible_the_book_is() {
+    fn the_package_states_how_accessible_the_book_is() {
         let property =
             |name: &str, value: &str| format!("<meta property=\"schema:{name}\">{value}</meta>");
         let (files, _, _) = made(BOOK);

@@ -122,7 +122,7 @@ class Setting:
 class Line:
     """A line of text.
 
-    The part tells where the line is: "text", "heading", "caption", "contents",
+    The part shows where the line is: "text", "heading", "caption", "contents",
     "note", "header", or "footer".
     """
 
@@ -142,7 +142,7 @@ class Line:
         return f"<line {_short(self.text)} on page {self.page.label}>"
 
     def __contains__(self, words: str) -> bool:
-        """Tell if the line has these words."""
+        """Return whether the line has these words."""
         return _has(self.text, words)
 
     @cached_property
@@ -257,7 +257,7 @@ class Paragraph:
         return f"<paragraph {_short(self.text)} on page {self.pages[0].label}>"
 
     def __contains__(self, words: str) -> bool:
-        """Tell if the paragraph has these words. They can go across lines."""
+        """Return whether the paragraph has these words. They can go across lines."""
         return _has(self.text, words)
 
     @cached_property
@@ -358,7 +358,7 @@ class Page:
         return f"<page {self.label}>"
 
     def __contains__(self, words: str) -> bool:
-        """Tell if a line of the page has these words."""
+        """Return whether a line of the page has these words."""
         return any(words in line for line in self.lines)
 
     @property

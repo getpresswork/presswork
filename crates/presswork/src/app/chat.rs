@@ -102,7 +102,7 @@ impl App {
         task
     }
 
-    /// Sends a message with a request of its own. The live connection does not tell if the
+    /// Sends a message with a request of its own. The live connection does not report if the
     /// server got a message or refused it.
     fn say(&mut self, text: String) -> Task<Message> {
         let Some(live) = &self.live else {

@@ -9,7 +9,7 @@ const DAYS_KEPT: usize = 14;
 
 pub fn open_log_files(directory: &Path) -> Result<(NonBlocking, WorkerGuard), LogError> {
     // The appender looks for old files before it makes the folder, and prints an error if there is
-    // no folder. It also tells if it cannot make the folder.
+    // no folder. It also reports if it cannot make the folder.
     std::fs::create_dir_all(directory).ok();
     let appender = RollingFileAppender::builder()
         .rotation(Rotation::DAILY)

@@ -49,7 +49,7 @@ pub struct OwnPackage {
 }
 
 impl OwnPackage {
-    /// Reads a folder that is a package. The error tells what is wrong with its
+    /// Reads a folder that is a package. The error describes what is wrong with its
     /// `typst.toml`.
     pub fn read(folder: &Path) -> Result<Self, String> {
         let manifest = read_manifest(folder)?;

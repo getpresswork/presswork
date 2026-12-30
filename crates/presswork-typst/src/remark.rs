@@ -31,7 +31,7 @@ pub struct Remark {
     pub quote: Quote,
 }
 
-/// The words that tell a person what the comment is about.
+/// The words that show a person what the comment is about.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Quote {
     Source,

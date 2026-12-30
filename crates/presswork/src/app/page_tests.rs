@@ -304,7 +304,7 @@ mod tests {
     use crate::testing::{Route, run_task, serve};
     use crate::toolchain_panel::ToolchainPanel;
 
-    /// Installs a Python that tells the events in the file `events` of the project.
+    /// Installs a Python that writes the events in the file `events` of the project.
     const UV: &str = r#"#!/bin/sh
 mkdir -p "$UV_PROJECT_ENVIRONMENT/bin"
 python="$UV_PROJECT_ENVIRONMENT/bin/python"

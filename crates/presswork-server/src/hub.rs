@@ -434,7 +434,7 @@ struct State {
 pub(crate) struct Subscriber {
     pub(crate) connection: u64,
     pub(crate) outbox: Outbox,
-    /// Tells if this client knows the messages about the presence of the others.
+    /// Returns `true` if this client knows the messages about the presence of the others.
     pub(crate) presence: bool,
 }
 

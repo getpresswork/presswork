@@ -168,7 +168,7 @@ impl App {
         self.has_question() || self.search.is_some() || self.open_form().is_some()
     }
 
-    /// Tells if a shortcut can work while a dialog is open. Each other shortcut
+    /// Returns `true` if a shortcut can work while a dialog is open. Each other shortcut
     /// would change something behind the dialog.
     pub(super) fn works_in_a_dialog(&self, letter: Option<char>, modifiers: Modifiers) -> bool {
         let Some(letter) = letter.filter(|_| modifiers.command()) else {

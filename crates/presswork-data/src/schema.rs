@@ -6,7 +6,7 @@ pub const ANY_NAME: &str = "*";
 #[derive(Debug)]
 pub struct Key {
     pub name: &'static str,
-    /// The identifier of the text that tells what the key does.
+    /// The identifier of the text that describes what the key does.
     pub text: &'static str,
     pub shape: Shape,
     /// All correct values, or none if there are too many.

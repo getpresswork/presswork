@@ -57,7 +57,7 @@ pub enum TestError {
     Stopped(String),
 }
 
-/// What pytest tells during the tests.
+/// What pytest reports during the tests.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(tag = "event", rename_all = "lowercase")]
 pub enum Event {
@@ -387,7 +387,7 @@ impl Drop for Group {
 }
 
 /// Runs a program and reads its output line by line. `print` gets the usual output, and
-/// `keep` the error output. `keep` tells if a line is a message for a person. If the
+/// `keep` the error output. `keep` returns `true` if a line is a message for a person. If the
 /// future ends early, the program stops. It also stops if there is no line in the error
 /// output for the longest time.
 async fn follow(

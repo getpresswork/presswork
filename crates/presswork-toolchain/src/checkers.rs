@@ -23,7 +23,7 @@ const EPUB_CHECK_FILE: &str = "epubcheck.jar";
 const CHECK_LIMIT: Duration = Duration::from_mins(15);
 const SETUP_LIMIT: Duration = Duration::from_mins(3);
 
-/// A reference program that tells if a file agrees with its standard.
+/// A reference program that checks if a file agrees with its standard.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize)]
 pub enum Checker {
     #[serde(rename = "veraPDF")]
@@ -50,7 +50,7 @@ impl Checker {
         }
     }
 
-    /// Tells if veraPDF has a check for this standard of a PDF file.
+    /// Returns `true` if veraPDF has a check for this standard of a PDF file.
     #[must_use]
     pub fn knows(standard: &str) -> bool {
         standard.starts_with("a-") || standard.starts_with("ua-")

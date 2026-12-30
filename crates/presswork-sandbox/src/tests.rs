@@ -85,7 +85,7 @@ fn program() {
         ),
     ];
     done.extend(system_actions(scratch, book, secret));
-    // Windows tells nothing about a message that it stops. The test looks for it.
+    // Windows reports nothing about a message that it stops. The test looks for it.
     let _ =
         UdpSocket::bind("127.0.0.1:0").and_then(|socket| socket.send_to(b"words", address(mail)));
     let lines: Vec<String> = done

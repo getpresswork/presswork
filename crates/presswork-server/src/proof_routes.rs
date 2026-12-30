@@ -62,7 +62,7 @@ async fn script() -> impl IntoResponse {
     asset("text/javascript; charset=utf-8", proof_page::SCRIPT)
 }
 
-/// Tells the members that the list of proofs or the comments of a proof changed.
+/// Reports the members that the list of proofs or the comments of a proof changed.
 async fn tell_proof(state: &AppState, proof: &Proof) -> Result<(), HttpError> {
     let project = proof.project_id;
     let organization = project_organization(state, project).await?;

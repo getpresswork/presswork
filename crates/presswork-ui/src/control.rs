@@ -14,7 +14,7 @@ use crate::confirm::Confirms;
 use crate::radius;
 use crate::theme::colors;
 
-/// The name of all controls, so that an operation can tell them from the text fields.
+/// The name of all controls, so that an operation can separate them from the text fields.
 pub(crate) const CONTROL: &str = "control";
 const RING: f32 = 2.0;
 

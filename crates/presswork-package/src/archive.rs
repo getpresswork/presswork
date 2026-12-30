@@ -126,7 +126,7 @@ pub fn unpack(archive: impl Read, folder: &Path) -> Result<(), PackageError> {
 }
 
 /// Only regular files with a path inside the package are possible. The sum of the bytes is the
-/// real one, and not the one that the archive tells.
+/// real one, and not the one that the archive names.
 fn for_each_file(
     archive: impl Read,
     mut read: impl FnMut(&Path, &mut dyn Read) -> Result<(), PackageError>,

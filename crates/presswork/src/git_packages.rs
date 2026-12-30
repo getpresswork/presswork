@@ -519,7 +519,7 @@ mod tests {
 
         assert_eq!(
             text(GitPackageError::Git(refused)),
-            "Git tells: repository not found."
+            "Git reports: repository not found."
         );
         assert_eq!(
             text(GitPackageError::OtherPackage {

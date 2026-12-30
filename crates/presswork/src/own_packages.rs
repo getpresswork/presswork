@@ -25,7 +25,7 @@ use crate::team_packages::Teams;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Own {
     pub(crate) folder: PathBuf,
-    /// The error tells why the folder is not a package now.
+    /// The error describes why the folder is not a package now.
     package: Result<OwnPackage, String>,
     /// The person added this folder. The other packages are in the folders of Typst.
     is_added: bool,

@@ -242,7 +242,7 @@ fn input(entry: &Entry) -> Element<'_, Message> {
         .into()
 }
 
-/// Tells if the field takes only values of one kind, such as a length.
+/// Returns `true` if the field takes only values of one kind, such as a length.
 fn has_problem(field: DesignField) -> bool {
     matches!(
         field,

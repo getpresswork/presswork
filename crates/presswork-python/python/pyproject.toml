@@ -35,7 +35,7 @@ ignore = [
     "TC003",   # The function help() needs the types of the arguments.
 ]
 "**/tests/*" = [
-    "D103",    # The name of a test tells its behavior.
+    "D103",    # The name of a test describes its behavior.
     "INP001",  # The tests are not a package.
     "PLR2004", # A test compares with numbers.
     "S101",    # A test is a list of assertions.

@@ -67,7 +67,7 @@ impl ClientError {
         }
     }
 
-    /// Tells that the session of the token ended.
+    /// Reports that the session of the token ended.
     #[must_use]
     pub fn needs_sign_in(&self) -> bool {
         matches!(self, Self::Refused { code, .. } if code == UNAUTHENTICATED)
@@ -154,7 +154,7 @@ impl Live {
         self.connection
     }
 
-    /// Tells that the server does not know the newest messages.
+    /// Reports that the server does not know the newest messages.
     #[must_use]
     pub fn has_older_server(&self) -> bool {
         self.protocol < PROTOCOL

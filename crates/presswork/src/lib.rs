@@ -170,7 +170,7 @@ fn fonts() -> Vec<std::borrow::Cow<'static, [u8]>> {
 /// Typesets the documents of the Python tests until the tests close the input.
 fn serve_tests(packages: Vec<PathBuf>) {
     let output = std::io::BufWriter::new(std::io::stdout().lock());
-    // The tests tell the person about a program that stops.
+    // The tests report a program that stops.
     let _ = presswork_python::serve(std::io::stdin().lock(), output, packages);
 }
 

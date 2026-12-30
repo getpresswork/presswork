@@ -1,7 +1,7 @@
 """The package {name}.
 
 Each function with a name that starts with "test_" is a test. The guide of Presswork
-tells what a test can measure: https://getpresswork.github.io/presswork/guide/tests.html
+describes what a test can measure: https://getpresswork.github.io/presswork/guide/tests.html
 """
 
 from presswork import Package, Typeset

@@ -93,7 +93,7 @@ impl DataFile {
         found.map(Problem::from).collect()
     }
 
-    /// The identifier of the text that tells what the key at the offset does.
+    /// The identifier of the text that describes what the key at the offset does.
     pub(crate) fn text_at(&self, offset: usize) -> Option<&'static str> {
         describe(self.keys(), &self.outline, offset).map(|(_, key)| key.text)
     }

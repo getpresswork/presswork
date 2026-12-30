@@ -98,7 +98,7 @@ pub struct ContextMenu<'a, Message> {
 
 /// Opens a menu at the pointer after a right-click on `content`.
 ///
-/// `name` tells which thing the commands are for. If a different thing comes to
+/// `name` identifies the thing that the commands are for. If a different thing comes to
 /// this place, for example because a row above it went away, the menu closes.
 /// `entries` runs only while the menu is open.
 pub fn context_menu<'a, Message>(

@@ -9,7 +9,7 @@ const LARGEST: u64 = 16 * 1024 * 1024;
 
 /// Downloads the Typst packages that the files of a project name, and the packages that
 /// these packages use. The tests run without the network, so they cannot do this. If a
-/// download fails, the test that needs the package tells the person.
+/// download fails, the test that needs the package shows a message to the person.
 pub(crate) fn download(root: &Path, installed: &[PathBuf], downloader: &dyn Downloader) {
     let mut known = BTreeSet::new();
     let mut folders = vec![root.to_path_buf()];

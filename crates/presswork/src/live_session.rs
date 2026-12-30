@@ -391,7 +391,7 @@ impl LiveSession {
         }
     }
 
-    /// Tells if the server works with this Presswork, but does not know its
+    /// Returns `true` if the server works with this Presswork, but does not know its
     /// newest messages. The answer stays the same during a lost connection.
     pub(crate) fn has_older_server(&self) -> bool {
         self.has_older_server

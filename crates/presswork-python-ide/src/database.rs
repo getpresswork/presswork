@@ -39,7 +39,7 @@ impl Disk {
     }
 
     /// Changes the text of an open file. Without a text, the file of the disk is back.
-    /// Tells if this is a change.
+    /// Returns `true` if this is a change.
     pub(crate) fn set_text(&self, path: &SystemPath, text: Option<&str>, revision: u128) -> bool {
         self.with_texts(|texts| {
             let current = texts.get(path).map(|(text, _)| text.as_str());

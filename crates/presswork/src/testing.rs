@@ -32,7 +32,7 @@ pub(crate) fn key_press(named: key::Named) -> iced::Event {
     })
 }
 
-/// Tells if a skeleton is in the place of data that loads.
+/// Returns `true` if a skeleton is in the place of data that loads.
 pub(crate) fn waits<'a, Message: 'a>(element: impl Into<iced::Element<'a, Message>>) -> bool {
     simulator(element).find(id(skeleton::ID)).is_ok()
 }
@@ -217,7 +217,7 @@ impl Hands {
         self.events(vec![event]);
     }
 
-    /// The scroll areas tell the app their position when the window draws.
+    /// The scroll areas report to the app their position when the window draws.
     pub(crate) fn redraw(&mut self) {
         let now = std::time::Instant::now();
         self.events(vec![iced::Event::Window(

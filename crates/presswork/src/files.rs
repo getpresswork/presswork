@@ -288,7 +288,7 @@ pub(crate) fn open(root: &Path) -> Result<Opened, ProjectError> {
     Ok(Opened { project, text })
 }
 
-/// Tells why the project in this folder does not open.
+/// Reports why the project in this folder does not open.
 pub(crate) fn error_text(localizer: &Localizer, error: &ProjectError, root: &Path) -> String {
     let mut args = FluentArgs::new();
     args.set("folder", folder_text(root));

@@ -250,7 +250,7 @@ pub(crate) async fn delete_reply(
     Ok(Json(after))
 }
 
-/// Tells the members that the shared annotations of an edition changed.
+/// Reports the members that the shared annotations of an edition changed.
 async fn tell(state: &AppState, organization: Uuid, edition: Uuid) {
     let message = ServerMessage::AnnotationsChanged { edition };
     state

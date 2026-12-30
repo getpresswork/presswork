@@ -22,7 +22,7 @@ use crate::unix;
 
 const OPEN_FILES: &str = "/proc/self/fd";
 const BUBBLEWRAP: [&str; 2] = ["/usr/bin/bwrap", "/usr/local/bin/bwrap"];
-/// Tells the launcher that bubblewrap already closed the files.
+/// Reports the launcher that bubblewrap already closed the files.
 const INSIDE: &str = "inside-bubblewrap";
 const NOT_SUPPORTED: &str = "this system cannot limit the tests. Update Linux to version 5.13 or later, or install bubblewrap";
 /// The newest rights that this program knows. An older kernel uses the ones that it has.
@@ -49,7 +49,7 @@ const DEVICES: [&str; 5] = [
     "/dev/zero",
 ];
 
-/// Tells if a program can start in the sandbox on this computer.
+/// Returns `true` if a program can start in the sandbox on this computer.
 pub(crate) fn check() -> Result<(), SandboxError> {
     static IS_SUPPORTED: OnceLock<bool> = OnceLock::new();
     if *IS_SUPPORTED.get_or_init(|| has_landlock() || bubblewrap().is_some()) {

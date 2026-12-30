@@ -16,7 +16,7 @@ const LOW: f32 = 0.5;
 const TICKS_TO_START: u8 = 4;
 const TICKS_TO_END: u8 = 2;
 
-/// Tells when other programs keep the computer busy, and when they stop.
+/// Reports when other programs keep the computer busy, and when they stop.
 #[derive(Debug, Default)]
 struct Watch {
     is_busy: bool,

@@ -2,7 +2,7 @@ use std::ops::Range;
 
 use typst::syntax::{LinkedNode, Side, Source, SyntaxKind, parse};
 
-/// Tells which places of a text are in a comment.
+/// Reports which places of a text are in a comment.
 ///
 /// It keeps the text and parses only the part that an edit changed.
 #[derive(Debug)]

@@ -101,7 +101,7 @@ impl App {
     }
 
     /// Gets the packages that the last compilation did not find. Before the first connection
-    /// to a repository, a notice tells its address and waits for the person.
+    /// to a repository, a notice shows its address and waits for the person.
     pub(super) fn get_missing(&mut self) -> Task<Message> {
         let git = &mut self.beside.git;
         let Some(packages) = git.packages.clone() else {
@@ -212,7 +212,7 @@ impl App {
         task
     }
 
-    /// The notice tells about the packages that wait for the person.
+    /// The notice shows the packages that wait for the person.
     fn follow_missing(&mut self) {
         let git = &self.beside.git;
         let waits: Vec<(&PackageName, &Missing)> = git
@@ -414,7 +414,7 @@ mod tests {
             }
         }
 
-        /// Does the work of the task, and tells the app the results.
+        /// Does the work of the task, and sends the results to the app.
         fn run(&mut self, task: Task<Message>) {
             for message in run_task(task) {
                 let next = self.app.update(message);
