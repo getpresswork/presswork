@@ -1,16 +1,18 @@
 use std::collections::HashMap;
 use std::ops::Range;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use loro::cursor::{Cursor, PosType, Side};
 use loro::event::Diff;
 use loro::{
-    ContainerTrait, ExpandType, ExportMode, Frontiers, LoroDoc, LoroEncodeError, LoroError,
-    LoroText, LoroValue, StyleConfig, StyleConfigMap, TextDelta, VersionVector,
+    ContainerTrait, ExpandType, ExportMode, Frontiers, ID, LoroDoc, LoroEncodeError, LoroError,
+    LoroText, LoroValue, StyleConfig, StyleConfigMap, Subscription, TextDelta, VersionVector,
 };
 use presswork_text::{ChangeSet, Edit, Position, Suggestion, SuggestionKind, TextError};
 
 const TEXT: &str = "text";
 const SUGGESTION: &str = "suggestion";
+const MOST_GONE: usize = 1000;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Remote {
@@ -32,9 +34,31 @@ pub enum SyncError {
     Text(#[from] TextError),
 }
 
+/// The changes of the text that Loro reports while an update comes in.
+type Deltas = Arc<Mutex<Option<Vec<Vec<TextDelta>>>>>;
+
+/// The place of a cursor whose letter is not in the text now. Loro reads the history to find it,
+/// so the answer stays for as long as the text does.
+#[derive(Debug, Clone)]
+struct Gone {
+    position: Position,
+    changes: u64,
+    /// A cursor at a letter that is still there.
+    next: Cursor,
+}
+
 pub struct TextDocument {
     doc: LoroDoc,
     text: LoroText,
+    deltas: Deltas,
+    /// Counts the changes of the text.
+    changes: u64,
+    gone: Mutex<HashMap<ID, Gone>>,
+    _subscription: Subscription,
+}
+
+fn locked<T>(value: &Mutex<T>) -> MutexGuard<'_, T> {
+    value.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 impl TextDocument {
@@ -50,7 +74,27 @@ impl TextDocument {
         );
         doc.config_text_style(styles);
         let text = doc.get_text(TEXT);
-        Self { doc, text }
+        let deltas = Deltas::default();
+        let reported = Arc::clone(&deltas);
+        let subscription = doc.subscribe(
+            &text.id(),
+            Arc::new(move |event| {
+                if let Some(deltas) = locked(&reported).as_mut() {
+                    deltas.extend(event.events.iter().filter_map(|part| match &part.diff {
+                        Diff::Text(delta) => Some(delta.clone()),
+                        _ => None,
+                    }));
+                }
+            }),
+        );
+        Self {
+            doc,
+            text,
+            deltas,
+            changes: 0,
+            gone: Mutex::default(),
+            _subscription: subscription,
+        }
     }
 
     pub fn load(updates: &[u8]) -> Result<Self, SyncError> {
@@ -72,6 +116,7 @@ impl TextDocument {
 
     pub fn merge(&mut self, update: &[u8]) -> Result<(), SyncError> {
         if !update.is_empty() {
+            self.changes += 1;
             self.doc.import(update).map_err(SyncError::Update)?;
         }
         Ok(())
@@ -117,6 +162,7 @@ impl TextDocument {
         changes: &ChangeSet,
         suggestions: Option<&[Suggestion]>,
     ) -> Result<Vec<u8>, SyncError> {
+        self.changes += 1;
         let before = self.doc.oplog_vv();
         let edits: Vec<Edit> = changes.edits().collect();
         for edit in edits.iter().rev() {
@@ -182,20 +228,30 @@ impl TextDocument {
         if update.is_empty() {
             return Ok(ChangeSet::empty(old.len()));
         }
+        self.changes += 1;
         let before = self.doc.state_frontiers();
-        self.doc.import(update).map_err(SyncError::Update)?;
-        let after = self.doc.state_frontiers();
-        if before == after {
-            return Ok(ChangeSet::empty(old.len()));
+        *locked(&self.deltas) = Some(Vec::new());
+        let imported = self.doc.import(update);
+        let deltas = locked(&self.deltas).take().unwrap_or_default();
+        imported.map_err(SyncError::Update)?;
+        match deltas.as_slice() {
+            [] => Ok(ChangeSet::empty(old.len())),
+            [delta] => changes(&old, delta),
+            _ => self.difference(&old, &before),
         }
-        let diff = self.doc.diff(&before, &after).map_err(SyncError::Update)?;
+    }
+
+    /// Compares two versions. This reads the history, so it takes long for a text with many edits.
+    fn difference(&self, old: &str, before: &Frontiers) -> Result<ChangeSet, SyncError> {
+        let after = self.doc.state_frontiers();
+        let diff = self.doc.diff(before, &after).map_err(SyncError::Update)?;
         let id = self.text.id();
         let delta = diff.iter().find_map(|(container, diff)| match diff {
             Diff::Text(delta) if *container == id => Some(delta),
             _ => None,
         });
         match delta {
-            Some(delta) => changes(&old, delta),
+            Some(delta) => changes(old, delta),
             None => Ok(ChangeSet::empty(old.len())),
         }
     }
@@ -251,9 +307,38 @@ impl TextDocument {
         {
             return None;
         }
-        let found = self.doc.get_cursor_pos(&cursor).ok()?;
-        let after = cursor.side == Side::Right && cursor.id.is_some() && found.update.is_none();
-        let unicode = found.current.pos + usize::from(after);
+        let Some(id) = cursor.id else {
+            let found = self.doc.get_cursor_pos(&cursor).ok()?;
+            return self.byte_position(found.current.pos);
+        };
+        let gone = locked(&self.gone).get(&id).cloned();
+        if let Some(gone) = gone.as_ref().filter(|gone| gone.changes == self.changes) {
+            return Some(gone.position);
+        }
+        let asked = gone.as_ref().map_or(&cursor, |gone| &gone.next);
+        let found = self.doc.get_cursor_pos(asked).ok()?;
+        if gone.is_none() && found.update.is_none() {
+            let after = usize::from(cursor.side == Side::Right);
+            return self.byte_position(found.current.pos + after);
+        }
+        let position = self.byte_position(found.current.pos)?;
+        let next = found.update.filter(|next| next.id.is_some());
+        let mut all = locked(&self.gone);
+        if all.len() >= MOST_GONE {
+            all.clear();
+        }
+        all.insert(
+            id,
+            Gone {
+                position,
+                changes: self.changes,
+                next: next.unwrap_or_else(|| asked.clone()),
+            },
+        );
+        Some(position)
+    }
+
+    fn byte_position(&self, unicode: usize) -> Option<Position> {
         self.text
             .convert_pos(unicode, PosType::Unicode, PosType::Bytes)
             .map(Position::new)
@@ -532,6 +617,26 @@ mod tests {
     }
 
     #[test]
+    fn a_cursor_in_removed_text_moves_with_the_text_around_it() {
+        let (ann, mut bob) = shared("The old proof of Maß");
+        let start = ann.document.cursor(at(6)).unwrap();
+        let end = ann.document.end_cursor(at(8)).unwrap();
+        bob.edit(&delete(&bob.document, 4, 8));
+        let places = |bob: &Person| [&start, &end].map(|cursor| bob.document.position(cursor));
+        assert_eq!(places(&bob), [Some(at(4)); 2]);
+
+        bob.edit(&insert(&bob.document, 0, "Größe. "));
+        assert_eq!(places(&bob), [Some(at(13)); 2]);
+
+        bob.edit(&delete(&bob.document, 13, 19));
+        assert_eq!(bob.text(), "Größe. The of Maß");
+        assert_eq!(places(&bob), [Some(at(13)); 2]);
+
+        bob.edit(&delete(&bob.document, 0, 13));
+        assert_eq!(places(&bob), [Some(at(0)); 2]);
+    }
+
+    #[test]
     fn a_cursor_in_text_that_did_not_arrive_or_bad_bytes_give_no_position() {
         let (mut ann, bob) = shared("Proof");
         ann.edit(&insert(&ann.document, 5, "s and more"));
@@ -697,6 +802,19 @@ mod tests {
         assert_eq!(received.edits().count(), 2);
         bob.buffer.apply(&received).unwrap();
         assert_eq!(bob.text(), "1 two 3");
+    }
+
+    #[test]
+    fn an_update_that_waits_for_an_earlier_one_changes_nothing_until_it_comes() {
+        let (mut ann, mut bob) = shared("Proof");
+        let first = ann.edit(&insert(&ann.document, 5, "s"));
+        let second = ann.edit(&insert(&ann.document, 6, " and ink"));
+
+        let early = bob.document.import(&second).unwrap();
+        assert!(early.changes.is_empty());
+
+        bob.receive(&first);
+        assert_eq!(bob.text(), "Proofs and ink");
     }
 
     #[test]

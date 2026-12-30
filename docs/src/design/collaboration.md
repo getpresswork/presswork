@@ -64,7 +64,7 @@ A server refuses a version that is newer than its own with the code `unsupported
 
 A version vector lists the changes that a peer has. So the protocol sends each change only one time. This is also true after a long time offline.
 
-The `presswork-sync` crate keeps the text model and the Loro document of a file together (D123). It turns each local change set into a Loro update. It turns each remote update into a change set with one edit for each changed area. So the cursors and the undo history of the user stay correct.
+The `presswork-sync` crate keeps the text model and the Loro document of a file together (D123). It turns each local change set into a Loro update. It turns each remote update into a change set with one edit for each changed area. So the cursors and the undo history of the user stay correct. The time for a remote update does not grow with the history of the file (D502).
 
 ## Presence
 
