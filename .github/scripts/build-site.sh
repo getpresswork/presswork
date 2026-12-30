@@ -23,6 +23,11 @@ mdbook build "${root}/guide" --dest-dir "${out}/guide"
 cp -R "${root}/site/." "${out}/"
 rm "${out}/presswork.css"
 
+# The app and the front page have the same news.
+news="$(python3 "${root}/.github/scripts/site-news.py" "${root}/crates/presswork/news/en-US.toml")"
+page="$(< "${out}/index.html")"
+printf '%s\n' "${page/<!-- news -->/"${news}"}" > "${out}/index.html"
+
 # The design book was at the root before. Each old page sends the reader to its new place.
 (cd "${out}/book" && find . -name '*.html' ! -name 'index.html' ! -name 'print.html' ! -name 'toc.html' ! -name '404.html') |
   while read -r page; do

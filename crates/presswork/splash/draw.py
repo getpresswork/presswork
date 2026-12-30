@@ -2,7 +2,10 @@
 # requires-python = ">=3.14"
 # dependencies = ["numpy==2.3.5", "pillow==12.0.0"]
 # ///
-"""Draw the background of the splash screen, `splash.png`, from the plate in `plate.jpg`.
+"""Draw the pictures of a release from the plate in `plate.jpg`.
+
+`splash.png` is the background of the splash screen, and `news.png` is at the top of the news
+on the Home page. The front page of the website has a wide `news.png` of its own.
 
 Run `uv run draw.py` after a change to a number in this file. Presswork writes the name and
 the version on the background when it starts, so a new version does not need a new background.
@@ -17,6 +20,7 @@ type Pixels = np.ndarray[tuple[int, ...], np.dtype[np.float64]]
 type Points = list[tuple[float, float]]
 
 FOLDER = Path(__file__).parent
+SITE = FOLDER.parents[2] / "site" / "images"
 WIDTH, HEIGHT = 1600, 1000
 
 BLUE = "#3871e1"
@@ -29,6 +33,8 @@ RED_INK = "#a02f1c"
 PLATE_LEFT, PLATE_TOP = 520, -245
 SIGN_LEFT, SIGN_TOP, SIGN_SCALE = 588, -70, 2.3
 BOTTOM = 760
+NEWS_PART, NEWS_SIZE = (540, 268, 1276, 668), (442, 240)
+SITE_PART = (100, 268, 1580, 638)
 
 
 def curve(start: tuple[float, float], *rest: tuple[float, float]) -> Points:
@@ -93,10 +99,19 @@ def draw() -> Image.Image:
     return Image.fromarray(picture.round().astype(np.uint8))
 
 
+def save(picture: Image.Image, file: Path) -> None:
+    """Write a picture with 256 colors, which makes the file a third as large."""
+    colors = picture.quantize(256, Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+    colors.save(file, optimize=True)
+
+
 def main() -> None:
-    """Write the background with 256 colors, which makes the file a third as large."""
-    colors = draw().quantize(256, Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
-    colors.save(FOLDER / "splash.png", optimize=True)
+    """Write the pictures."""
+    background = draw()
+    save(background, FOLDER / "splash.png")
+    news = background.crop(NEWS_PART).resize(NEWS_SIZE, Image.Resampling.LANCZOS)
+    save(news, FOLDER / "news.png")
+    save(background.crop(SITE_PART), SITE / "news.png")
 
 
 if __name__ == "__main__":

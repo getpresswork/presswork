@@ -1,3 +1,5 @@
+use std::cmp::Ordering;
+
 use iced::alignment::Vertical;
 use iced::widget::{button, column, container, row, space};
 use iced::{Element, Fill, Padding, Task};
@@ -237,6 +239,15 @@ impl YourTasks {
         }
     }
 
+    /// The open work, or nothing while it loads.
+    pub(crate) fn assigned(&self) -> Option<&Assigned> {
+        self.assigned.as_ref()
+    }
+
+    pub(crate) fn did_not_load(&self) -> bool {
+        self.assigned.is_none() && self.problem.is_some()
+    }
+
     fn several_organizations(&self) -> bool {
         let Some(Assigned { tasks, tickets, .. }) = &self.assigned else {
             return false;
@@ -457,16 +468,23 @@ pub(crate) fn due_text(
     localizer: &Localizer,
 ) -> Option<(String, Tone)> {
     let date = task.due_date?;
+    if task.state != TaskState::Done {
+        return Some(due_date_text(date, today, localizer));
+    }
     let mut args = FluentArgs::new();
     args.set("date", dates::day(localizer, date, today));
-    let open = task.state != TaskState::Done;
-    Some(if open && date < today {
-        (localizer.format("your-tasks-late", &args), Tone::Danger)
-    } else if open && date == today {
-        (localizer.text("your-tasks-today"), Tone::Accent)
-    } else {
-        (localizer.format("your-tasks-due", &args), Tone::Neutral)
-    })
+    Some((localizer.format("your-tasks-due", &args), Tone::Neutral))
+}
+
+/// The words for the date of open work.
+pub(crate) fn due_date_text(date: Date, today: Date, localizer: &Localizer) -> (String, Tone) {
+    let mut args = FluentArgs::new();
+    args.set("date", dates::day(localizer, date, today));
+    match date.cmp(&today) {
+        Ordering::Less => (localizer.format("your-tasks-late", &args), Tone::Danger),
+        Ordering::Equal => (localizer.text("your-tasks-today"), Tone::Accent),
+        Ordering::Greater => (localizer.format("your-tasks-due", &args), Tone::Neutral),
+    }
 }
 
 #[cfg(test)]

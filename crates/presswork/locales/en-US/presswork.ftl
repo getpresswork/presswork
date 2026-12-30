@@ -855,6 +855,30 @@ home-missing = The folder is not there.
 home-remove = Remove from the list
 home-opened-today = Opened today
 home-opened = Opened { $date }
+home-waiting = For you
+home-waiting-all = Show all
+home-waiting-none = Nothing waits for you.
+home-waiting-problem = Your tasks did not load.
+home-unread =
+    { $count ->
+        [one] 1 unread message
+       *[other] { $count } unread messages
+    }
+home-news = New in Presswork
+home-show-all = Show all { $count } projects
+home-tasks =
+    { $count ->
+        [one] { $done } of 1 task
+       *[other] { $done } of { $count } tasks
+    }
+home-no-tasks = No tasks
+home-tickets =
+    { $count ->
+        [one] 1 ticket
+       *[other] { $count } tickets
+    }
+home-no-changes = Not changed yet
+home-changed = { $person }, { $time }
 home-folder-missing = Presswork cannot find the folder { $folder }. Remove the project from the list or open the folder again.
 start-no-project = The file { $file } is not in a Presswork project. Open the folder of its project.
 start-missing = Presswork cannot find { $path }.

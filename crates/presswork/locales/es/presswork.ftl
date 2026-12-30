@@ -855,6 +855,30 @@ home-missing = La carpeta ya no está ahí.
 home-remove = Quitar de la lista
 home-opened-today = Abierto hoy
 home-opened = Abierto el { $date }
+home-waiting = Para usted
+home-waiting-all = Mostrar todo
+home-waiting-none = No tiene nada pendiente.
+home-waiting-problem = No se cargaron sus tareas.
+home-unread =
+    { $count ->
+        [one] 1 mensaje sin leer
+       *[other] { $count } mensajes sin leer
+    }
+home-news = Novedades de Presswork
+home-show-all = Mostrar los { $count } proyectos
+home-tasks =
+    { $count ->
+        [one] { $done } de 1 tarea
+       *[other] { $done } de { $count } tareas
+    }
+home-no-tasks = Sin tareas
+home-tickets =
+    { $count ->
+        [one] 1 ticket
+       *[other] { $count } tickets
+    }
+home-no-changes = Sin cambios todavía
+home-changed = { $person }, { $time }
 home-folder-missing = No se encontró la carpeta { $folder }. Quite el proyecto de la lista o vuelva a abrir la carpeta.
 start-no-project = El archivo { $file } no pertenece a un proyecto de Presswork. Abra la carpeta del proyecto.
 start-missing = No se encontró { $path }.

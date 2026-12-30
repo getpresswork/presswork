@@ -153,6 +153,7 @@ mod focus;
 mod forms;
 mod git_packages;
 mod hints;
+mod home;
 mod images;
 #[cfg(test)]
 mod keyboard_tests;
@@ -343,7 +344,7 @@ pub(crate) struct App {
     books: Books,
     plan: PlanList,
     library: Option<LibraryView>,
-    home_search: String,
+    home: home_view::State,
     server_project: Option<ServerProject>,
     server_folder: Option<PathBuf>,
     places: WindowPlaces,
@@ -765,7 +766,7 @@ impl App {
             books: Books::default(),
             plan: PlanList::default(),
             library: None,
-            home_search: String::new(),
+            home: home_view::State::default(),
             server_project: None,
             server_folder: None,
             places: WindowPlaces::default(),
@@ -4319,6 +4320,7 @@ impl App {
         self.proofs = None;
         self.library = None;
         self.your_tasks = YourTasks::default();
+        self.home.books = None;
         self.books = Books::default();
         self.packages_view.set_teams(Vec::new());
     }
@@ -4340,6 +4342,7 @@ impl App {
             }
             self.settle_offers();
             self.your_tasks = YourTasks::default();
+            self.home.books = None;
             self.apply_suggesting();
             let saved = SavedSession {
                 server: connection.api.server().to_owned(),
@@ -4378,6 +4381,7 @@ impl App {
                 self.reopen_server_project(),
                 self.teams_changed(),
                 self.load_price(),
+                self.fill_home(),
             ]);
         }
         match opened {
@@ -4801,7 +4805,10 @@ impl App {
         self.admin = None;
         self.show_workspace(workspace);
         match workspace {
-            Workspace::Home => self.server_dialog.refresh().map(Message::Server),
+            Workspace::Home => Task::batch([
+                self.server_dialog.refresh().map(Message::Server),
+                self.load_home(),
+            ]),
             Workspace::Plan => self.load_plan(),
             Workspace::Research => {
                 self.find_sources();
@@ -5016,6 +5023,9 @@ impl App {
             self.inbox.arrived(*notification);
             if is_answer {
                 return self.load_price();
+            }
+            if is_assigned && self.workspace == Workspace::Home {
+                return self.load_home();
             }
             if is_assigned && self.workspace == Workspace::Plan && self.shows_your_tasks() {
                 return self.load_plan();
@@ -6402,23 +6412,6 @@ impl App {
         Task::batch([edited, operation::focus(EDITOR)])
     }
 
-    fn home_action(&mut self, action: home_view::Action) -> Task<Message> {
-        match action {
-            home_view::Action::Search(words) => self.home_search = words,
-            home_view::Action::Forget(folder) => {
-                self.recent.remove(&folder);
-                if self.notice.as_ref() == Some(&self.missing_folder(&folder)) {
-                    self.notice = None;
-                }
-            }
-            home_view::Action::ShowFolder(folder) => {
-                self.show_place(&folder, files::folder_text(&folder));
-            }
-            home_view::Action::CopyPath(folder) => return tabs::copy_path(&folder),
-        }
-        Task::none()
-    }
-
     fn is_signed_in(&self) -> bool {
         self.live.as_ref().is_some_and(|live| !live.is_signed_out())
     }
@@ -7098,21 +7091,6 @@ impl App {
             .map(|(name, panel)| (name, lower(name, panel)))
             .collect();
         self.beside.panes.stack(panels, Message::Panes)
-    }
-
-    fn home_area(&self) -> Element<'_, Message> {
-        let server = self.server_dialog.host().map(|host| home_view::Server {
-            host,
-            shelves: self.server_dialog.shelves(),
-            problem: self.server_dialog.problem(),
-            administrator: !self.server_dialog.administered().is_empty(),
-        });
-        let home = home_view::Home {
-            recent: self.recent.projects(),
-            server,
-            search: &self.home_search,
-        };
-        home_view::view(&self.localizer, &home)
     }
 
     fn editor_text(&self) -> Element<'_, Message> {
@@ -13646,7 +13624,7 @@ mod tests {
         signed_in_at(app, "https://press.example.com");
     }
 
-    fn signed_in_at(app: &mut App, server: &str) {
+    pub(super) fn signed_in_at(app: &mut App, server: &str) {
         send(app, Message::MenuItem(menu::Item::Connect));
         let connection = server_dialog::Connection {
             api: presswork_client::Api::new(server).unwrap(),

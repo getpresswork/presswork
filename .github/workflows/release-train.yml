@@ -81,6 +81,10 @@ jobs:
           calculated=$(git cliff --bumped-version 2> /dev/null || true)
           version=$(bash .github/scripts/next-version.sh "${last}" "${REQUESTED}" "${current}" "${calculated}")
           echo "version=${version}" >> "${GITHUB_OUTPUT}"
+          for language in en-US es; do
+            news="crates/presswork/news/${language}.toml"
+            grep -qxF "version = \"${version}\"" "${news}" || { echo "::error::${news} has no news for ${version}."; exit 1; }
+          done
           title=$(bash .github/scripts/release-title.sh "${version}")
           echo "Next release: ${title}" >> "${GITHUB_STEP_SUMMARY}"
           sed -i "0,/^version = \".*\"/s//version = \"${version}\"/" Cargo.toml

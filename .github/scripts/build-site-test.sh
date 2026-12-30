@@ -25,6 +25,13 @@ grep -q 'presswork[-0-9a-f]*\.css' "${work}/site/guide/install.html" || fail "th
 grep -q 'presswork[-0-9a-f]*\.css' "${work}/site/book/design/server.html" || fail "the design book uses the shared style"
 grep -q 'workbench for Typst</title>' "${work}/site/index.html" || fail "the landing page is at the root"
 
+grep -q '<h2>New in 1.0 alpha 5</h2>' <(python3 "${folder}/site-news.py" <(printf '%s\n' \
+  '[[release]]' 'version = "1.0.0-alpha.5"' 'date = "2026-12-30"' '[[release.news]]' 'title = "A & B"' 'text = "C"')) ||
+  fail "the news name the version as the app does"
+title="$(grep -m1 '^title = ' "${folder}/../../crates/presswork/news/en-US.toml" | cut -d'"' -f2)"
+grep -qF "<dt>${title}</dt>" "${work}/site/index.html" || fail "the front page has the newest news"
+! grep -q '<!-- news -->' "${work}/site/index.html" || fail "the news are in their place"
+
 node "${folder}/site-download-test.js" > /dev/null || fail "the download links find the files of a release"
 grep -q 'src="download.js"' "${work}/site/index.html" || fail "the landing page loads the download script"
 

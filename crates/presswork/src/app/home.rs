@@ -1,0 +1,189 @@
+//! The Home page: its data from the server, and the actions of its rows.
+
+use iced::{Element, Task};
+
+use super::{App, Message, PlanList, tabs};
+use crate::files;
+use crate::home_side::Waiting;
+use crate::home_view::{self, Action};
+use crate::server_dialog::{Connection, problem};
+use crate::workspace::Workspace;
+use crate::your_tasks::YourTasks;
+
+impl App {
+    pub(super) fn home_action(&mut self, action: Action) -> Task<Message> {
+        match action {
+            Action::Search(words) => self.home.search = words,
+            Action::Forget(folder) => {
+                self.recent.remove(&folder);
+                if self.notice.as_ref() == Some(&self.missing_folder(&folder)) {
+                    self.notice = None;
+                }
+            }
+            Action::ShowFolder(folder) => {
+                self.show_place(&folder, files::folder_text(&folder));
+            }
+            Action::CopyPath(folder) => return tabs::copy_path(&folder),
+            Action::ShowAll => self.home.shows_all = true,
+            Action::ShowRelease(index) => self.home.release = index,
+            Action::ShowWork => {
+                self.plan = PlanList::Yours;
+                return self.select_workspace(Workspace::Plan);
+            }
+            Action::Books(books) => self.home.books = Some(books),
+        }
+        Task::none()
+    }
+
+    /// Loads how the books of the server stand, and the work of the person.
+    pub(super) fn load_home(&self) -> Task<Message> {
+        let Some(live) = self.live.as_ref().filter(|live| !live.is_signed_out()) else {
+            return Task::none();
+        };
+        let connection = live.connection();
+        let Connection { api, token, .. } = connection.clone();
+        let today = jiff::ZonedDateTime::now().date();
+        let books = Task::perform(
+            async move { api.book_status(&token, today).await.map_err(problem) },
+            |books| Message::Home(Action::Books(books)),
+        );
+        Task::batch([books, YourTasks::load(connection).map(Message::YourTasks)])
+    }
+
+    /// Loads the data after the first list of the projects, if a person looks at the page.
+    pub(super) fn fill_home(&self) -> Task<Message> {
+        if self.workspace == Workspace::Home && self.home.books.is_none() {
+            self.load_home()
+        } else {
+            Task::none()
+        }
+    }
+
+    pub(super) fn home_area(&self) -> Element<'_, Message> {
+        let today = jiff::ZonedDateTime::now().date();
+        let server = self.server_dialog.host().map(|host| home_view::Server {
+            host,
+            shelves: self.server_dialog.shelves(),
+            problem: self.server_dialog.problem(),
+            administrator: !self.server_dialog.administered().is_empty(),
+            work: Waiting {
+                assigned: self.your_tasks.assigned(),
+                unread: self.inbox.unread(),
+                today,
+                failed: self.your_tasks.did_not_load(),
+            },
+        });
+        let home = home_view::Home {
+            recent: self.recent.projects(),
+            server,
+            state: &self.home,
+            today,
+        };
+        home_view::view(&self.localizer, home)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use iced_test::simulator;
+    use serde_json::json;
+    use uuid::Uuid;
+
+    use super::super::send;
+    use super::super::tests::{app, signed_in_at};
+    use super::*;
+    use crate::server_dialog::{self, Problem};
+    use crate::testing::{Route, run_task, serve};
+
+    const NOTES: Uuid = Uuid::from_u128(2);
+
+    fn signed_in(server: &str) -> App {
+        let mut app = app();
+        signed_in_at(&mut app, server);
+        send(&mut app, Message::SelectWorkspace(Workspace::Home));
+        app
+    }
+
+    fn load(app: &mut App) {
+        for message in run_task(app.load_home()) {
+            send(app, message);
+        }
+    }
+
+    #[test]
+    fn home_loads_how_the_books_stand_and_the_work_of_the_person() {
+        let book = json!([{
+            "project_id": NOTES,
+            "stage": "proofs",
+            "stage_due_date": null,
+            "tasks": 4,
+            "tasks_done": 1,
+            "tasks_late": 0,
+            "next_task": null,
+            "open_tickets": 2,
+            "changed_at": null,
+            "changed_by": null,
+        }]);
+        let server = serve(vec![
+            Route::json("GET /api/v1/book-status", &book),
+            Route::json("GET /api/v1/tasks", &json!([])),
+            Route::json("GET /api/v1/tickets", &json!([])),
+        ]);
+        let mut app = signed_in(&server);
+
+        load(&mut app);
+
+        let books = app.home.books.as_ref().unwrap().as_ref().unwrap();
+        assert_eq!((books[0].project_id, books[0].tasks), (NOTES, 4));
+        assert!(
+            simulator(app.home_area())
+                .find("Nothing waits for you.")
+                .is_ok()
+        );
+    }
+
+    #[test]
+    fn an_older_server_has_no_list_of_the_books() {
+        let mut app = signed_in(&serve(Vec::new()));
+
+        load(&mut app);
+
+        assert!(matches!(app.home.books, Some(Err(Problem::Status(404)))));
+        assert!(
+            simulator(app.home_area())
+                .find("Your tasks did not load.")
+                .is_ok()
+        );
+    }
+
+    #[test]
+    fn a_different_session_does_not_keep_the_books() {
+        let mut app = signed_in("https://press.example.com");
+        send(&mut app, Message::Home(Action::Books(Ok(Vec::new()))));
+
+        send(&mut app, Message::Server(server_dialog::Message::SignOut));
+
+        assert!(app.home.books.is_none());
+    }
+
+    #[test]
+    fn show_all_opens_the_tasks_of_the_person_in_the_plan() {
+        let mut app = signed_in("https://press.example.com");
+
+        send(&mut app, Message::Home(Action::ShowWork));
+
+        assert_eq!(app.workspace, Workspace::Plan);
+        assert!(app.shows_your_tasks());
+    }
+
+    #[test]
+    fn without_a_server_home_has_only_the_projects_and_the_news() {
+        let mut app = app();
+        send(&mut app, Message::SelectWorkspace(Workspace::Home));
+        let mut ui = simulator(app.home_area());
+
+        assert!(ui.find("On this computer").is_ok());
+        assert!(ui.find("New in Presswork").is_ok());
+        assert!(ui.find("For you").is_err());
+    }
+}

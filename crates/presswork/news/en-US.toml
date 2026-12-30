@@ -1,0 +1,94 @@
+# The news on the Home page and on the front page of the website, the newest version first.
+# `es.toml` has the same news in Spanish.
+
+[[release]]
+version = "1.0.0-alpha.5"
+date = "2026-12-30"
+
+[[release.news]]
+title = "An overview on Home"
+text = "Home shows the work that waits for you, and how each book on your server stands."
+
+[[release.news]]
+title = "The price of one copy"
+text = "See the print cost at Lulu, Amazon KDP, and IngramSpark while you still work on the book."
+
+[[release.news]]
+title = "Sources in a second window"
+text = "Open a PDF from the library in its own window, and read it next to your text."
+
+[[release.news]]
+title = "Python tests in plain words"
+text = "A failed test names the text, the page, and the measured value, and shows the line on its page."
+
+[[release.news]]
+title = "Fast with 20 persons in one book"
+text = "Typing and undo stay fast while many persons write. Each action has a time limit now."
+
+[[release]]
+version = "1.0.0-alpha.4"
+date = "2026-12-30"
+
+[[release.news]]
+title = "Presswork in Spanish"
+text = "Change the language in Settings. English and Spanish are complete."
+
+[[release.news]]
+title = "Your own packages"
+text = "Use Typst packages from a folder, from the server of your team, or from a Git repository."
+
+[[release.news]]
+title = "Pictures change size on the page"
+text = "Pull a corner of a picture in the preview. Presswork writes the new width in the source."
+
+[[release.news]]
+title = "Checklists and templates"
+text = "A task can have a checklist, and a new book can start with the usual tasks of your team."
+
+[[release]]
+version = "1.0.0-alpha.3"
+date = "2026-12-29"
+
+[[release.news]]
+title = "Help with Python"
+text = "Python files have colors, completion, and checks. The tests of a book run in a sandbox."
+
+[[release.news]]
+title = "Menus with a right-click"
+text = "Files, tabs, text, pages, and tasks each have a menu with their commands."
+
+[[release]]
+version = "1.0.0-alpha.2"
+date = "2026-12-29"
+
+[[release.news]]
+title = "Checked exports"
+text = "Presswork checks a PDF with veraPDF and an e-book with EPUBCheck."
+
+[[release.news]]
+title = "Text that prints wrong"
+text = "New source checks find characters, lists, and quotation marks that Typst changes without a message."
+
+[[release.news]]
+title = "Packages for Linux"
+text = "Fedora, Linux Mint, Ubuntu, and AlmaLinux get Presswork from its own repositories."
+
+[[release.news]]
+title = "Panes of any size"
+text = "Pull the edge between two panes to change their sizes."
+
+[[release]]
+version = "1.0.0-alpha.1"
+date = "2026-12-28"
+
+[[release.news]]
+title = "Locked pages"
+text = "Lock the pages that are approved. Presswork warns you before an edit changes one of them."
+
+[[release.news]]
+title = "Repairs for bad lines"
+text = "Presswork finds a very small change of the letterspacing that corrects a loose paragraph."
+
+[[release.news]]
+title = "Files for printers"
+text = "Export a PDF/X-4 file, or only the pages that changed since the last complete export."

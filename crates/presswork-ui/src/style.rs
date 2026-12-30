@@ -102,6 +102,26 @@ pub fn skeleton(theme: &Theme) -> container::Style {
     }
 }
 
+/// A part of a bar that shows progress.
+pub fn track(reached: bool) -> impl Fn(&Theme) -> container::Style {
+    move |theme| {
+        let colors = colors(theme);
+        let color = if reached {
+            colors.ink_muted
+        } else {
+            colors.rule_strong
+        };
+        container::Style {
+            background: Some(color.into()),
+            border: Border {
+                radius: radius::SMALL.into(),
+                ..Border::default()
+            },
+            ..container::Style::default()
+        }
+    }
+}
+
 pub fn badge(tone: Tone) -> impl Fn(&Theme) -> container::Style {
     move |theme| {
         let colors = colors(theme);

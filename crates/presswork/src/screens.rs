@@ -14,8 +14,8 @@ use presswork_ui::{font, font_size};
 use presswork_api::live::{ChatMessage, ServerMessage as LiveMessage};
 use presswork_api::{
     Annotation, AnnotationReply, Comment, Document, Edition, FileState, LabelStyle, LibraryFile,
-    PageArea, Project, QuotationCheck, QuotationState, SearchHit, Task, TaskState, TeamPackage,
-    Work,
+    PageArea, Project, QuotationCheck, QuotationState, SearchHit, Stage, Task, TaskState,
+    TeamPackage, Work,
 };
 use presswork_client::Api;
 use presswork_editor::{Action as EditorAction, Motion, VimKey};
@@ -2408,7 +2408,9 @@ fn render_server(app: &mut App) {
     };
     let shelves = vec![
         shelf(2, "Field Notes", &["chapters/paper.typ", "main.typ"]),
-        shelf(3, "Atlas of Presses", &[]),
+        shelf(3, "Atlas of Presses", &["main.typ"]),
+        shelf(4, "Ink and Paper", &["main.typ"]),
+        shelf(5, "Spring List", &["main.typ"]),
     ];
     let listed = Listed {
         memberships: vec![presswork_api::Membership {
@@ -2428,6 +2430,8 @@ fn render_server(app: &mut App) {
     };
     send(app, Message::Server(ServerMessage::Loaded(Ok(listed))));
     send(app, Message::SelectWorkspace(Workspace::Home));
+    render(app, "server-home-loads");
+    fill_server_home(app);
     render(app, "server-home");
     send(app, Message::MenuItem(menu::Item::NewProject));
     render(app, "server-new-project");
@@ -3023,6 +3027,103 @@ fn assigned_ticket() -> presswork_api::AssignedTicket {
             number: 12,
         },
     }
+}
+
+fn fill_server_home(app: &mut App) {
+    let now = jiff::ZonedDateTime::now();
+    let today = now.date();
+    let day = |days: i64| today.checked_add(jiff::Span::new().days(days)).unwrap();
+    let hours = |hours: i64| Some(now.timestamp() - jiff::SignedDuration::from_hours(hours));
+    let next = |title: &str, days| presswork_api::NextTask {
+        id: Uuid::from_u128(90),
+        title: title.to_owned(),
+        due_date: day(days),
+    };
+    let book = |project: u128, stage, done, tasks, tickets, next_task, changed, person: &str| {
+        presswork_api::BookStatus {
+            project_id: Uuid::from_u128(project),
+            stage,
+            stage_due_date: None,
+            tasks,
+            tasks_done: done,
+            tasks_late: 0,
+            next_task,
+            open_tickets: tickets,
+            changed_at: changed,
+            changed_by: (!person.is_empty()).then(|| person.to_owned()),
+        }
+    };
+    let books = vec![
+        book(
+            2,
+            Stage::Proofs,
+            14,
+            18,
+            3,
+            Some(next("Proof the cover", -2)),
+            hours(1),
+            "Bob",
+        ),
+        book(
+            3,
+            Stage::Typesetting,
+            6,
+            21,
+            0,
+            Some(next("Set the maps", 4)),
+            hours(26),
+            "Ann",
+        ),
+        book(
+            4,
+            Stage::Editing,
+            2,
+            9,
+            1,
+            Some(next("Edit chapter 4", 12)),
+            hours(75),
+            "Carla",
+        ),
+        book(5, Stage::Manuscript, 0, 0, 0, None, None, ""),
+    ];
+    send(
+        app,
+        Message::Home(crate::home_view::Action::Books(Ok(books))),
+    );
+    let task = |id: u128, project: &str, title: &str, days| presswork_api::AssignedTask {
+        organization_id: Uuid::from_u128(1),
+        organization_name: "Field Press".to_owned(),
+        project_name: project.to_owned(),
+        task: Task {
+            id: Uuid::from_u128(id),
+            project_id: Uuid::from_u128(2),
+            title: title.to_owned(),
+            description: String::new(),
+            state: TaskState::ToDo,
+            assignee_id: Some(Uuid::from_u128(10)),
+            due_date: Some(day(days)),
+            created_by: None,
+            created_at: Timestamp::UNIX_EPOCH,
+            updated_at: Timestamp::UNIX_EPOCH,
+            number: 0,
+            comment_count: 0,
+            checklist: Some(Vec::new()),
+        },
+    };
+    let tasks = vec![
+        task(91, "Field Notes", "Proof the cover", -2),
+        task(92, "Field Notes", "Add the plates", 0),
+        task(93, "Atlas of Presses", "Set the maps", 4),
+        task(94, "Atlas of Presses", "Ask for the rights of plate 7", 9),
+        task(95, "Ink and Paper", "Edit chapter 4", 12),
+        task(96, "Ink and Paper", "Read the index", 20),
+    ];
+    let assigned = crate::your_tasks::Assigned {
+        tasks,
+        ..crate::your_tasks::Assigned::default()
+    };
+    let loaded = crate::your_tasks::Message::Loaded(today, Ok(assigned));
+    send(app, Message::YourTasks(loaded));
 }
 
 fn render_your_tasks(app: &mut App) {

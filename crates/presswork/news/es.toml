@@ -1,0 +1,94 @@
+# Las novedades de la página Inicio y del sitio web, la versión más nueva primero.
+# `en-US.toml` tiene las mismas novedades en inglés.
+
+[[release]]
+version = "1.0.0-alpha.5"
+date = "2026-12-30"
+
+[[release.news]]
+title = "Un resumen en Inicio"
+text = "Inicio muestra el trabajo que le espera y el estado de cada libro de su servidor."
+
+[[release.news]]
+title = "El precio de un ejemplar"
+text = "Vea el costo de impresión en Lulu, Amazon KDP e IngramSpark mientras trabaja en el libro."
+
+[[release.news]]
+title = "Fuentes en una segunda ventana"
+text = "Abra un PDF de la biblioteca en su propia ventana y léalo al lado de su texto."
+
+[[release.news]]
+title = "Pruebas de Python en palabras claras"
+text = "Una prueba fallida indica el texto, la página y el valor medido, y muestra la línea en su página."
+
+[[release.news]]
+title = "Rápido con 20 personas en un libro"
+text = "Escribir y deshacer siguen siendo rápidos mientras muchas personas escriben. Cada acción tiene ahora un límite de tiempo."
+
+[[release]]
+version = "1.0.0-alpha.4"
+date = "2026-12-30"
+
+[[release.news]]
+title = "Presswork en español"
+text = "Cambie el idioma en Configuración. El inglés y el español están completos."
+
+[[release.news]]
+title = "Sus propios paquetes"
+text = "Use paquetes de Typst de una carpeta, del servidor de su equipo o de un repositorio de Git."
+
+[[release.news]]
+title = "Las imágenes cambian de tamaño en la página"
+text = "Arrastre una esquina de una imagen en la vista previa. Presswork escribe el nuevo ancho en el texto fuente."
+
+[[release.news]]
+title = "Listas de control y plantillas"
+text = "Una tarea puede tener una lista de control, y un libro nuevo puede empezar con las tareas habituales de su equipo."
+
+[[release]]
+version = "1.0.0-alpha.3"
+date = "2026-12-29"
+
+[[release.news]]
+title = "Ayuda con Python"
+text = "Los archivos de Python tienen colores, autocompletado y comprobaciones. Las pruebas de un libro se ejecutan en un entorno aislado."
+
+[[release.news]]
+title = "Menús con el clic derecho"
+text = "Los archivos, las pestañas, el texto, las páginas y las tareas tienen un menú con sus comandos."
+
+[[release]]
+version = "1.0.0-alpha.2"
+date = "2026-12-29"
+
+[[release.news]]
+title = "Exportaciones comprobadas"
+text = "Presswork comprueba un PDF con veraPDF y un libro electrónico con EPUBCheck."
+
+[[release.news]]
+title = "Texto que se imprime mal"
+text = "Nuevas comprobaciones encuentran caracteres, listas y comillas que Typst cambia sin avisar."
+
+[[release.news]]
+title = "Paquetes para Linux"
+text = "Fedora, Linux Mint, Ubuntu y AlmaLinux obtienen Presswork de sus propios repositorios."
+
+[[release.news]]
+title = "Paneles de cualquier tamaño"
+text = "Arrastre el borde entre dos paneles para cambiar su tamaño."
+
+[[release]]
+version = "1.0.0-alpha.1"
+date = "2026-12-28"
+
+[[release.news]]
+title = "Páginas bloqueadas"
+text = "Bloquee las páginas aprobadas. Presswork le avisa antes de que un cambio afecte a una de ellas."
+
+[[release.news]]
+title = "Correcciones para líneas malas"
+text = "Presswork encuentra un cambio muy pequeño del espacio entre letras que corrige un párrafo suelto."
+
+[[release.news]]
+title = "Archivos para imprentas"
+text = "Exporte un archivo PDF/X-4, o solo las páginas que cambiaron desde la última exportación completa."

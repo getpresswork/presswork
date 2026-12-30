@@ -24,6 +24,16 @@ pub(crate) fn short(localizer: &Localizer, version: &str) -> String {
     words
 }
 
+/// The numbers of the version and its stage, for example "1.0 alpha 5".
+pub(crate) fn number(localizer: &Localizer, version: &str) -> String {
+    let numbers = version.split('-').next().unwrap_or(version);
+    let numbers = numbers.strip_suffix(".0").unwrap_or(numbers).to_owned();
+    match stage(localizer, version) {
+        Some(stage) => format!("{numbers} {stage}"),
+        None => numbers,
+    }
+}
+
 pub(crate) fn is_prerelease(version: &str) -> bool {
     version.contains('-')
 }
@@ -52,6 +62,16 @@ pub(crate) fn title(localizer: &Localizer, version: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_number_of_a_version_has_no_zero_at_its_end() {
+        let localizer = Localizer::english();
+        let shown = |version| number(&localizer, version);
+
+        assert_eq!(shown("1.0.0-alpha.5"), "1.0 alpha 5");
+        assert_eq!(shown("1.0.0"), "1.0");
+        assert_eq!(shown("1.2.3"), "1.2.3");
+    }
 
     #[test]
     fn a_release_has_the_name_of_its_major_version() {
