@@ -5134,3 +5134,18 @@ Do not change what an accepted decision says. You can correct its language. To c
   - In a narrow window, the cards are above and below the projects, and the last change is below the name of the book.
 - **Reason:** In the arrangement of D500, the right column had all of the text and was longer than the window, and the left column was empty below a short list. The work of the person was in a corner. Now the page starts with the work, and four books, four projects, and the news fit in a window of 1,280 by 800 without a scroll.
 - **Other options:** The books on the left and the two cards on the right. With one or two books, the space below them stays empty. One column with the news at the end. The title of a task and its date are then far apart, and a long list of books moves the news out of the window.
+
+## D504. Dates and times have the form of the country
+
+- **Status:** Accepted, 2026-12-30. This changes D485, where the form of a date depended only on the language. **Origin:** Project owner (dates follow the locale, because "30 December" is not the form in the United States). Default (the details).
+- **Decision:**
+  - The country comes from the formats in the settings of the system, and not from the language. On Linux, this is `LC_ALL`, `LC_TIME`, or `LANG`. On Windows, it is the regional format. On macOS, it is in the tag of the language. If the system names no country, English has the form of the United States, and Spanish has the form of Spain.
+  - The country sets the order of the day and the month in English, the clock with 12 or 24 hours, the first day of the week in the calendar, and the form of a date in a field.
+  - A field for a date shows the form of the country, for example `MM/DD/YYYY`. A person can also type a year with two digits, a period or a hyphen between the parts, and `2026-12-24`. If the text is not a date in the order of the country, the field does not guess a different order.
+  - The rules of each country are from Unicode CLDR 49.1.
+  - The page of a proof for a person without Presswork uses the country that the browser sends.
+  - Files keep the form `2026-12-24`, for example `presswork.toml` and `library.yml`. The names of files, the Logs panel, and the emails of the server keep it too, because more than one person or program reads them.
+  - The website and the news in English have the form of the United States.
+- **Reason:** The language of the interface was American English, but its dates had the British form.
+- **Not in this version:** A setting for the form of dates in Presswork, and the separate setting for 12 or 24 hours of a desktop, for example of GNOME. Numbers and measures still depend only on the language.
+- **Other options:** The ICU data. It has all of the rules, but it adds some megabytes to the program for four small lists. A setting in Presswork. Most systems already have one.

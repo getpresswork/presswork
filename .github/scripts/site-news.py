@@ -31,7 +31,7 @@ def section(release: dict) -> str:
             <div class="news">
                 <div>
                     <h2>New in {escape(number(release["version"]))}</h2>
-                    <p><time datetime="{day}">{day.day} {day:%B %Y}</time></p>
+                    <p><time datetime="{day}">{day:%B} {day.day}, {day.year}</time></p>
                     <p><a href="{CHANGES}">All changes</a></p>
                 </div>
                 <dl>

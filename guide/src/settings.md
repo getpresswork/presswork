@@ -8,7 +8,7 @@ Click the wheel at the bottom of the left edge of the window, or push Ctrl+Comma
 
 | Setting | Use |
 | --- | --- |
-| Language | Presswork is in English and in Spanish. **Language of the system** follows the language of your computer. If Presswork does not have that language, it uses English. |
+| Language | Presswork is in English and in Spanish. **Language of the system** follows the language of your computer. If Presswork does not have that language, it uses English. Dates, times, and the first day of the week follow the country of the formats in the settings of your computer, for example "December 30" and "7:19 AM" in the United States, and "30 December" and "07:19" in the United Kingdom. |
 | Colors | **Islands** looks like the JetBrains IDEs, and **Adwaita** looks like Linux applications with the Adwaita design. **Cyanotype** has the Prussian blue of old photographic prints. **High contrast** has stronger text and lines, for weak eyes or for bright light. |
 | Light or dark | **Same as the system** follows the mode of your computer. **Light** and **Dark** keep one mode. The button above the wheel changes it without this dialog. |
 | Size | The size of the full interface, from 75% to 200%. Click the number to type a different one, and push Enter. The keys are Ctrl+Plus and Ctrl+Minus. |

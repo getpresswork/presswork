@@ -448,9 +448,9 @@ When a server document is open, the Plan workspace shows the tasks of its projec
 - The details of a task also show its description and its comments, with a field to write a comment (D270). The line of a task shows the number of its comments.
 - To change the assignee, the state, or the due date of a task, click the task (D411). The details open below the line of the task, for one task at a time. A second click closes them. Each change goes to the server at once, or into the offline queue.
 - **Today**, **Tomorrow**, **In a week**, and **Remove** set the due date with one click (D286).
-- The due date is a calendar date, for example `2026-12-24`. An empty field removes the date. A date that is not valid changes nothing, and a message shows the correct form.
+- The due date is a calendar date in the form of the country, for example `12/24/2026` in the United States (D504). The form `2026-12-24` works in each country. An empty field removes the date. A date that is not valid changes nothing, and a message shows the correct form.
 - **List**, **Board**, and **Calendar** at the top select the view (D295). The board has a column for each state. Drag a task to a different column to change its state.
-- The calendar shows one month, with each task on its due date. Drag a task to a different day to change the date. A task without a due date is below the calendar.
+- The calendar shows one month, with each task on its due date. The week starts on the first day of the week in the country (D504). Drag a task to a different day to change the date. A task without a due date is below the calendar.
 - While you drag a task, a copy of it follows the pointer, and the column or the day below the pointer gets the accent color (D392).
 - A click on a task in the board or the calendar opens its details at the right.
 - The list and the members load again each time that you select the Plan workspace.

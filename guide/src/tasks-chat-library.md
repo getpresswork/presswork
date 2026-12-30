@@ -14,7 +14,7 @@ Without a server, the **Plan** workspace shows the chapters of your document. Ea
 - To change the title or the description of a task, click the task, then **Change the text**. Change the text and click **Save**.
 - To delete a task, click the task, then **Delete**, and **Delete the task and its comments**. A member can delete only the tasks that the member made. An administrator can delete all tasks.
 - To show that work on a task started, click the task and select **In progress** in **State**.
-- To set a due date, click the task, then **Today**, **Tomorrow**, or **In a week**. For a different date, type it in **Due date**, for example `2026-12-24`, and click **Set**. To remove the date, click **Remove**.
+- To set a due date, click the task, then **Today**, **Tomorrow**, or **In a week**. For a different date, type it in **Due date** in the form that the field shows, and click **Set**. To remove the date, click **Remove**.
 - Each task shows its number, person, and due date. A task in progress shows **In progress**, and an open task after its due date shows **Late**. The done tasks are at the end of the list. Refer to a task with its number, for example `#7`. Refer to [Tickets and the inbox](tickets.md#numbers-and-references).
 - In a project on the server, the open tickets of the project are below the open tasks. Click a ticket to open it in its file. Click its check box to resolve it.
 
@@ -47,7 +47,7 @@ A template adds the usual tasks of a book, an issue of a periodical, or a report
 
 1. Click **Templates** at the top of the project tasks.
 2. Select a template on the left.
-3. Type the **Publication date**, for example `2027-05-14`. Presswork calculates the due dates back from this date, and shows them in the list.
+3. Type the **Publication date** in the form that the field shows. Presswork calculates the due dates back from this date, and shows them in the list.
 4. Click **Add** at the bottom.
 
 When you make a new project on a server, you can also select the template there, in **Tasks**.
@@ -98,7 +98,7 @@ Use comments to ask a question about a task or to report how the work goes.
 **Books** shows all the projects of your organization on a board. The board has one column for each stage of a book: Manuscript, Editing, Typesetting, Proofs, At the printer, and Published. Open the **Plan** workspace and click **Books** at the top.
 
 - To move a book to a different stage, select the stage below its name.
-- To set the due date of the stage, type the date below the stage, for example `2027-03-01`. Then push Enter. To remove the date, clear the field and push Enter.
+- To set the due date of the stage, type the date below the stage, in the form that the field shows. Then push Enter. To remove the date, clear the field and push Enter.
 - A due date before today shows in red, until the book is at the Published stage.
 - Click the name of a book to open its project.
 

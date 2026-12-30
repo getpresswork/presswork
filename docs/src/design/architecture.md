@@ -71,7 +71,7 @@ All crates are in the `crates` folder. Each crate has one purpose. This table sh
 | `presswork-cli` | Application | The command-line tool. |
 | `presswork-server` | Application | The collaboration server and the web portal, with axum and PostgreSQL. |
 | `presswork-ui` | Adapter | The design system: theme, design tokens, and shared widgets. |
-| `presswork-i18n` | Adapter | The languages of the programs: loads the Fluent files, and writes dates, numbers, sizes, and lists in the form of each language. |
+| `presswork-i18n` | Adapter | The languages of the programs: loads the Fluent files, and writes dates, numbers, sizes, and lists in the form of each language. Dates and times also have the form of the country. |
 | `presswork-log` | Adapter | Structured logs, the log store for the log panel, and the log files. |
 | `presswork-editor` | Adapter | The text editor widget. |
 | `presswork-preview` | Adapter | The page preview widget. |
@@ -143,7 +143,7 @@ If you make more edits during a compilation, the engine does one more compilatio
 
 - All interface text is in Fluent files (`.ftl`). The code contains no interface text.
 - English is the source language. Spanish is the second language (D485). A test compares the messages and their variables in each language.
-- Code does not put sentences, dates, numbers, or lists together. It uses a message or a function of `presswork-i18n`.
+- Code does not put sentences, dates, numbers, or lists together. It uses a message or a function of `presswork-i18n`. A field for a date uses `DateText` of the application.
 - Interface text follows STE.
 
 ## Settings and data
