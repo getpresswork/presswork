@@ -9,6 +9,8 @@ mod chat_files;
 mod checklists;
 pub mod cli;
 mod config;
+#[cfg(test)]
+mod crowd;
 mod database;
 pub mod documents;
 mod house_styles;
