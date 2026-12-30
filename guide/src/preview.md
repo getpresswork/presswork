@@ -26,6 +26,18 @@ If the text has an error, the preview keeps the last good pages. A bar above the
 - Right-click a page to go to its text, to lock the page, or to comment at that point. **Comment here** is for the projects on a server.
 - Move the cursor in the editor. The preview marks the place on the pages for a short time, and scrolls to it if necessary.
 
+## Change the size of a picture
+
+1. Point at a picture on a page. A frame with four corners shows around it.
+2. Pull a corner. The number below the frame is the new size in the source, for example `62%`.
+3. Release the button. Presswork writes the size into the source, and the pages follow.
+
+To stop without a change, press Escape before you release the button. Undo gives back the earlier size.
+
+![A picture on a page with its frame, and the new size below it](../images/picture-size.png)
+
+The size keeps its unit. If the picture has no size in the source, Presswork writes a width. The proportions of the picture stay the same. A picture has no frame if its size comes from a variable or a template, or if it is turned.
+
 ## Page numbers
 
 The thumbnails, the problems, and the page locks show the number that is on the page. A number in brackets, for example `[3]`, is the position in the file of a page without a printed number. If two pages have the same number, each of them also has its position, for example `5 [17]`.

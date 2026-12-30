@@ -1,5 +1,6 @@
 mod loading;
 mod page;
+mod picture_frame;
 mod preview;
 #[cfg(test)]
 mod testing;

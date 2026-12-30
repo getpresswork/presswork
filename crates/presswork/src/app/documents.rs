@@ -7,7 +7,7 @@ use iced::{Element, Task};
 use presswork_preview::{Action, Preview, Rendered};
 use presswork_python_ide::Service;
 use presswork_toolchain::PackageFolders;
-use presswork_typst::{Analysis, Jump, Output, PagePoint, SourceRange};
+use presswork_typst::{Analysis, Jump, Output, PagePoint, Resized, SourceRange};
 
 use super::compiling::{first_error, lasting_problem, preview_words, problem_text};
 use super::editor_menu::TextMenu;
@@ -212,13 +212,17 @@ impl App {
                 let problem = self.beside.document.problem.clone();
                 self.show_source(problem, Positions::Preview)
             }
+            Action::Resize(resized) => match self.beside.document.source(resized.source) {
+                Some(source) => self.resize_picture(Resized { source, ..resized }),
+                None => Task::none(),
+            },
             Action::GoToPage(page) => self.beside.document.preview.go_to_page(page),
             Action::Thumbnails => self.beside.document.preview.show_or_hide_thumbnails(),
             Action::Scrolled(viewport) => self.beside.document.preview.scrolled(viewport),
             Action::Detach => self.detach_preview(),
             Action::Attach | Action::Comments | Action::OpenComment(_) => Task::none(),
             action => {
-                self.beside.document.preview.perform(action);
+                self.beside.document.preview.perform(&action);
                 Task::none()
             }
         }
@@ -407,5 +411,26 @@ mod tests {
         act(&mut app, Action::GoToPage(0));
         act(&mut app, Action::Comments);
         assert!(app.document_area().is_some());
+    }
+
+    #[test]
+    fn a_new_size_of_a_picture_changes_the_document() {
+        let (mut app, folder) = opened();
+        let cover = "#set page(width: 40mm, height: 30mm)\n#image(\"ink.svg\", width: 10mm)\n";
+        let ink = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"40pt\" height=\"20pt\">\
+                   <rect width=\"40\" height=\"20\"/></svg>";
+        fs::write(folder.path().join("cover.typ"), cover).unwrap();
+        fs::write(folder.path().join("ink.svg"), ink).unwrap();
+        show(&mut app, "cover.typ");
+        app.compile_now();
+        app.draw_document_now();
+        let picture = &app.beside.document.analysis.as_ref().unwrap().pictures(0)[0];
+        let resized = picture.resized(picture.area.width * 1.5);
+
+        act(&mut app, Action::Resize(resized));
+
+        assert_eq!(app.file.as_deref(), Some(Path::new("cover.typ")));
+        let text = app.editor.document().buffer().to_string();
+        assert_eq!(text, cover.replace("10mm", "15mm"));
     }
 }

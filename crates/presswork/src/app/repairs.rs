@@ -1,9 +1,7 @@
 use iced::Task;
-use presswork_editor::Action;
-use presswork_text::Position;
-use presswork_typst::SourceRange;
 
-use super::{App, Message, Positions};
+use super::source_change::Refused;
+use super::{App, Message};
 use crate::compiler;
 use crate::repair_search::{self, RepairSearch};
 use crate::typeset_view;
@@ -43,6 +41,7 @@ impl App {
                 {
                     let (pages, marks) = search.shown_pages();
                     self.preview.show(pages, compiler::SCALE);
+                    self.preview.hold_pictures();
                     self.preview.set_problem_marks(marks);
                     return self.preview.render(Message::PagesRendered);
                 }
@@ -72,36 +71,17 @@ impl App {
         else {
             return Task::none();
         };
-        let (file, range) = match repair.source {
-            SourceRange::Main(range) => (None, range),
-            SourceRange::File(path, range) => (Some(path), range),
-        };
-        if !self.open_source(file.as_deref()) {
-            return Task::none();
-        }
-        let map = self.positions_map(Positions::Preview, file.is_none());
-        let place = map.range_to_editor(range);
-        let text = self.editor.document().buffer();
-        let is_same = place.end <= text.len()
-            && text.slice(Position::new(place.start)..Position::new(place.end)) == repair.before;
-        if !is_same {
-            self.notice = Some(self.localizer.text("repair-text-changed"));
-            self.end_repair();
-            return Task::none();
-        }
-        let edits = repair
-            .edits
-            .into_iter()
-            .map(|(range, words)| {
-                let start = map.to_editor(range.start, true);
-                let end = map.to_editor(range.end, false).max(start);
-                (Position::new(start)..Position::new(end), words)
-            })
-            .collect();
         // The pages of the repair stay until the new ones are ready.
-        self.repairs.search = None;
-        self.move_cursor(place.start);
-        self.edit(Action::ReplaceAll(edits))
+        let search = self.repairs.search.take();
+        self.change_source(repair.source, &repair.before, repair.edits)
+            .unwrap_or_else(|refused| {
+                self.repairs.search = search;
+                if refused == Refused::FileNotOpen {
+                    return Task::none();
+                }
+                self.end_repair();
+                self.tell("repair-text-changed")
+            })
     }
 }
 
@@ -113,7 +93,7 @@ fn repair_message(message: repair_search::Message) -> Message {
 mod tests {
     use iced::widget::Id;
     use iced_test::simulator;
-    use presswork_editor::Editor;
+    use presswork_editor::{Action, Editor};
     use presswork_log::LogStore;
     use presswork_typst::page_prints;
 

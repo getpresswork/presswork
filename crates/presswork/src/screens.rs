@@ -143,6 +143,20 @@ fn render_scene(
     size: (f32, f32),
     hover: Option<&str>,
 ) {
+    render_prepared(app, name, window, size, |ui| {
+        if let Some(target) = hover {
+            rest_on(ui, target);
+        }
+    });
+}
+
+fn render_prepared(
+    app: &mut App,
+    name: &str,
+    window: Option<window::Id>,
+    size: (f32, f32),
+    prepare: impl Fn(&mut Simulator<'_, Message>),
+) {
     let directory = directory();
     std::fs::create_dir_all(&directory).unwrap();
     app.render_pages_now();
@@ -157,9 +171,7 @@ fn render_scene(
         }
         let view = window.map_or_else(|| app.view(), |id| app.view_window(id));
         let mut ui = Simulator::with_size(settings(), size, view);
-        if let Some(target) = hover {
-            rest_on(&mut ui, target);
-        }
+        prepare(&mut ui);
         let _ = ui.snapshot(&theme).unwrap();
         std::thread::sleep(IMAGE_UPLOAD);
         ui.snapshot(&theme)
@@ -337,6 +349,7 @@ fn render_screens() {
     render_publish(&mut app);
     render_typeset(&mut app);
     render_problem_marks(&mut app);
+    render_picture_size(&mut app);
     render_page_locks(&mut app);
     render_source_checks(&mut app);
     render_house_style(&mut app);
@@ -1349,6 +1362,54 @@ fn render_problem_marks(app: &mut App) {
         (WIDTH, HEIGHT),
         Some("problem-1-0"),
     );
+}
+
+const FLAMES: &str = "#set page(width: 126mm, height: 178mm, margin: (x: 18mm, y: 20mm))\n\
+    #set text(font: \"Libertinus Serif\", size: 10pt)\n\
+    #set par(justify: true, first-line-indent: 1em)\n\n\
+    Now, I have here a picture of the flames that come up from a wide fire. Each tongue of flame \
+    has a different shape, and all of them came at almost the same time.\n\n\
+    #figure(\n  image(\"tongues.png\", width: 55%, alt: \"Four flames\"),\n  caption: [Tongues of flame],\n)\n\n\
+    It is too much to see at once with the eye. The picture keeps them apart for us, one next to \
+    the other.\n";
+
+/// The width of the page in points.
+const FLAMES_WIDTH: f32 = 126.0 / 25.4 * 72.0;
+
+/// A person pulls the lower right corner of the picture.
+fn render_picture_size(app: &mut App) {
+    let book = folder(&[
+        ("presswork.toml", "[project]\nname = \"Field Notes\"\n"),
+        ("main.typ", FLAMES),
+    ]);
+    let figure = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../film/book/figures/fig-06.png"
+    );
+    std::fs::copy(figure, book.path().join("tongues.png")).unwrap();
+    open_folder(app, book.path());
+    app.compile_now();
+    send(app, Message::SelectWorkspace(Workspace::Write));
+    let (x, y) = app.picture_corner();
+    #[expect(clippy::cast_possible_truncation, reason = "a page is small")]
+    let corner = iced::Vector::new(x as f32, y as f32);
+    render_prepared(app, "picture-size", None, (WIDTH, HEIGHT), |ui| {
+        let page = ui.find(iced::widget::Id::from("page-0")).unwrap().bounds();
+        let scale = page.width / FLAMES_WIDTH;
+        let from = page.position() + corner * scale;
+        for (position, event) in [
+            (from, None),
+            (
+                from,
+                Some(iced::mouse::Event::ButtonPressed(iced::mouse::Button::Left)),
+            ),
+            (from + iced::Vector::new(46.0, 26.0) * scale, None),
+        ] {
+            ui.point_at(position);
+            let event = event.unwrap_or(iced::mouse::Event::CursorMoved { position });
+            let _ = ui.simulate([iced::Event::Mouse(event)]);
+        }
+    });
 }
 
 const CHAPTERS: [&str; 3] = [

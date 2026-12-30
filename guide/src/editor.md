@@ -74,7 +74,7 @@ To find text in all files of the project, push Ctrl+Shift+F. Click a result to o
 
 - Click **Image…** above the editor, or drop an image from your file manager on the window. You can also copy a screenshot or an image file and paste it into the text with Ctrl+V. On Linux with Wayland, dropping does not work, so use the button.
 - Type a caption if the image needs a number, for example "Figure 1". Tell in **Description** what the image shows. Screen readers and e-book shops use it.
-- Select a width, or keep **Automatic** for the size of the image.
+- Select a width, or keep **Automatic** for the size of the image. Later, you can [pull a corner of the picture](preview.md#change-the-size-of-a-picture) on the page.
 - Presswork copies the image into the folder `images` of the project. An image that is already in the project stays at its place.
 
 If you drop a folder, Presswork opens it as a project. It copies a different file, for example `refs.bib`, into the project folder.

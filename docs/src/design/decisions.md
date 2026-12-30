@@ -4950,3 +4950,18 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** Many teams already keep their house package in a Git repository. With the address in the project file, each member and each build server gets the same version, and nobody copies a folder.
 - **Not in this version:** A package in a folder of a larger repository. A branch or a commit as the version. A check that a tag did not change after the download.
 - **Other options:** A Git library in Presswork, for example gitoxide. It does not know all the ways in which a person can sign in to a Git server. Git submodules in the project. Many authors do not know them, and a project on a server is not a Git repository.
+
+## D490. A person pulls the corner of a picture on the page
+
+- **Status:** Accepted, 2026-12-30. **Origin:** The owner asked for work directly on the page (2026-12-28), and put the size of a picture into release 1.0 (D464).
+- **Decision:**
+  - A picture below the pointer has a frame with four corners. When a person pulls a corner, the frame follows the pointer, and a label shows the value for the source. The pages are typeset one time, after the person releases the button.
+  - Presswork changes the numbers in the call of the picture, in one step for Undo. A number keeps its unit. A width and a height change together, so the picture keeps its proportions.
+  - A call without a size gets a width. The width is a part of the text area if the picture fills that area, and a length in centimeters if not.
+  - The frame moves to values that a person can write: complete percents, points, and millimeters, and tenths of a centimeter.
+  - A picture in the middle of the line changes on its two sides. For all others, the opposite corner stays.
+  - A picture has no frame if its size is not a number in the call, if one call makes more than one picture, or if the picture is turned. A click on the picture itself still goes to its source.
+  - If the text moved after the last pages, Presswork looks for the same call. If it is not there, or if it is there two times, nothing changes and a notice tells the reason.
+- **Reason:** A person sees the correct size on the page, not in a number. In the test books, 265 of 268 pictures have a size in their call, so the change has a clear place.
+- **Not in this version:** A change from the keyboard on the page. The keyboard changes the number in the source.
+- **Other options:** New pages during the movement. In a long book, the picture then stays behind the pointer. A setting in the project file for each picture. The book then needs Presswork to be correct.

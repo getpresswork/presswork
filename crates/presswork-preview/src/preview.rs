@@ -13,8 +13,8 @@ use iced::widget::{
 };
 use iced::{Border, Color, Element, Fill, Point, Rectangle, Size, Task, Vector};
 use presswork_typst::{
-    Analysis, Grid, Insets, Output, PageNames, PagePoint, PagedDocument, Severity, page_key,
-    page_sizes, render_page,
+    Analysis, Grid, Insets, Output, PageNames, PagePoint, PagedDocument, Resized, Severity,
+    page_key, page_sizes, render_page,
 };
 use presswork_ui::color::LIGHT;
 use presswork_ui::context_menu::{Entry, context_menu};
@@ -25,6 +25,7 @@ use presswork_ui::widget::{scrollable, scrollbar, small_button, text};
 use presswork_ui::{font, font_size, line_height, size, space as gap};
 
 use crate::page::page_area;
+use crate::picture_frame::{PictureFrames, Place, picture_frames};
 
 const PAGES: &str = "preview-pages";
 const THUMBNAILS: &str = "preview-thumbnails";
@@ -120,7 +121,7 @@ enum Visibility {
     Hidden,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Action {
     ZoomIn,
     ZoomOut,
@@ -147,6 +148,8 @@ pub enum Action {
     GoToSource(PagePoint),
     CommentAt(PagePoint),
     LockPage(usize),
+    /// A person pulled a corner of a picture.
+    Resize(Resized),
     Scrolled(Viewport),
     ThumbnailsScrolled(f32),
 }
@@ -271,6 +274,8 @@ struct CompileProblem {
 pub struct Preview {
     pages: Vec<Page>,
     document: Option<Arc<PagedDocument>>,
+    /// The source of the pages, if a person can change the pictures on them.
+    analysis: Option<Analysis>,
     images: HashMap<ImageKey, image::Handle>,
     /// The last images of each page that changed. They stay below the new image,
     /// because the page is white until that one is drawn and loaded.
@@ -639,6 +644,7 @@ impl Preview {
                 .as_ref()
                 .map_or_else(PageNames::default, |analysis| analysis.page_names().clone());
         }
+        self.analysis.clone_from(&output.analysis);
         let shown = self.shown_images();
         if let Some(pages) = &output.pages {
             self.document = None;
@@ -672,6 +678,11 @@ impl Preview {
                 (!images.is_empty()).then_some(((index, size), images))
             })
             .collect();
+    }
+
+    /// The pictures keep their size until the next pages.
+    pub fn hold_pictures(&mut self) {
+        self.analysis = None;
     }
 
     fn shown_images(&self) -> HashMap<(usize, ImageSize), Vec<image::Handle>> {
@@ -1079,14 +1090,14 @@ impl Preview {
         Some(PADDING + above)
     }
 
-    pub fn perform(&mut self, action: Action) {
+    pub fn perform(&mut self, action: &Action) {
         let width = self.viewport.map_or(0.0, |viewport| viewport.width);
         let current = match self.zoom {
             Zoom::FitWidth if width <= 0.0 => f32::from(FULL_SIZE),
             _ => self.frame(width).scale * f32::from(FULL_SIZE),
         };
         let is_same = |step: u16| (f32::from(step) - current).abs() < 0.5;
-        let zoom = match action {
+        let zoom = match *action {
             Action::FitWidth => Zoom::FitWidth,
             Action::ZoomTo(percent) => Zoom::Percent(percent),
             Action::ZoomIn => STEPS
@@ -1149,6 +1160,7 @@ impl Preview {
             | Action::GoToSource(_)
             | Action::CommentAt(_)
             | Action::LockPage(_)
+            | Action::Resize(_)
             | Action::OpenComment(_)
             | Action::ShowProblem
             | Action::ShowGapSource
@@ -1645,6 +1657,30 @@ impl Preview {
         near(&self.thumbnail_heights(), gap::S, view, screens)
     }
 
+    fn pictures_on<'a, Message: 'a>(
+        &'a self,
+        index: usize,
+        scale: f32,
+        on_action: impl Fn(Action) -> Message + 'a,
+    ) -> Option<PictureFrames<'a, Message>> {
+        let analysis = self
+            .analysis
+            .as_ref()
+            .filter(|_| self.pointer == Pointer::Read)?;
+        let scale = PX_PER_PT * scale;
+        let bleed = self.pages[index].bleed;
+        let place = Place {
+            scale,
+            bleed: Vector::new(bleed.left, bleed.top) * scale,
+        };
+        Some(picture_frames(
+            (self.drawings, index),
+            place,
+            move || analysis.pictures(index),
+            move |resized| on_action(Action::Resize(resized)),
+        ))
+    }
+
     fn page_view<'a, Message: Clone + 'a>(
         &'a self,
         index: usize,
@@ -1675,8 +1711,9 @@ impl Preview {
                 })
                 .into()
         };
+        let content = stack![content].push(self.pictures_on(index, scale, on_action));
         let content = self.comment_marks_on(index, scale).into_iter().fold(
-            stack![content],
+            content,
             |layers, (position, mark)| {
                 layers.push(
                     pin(comment_view(mark, on_action(Action::OpenComment(mark.id))))
@@ -1969,17 +2006,17 @@ mod tests {
             panic!("no menu");
         };
 
-        preview.perform(Action::Menu(point));
+        preview.perform(&Action::Menu(point));
 
         let commands = |preview: &Preview| -> Vec<Action> {
             let entries = preview.page_entries(0, &words(), |action| action);
             entries
                 .iter()
-                .filter_map(|entry| entry.message().copied())
+                .filter_map(|entry| entry.message().cloned())
                 .collect()
         };
         let source = Action::GoToSource(point);
-        assert_eq!(commands(&preview), [source, Action::LockPage(0)]);
+        assert_eq!(commands(&preview), [source.clone(), Action::LockPage(0)]);
         preview.set_comment_tool(Some("Comment".to_owned()));
         assert_eq!(
             commands(&preview),
@@ -2012,7 +2049,7 @@ mod tests {
 
     fn set_lasting_problem(preview: &mut Preview, problem: &str) {
         let action = preview.set_problem(Some(problem.to_owned())).unwrap();
-        preview.perform(action);
+        preview.perform(&action);
     }
 
     fn output(pages: usize) -> Output {
@@ -2065,7 +2102,7 @@ mod tests {
         let texts = vec!["Page."; 40];
         let mut preview = Preview::default();
         preview.show(&small_pages(&texts), 2.0);
-        preview.perform(Action::Scrolled(Viewport::new(0.0, 200.0, 400.0)));
+        preview.perform(&Action::Scrolled(Viewport::new(0.0, 200.0, 400.0)));
 
         let drawn = preview.render_now();
 
@@ -2161,7 +2198,7 @@ mod tests {
         let mut preview = Preview::default();
         preview.show(&small_pages(&["One."]), 2.0);
 
-        preview.perform(Action::Guides);
+        preview.perform(&Action::Guides);
 
         assert_eq!(
             (preview.pages[0].width, preview.pages[0].height),
@@ -2205,20 +2242,20 @@ mod tests {
     fn zoom_steps_up_and_down_from_the_full_size() {
         let mut preview = Preview::default();
 
-        preview.perform(Action::ZoomIn);
+        preview.perform(&Action::ZoomIn);
         assert_eq!(preview.zoom(), Zoom::Percent(125));
-        preview.perform(Action::ZoomIn);
+        preview.perform(&Action::ZoomIn);
         assert_eq!(preview.zoom(), Zoom::Percent(150));
-        preview.perform(Action::ZoomOut);
-        preview.perform(Action::ZoomOut);
+        preview.perform(&Action::ZoomOut);
+        preview.perform(&Action::ZoomOut);
         assert_eq!(preview.zoom(), Zoom::Percent(100));
-        preview.perform(Action::FitWidth);
+        preview.perform(&Action::FitWidth);
         assert_eq!(preview.zoom(), Zoom::FitWidth);
-        preview.perform(Action::ZoomOut);
+        preview.perform(&Action::ZoomOut);
         assert_eq!(preview.zoom(), Zoom::Percent(90));
-        preview.perform(Action::ZoomTo(137));
+        preview.perform(&Action::ZoomTo(137));
         assert_eq!(preview.zoom(), Zoom::Percent(137));
-        preview.perform(Action::ZoomIn);
+        preview.perform(&Action::ZoomIn);
         assert_eq!(preview.zoom(), Zoom::Percent(150));
     }
 
@@ -2228,11 +2265,11 @@ mod tests {
             [Action::ZoomOut, Action::ZoomIn].map(|step| {
                 let mut preview = Preview::default();
                 preview.show(&a5_page(), 2.0);
-                preview.perform(Action::Scrolled(Viewport {
+                preview.perform(&Action::Scrolled(Viewport {
                     width,
                     ..Viewport::default()
                 }));
-                preview.perform(step);
+                preview.perform(&step);
                 preview.zoom()
             })
         };
@@ -2245,12 +2282,12 @@ mod tests {
     fn zoom_stops_at_the_smallest_and_the_largest_step() {
         let mut preview = Preview::default();
         for _ in 0..20 {
-            preview.perform(Action::ZoomOut);
+            preview.perform(&Action::ZoomOut);
         }
         assert_eq!(preview.zoom(), Zoom::Percent(25));
 
         for _ in 0..20 {
-            preview.perform(Action::ZoomIn);
+            preview.perform(&Action::ZoomIn);
         }
         assert_eq!(preview.zoom(), Zoom::Percent(400));
     }
@@ -2271,8 +2308,8 @@ mod tests {
     fn a_zoomed_page_keeps_its_size_and_makes_the_content_wider() {
         let mut preview = Preview::default();
         preview.show(&a5_page(), 2.0);
-        preview.perform(Action::ZoomIn);
-        preview.perform(Action::ZoomIn);
+        preview.perform(&Action::ZoomIn);
+        preview.perform(&Action::ZoomIn);
 
         let frame = preview.frame(640.0);
 
@@ -2386,10 +2423,10 @@ mod tests {
 
         assert_eq!(preview.set_problem(None), None);
         let second = preview.set_problem(Some("Second".to_owned())).unwrap();
-        preview.perform(first);
+        preview.perform(&first);
         assert!(!shows(&preview, "Second"));
 
-        preview.perform(second);
+        preview.perform(&second);
         assert!(shows(&preview, "Second"));
     }
 
@@ -2473,7 +2510,7 @@ mod tests {
         let mut preview = Preview::default();
         preview.show(&a5_page(), 2.0);
         for _ in 0..20 {
-            preview.perform(Action::ZoomOut);
+            preview.perform(&Action::ZoomOut);
         }
         let mut ui = simulator(preview.view(words(), |action| action));
 
@@ -2497,7 +2534,7 @@ mod tests {
     fn a_point_below_the_view_scrolls_to_a_third_of_the_view() {
         let mut preview = Preview::default();
         preview.show(&a5_pages(3), 2.0);
-        preview.perform(scrolled(0.0, 600.0, 640.0));
+        preview.perform(&scrolled(0.0, 600.0, 640.0));
         let scale = preview.frame(640.0).scale;
         let y = PADDING + 595.0 * PX_PER_PT * scale + PAGE_GAP + 100.0 * PX_PER_PT * scale;
 
@@ -2510,7 +2547,7 @@ mod tests {
     fn a_point_in_the_view_does_not_scroll() {
         let mut preview = Preview::default();
         preview.show(&a5_pages(3), 2.0);
-        preview.perform(scrolled(0.0, 600.0, 640.0));
+        preview.perform(&scrolled(0.0, 600.0, 640.0));
 
         assert_eq!(preview.scroll_target(point(0, 50.0, 200.0)), None);
     }
@@ -2536,7 +2573,7 @@ mod tests {
         let mut preview = Preview::default();
         preview.show(&a5_pages(4), 2.0);
 
-        preview.perform(Action::Spreads);
+        preview.perform(&Action::Spreads);
 
         assert_eq!(preview.arrangement(), Arrangement::Spreads);
         assert_eq!(preview.rows(), [0..1, 1..3, 3..4]);
@@ -2546,7 +2583,7 @@ mod tests {
     fn fit_width_in_spreads_fits_two_pages() {
         let mut preview = Preview::default();
         preview.show(&a5_pages(3), 2.0);
-        preview.perform(Action::Spreads);
+        preview.perform(&Action::Spreads);
 
         let frame = preview.frame(640.0);
 
@@ -2558,8 +2595,8 @@ mod tests {
     fn a_point_on_a_right_page_of_a_spread_scrolls_by_rows() {
         let mut preview = Preview::default();
         preview.show(&a5_pages(3), 2.0);
-        preview.perform(Action::Spreads);
-        preview.perform(scrolled(0.0, 300.0, 640.0));
+        preview.perform(&Action::Spreads);
+        preview.perform(&scrolled(0.0, 300.0, 640.0));
         let scale = preview.frame(640.0).scale;
         let y = PADDING + 595.0 * PX_PER_PT * scale + PAGE_GAP + 100.0 * PX_PER_PT * scale;
 
@@ -2580,7 +2617,7 @@ mod tests {
     fn spreads_show_all_pages() {
         let mut preview = Preview::default();
         preview.show(&output(4), 2.0);
-        preview.perform(Action::Spreads);
+        preview.perform(&Action::Spreads);
 
         let mut ui = simulator(preview.view(words(), |action| action));
 
@@ -2599,7 +2636,7 @@ mod tests {
         preview.show(&output(3), 2.0);
 
         assert_eq!(clicked(&preview, Icon::PanelLeft), [Action::Thumbnails]);
-        preview.perform(Action::Thumbnails);
+        preview.perform(&Action::Thumbnails);
         let mut ui = simulator(preview.view(words(), |action| action));
         assert!(
             ui.find(iced::widget::Id::from("thumbnail-2".to_owned()))
@@ -2611,7 +2648,7 @@ mod tests {
     fn a_click_on_a_thumbnail_goes_to_its_page() {
         let mut preview = Preview::default();
         preview.show(&output(3), 2.0);
-        preview.perform(Action::Thumbnails);
+        preview.perform(&Action::Thumbnails);
         let mut ui = simulator(preview.view(words(), |action| action));
 
         ui.click(iced::widget::Id::from("thumbnail-1".to_owned()))
@@ -2641,7 +2678,7 @@ mod tests {
 
             let Frame { scale, .. } = preview.frame(1024.0);
             let top = preview.row_top(150, scale).unwrap();
-            preview.perform(scrolled(top, 700.0, 1024.0));
+            preview.perform(&scrolled(top, 700.0, 1024.0));
 
             assert_eq!(position(&preview, "page-0".to_owned()), None);
             let page = position(&preview, "page-150".to_owned()).unwrap();
@@ -2653,7 +2690,7 @@ mod tests {
     fn a_book_that_gets_shorter_shows_its_last_pages() {
         let mut preview = Preview::default();
         preview.show(&output(200), 2.0);
-        preview.perform(scrolled(90_000.0, 700.0, 1024.0));
+        preview.perform(&scrolled(90_000.0, 700.0, 1024.0));
 
         preview.show(&output(1), 2.0);
 
@@ -2664,13 +2701,13 @@ mod tests {
     fn many_thumbnails_build_only_the_ones_near_the_view() {
         let mut preview = Preview::default();
         preview.show(&output(200), 2.0);
-        preview.perform(Action::Thumbnails);
+        preview.perform(&Action::Thumbnails);
         let first = position(&preview, "thumbnail-0".to_owned()).unwrap();
         let second = position(&preview, "thumbnail-1".to_owned()).unwrap();
         assert_eq!(position(&preview, "thumbnail-150".to_owned()), None);
 
         let top = 150.0 * (second - first);
-        preview.perform(Action::ThumbnailsScrolled(top));
+        preview.perform(&Action::ThumbnailsScrolled(top));
 
         assert_eq!(position(&preview, "thumbnail-0".to_owned()), None);
         let thumbnail = position(&preview, "thumbnail-150".to_owned()).unwrap();
@@ -2682,24 +2719,24 @@ mod tests {
         let texts: Vec<&str> = texts.iter().map(String::as_str).collect();
         let mut preview = Preview::default();
         preview.show(&small_pages(&texts), 2.0);
-        preview.perform(scrolled(0.0, 400.0, 600.0));
-        preview.perform(Action::Thumbnails);
+        preview.perform(&scrolled(0.0, 400.0, 600.0));
+        preview.perform(&Action::Thumbnails);
         preview
     }
 
     fn scroll_thumbnails_to(preview: &mut Preview, page: usize) {
         let top = height_of(&preview.thumbnail_heights()[..page], gap::S) + gap::S;
-        preview.perform(Action::ThumbnailsScrolled(top));
+        preview.perform(&Action::ThumbnailsScrolled(top));
     }
 
     #[test]
     fn the_thumbnails_open_with_the_current_page_in_the_middle() {
         for (page, middle) in [(0, false), (100, true), (199, false)] {
             let mut preview = with_thumbnails(200);
-            preview.perform(Action::Thumbnails);
+            preview.perform(&Action::Thumbnails);
             let Frame { scale, .. } = preview.frame(600.0);
             let top = preview.row_top(page, scale).unwrap();
-            preview.perform(scrolled(top, 100.0, 600.0));
+            preview.perform(&scrolled(top, 100.0, 600.0));
 
             let shown = preview.toggle_thumbnails().unwrap();
 
@@ -2796,7 +2833,7 @@ mod tests {
         preview.render_now();
         assert!(count(&preview, ImageSize::Thumbnail) > 0);
 
-        preview.perform(Action::Thumbnails);
+        preview.perform(&Action::Thumbnails);
 
         assert_eq!(count(&preview, ImageSize::Thumbnail), 0);
         assert_eq!(preview.render_now(), 0);
@@ -2806,7 +2843,7 @@ mod tests {
     fn the_wheel_moves_the_thumbnails() {
         let mut preview = Preview::default();
         preview.show(&output(200), 2.0);
-        preview.perform(Action::Thumbnails);
+        preview.perform(&Action::Thumbnails);
         let mut ui = simulator(preview.view(words(), |action| action));
 
         ui.point_at(Point::new(THUMBNAIL_STRIP / 2.0, 400.0));
@@ -2826,7 +2863,7 @@ mod tests {
     fn a_page_shows_at_the_top_of_the_view() {
         let mut preview = Preview::default();
         preview.show(&a5_pages(3), 2.0);
-        preview.perform(scrolled(0.0, 600.0, 640.0));
+        preview.perform(&scrolled(0.0, 600.0, 640.0));
         let scale = preview.frame(640.0).scale;
 
         let target = preview.page_target(1).unwrap();
@@ -2842,9 +2879,9 @@ mod tests {
         let scale = preview.frame(640.0).scale;
         let page = 595.0 * PX_PER_PT * scale + PAGE_GAP;
 
-        preview.perform(scrolled(0.0, 200.0, 640.0));
+        preview.perform(&scrolled(0.0, 200.0, 640.0));
         assert_eq!(preview.current_page(), Some(0));
-        preview.perform(scrolled(PADDING + page, 200.0, 640.0));
+        preview.perform(&scrolled(PADDING + page, 200.0, 640.0));
         assert_eq!(preview.current_page(), Some(1));
     }
 
@@ -2877,7 +2914,7 @@ mod tests {
         preview.show(&output(1), 2.0);
 
         assert_eq!(clicked(&preview, Icon::Frame), [Action::Guides]);
-        preview.perform(Action::Guides);
+        preview.perform(&Action::Guides);
         assert!(preview.guides());
     }
 
@@ -2886,7 +2923,7 @@ mod tests {
         let mut preview = Preview::default();
         preview.show(&a5_pages_with_bleed(1), 2.0);
         for _ in 0..20 {
-            preview.perform(Action::ZoomOut);
+            preview.perform(&Action::ZoomOut);
         }
         let mut ui = simulator(preview.view(words(), |action| action));
 
@@ -2908,7 +2945,7 @@ mod tests {
     fn the_trim_line_is_inside_the_bleed() {
         let mut preview = Preview::default();
         preview.show(&a5_pages_with_bleed(1), 2.0);
-        preview.perform(Action::Guides);
+        preview.perform(&Action::Guides);
 
         let trim = preview.trim_on(0, 1.0).unwrap();
 
@@ -2932,7 +2969,7 @@ mod tests {
         assert_eq!(preview.trim_on(0, 1.0), None);
 
         preview.show(&output(1), 2.0);
-        preview.perform(Action::Guides);
+        preview.perform(&Action::Guides);
         assert_eq!(preview.trim_on(0, 1.0), None);
     }
 
@@ -2953,7 +2990,7 @@ mod tests {
     fn the_scroll_target_counts_the_bleed() {
         let mut preview = Preview::default();
         preview.show(&a5_pages_with_bleed(3), 2.0);
-        preview.perform(scrolled(0.0, 600.0, 640.0));
+        preview.perform(&scrolled(0.0, 600.0, 640.0));
         let scale = preview.frame(640.0).scale;
         let y = PADDING + 595.0 * PX_PER_PT * scale + PAGE_GAP + 110.0 * PX_PER_PT * scale;
 
@@ -2966,7 +3003,7 @@ mod tests {
     fn a_place_that_is_already_in_the_pane_moves_to_its_height() {
         let mut preview = Preview::default();
         preview.show(&a5_pages(3), 2.0);
-        preview.perform(scrolled(0.0, 600.0, 640.0));
+        preview.perform(&scrolled(0.0, 600.0, 640.0));
         let place = point(0, 50.0, 300.0);
         assert_eq!(preview.scroll_target(place), None);
 
@@ -3053,10 +3090,10 @@ mod tests {
             clicked(&preview, Icon::TriangleAlert),
             [Action::ProblemMarks]
         );
-        preview.perform(Action::ProblemMarks);
+        preview.perform(&Action::ProblemMarks);
         assert!(!preview.shows_problem_marks());
         assert_eq!(preview.problem_marks_on(0, 1.0), []);
-        preview.perform(Action::ProblemMarks);
+        preview.perform(&Action::ProblemMarks);
         assert_eq!(preview.problem_marks_on(0, 1.0).len(), 1);
     }
 
@@ -3084,11 +3121,11 @@ mod tests {
             [Action::Comments]
         );
 
-        preview.perform(Action::Comments);
+        preview.perform(&Action::Comments);
         assert!(preview.is_commenting());
         preview.set_comment_tool(None);
         assert!(!preview.is_commenting());
-        preview.perform(Action::Comments);
+        preview.perform(&Action::Comments);
 
         assert!(!preview.is_commenting());
         let symbol = Icon::MessageSquarePlus.unicode().to_string();
@@ -3152,7 +3189,7 @@ mod tests {
             preview.comment_marks_on(0, 1.0),
             [] as [(Point, &CommentMark); 0]
         );
-        preview.perform(Action::Comments);
+        preview.perform(&Action::Comments);
 
         assert_eq!(
             clicked(&preview, Icon::MessageSquareText),
@@ -3167,7 +3204,7 @@ mod tests {
             comment(1, 0, 90.0),
             comment(3, 1, 90.0),
         ]);
-        preview.perform(Action::Comments);
+        preview.perform(&Action::Comments);
 
         let shown = preview.comment_marks_on(0, 1.0);
 
@@ -3182,8 +3219,8 @@ mod tests {
     fn a_problem_mark_shows_over_the_page_in_its_color() {
         let mut preview = Preview::default();
         preview.show(&a5_page(), 2.0);
-        preview.perform(Action::ZoomIn);
-        preview.perform(Action::ZoomOut);
+        preview.perform(&Action::ZoomIn);
+        preview.perform(&Action::ZoomOut);
         preview.set_problem_marks(vec![short_line(0)]);
         let mut ui = simulator(preview.view(words(), |action| action));
         let page = ui
@@ -3232,7 +3269,7 @@ mod tests {
         let mut preview = Preview::default();
         preview.show(&a5_pages_with_bleed(1), 2.0);
         preview.set_baseline_grid(Some(TWELVE_POINTS));
-        preview.perform(Action::Guides);
+        preview.perform(&Action::Guides);
 
         let lines = preview.grid_on(0, 1.0);
 
@@ -3266,7 +3303,7 @@ mod tests {
     fn the_guides_show_the_text_area_of_each_page() {
         let mut preview = Preview::default();
         preview.show(&compiled(TWO_SIDES), 2.0);
-        preview.perform(Action::Guides);
+        preview.perform(&Action::Guides);
 
         let first = preview.text_area_on(0, 1.0).unwrap();
         let second = preview.text_area_on(1, 1.0).unwrap();
@@ -3298,7 +3335,7 @@ mod tests {
             step: 12.0,
             from: BaselineFrom::Margin,
         }));
-        preview.perform(Action::Guides);
+        preview.perform(&Action::Guides);
 
         let first = |page| preview.grid_on(page, 1.0)[0].y / PX_PER_PT;
 
@@ -3313,7 +3350,7 @@ mod tests {
         preview.set_baseline_grid(Some(TWELVE_POINTS));
         assert_eq!(preview.grid_on(0, 1.0), []);
 
-        preview.perform(Action::Guides);
+        preview.perform(&Action::Guides);
         preview.set_baseline_grid(None);
         assert_eq!(preview.grid_on(0, 1.0), []);
     }
@@ -3396,7 +3433,7 @@ mod tests {
         let _ = preview.restore_target(view_at(1200.0, 600.0, 640.0));
         let before = preview.anchor;
 
-        preview.perform(Action::ZoomIn);
+        preview.perform(&Action::ZoomIn);
         let top = preview
             .restore_target(view_at(1200.0, 600.0, 640.0))
             .unwrap();

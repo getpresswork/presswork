@@ -1582,6 +1582,7 @@ repair-no-source = The text of this paragraph comes from code, so Presswork cann
 repair-use = Use this version
 repair-cancel = Cancel
 repair-close = Close
+picture-text-changed = The text of the picture changed, so the picture keeps its size. Try again.
 repair-text-changed = The text changed, so Presswork did not use the new letterspacing. Try again.
 typeset-count = { $count ->
     [one] 1 problem in the layout

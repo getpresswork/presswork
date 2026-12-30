@@ -30,7 +30,7 @@ pub(crate) fn text_outside(document: &PagedDocument) -> Vec<Outside> {
     search.found
 }
 
-fn text_area(page: &Page) -> Area {
+pub(crate) fn text_area(page: &Page) -> Area {
     let margin = page.margin;
     Area {
         x: margin.left.to_pt(),

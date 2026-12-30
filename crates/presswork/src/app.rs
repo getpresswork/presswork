@@ -174,6 +174,7 @@ mod repairs;
 mod search;
 mod server_age;
 mod server_projects;
+mod source_change;
 mod source_checks;
 mod sources;
 mod tabs;
@@ -2715,6 +2716,7 @@ impl App {
             presswork_preview::Action::OpenComment(id) => {
                 self.open_page_comment(uuid::Uuid::from_u128(id))
             }
+            presswork_preview::Action::Resize(resized) => self.resize_picture(resized),
             presswork_preview::Action::GoToPage(page) => self.preview.go_to_page(page),
             presswork_preview::Action::Thumbnails => self.preview.show_or_hide_thumbnails(),
             presswork_preview::Action::Locks => return self.open_page_locks(),
@@ -2729,7 +2731,7 @@ impl App {
                 return self.preview_window.map_or_else(Task::none, window::close);
             }
             action => {
-                self.preview.perform(action);
+                self.preview.perform(&action);
                 Task::none()
             }
         };
@@ -5319,6 +5321,14 @@ impl App {
     pub(crate) fn render_pages_now(&mut self) {
         self.preview.render_now();
         self.docs_view.render_now();
+    }
+
+    /// The lower right corner of the first picture on the first page, in points.
+    #[cfg(test)]
+    pub(crate) fn picture_corner(&self) -> (f64, f64) {
+        let pictures = self.pages_analysis.as_ref().unwrap().pictures(0);
+        let area = pictures[0].area;
+        (area.x + area.width, area.y + area.height)
     }
 
     fn show_output(

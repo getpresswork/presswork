@@ -1582,6 +1582,7 @@ repair-no-source = El texto de este párrafo procede de código, así que Pressw
 repair-use = Usar esta versión
 repair-cancel = Cancelar
 repair-close = Cerrar
+picture-text-changed = El texto de la imagen cambió, así que la imagen conserva su tamaño. Inténtelo de nuevo.
 repair-text-changed = El texto cambió, así que Presswork no aplicó el nuevo interletrado. Inténtelo de nuevo.
 typeset-count = { $count ->
     [one] 1 problema de composición

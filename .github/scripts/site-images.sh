@@ -38,6 +38,7 @@ page-compare history-pages
 page-design page-design
 page-locks page-locks
 problem-marks problem-marks
+picture-size picture-size
 proofs server-proofs
 publish publish
 quotations server-library-quotations
