@@ -19,6 +19,93 @@ struct Entry {
     replaced: Vec<Suggestion>,
 }
 
+impl Entry {
+    /// Moves the entry past a change of another person. The second value is the same change for
+    /// the text before this entry, which is the text of the entry below.
+    fn past(&self, remote: &ChangeSet) -> Result<(Self, ChangeSet), TextError> {
+        let below = remote.map(&self.changes, true)?;
+        let entry = Self {
+            changes: self.changes.map(remote, false)?,
+            selection: self.selection.map(&below),
+            suggestions: map_all(&self.suggestions, &below),
+            replaced: map_all(&self.replaced, remote),
+        };
+        Ok((entry, below))
+    }
+}
+
+#[derive(Debug, Clone)]
+struct Layer {
+    entry: Entry,
+    /// Changes of other persons that this entry and the entries below it do not have yet.
+    remote: Option<ChangeSet>,
+}
+
+/// The entries of one direction. The last entry always agrees with the text. The other entries
+/// wait with the changes of other persons until they are the last one. So such a change takes
+/// the same time after ten entries and after ten thousand.
+#[derive(Debug, Clone, Default)]
+struct Stack(Vec<Layer>);
+
+impl Stack {
+    fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    fn clear(&mut self) {
+        self.0.clear();
+    }
+
+    fn push(&mut self, entry: Entry) {
+        self.0.push(Layer {
+            entry,
+            remote: None,
+        });
+    }
+
+    fn last_mut(&mut self) -> Option<&mut Entry> {
+        self.0.last_mut().map(|layer| &mut layer.entry)
+    }
+
+    fn pop(&mut self) -> Result<Option<Entry>, TextError> {
+        let last = self.0.pop();
+        self.settle()?;
+        Ok(last.map(|layer| layer.entry))
+    }
+
+    fn rebase(&mut self, remote: &ChangeSet) -> Result<(), TextError> {
+        self.wait(remote)?;
+        self.settle()
+    }
+
+    fn wait(&mut self, remote: &ChangeSet) -> Result<(), TextError> {
+        if let Some(last) = self.0.last_mut() {
+            last.remote = Some(match &last.remote {
+                Some(earlier) => earlier.compose(remote)?,
+                None => remote.clone(),
+            });
+        }
+        Ok(())
+    }
+
+    fn settle(&mut self) -> Result<(), TextError> {
+        while let Some(Layer {
+            entry,
+            remote: Some(remote),
+        }) = self.0.last()
+        {
+            let (moved, below) = entry.past(remote)?;
+            let stays = entry.changes.is_empty() || !moved.changes.is_empty();
+            self.0.pop();
+            self.wait(&below)?;
+            if stays {
+                self.push(moved);
+            }
+        }
+        Ok(())
+    }
+}
+
 #[derive(Debug, Clone)]
 struct Last {
     time: Instant,
@@ -27,8 +114,8 @@ struct Last {
 
 #[derive(Debug, Clone)]
 pub struct History {
-    undo: Vec<Entry>,
-    redo: Vec<Entry>,
+    undo: Stack,
+    redo: Stack,
     last: Option<Last>,
     group_delay: Duration,
 }
@@ -43,8 +130,8 @@ impl History {
     #[must_use]
     pub fn with_group_delay(group_delay: Duration) -> Self {
         Self {
-            undo: Vec::new(),
-            redo: Vec::new(),
+            undo: Stack::default(),
+            redo: Stack::default(),
             last: None,
             group_delay,
         }
@@ -134,10 +221,8 @@ impl History {
     }
 
     pub fn rebase(&mut self, remote: &ChangeSet) -> Result<(), TextError> {
-        let undo = rebase(&self.undo, remote)?;
-        let redo = rebase(&self.redo, remote)?;
-        self.undo = undo;
-        self.redo = redo;
+        self.undo.rebase(remote)?;
+        self.redo.rebase(remote)?;
         if let Some(last) = &mut self.last {
             for range in &mut last.touched {
                 let start = remote.map_position(Position::new(range.start), Assoc::Before);
@@ -150,13 +235,13 @@ impl History {
 }
 
 fn step(
-    from: &mut Vec<Entry>,
-    to: &mut Vec<Entry>,
+    from: &mut Stack,
+    to: &mut Stack,
     buffer: &Buffer,
     selection: &Selection,
     suggestions: &[Suggestion],
 ) -> Result<Option<Transaction>, TextError> {
-    let Some(entry) = from.pop() else {
+    let Some(entry) = from.pop()? else {
         return Ok(None);
     };
     let reverse = match entry.changes.invert(buffer) {
@@ -203,30 +288,4 @@ fn restored(entry: &Entry, current: &[Suggestion]) -> Vec<Suggestion> {
     }
     result.sort_by_key(|suggestion| (suggestion.range.start, suggestion.range.end));
     result
-}
-
-fn rebase(stack: &[Entry], remote: &ChangeSet) -> Result<Vec<Entry>, TextError> {
-    let mut mapping = remote.clone();
-    let mut rebased = Vec::with_capacity(stack.len());
-    for entry in stack.iter().rev() {
-        let changes = entry.changes.map(&mapping, false)?;
-        let replaced = map_all(&entry.replaced, &mapping);
-        mapping = mapping.map(&entry.changes, true)?;
-        let suggestions_only = entry.changes.is_empty();
-        rebased.push((
-            suggestions_only,
-            Entry {
-                changes,
-                selection: entry.selection.map(&mapping),
-                suggestions: map_all(&entry.suggestions, &mapping),
-                replaced,
-            },
-        ));
-    }
-    rebased.reverse();
-    Ok(rebased
-        .into_iter()
-        .filter(|(suggestions_only, entry)| *suggestions_only || !entry.changes.is_empty())
-        .map(|(_, entry)| entry)
-        .collect())
 }

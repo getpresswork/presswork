@@ -637,6 +637,56 @@ mod tests {
         }
 
         #[test]
+        fn undo_keeps_all_words_of_other_persons(
+            text in text(),
+            steps in prop::collection::vec((0_u8..5, any::<prop::sample::Index>()), 1..40),
+        ) {
+            let mut document = Document::new(&text);
+            let mut time = Instant::now();
+            let mut words = Vec::new();
+            for (number, (step, place)) in steps.into_iter().enumerate() {
+                let places: Vec<usize> = (0..=document.buffer().len())
+                    .filter(|offset| text_of(&document).is_char_boundary(*offset))
+                    .collect();
+                let place = at(*place.get(&places));
+                time += Duration::from_secs(1);
+                match step {
+                    0 | 1 => {
+                        let word = Edit::insert(place, format!("[{number}]"));
+                        document.apply(edit(&document, vec![word]), time).unwrap();
+                    }
+                    2 | 3 => {
+                        // Only one letter, because a word can go into a word of another person.
+                        let letter = char::from_u32(0xE000 + u32::try_from(number).unwrap()).unwrap();
+                        let changes = [Edit::insert(place, letter)];
+                        let changes = ChangeSet::new(document.buffer().len(), changes).unwrap();
+                        document.apply_remote(&changes, None).unwrap();
+                        words.push(letter);
+                    }
+                    _ => {
+                        document.undo().unwrap();
+                    }
+                }
+            }
+            let with_all = text_of(&document);
+
+            let mut undos = 0;
+            while document.undo().unwrap().is_some() {
+                undos += 1;
+            }
+            let undone = text_of(&document);
+            for _ in 0..undos {
+                document.redo().unwrap();
+            }
+
+            for letter in &words {
+                prop_assert_eq!(undone.matches(*letter).count(), 1);
+            }
+            prop_assert_eq!(undone.replace(words.as_slice(), ""), text);
+            prop_assert_eq!(text_of(&document), with_all);
+        }
+
+        #[test]
         fn undo_never_removes_remote_text(
             text in text(),
             steps in prop::collection::vec(raw_edits(), 1..6),
