@@ -103,6 +103,19 @@ fn table(content: &TableContent, form: &Form) -> Table {
             column + index(across).max(1) - 1,
         );
         table.merge((row, column), last);
+        let Some(cell) = table.rows().get(row).and_then(|cells| cells.get(column)) else {
+            continue;
+        };
+        // In the header of a book table, a head above more than one column is in their middle,
+        // and all other heads are directly above the first row.
+        if table.is_header(row) && cell.is_merged() {
+            let align = match (cell.across() > 1, cell.down() > 1) {
+                (true, false) => "align: center",
+                (false, _) => "align: bottom",
+                (true, true) => "align: center + bottom",
+            };
+            table.add_cell_option(row, column, align);
+        }
     }
     if let Some(check) = form.doubts.as_ref().filter(|check| !check.cells.is_empty()) {
         let cells = check.cells.iter();
@@ -208,7 +221,7 @@ mod tests {
       stroke: none,
       table.header(
         table.hline(stroke: 0.8pt),
-        table.cell(rowspan: 2)[Use], table.cell(colspan: 2)[Weight in g/m#super[2]],
+        table.cell(rowspan: 2, align: bottom)[Use], table.cell(colspan: 2, align: center)[Weight in g/m#super[2]],
         [from], [to],
         table.hline(stroke: 0.4pt),
       ),

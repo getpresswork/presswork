@@ -151,6 +151,11 @@ impl Table {
         self.options.push(option.to_owned());
     }
 
+    /// Adds an argument of a cell in Typst code, for example `align: center`.
+    pub fn add_cell_option(&mut self, row: usize, column: usize, option: &str) {
+        self.rows[row][column].options.push(option.to_owned());
+    }
+
     /// Adds a horizontal line above the row, or below the last row. The options are Typst code.
     pub fn add_line(&mut self, row: usize, options: &str) {
         self.lines.push(Line {
@@ -1010,6 +1015,13 @@ mod tests {
                 built.set_cell(row, column, text.to_owned());
             }
         }
+        built.add_cell_option(0, 1, "align: center");
+        assert!(
+            built
+                .to_typst("")
+                .contains("table.cell(colspan: 2, align: center)[Weight]")
+        );
+        built.rows[0][1].options.clear();
         built.add_option("stroke: none");
         built.add_line(9, "");
         built.add_line(3, "stroke: (dash: \"dotted\")");
