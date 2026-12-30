@@ -51,6 +51,13 @@ pub fn page(theme: &Theme) -> container::Style {
     surface(colors.page, colors)
 }
 
+/// The surface of a panel beside the text.
+#[must_use]
+pub fn panel(theme: &Theme) -> container::Style {
+    let colors = colors(theme);
+    surface(colors.panel, colors)
+}
+
 #[must_use]
 pub fn chrome(theme: &Theme) -> container::Style {
     let colors = colors(theme);

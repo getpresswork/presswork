@@ -17,6 +17,13 @@ pub fn island<'a, Message: 'a>(content: impl Into<Element<'a, Message>>) -> Elem
     })
 }
 
+/// An island for a panel beside the text.
+pub fn panel<'a, Message: 'a>(content: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
+    Element::new(Island {
+        content: container(content).style(style::panel).into(),
+    })
+}
+
 impl<Message> Widget<Message, Theme, Renderer> for Island<'_, Message> {
     fn tag(&self) -> tree::Tag {
         self.content.as_widget().tag()

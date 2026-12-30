@@ -4,15 +4,16 @@ use std::path::{Path, PathBuf};
 use iced::alignment::Vertical;
 use iced::keyboard::{self, key};
 use iced::widget::{button, column, container, row, space, tooltip};
-use iced::{Element, Event, Fill, Padding, event, padding, window};
+use iced::{Color, Element, Event, Fill, Padding, event, padding, window};
 use presswork_project::MANIFEST;
+use presswork_ui::color::Colors;
 use presswork_ui::context_menu::{self, context_menu};
 use presswork_ui::control::WithKeys as _;
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::line::line;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{text, text_input};
-use presswork_ui::{font, font_size, line_height, size, space as gap};
+use presswork_ui::{font, font_size, line_height, size, space as gap, theme as ui_theme};
 
 use crate::chrome;
 use crate::files::display_path;
@@ -289,7 +290,7 @@ impl FilePanel {
             .padding(tool_header::AROUND_LISTS)
             .width(Fill)
             .height(Fill)
-            .style(style::page)
+            .style(style::panel)
             .into()
     }
 
@@ -546,16 +547,42 @@ fn long_folders(files: &[PathBuf]) -> BTreeSet<PathBuf> {
         .collect()
 }
 
-fn file_icon(path: &Path) -> Icon {
-    let image = path.extension().is_some_and(|extension| {
+fn is_image(path: &Path) -> bool {
+    path.extension().is_some_and(|extension| {
         IMAGES
             .iter()
             .any(|image| extension.eq_ignore_ascii_case(image))
-    });
-    if image {
+    })
+}
+
+fn file_icon(path: &Path) -> Icon {
+    if is_image(path) {
         Icon::FileImage
     } else {
         Icon::FileText
+    }
+}
+
+/// The icon of a file. Its color shows the kind of the file.
+pub(crate) fn file_mark<'a, M: 'a>(path: &Path) -> Element<'a, M> {
+    let path_of_color = path.to_owned();
+    icon(file_icon(path))
+        .size(size::ICON_SMALL)
+        .style(move |theme| iced::widget::text::Style {
+            color: Some(file_color(&path_of_color, ui_theme::colors(theme))),
+        })
+        .into()
+}
+
+/// The colors of the source text, because the status colors are only for a status.
+fn file_color(path: &Path, colors: &Colors) -> Color {
+    let extension = path.extension().map(std::ffi::OsStr::to_ascii_lowercase);
+    match extension.as_deref().and_then(std::ffi::OsStr::to_str) {
+        Some("typ") => colors.editor.function,
+        Some("py") => colors.editor.keyword,
+        Some("bib" | "yml" | "yaml" | "csv" | "json") => colors.editor.string,
+        _ if is_image(path) => colors.editor.number,
+        _ => colors.ink_muted,
     }
 }
 
@@ -604,12 +631,9 @@ fn file_row<'a>(
     changed: bool,
     actions: Option<Element<'a, Message>>,
 ) -> Element<'a, Message> {
-    let mut content = row![
-        icon(file_icon(path)).size(size::ICON_SMALL),
-        line(name).width(Fill)
-    ]
-    .spacing(gap::XS)
-    .align_y(Vertical::Center);
+    let mut content = row![file_mark(path), line(name).width(Fill)]
+        .spacing(gap::XS)
+        .align_y(Vertical::Center);
     if changed {
         content = content.push(text("•").size(font_size::BODY).style(style::muted));
     }
@@ -910,6 +934,27 @@ mod tests {
         panel.toggle();
 
         assert!(!panel.is_busy());
+    }
+
+    #[test]
+    fn each_kind_of_file_has_its_own_color() {
+        for scheme in presswork_ui::theme::Scheme::ALL {
+            let theme = scheme.theme(iced::theme::Mode::Dark);
+            let colors = ui_theme::colors(&theme);
+            let color = |path| file_color(Path::new(path), colors);
+
+            assert_eq!(color("chapters/one.typ"), color("main.TYP"));
+            assert_eq!(color("weights.csv"), color("library.yml"));
+            assert_eq!(color("LICENSE"), colors.ink_muted);
+            for (one, other) in [
+                ("main.typ", "tests/test_book.py"),
+                ("main.typ", "library.yml"),
+                ("main.typ", "cover.png"),
+                ("cover.png", "library.yml"),
+            ] {
+                assert_ne!(color(one), color(other), "{one} and {other}, {scheme:?}");
+            }
+        }
     }
 
     #[test]

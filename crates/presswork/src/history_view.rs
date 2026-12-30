@@ -395,14 +395,14 @@ impl HistoryView {
             .padding([vertical + gap::XS, horizontal])
             .width(Fill)
             .height(Fill)
-            .style(style::page)
+            .style(style::panel)
             .into();
         };
         container(content.push(body))
             .padding(gap::M)
             .width(Fill)
             .height(Fill)
-            .style(style::page)
+            .style(style::panel)
             .into()
     }
 

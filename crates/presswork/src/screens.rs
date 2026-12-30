@@ -112,6 +112,10 @@ fn sample_app(toolchains: Option<PathBuf>) -> App {
         &mut app,
         Message::MenuItem(menu::Item::Language(Some(language))),
     );
+    send(
+        &mut app,
+        Message::MenuItem(menu::Item::Scheme(wanted_scheme())),
+    );
     app
 }
 
@@ -138,7 +142,16 @@ fn render_schemes(app: &mut App) {
 fn render_scheme(app: &mut App, scheme: Scheme, name: &str) {
     send(app, Message::MenuItem(menu::Item::Scheme(scheme)));
     render(app, name);
-    send(app, Message::MenuItem(menu::Item::Scheme(Scheme::Islands)));
+    send(app, Message::MenuItem(menu::Item::Scheme(wanted_scheme())));
+}
+
+/// The colors come from the environment, for example `PRESSWORK_SCREENS_SCHEME=adwaita`.
+fn wanted_scheme() -> Scheme {
+    let name = std::env::var("PRESSWORK_SCREENS_SCHEME").unwrap_or_default();
+    Scheme::ALL
+        .into_iter()
+        .find(|scheme| scheme.name().eq_ignore_ascii_case(&name))
+        .unwrap_or_default()
 }
 
 fn render_window(app: &mut App, name: &str, window: Option<window::Id>, size: (f32, f32)) {
@@ -166,6 +179,9 @@ fn render_prepared(
     size: (f32, f32),
     prepare: impl Fn(&mut Simulator<'_, Message>),
 ) {
+    if !is_wanted(name) {
+        return;
+    }
     let directory = directory();
     std::fs::create_dir_all(&directory).unwrap();
     app.render_pages_now();
@@ -188,6 +204,13 @@ fn render_prepared(
             .matches_image(directory.join(stem))
             .unwrap();
     }
+}
+
+/// `PRESSWORK_SCREENS_ONLY` has the start of each name to draw, for example `home,project`.
+fn is_wanted(name: &str) -> bool {
+    std::env::var("PRESSWORK_SCREENS_ONLY").map_or(true, |wanted| {
+        wanted.split(',').any(|start| name.starts_with(start))
+    })
 }
 
 fn rest_on(ui: &mut Simulator<'_, Message>, target: &str) {

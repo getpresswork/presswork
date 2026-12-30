@@ -31,6 +31,7 @@ pub(crate) fn motion() -> bool {
 pub enum Ground {
     Window,
     Island,
+    Panel,
     Dialog,
 }
 
@@ -40,20 +41,21 @@ impl Ground {
         match self {
             Self::Window => colors.chrome,
             Self::Island => colors.page,
+            Self::Panel => colors.panel,
             Self::Dialog => colors.raised,
         }
     }
 
     fn radius(self) -> f32 {
         match self {
-            Self::Window | Self::Island => 0.0,
+            Self::Window | Self::Island | Self::Panel => 0.0,
             Self::Dialog => radius::MEDIUM,
         }
     }
 
     fn rise(self) -> f32 {
         match self {
-            Self::Window | Self::Island => 0.0,
+            Self::Window | Self::Island | Self::Panel => 0.0,
             Self::Dialog => RISE,
         }
     }

@@ -215,7 +215,7 @@ impl RelatedPanel {
         .padding(tool_header::AROUND_LISTS)
         .width(Fill)
         .height(Fill)
-        .style(style::page)
+        .style(style::panel)
         .into()
     }
 }

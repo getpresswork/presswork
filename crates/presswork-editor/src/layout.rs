@@ -550,6 +550,7 @@ pub(crate) fn color(colors: &Colors, role: Option<Role>) -> Color {
         Some(Role::Function) => editor.function,
         Some(Role::String) => editor.string,
         Some(Role::Number) => editor.number,
+        Some(Role::Heading) => editor.heading,
         Some(Role::Operator) => editor.operator,
         Some(Role::Reference) => editor.reference,
         Some(Role::Error) => editor.error,

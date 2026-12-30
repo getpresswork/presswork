@@ -304,7 +304,7 @@ impl Versions {
             .padding(gap::L)
             .width(Fill)
             .height(Fill)
-            .style(style::page)
+            .style(style::panel)
             .into()
     }
 

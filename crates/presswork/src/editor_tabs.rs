@@ -12,6 +12,7 @@ use presswork_ui::{font_size, size, space as gap};
 
 use crate::app::Pane;
 use crate::chrome;
+use crate::file_panel::file_mark;
 use crate::files;
 use crate::i18n::Localizer;
 use crate::right_click::{entry, path_entries};
@@ -200,14 +201,9 @@ fn tab<'a>(
         || files::display_path(&path),
         |name| name.to_string_lossy().into_owned(),
     );
-    let mut label = row![
-        icon(Icon::FileText)
-            .size(size::ICON_SMALL)
-            .style(style::muted),
-        text(name).size(font_size::SMALL),
-    ]
-    .spacing(gap::XS)
-    .align_y(Vertical::Center);
+    let mut label = row![file_mark(&path), text(name).size(font_size::SMALL),]
+        .spacing(gap::XS)
+        .align_y(Vertical::Center);
     if marked {
         label = label.push(
             text("\u{2022}")

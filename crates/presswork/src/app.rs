@@ -36,7 +36,7 @@ use presswork_typst::{
 };
 use presswork_ui::entrance::{Ground, entrance, set_motion};
 use presswork_ui::icon::{Icon, icon};
-use presswork_ui::island::island;
+use presswork_ui::island::{self, island};
 use presswork_ui::line::width_of;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::theme::{self as ui_theme, Mode};
@@ -7164,8 +7164,12 @@ impl App {
             let editor = island(container(editor).width(Fill).height(Fill));
             let pane = self.shows_pane(self.pane).then(|| {
                 let pane = container(self.right_pane()).width(Fill).height(Fill);
-                let pane = entrance(pane, Ground::Island);
-                island(pane.key(std::mem::discriminant(&self.pane)))
+                let (ground, beside): (_, fn(_) -> _) = if self.pane == Pane::Preview {
+                    (Ground::Island, island)
+                } else {
+                    (Ground::Panel, island::panel)
+                };
+                beside(entrance(pane, ground).key(std::mem::discriminant(&self.pane)))
             });
             let panes = &self.beside.panes;
             return panes.write(self.side_panels(), editor, pane, Message::Panes);
@@ -7937,7 +7941,9 @@ fn problem_mark(problem: &Problem, text: String, severity: Severity) -> Option<P
 }
 
 fn lower<'a>(name: &str, panel: Element<'a, Message>) -> Element<'a, Message> {
-    entrance(island(panel), Ground::Window).key(name).into()
+    entrance(island::panel(panel), Ground::Window)
+        .key(name)
+        .into()
 }
 
 fn surface<'a>(islands: impl Into<Element<'a, Message>>) -> Element<'a, Message> {

@@ -163,7 +163,7 @@ The interface follows the Islands theme of the JetBrains development tools (D275
 | Interface font | Inter: regular, medium, and semibold |
 | Font for code and data | JetBrains Mono NL: regular, bold, and italic. These faces have no ligatures. |
 | Icons | Lucide, as an icon font |
-| Accent color | Islands: #3871E1 for fills, and #2F5EB9 (light) or #71A1FE (dark) for text. Adwaita: #1C71D8 for fills, and #1A5FB4 (light) or #99C1F1 (dark) for text. Cyanotype: #155680 (light) or #9FCBD9 (dark) for fills, and #14517B (light) or #8DCDE8 (dark) for text. |
+| Accent color | Islands: #3871E1 for fills, and #2F5EB9 (light) or #71A1FE (dark) for text. Adwaita: #1C71D8 for fills, and #1A5FB4 (light) or #83B6F0 (dark) for text. Cyanotype: #155680 (light) or #9FCBD9 (dark) for fills, and #14517B (light) or #8DCDE8 (dark) for text. |
 | Type sizes | 11, 12, 13, 15, 18, and 24 pixels. Body text is 13 pixels. |
 | Line heights | 14 pixels for text of 11 pixels, 16 for 12 and 13, 20 for 15, and 24 for 18 |
 | Spacing | 2, 4, 8, 12, 16, 24, and 32 pixels |
@@ -176,7 +176,8 @@ The interface follows the Islands theme of the JetBrains development tools (D275
 
 | Role | Use |
 | --- | --- |
-| Page | The background of documents and of all islands |
+| Page | The background of the text, of the pages, and of the workspaces |
+| Panel | The background of the panels next to the text, such as Files, Structure, Chat, and the inbox. In High contrast, it is the same as the page. |
 | Chrome | The background of the window, with the top bar and the status bar |
 | Raised | The background of fields, menus, and dialogs |
 | Rule | Lines of 1 pixel between areas |
@@ -192,8 +193,8 @@ The interface follows the Islands theme of the JetBrains development tools (D275
 ### Rules
 
 - Use the accent color only for the selected item, the focus, and the primary action. Do not use it as decoration.
-- Use the status colors only for status.
-- The window has the chrome color. Each panel is an island on it, with the page color, round corners, and a gap of 6 pixels around it.
+- Use the status colors only for status. The icon of a file shows the kind of the file with a color of the source text (D499).
+- The window has the chrome color. Each area is an island on it, with round corners and a gap of 6 pixels around it. The text and the pages have the page color. The panels next to them have the panel color (D499).
 - Do not put a rule between two islands. In an island, use one rule of 1 pixel between two areas.
 - The titles, the tabs, and the toolbars of adjacent islands are at one height (D388).
 - In a panel, the title, the rows, the fields, and the notes start 12 pixels from the edge. The highlight of a row starts 4 pixels from the edge (D388).

@@ -277,7 +277,7 @@ impl ChatPanel {
         .padding([gap::S, gap::M])
         .width(Fill)
         .height(size::PANEL)
-        .style(style::page)
+        .style(style::panel)
         .into()
     }
 

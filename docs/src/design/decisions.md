@@ -5068,3 +5068,16 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** The cost of a copy changes with each page, so a publisher wants to see it during the work and not after it. A person looks at a number again and again, so a permission for one time has no clear end. A day or a week has one. D465 needs the same requests for all other permissions.
 - **Not in this version:** The list price and the earnings from it, other printers, special paper, a cost for the cover finish, and prices for a large print run.
 - **Other options:** The calculator of each printer through its web service. Lulu and IngramSpark need an account for that, and each printer then learns about each book. A price that the server calculates and keeps from members. The application of a member has the pages of the book and the public rates, so this member can calculate the price without Presswork.
+
+## D499. More levels of color between the areas and in the text
+
+- **Status:** Accepted, 2026-12-30. This changes D275 and adds to D469. **Origin:** Project owner (the goal: dark Adwaita was too white, and all areas looked the same). Default (the details).
+- **Decision:**
+  - The panels next to the text have a color of their own. In all schemes except High contrast, this color is between the page and the window, or it is lighter than the two.
+  - In dark Adwaita, the window is the darkest level, then come the page, the panels, and the fields and dialogs. Usual text is #DEDEE2 and not white. Labels, times, and notes are clearly darker than it.
+  - A heading in the source has a color of its own. In High contrast, it stays white or black, and only the bold type shows it.
+  - The icon of a file has a color for the kind of the file: Typst, Python, data, and pictures. The colors come from the source text, because the status colors are only for a status.
+  - The tests examine the contrast of all text on the panels too: 4.5:1 or more, and 7:1 in High contrast.
+- **Reason:** White text on each line gives nothing more weight than the rest, so a person has to read to find a thing. If the text, the panels, and the window have nearly the same grey, the edges between them disappear. With different levels, the eye finds the text first and the panels second.
+- **Not in this version:** The accent color of the GNOME settings, and colors that a person can set.
+- **Other options:** The exact colors of the Adwaita theme of GNOME. Its applications have few areas on the screen at the same time, so they need fewer levels. Lines between the areas in place of different levels. D275 does not permit a line between two islands.

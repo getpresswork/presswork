@@ -294,7 +294,7 @@ impl InboxPanel {
             .padding(tool_header::AROUND_LISTS)
             .width(Fill)
             .height(size::PANEL)
-            .style(style::page)
+            .style(style::panel)
             .into()
     }
 

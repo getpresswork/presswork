@@ -149,6 +149,6 @@ The `render_screens` test makes images of the main screens in the light theme an
 cargo test --package presswork render_screens -- --ignored
 ```
 
-The test writes the images to `target/screens`. To use a different folder, set the `PRESSWORK_SCREENS` environment variable.
+The test writes the images to `target/screens`. To use a different folder, set the `PRESSWORK_SCREENS` environment variable. `PRESSWORK_SCREENS_ONLY=project,inbox` makes only the images with a name that starts with one of these words. `PRESSWORK_SCREENS_SCHEME=adwaita` makes them in a different color scheme.
 
 The Screens workflow on GitHub makes the same images. Start it by hand, then get the images from its `screens` artifact.

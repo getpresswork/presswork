@@ -14,6 +14,7 @@ pub enum Role {
     Function,
     String,
     Number,
+    Heading,
     Operator,
     Reference,
     Error,
@@ -29,9 +30,13 @@ pub struct Style {
 impl Style {
     fn apply(&mut self, tag: Tag) {
         let role = match tag {
-            Tag::Strong | Tag::Heading | Tag::ListTerm => {
+            Tag::Strong | Tag::ListTerm => {
                 self.bold = true;
                 None
+            }
+            Tag::Heading => {
+                self.bold = true;
+                Some(Role::Heading)
             }
             Tag::Emph => {
                 self.italic = true;
@@ -321,6 +326,8 @@ mod tests {
         assert!(style_at("*strong*", "strong").bold);
         assert!(style_at("_emphasis_", "emphasis").italic);
         assert!(style_at("= Title", "Title").bold);
+        assert_eq!(role_at("= Title", "Title"), Some(Role::Heading));
+        assert_eq!(role_at("*strong*", "strong"), None);
 
         let both = style_at("*a _b_*", "b_");
         assert!(both.bold && both.italic);
