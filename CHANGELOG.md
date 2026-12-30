@@ -1,4 +1,45 @@
 # Changelog
+## 1.0.0-alpha.5 (2026-12-30)
+
+### New functions
+- **app:** open a source in its own window
+- **editor:** show a gray note after a line
+- **python-text:** find forms of Typst in Python code
+- explain failed Python tests and help to write them
+- **app:** show the open tickets below the project tasks
+- **price:** calculate the print cost of one copy
+- show the price of one copy, and let a member ask for it
+- **ui:** separate the panels and the text with more levels of color
+- **app:** show one button for more than three persons
+- **server:** give the state of all books in one answer
+- **app:** give each action a time limit
+- **app:** show the state of each book and the news on Home
+
+
+### Corrections
+- **app:** offer only an update that has files for the system
+
+
+### Performance
+- **text:** keep remote changes in layers of the undo history
+- **sync:** take a remote change from the event of the import
+
+
+### Documentation
+- **site:** add the picture of the price and draw the inbox again
+- **site:** draw all pictures again with the new colors
+- add the decisions D500 to D502
+
+
+### Tests
+- **server:** let 20 persons edit the same files
+
+
+### Build and CI
+- release the server first and the packages for macOS last
+- refresh the package list before the check of the server service
+- give the nightly build the order of a release
+
 ## 1.0.0-alpha.4 (2026-12-30)
 
 ### New functions
@@ -108,6 +149,7 @@
 - **toolchain:** merge the new results of the package tests
 - **toolchain:** update the results of the package tests
 - **toolchain:** update the results of the package tests
+- **release:** 1.0.0-alpha.4
 
 ## 1.0.0-alpha.3 (2026-12-29)
 
