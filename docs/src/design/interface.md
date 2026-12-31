@@ -56,11 +56,11 @@ These items are for a later version:
 
 ## Top bar
 
-Each window has a top bar of 32 pixels (D117). In the main window, the application icon is at the left, on the button of the menu. On Windows and Linux, Presswork draws the top bar and the window buttons, and the window has no system title bar (D116). On macOS, the traffic lights of the system are at the left of the top bar.
+Each window has a top bar of 38 pixels. All its items are at the vertical center. In the main window on Windows and Linux, the application icon is at the left, on the button of the menu. Presswork draws the top bar and the window buttons there, and the window does not have a system title bar (D116). On macOS, the traffic lights of the system are at the left of the top bar, in line with the tabs (D519).
 
 The top bar of the project window shows these items, from left to right:
 
-- The Presswork mark and name. Click them to open the Presswork menu.
+- On Windows and Linux, the Presswork mark and name. Click them to open the Presswork menu.
 - The workspace tabs. If the window is too narrow for the labels, the tabs show only their icons (D122).
 - The **Open folder** button. In a narrow window, it shows only its icon.
 - On Windows and Linux, the minimize, maximize, and close buttons.
@@ -88,7 +88,7 @@ The window of the detached preview has its own top bar. It shows the title of th
 | Settings… | | Opens the settings (D285). |
 | Quit | Ctrl+Q | Closes Presswork. |
 
-On macOS, the keys use Cmd. To close the menu, push Escape or click outside of the menu.
+To close the menu, push Escape or click outside of the menu. On macOS, these commands are in the menu bar at the top of the screen, and their keys use Cmd (D512, D519).
 
 ### Settings
 
@@ -570,6 +570,6 @@ The background is in `crates/presswork/splash`. `uv run draw.py` in this folder 
 ## Platform conventions
 
 - On macOS, shortcuts use Cmd. On Windows and Linux, shortcuts use Ctrl.
-- The Presswork menu is in the top bar on all platforms. On macOS, the menu bar at the top of the screen also has all commands (D512).
+- On Windows and Linux, the Presswork menu in the top bar has all commands. On macOS, the menu bar at the top of the screen has them, and the top bar does not have a menu (D519).
 - On macOS, Cmd+W closes the file, and then the window. A new window has a place beside the window before it.
 - Presswork uses the native file dialogs of each platform. On Linux and Windows, a dialog belongs to the window that opens it, so it cannot go behind this window. The dialog for a project folder starts beside the open or the newest project (D443).

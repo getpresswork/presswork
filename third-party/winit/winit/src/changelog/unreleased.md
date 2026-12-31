@@ -47,6 +47,7 @@ changelog entry.
 - On macOS, send the keyboard events of Cmd+Z, Cmd+Shift+Z, Cmd+X, Cmd+C, Cmd+V, and Cmd+A for the items of an Edit menu.
 - On macOS, add `give_menu_keys_to_window` for the keys of a menu command.
 - On macOS, add `close_system_panel` for a menu command that closes a window.
+- On macOS, add `set_titlebar_height` for a title bar that the content draws higher than the one of the system.
 
 ### Fixed
 

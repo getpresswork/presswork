@@ -26,6 +26,8 @@ pub(crate) use self::event_loop::{
 };
 pub(crate) use self::monitor::{MonitorHandle, VideoModeHandle};
 pub(crate) use self::window::WindowId;
+#[cfg(feature = "rwh_06")]
+pub(crate) use self::window_delegate::set_titlebar_height;
 pub(crate) use self::window_delegate::PlatformSpecificWindowAttributes;
 use crate::event::DeviceId as RootDeviceId;
 

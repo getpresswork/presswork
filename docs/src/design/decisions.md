@@ -5311,3 +5311,14 @@ Do not change what an accepted decision says. You can correct its language. To c
   - Only the first window opens in the middle of the screen. For each later window without a kept place, the system selects the place. Windows and macOS put it beside the window before it.
 - **Reason:** If a person opens a project from the Finder, macOS sends the folder to Presswork while the splash screen shows. The window then ignored the kept place of the project. In the middle of the screen, a second window of the same size covers the first one, and a person sees no change after **New window**.
 - **Other options:** Move the window after it opens. The person then sees a jump. Put a second window beside the first one in Presswork itself. On Wayland, an app cannot do this, and each other system already has its own order.
+
+## D519. The top bar on macOS
+
+- **Status:** Accepted, 2026-12-31. This changes D117 (the height and the traffic lights) and D512 (the menu in the window). **Origin:** Project owner.
+- **Decision:**
+  - On macOS, the top bar does not contain the Presswork menu. The menu bar at the top of the screen has its commands, and the top bar starts with the tabs.
+  - All items of the top bar are at its vertical center on each system. The bar is 38 pixels high.
+  - The traffic lights go to the same center. A patch for winit moves them, and it moves them again after AppKit puts them back. This occurs after a change between light and dark, and after full screen.
+  - The traffic lights keep their size when the interface scale changes. The bar does not. So Presswork moves them after each change of the scale, and the tabs always start at the same distance from them.
+- **Reason:** A Mac shows the menus of an app at one place. A second menu with the same commands takes space and makes a person search in two places. The traffic lights were 2 pixels above the tabs on macOS 15, and the tabs were 3 pixels above the center of the bar.
+- **Other options:** An empty toolbar of AppKit, which makes the title bar higher. The title bar is then 40 pixels high on macOS 26 at each interface scale, and the toolbar covers the top of the window in full screen.

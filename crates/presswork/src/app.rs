@@ -792,21 +792,22 @@ impl App {
     }
 
     pub(crate) fn open_main_window(&mut self, position: window::Position) -> Task<Message> {
-        let (id, opened) = window::open(self.main_window_settings(position));
+        let (id, opened) = chrome::open(self.main_window_settings(position), self.scale());
         self.main_window = id;
-        opened.discard()
+        opened
     }
 
     fn detach_preview(&mut self) -> Task<Message> {
         if let Some(id) = self.preview_window {
             return window::gain_focus(id);
         }
-        let (id, opened) = window::open(chrome::settings(PREVIEW_WINDOW, Controls::CURRENT));
+        let settings = chrome::settings(PREVIEW_WINDOW, Controls::CURRENT);
+        let (id, opened) = chrome::open(settings, self.scale());
         self.preview_window = Some(id);
         self.preview.set_detached(true);
         self.preview.keep_position();
         tracing::debug!("Preview window opened");
-        opened.discard()
+        opened
     }
 
     #[cfg(test)]
@@ -887,6 +888,7 @@ impl App {
         Frame {
             id,
             controls: Controls::CURRENT,
+            scale: self.scale(),
             maximized: self.maximized.contains(&id),
         }
     }
@@ -6763,7 +6765,6 @@ impl App {
                 &self.localizer,
                 self.project.is_some(),
                 &self.server_items(),
-                Controls::CURRENT,
             ),
             Menu::Brightness => menu::brightness(&self.localizer, self.appearance().brightness()),
             Menu::People => menu::people(self.people.list(&self.localizer).map(Message::People)),
@@ -6950,12 +6951,14 @@ impl App {
     }
 
     fn top_bar(&self) -> Element<'_, Message> {
+        let frame = self.frame(self.main_window);
         let content =
-            responsive(move |available| self.bar_content(available.width)).height(size::TOP_BAR);
-        chrome::bar(self.frame(self.main_window), &self.localizer, content)
+            responsive(move |available| self.bar_content(available.width, frame.controls))
+                .height(size::TOP_BAR);
+        chrome::bar(frame, &self.localizer, content)
     }
 
-    fn bar_width(&self, compact: bool) -> f32 {
+    fn bar_width(&self, controls: Controls, compact: bool) -> f32 {
         let label = |id: &str, size: f32, font: iced::Font| {
             if compact {
                 0.0
@@ -6963,11 +6966,17 @@ impl App {
                 width_of(&self.localizer.text(id), size, font)
             }
         };
-        let brand = 2.0 * gap::S
-            + MARK_SIZE
-            + width_of(&self.title(), font_size::BODY, font::UI_SEMIBOLD)
-            + size::ICON_SMALL
-            + 2.0 * (gap::XS + gap::XXS);
+        let brand = if controls.has_menu() {
+            2.0 * gap::S
+                + MARK_SIZE
+                + width_of(&self.title(), font_size::BODY, font::UI_SEMIBOLD)
+                + size::ICON_SMALL
+                + 2.0 * (gap::XS + gap::XXS)
+                + 2.0 * gap::S
+                + gap::XS
+        } else {
+            0.0
+        };
         let tabs: f32 = Workspace::shown()
             .map(|workspace| {
                 2.0 * (gap::S + gap::XXS)
@@ -6982,12 +6991,11 @@ impl App {
             + gap::XS
             + label("open-folder", font_size::SMALL, font::UI);
         let search = 2.0 * gap::S + size::ICON_SMALL;
-        brand + tabs + open + search + 5.0 * gap::S + gap::XS + DRAG_SPACE
+        brand + tabs + open + search + 3.0 * gap::S + DRAG_SPACE
     }
 
-    fn bar_content(&self, width: f32) -> Element<'_, Message> {
-        let compact = width < self.bar_width(false);
-        let has_words = width >= self.bar_width(compact) + self.place_width();
+    /// The name of the app, which opens the Presswork menu.
+    fn brand(&self) -> Element<'_, Message> {
         let mark =
             crate::icons::bar_icon().map(|icon| image(icon).width(MARK_SIZE).height(MARK_SIZE));
         let brand = button(
@@ -7004,7 +7012,15 @@ impl App {
         .padding([gap::XS, gap::S])
         .style(style::tab(self.menu == Some(Menu::Presswork)))
         .on_press(Message::ToggleMenu);
-        let brand = container(brand).id(BRAND);
+        row![container(brand).id(BRAND), space().width(gap::XS)]
+            .spacing(gap::S)
+            .into()
+    }
+
+    fn bar_content(&self, width: f32, controls: Controls) -> Element<'_, Message> {
+        let compact = width < self.bar_width(controls, false);
+        let has_words = width >= self.bar_width(controls, compact) + self.place_width();
+        let brand = controls.has_menu().then(|| self.brand());
         let tabs = row(Workspace::shown().map(|workspace| self.workspace_tab(workspace, compact)))
             .spacing(gap::XXS);
         let words = self.localizer.text("open-folder");
@@ -7033,7 +7049,6 @@ impl App {
         );
         row![
             brand,
-            space().width(gap::XS),
             tabs,
             space().width(Fill),
             self.place_sign(has_words),
@@ -13394,7 +13409,7 @@ mod tests {
     #[test]
     fn a_click_on_the_mark_opens_the_presswork_menu() {
         let mut app = app();
-        let mut ui = simulator(app.view());
+        let mut ui = simulator(app.bar_content(1280.0, Controls::Custom));
 
         ui.click(iced_test::selector::id("presswork-menu"))
             .expect("the mark is in the top bar");
@@ -13406,6 +13421,24 @@ mod tests {
         assert!(shows(&app));
         send(&mut app, Message::CloseMenu);
         assert!(!shows(&app));
+    }
+
+    #[test]
+    fn the_top_bar_of_macos_starts_with_the_tabs() {
+        let app = app();
+        let first = |controls| {
+            let mut ui = simulator(app.bar_content(1280.0, controls));
+            let has_menu = ui.find(iced_test::selector::id("presswork-menu")).is_ok();
+            (has_menu, ui.find("Home").unwrap().bounds().x)
+        };
+
+        let (has_menu, home) = first(Controls::Native);
+        assert!(!has_menu);
+        assert!(home < 40.0, "{home}");
+
+        let (has_menu, home) = first(Controls::Custom);
+        assert!(has_menu);
+        assert!(home > 120.0, "{home}");
     }
 
     #[test]

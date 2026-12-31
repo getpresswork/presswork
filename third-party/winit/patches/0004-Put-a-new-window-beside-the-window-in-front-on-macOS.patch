@@ -14,17 +14,16 @@ index 0eebc2d..805eeb3 100644
  - On macOS, keep an application with `ActivationPolicy::Accessory` or `ActivationPolicy::Prohibited` out of the Dock while it starts.
 +- On macOS, put a new window without a position beside the window in front, if both have the same size.
 diff --git a/src/platform_impl/macos/window_delegate.rs b/src/platform_impl/macos/window_delegate.rs
-index e293505..70477e4 100644
+index e293505..ea3f9b3 100644
 --- a/src/platform_impl/macos/window_delegate.rs
 +++ b/src/platform_impl/macos/window_delegate.rs
-@@ -490,6 +490,22 @@ impl Drop for WindowDelegate {
+@@ -490,6 +490,21 @@ impl Drop for WindowDelegate {
      }
  }
  
 +/// The place of a new window that has the size of the window in front.
 +///
-+/// A direction without space for the step starts again at the left or at the top. AppKit has a
-+/// similar function, but it returns the same place if the window is as high as the screen.
++/// A direction without space for the step starts again at the left or at the top.
 +fn beside(front: NSRect, screen: NSRect) -> NSPoint {
 +    const STEP: CGFloat = 24.0;
 +    let right = front.origin.x + STEP;
@@ -40,7 +39,7 @@ index e293505..70477e4 100644
  fn new_window(
      app_delegate: &ApplicationDelegate,
      attrs: &WindowAttributes,
-@@ -628,6 +644,14 @@ fn new_window(
+@@ -628,6 +643,14 @@ fn new_window(
          }
          if attrs.position.is_none() {
              window.center();
@@ -55,7 +54,7 @@ index e293505..70477e4 100644
          }
  
          let view = WinitView::new(
-@@ -1908,3 +1932,31 @@ fn theme_to_appearance(theme: Option<Theme>) -> Option<Retained<NSAppearance>> {
+@@ -1908,3 +1931,31 @@ fn theme_to_appearance(theme: Option<Theme>) -> Option<Retained<NSAppearance>> {
          None
      }
  }

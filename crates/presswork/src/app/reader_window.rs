@@ -127,9 +127,9 @@ impl App {
             self.keep_reader_place(shown.reader);
             (shown.id, window::gain_focus(shown.id))
         } else {
-            let (id, open) = window::open(chrome::settings(WINDOW, Controls::CURRENT));
+            let opened = chrome::open(chrome::settings(WINDOW, Controls::CURRENT), self.scale());
             tracing::debug!("Source window opened");
-            (id, open.discard())
+            opened
         };
         self.beside.reader_window = Some(ReaderWindow {
             id,

@@ -12,7 +12,7 @@ use presswork_ui::{font_size, size, space as gap, style};
 
 use crate::app::Message;
 use crate::appearance::Brightness;
-use crate::chrome::{self, Controls};
+use crate::chrome;
 use crate::i18n::{Language, Localizer};
 use crate::strip;
 
@@ -246,7 +246,6 @@ pub(crate) fn view<'a>(
     localizer: &Localizer,
     can_save: bool,
     server: &[Item],
-    controls: Controls,
 ) -> Element<'a, Message> {
     let items = column![
         entry(localizer, Item::NewProject, true),
@@ -277,7 +276,7 @@ pub(crate) fn view<'a>(
     stack![
         outside(),
         pin(opaque(entrance(card, Ground::Dialog)))
-            .x(controls.inset())
+            .x(gap::S)
             .y(size::TOP_BAR),
     ]
     .into()
@@ -394,7 +393,6 @@ mod tests {
 
     use super::*;
     use crate::app::Message;
-    use crate::chrome::Controls;
     use crate::i18n::Localizer;
     use crate::testing::key_press;
 
@@ -414,8 +412,8 @@ mod tests {
         ("Quit", Item::Quit),
     ];
 
-    fn menu(can_save: bool, controls: Controls) -> Element<'static, Message> {
-        view(&Localizer::english(), can_save, &[Item::Connect], controls)
+    fn menu(can_save: bool) -> Element<'static, Message> {
+        view(&Localizer::english(), can_save, &[Item::Connect])
     }
 
     #[test]
@@ -425,7 +423,7 @@ mod tests {
             ("Account…", Item::Account),
             ("Administration…", Item::Admin),
         ];
-        let mut without = simulator(menu(true, Controls::Custom));
+        let mut without = simulator(menu(true));
         for (label, _) in shown {
             assert!(without.find(label).is_err(), "{label}");
         }
@@ -435,7 +433,6 @@ mod tests {
                 &Localizer::english(),
                 true,
                 &shown.map(|(_, item)| item),
-                Controls::Custom,
             ));
             ui.click(label).unwrap();
 
@@ -449,7 +446,7 @@ mod tests {
 
     #[test]
     fn the_menu_shows_each_command() {
-        let mut ui = simulator(menu(true, Controls::Custom));
+        let mut ui = simulator(menu(true));
 
         for (label, _) in LABELS {
             assert!(ui.find(label).is_ok(), "{label} is not in the menu");
@@ -463,7 +460,7 @@ mod tests {
         } else {
             "Ctrl"
         };
-        let mut ui = simulator(menu(true, Controls::Custom));
+        let mut ui = simulator(menu(true));
 
         for letter in ['O', 'S', 'Q'] {
             let keys = format!("{modifier}+{letter}");
@@ -487,7 +484,7 @@ mod tests {
     #[test]
     fn each_item_sends_its_command() {
         for (label, item) in LABELS {
-            let mut ui = simulator(menu(true, Controls::Custom));
+            let mut ui = simulator(menu(true));
 
             ui.click(label).unwrap();
 
@@ -501,7 +498,7 @@ mod tests {
 
     #[test]
     fn save_is_not_available_without_a_project() {
-        let mut ui = simulator(menu(false, Controls::Custom));
+        let mut ui = simulator(menu(false));
 
         ui.click("Save").unwrap();
 
@@ -511,11 +508,7 @@ mod tests {
 
     #[test]
     fn a_click_outside_of_the_menu_closes_it() {
-        let mut ui = Simulator::with_size(
-            Settings::default(),
-            (800.0, 600.0),
-            menu(true, Controls::Custom),
-        );
+        let mut ui = Simulator::with_size(Settings::default(), (800.0, 600.0), menu(true));
 
         ui.point_at(Point::new(600.0, 400.0));
         let _ = ui.simulate(simulator::click());
@@ -574,17 +567,12 @@ mod tests {
 
     #[test]
     fn the_menu_opens_under_the_mark() {
-        for controls in [Controls::Custom, Controls::Native] {
-            let mut ui = simulator(menu(true, controls));
+        let mut ui = simulator(menu(true));
 
-            let card = ui.find(selector::id(MENU)).unwrap().bounds();
+        let card = ui.find(selector::id(MENU)).unwrap().bounds();
 
-            assert!(
-                (card.x - controls.inset()).abs() < 0.5,
-                "{controls:?}: {card:?}"
-            );
-            assert!(card.y >= size::TOP_BAR, "{card:?}");
-        }
+        assert!((card.x - gap::S).abs() < 0.5, "{card:?}");
+        assert!(card.y >= size::TOP_BAR, "{card:?}");
     }
 
     #[test]

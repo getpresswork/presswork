@@ -6,13 +6,13 @@
 
 The bar at the top of the window has these items:
 
-- **Presswork** opens the Presswork menu. On macOS, the menu bar at the top of the screen also has its commands. It has new project, open folder, save, and connect to a server. It also has the Typst versions, the Typst documentation, Typst packages, the settings, logs, and quit. Select **Settings…** to change the colors, the light or dark mode, or the size of the interface. Refer to [Settings](settings.md). At first, Presswork uses the light or dark mode of your system.
+- **Presswork** opens the Presswork menu. It has new project, open folder, save, and connect to a server. It also has the Typst versions, the Typst documentation, Typst packages, the settings, logs, and quit. Select **Settings…** to change the colors, the light or dark mode, or the size of the interface. Refer to [Settings](settings.md). At first, Presswork uses the light or dark mode of your system. On macOS, this menu is not in the window. The menu bar at the top of the screen has its commands, so look there when this guide names the Presswork menu.
 - The workspace tabs: **Home**, **Plan**, **Research**, **Write**, **Typeset**, and **Publish**. Each workspace is a layout for one activity.
 - The name of the open project, and [where the project is](connect.md#where-your-project-is): on this computer or on a server.
 - The magnifying glass opens [Search everywhere](shortcuts.md), which finds files, headings, and commands.
 - **Open folder** opens a project folder.
 
-**New window** in the Presswork menu opens one more window with the Home tab. Each window shows one project. If a project is open in a window already, Presswork shows that window. Click X at the top right to close only that window. Presswork keeps the size and the position of the window for each project. When you open the project again, its window goes back to them.
+**New window** in the Presswork menu (**File** on macOS) opens one more window with the Home tab. Each window shows one project. If a project is open in a window already, Presswork shows that window. To close only that window, click X at the top right, or the red button on macOS. Presswork keeps the size and the position of the window for each project. When you open the project again, its window goes back to them.
 
 The status bar at the bottom shows the open file, the time of the last compilation, and the cursor position. It also shows the Typst version. If Presswork itself has a problem, it shows the number of log errors.
 

@@ -8,12 +8,16 @@ use presswork_ui::wheel::wheel;
 use presswork_ui::widget::text;
 use presswork_ui::{font_size, line_height, size, space as gap, style};
 
+#[cfg(target_os = "macos")]
+use winit::platform::macos::set_titlebar_height;
+
 use crate::app::Message;
 use crate::i18n::{FluentArgs, Localizer};
 
 pub(crate) const MINIMUM_SIZE: Size = Size::new(720.0, 480.0);
 pub(crate) const TOP_BAR: &str = "top-bar";
 pub(crate) const STATUS_BAR: &str = "status-bar";
+/// The room for the window buttons of macOS. They have the same size at each interface scale.
 const TRAFFIC_LIGHTS: f32 = 76.0;
 const OUTLINE: bool = cfg!(target_os = "linux");
 pub(crate) const TIP_DELAY: Duration = Duration::from_millis(500);
@@ -31,11 +35,16 @@ impl Controls {
         Self::Custom
     };
 
-    pub(crate) fn inset(self) -> f32 {
+    pub(crate) fn inset(self, scale: f32) -> f32 {
         match self {
-            Self::Native => TRAFFIC_LIGHTS,
+            Self::Native => TRAFFIC_LIGHTS / scale,
             Self::Custom => gap::S,
         }
+    }
+
+    /// macOS shows the commands in the menu bar at the top of the screen.
+    pub(crate) fn has_menu(self) -> bool {
+        self == Self::Custom
     }
 }
 
@@ -85,10 +94,11 @@ impl Edge {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Frame {
     pub(crate) id: window::Id,
     pub(crate) controls: Controls,
+    pub(crate) scale: f32,
     pub(crate) maximized: bool,
 }
 
@@ -130,6 +140,32 @@ fn platform() -> window::settings::PlatformSpecific {
     }
 }
 
+pub(crate) fn open(settings: window::Settings, scale: f32) -> (window::Id, Task<Message>) {
+    let (id, opened) = window::open(settings);
+    (id, opened.then(move |id| center_buttons(id, scale)))
+}
+
+/// Puts the window buttons of macOS at the center of the top bar.
+#[cfg(target_os = "macos")]
+pub(crate) fn center_buttons(id: window::Id, scale: f32) -> Task<Message> {
+    let height = f64::from(size::TOP_BAR * scale);
+    window::run(id, move |window| {
+        let is_done = window
+            .window_handle()
+            .is_ok_and(|handle| set_titlebar_height(handle, height));
+        if !is_done {
+            tracing::warn!("The window buttons are not at the center of the top bar");
+        }
+    })
+    .discard()
+}
+
+/// The top bar contains its own window buttons on the other systems.
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn center_buttons(_id: window::Id, _scale: f32) -> Task<Message> {
+    Task::none()
+}
+
 pub(crate) fn perform(id: window::Id, action: Action) -> Task<Message> {
     match action {
         Action::Drag => window::drag(id),
@@ -150,11 +186,10 @@ pub(crate) fn bar<'a>(
         .width(Fill)
         .height(Fill)
         .align_y(Vertical::Center);
-    let inset = padding::left(frame.controls.inset());
+    let inset = padding::left(frame.controls.inset(frame.scale));
     let bar = match frame.controls {
         Controls::Custom => row![content, window_buttons(frame, localizer)].padding(inset),
-        // The window buttons of macOS do not move to the middle of the bar.
-        Controls::Native => row![content].padding(inset.right(gap::S).bottom(size::ISLAND_GAP)),
+        Controls::Native => row![content].padding(inset.right(gap::S)),
     };
     let id = frame.id;
     let area = mouse_area(
@@ -354,6 +389,7 @@ mod tests {
         Frame {
             id: window::Id::unique(),
             controls,
+            scale: 1.0,
             maximized,
         }
     }
@@ -422,6 +458,39 @@ mod tests {
         assert!(ui.find(selector::id("window-close")).is_err());
         let content = ui.find(selector::id("content")).unwrap().bounds();
         assert!(content.x >= 76.0, "{content:?}");
+    }
+
+    #[test]
+    fn the_space_for_the_traffic_lights_does_not_change_with_the_scale() {
+        for scale in [0.75, 1.0, 2.0] {
+            let bar = Frame {
+                scale,
+                ..frame(Controls::Native, false)
+            };
+            let mut ui = simulator(bar_with_content(bar));
+
+            let content = ui.find(selector::id("content")).unwrap().bounds();
+
+            assert!(
+                (content.x * scale - 76.0).abs() < 0.5,
+                "{scale}: {content:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_content_is_at_the_center_of_the_bar_on_each_system() {
+        for controls in [Controls::Custom, Controls::Native] {
+            let mut ui = simulator(bar_with_content(frame(controls, false)));
+
+            let content = ui.find(selector::id("content")).unwrap().bounds();
+
+            let middle = size::TOP_BAR / 2.0;
+            assert!(
+                (content.center_y() - middle).abs() < 0.5,
+                "{controls:?}: {content:?}"
+            );
+        }
     }
 
     #[test]

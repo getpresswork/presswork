@@ -15,15 +15,16 @@ use objc2_app_kit::{
     NSAppKitVersionNumber, NSAppKitVersionNumber10_12, NSAppearance, NSAppearanceCustomization,
     NSAppearanceNameAqua, NSApplication, NSApplicationPresentationOptions, NSBackingStoreType,
     NSColor, NSDraggingDestination, NSFilenamesPboardType, NSPasteboard,
-    NSRequestUserAttentionType, NSScreen, NSView, NSWindowButton, NSWindowDelegate,
-    NSWindowFullScreenButton, NSWindowLevel, NSWindowOcclusionState, NSWindowOrderingMode,
-    NSWindowSharingType, NSWindowStyleMask, NSWindowTabbingMode, NSWindowTitleVisibility,
+    NSRequestUserAttentionType, NSScreen, NSView, NSViewFrameDidChangeNotification, NSWindow,
+    NSWindowButton, NSWindowDelegate, NSWindowFullScreenButton, NSWindowLevel,
+    NSWindowOcclusionState, NSWindowOrderingMode, NSWindowSharingType, NSWindowStyleMask,
+    NSWindowTabbingMode, NSWindowTitleVisibility,
 };
 use objc2_foundation::{
     ns_string, CGFloat, MainThreadMarker, NSArray, NSCopying, NSDictionary, NSKeyValueChangeKey,
-    NSKeyValueChangeNewKey, NSKeyValueChangeOldKey, NSKeyValueObservingOptions, NSObject,
-    NSObjectNSDelayedPerforming, NSObjectNSKeyValueObserverRegistration, NSObjectProtocol, NSPoint,
-    NSRect, NSSize, NSString,
+    NSKeyValueChangeNewKey, NSKeyValueChangeOldKey, NSKeyValueObservingOptions,
+    NSNotificationCenter, NSObject, NSObjectNSDelayedPerforming,
+    NSObjectNSKeyValueObserverRegistration, NSObjectProtocol, NSPoint, NSRect, NSSize, NSString,
 };
 use tracing::{trace, warn};
 
@@ -123,6 +124,8 @@ pub(crate) struct State {
     standard_frame: Cell<Option<NSRect>>,
     /// The place of the window before full screen. Empty for a maximized window.
     frame_before_fullscreen: Cell<Option<NSRect>>,
+    /// The height of the title bar that `set_titlebar_height` set.
+    titlebar_height: Cell<Option<CGFloat>>,
     is_simple_fullscreen: Cell<bool>,
     saved_style: Cell<Option<NSWindowStyleMask>>,
     is_borderless_game: Cell<bool>,
@@ -310,6 +313,7 @@ declare_class!(
             trace_scope!("windowDidExitFullScreen:");
 
             self.restore_state_from_fullscreen();
+            self.center_window_buttons();
             self.ivars().in_fullscreen_transition.set(false);
             if let Some(target_fullscreen) = self.ivars().target_fullscreen.take() {
                 self.set_fullscreen(target_fullscreen);
@@ -436,6 +440,15 @@ declare_class!(
         }
     }
 
+    // Notifications
+    unsafe impl WindowDelegate {
+        #[method(titlebarFrameDidChange:)]
+        fn titlebar_frame_did_change(&self, _: Option<&AnyObject>) {
+            trace_scope!("titlebarFrameDidChange:");
+            self.center_window_buttons();
+        }
+    }
+
     // Key-Value Observing
     unsafe impl WindowDelegate {
         #[method(observeValueForKeyPath:ofObject:change:context:)]
@@ -494,8 +507,7 @@ fn touches(frame: NSRect, screen: NSRect) -> bool {
 
 /// The place of a new window that has the size of the window in front.
 ///
-/// A direction without space for the step starts again at the left or at the top. AppKit has a
-/// similar function, but it returns the same place if the window is as high as the screen.
+/// A direction without space for the step starts again at the left or at the top.
 fn beside(front: NSRect, screen: NSRect) -> NSPoint {
     const STEP: CGFloat = 24.0;
     let right = front.origin.x + STEP;
@@ -698,7 +710,111 @@ fn new_window(
     })
 }
 
+/// The function `set_titlebar_height` of `platform::macos`.
+#[cfg(feature = "rwh_06")]
+pub(crate) fn set_titlebar_height(window: rwh_06::WindowHandle<'_>, height: f64) -> bool {
+    let rwh_06::RawWindowHandle::AppKit(handle) = window.as_raw() else {
+        return false;
+    };
+    if MainThreadMarker::new().is_none() {
+        return false;
+    }
+    // SAFETY: The view exists as long as the handle, and this is the main thread.
+    let view: &NSView = unsafe { handle.ns_view.cast().as_ref() };
+    let delegate = view.window().and_then(|window| unsafe { window.delegate() });
+    let Some(delegate) = delegate.filter(|it| it.is_kind_of::<WindowDelegate>()) else {
+        return false;
+    };
+    // SAFETY: The filter above accepts only this class.
+    let delegate: Retained<WindowDelegate> = unsafe { Retained::cast(delegate) };
+    delegate.set_titlebar_height(height)
+}
+
+/// The buttons that close, minimize, and zoom the window.
+fn window_buttons(window: &NSWindow) -> impl Iterator<Item = Retained<NSView>> + '_ {
+    [
+        NSWindowButton::NSWindowCloseButton,
+        NSWindowButton::NSWindowMiniaturizeButton,
+        NSWindowButton::NSWindowZoomButton,
+    ]
+    .into_iter()
+    .filter_map(|button| window.standardWindowButton(button))
+    .map(|button| Retained::into_super(Retained::into_super(button)))
+}
+
+/// The view of AppKit that contains the title bar. The window buttons are two levels below it.
+fn titlebar(window: &NSWindow) -> Option<Retained<NSView>> {
+    let button = window_buttons(window).next()?;
+    unsafe { button.superview()?.superview() }
+}
+
+/// The place of a title bar with a new height at the top of a window.
+fn titlebar_place(titlebar: NSRect, window: NSSize, height: CGFloat) -> NSRect {
+    NSRect::new(
+        NSPoint::new(titlebar.origin.x, window.height - height),
+        NSSize::new(titlebar.size.width, height),
+    )
+}
+
+/// The place of a window button at the vertical center of a title bar.
+fn button_place(button: NSRect, height: CGFloat) -> NSPoint {
+    NSPoint::new(button.origin.x, (height - button.size.height) / 2.0)
+}
+
 impl WindowDelegate {
+    fn set_titlebar_height(&self, height: CGFloat) -> bool {
+        let before = self.ivars().titlebar_height.replace(Some(height));
+        if before.is_none() {
+            self.watch_window_buttons();
+        }
+        self.center_window_buttons()
+    }
+
+    /// AppKit puts the title bar back at some times, for example if the appearance changes.
+    fn watch_window_buttons(&self) {
+        let window = self.window();
+        let center = unsafe { NSNotificationCenter::defaultCenter() };
+        for view in window_buttons(window).chain(titlebar(window)) {
+            view.setPostsFrameChangedNotifications(true);
+            unsafe {
+                center.addObserver_selector_name_object(
+                    self,
+                    sel!(titlebarFrameDidChange:),
+                    Some(NSViewFrameDidChangeNotification),
+                    Some(&view),
+                )
+            };
+        }
+    }
+
+    fn center_window_buttons(&self) -> bool {
+        let Some(height) = self.ivars().titlebar_height.get() else {
+            return false;
+        };
+        let window: &NSWindow = self.window();
+        let Some(titlebar) = titlebar(window) else {
+            return false;
+        };
+        // In full screen, the title bar is in a window of the system.
+        let is_here = titlebar.window().is_some_and(|it| ptr::eq(&*it, window));
+        let Some(all) = unsafe { titlebar.superview() }.filter(|_| is_here) else {
+            return true;
+        };
+
+        // A change of a frame calls this function again, so a correct frame stays as it is.
+        let place = titlebar_place(titlebar.frame(), all.frame().size, height);
+        if titlebar.frame() != place {
+            unsafe { titlebar.setFrame(place) };
+        }
+        for button in window_buttons(window) {
+            let place = button_place(button.frame(), height);
+            if button.frame().origin != place {
+                unsafe { button.setFrameOrigin(place) };
+            }
+        }
+        true
+    }
+
     pub(super) fn new(
         app_delegate: &ApplicationDelegate,
         attrs: WindowAttributes,
@@ -759,6 +875,7 @@ impl WindowDelegate {
             in_fullscreen_transition: Cell::new(false),
             standard_frame: Cell::new(None),
             frame_before_fullscreen: Cell::new(None),
+            titlebar_height: Cell::new(None),
             is_simple_fullscreen: Cell::new(false),
             saved_style: Cell::new(None),
             is_borderless_game: Cell::new(attrs.platform_specific.borderless_game),
@@ -1984,6 +2101,24 @@ mod tests {
     #[test]
     fn at_the_edge_the_places_start_again() {
         assert_eq!(place(640.0, 70.0, 800.0, 600.0), (0.0, 270.0));
+    }
+
+    #[test]
+    fn a_higher_titlebar_stays_at_the_top_of_the_window() {
+        let before = NSRect::new(NSPoint::new(0.0, 772.0), NSSize::new(1280.0, 28.0));
+
+        let place = titlebar_place(before, NSSize::new(1280.0, 800.0), 38.0);
+
+        assert_eq!(place, NSRect::new(NSPoint::new(0.0, 762.0), NSSize::new(1280.0, 38.0)));
+        assert_eq!(titlebar_place(place, NSSize::new(1280.0, 800.0), 38.0), place);
+    }
+
+    #[test]
+    fn a_window_button_goes_to_the_center_of_the_titlebar() {
+        let button = NSRect::new(NSPoint::new(28.0, 8.0), NSSize::new(12.0, 12.0));
+
+        assert_eq!(button_place(button, 38.0), NSPoint::new(28.0, 13.0));
+        assert_eq!(button_place(button, 28.0), NSPoint::new(28.0, 8.0));
     }
 
     #[test]

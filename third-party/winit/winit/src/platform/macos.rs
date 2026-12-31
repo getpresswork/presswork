@@ -444,6 +444,35 @@ pub fn close_system_panel() -> bool {
     crate::platform_impl::menu::close_panel()
 }
 
+/// Sets the height of the title bar, and puts the window buttons at its vertical center.
+///
+/// Use this function for a window with a transparent title bar and a full-size content view, if
+/// the content draws a title bar that is higher than the one of the system. The height is in
+/// logical pixels. The buttons stay there after a change of the size, of the appearance, or of
+/// full screen. Call the function again to change the height.
+///
+/// Call it on the main thread. The result is `false` if the window has no window buttons, or if
+/// winit did not make the window.
+///
+/// # Example
+///
+/// ```no_run
+/// use winit::raw_window_handle::HasWindowHandle;
+/// # #[cfg(target_os = "macos")]
+/// use winit::platform::macos::set_titlebar_height;
+///
+/// # #[cfg(target_os = "macos")]
+/// fn center_window_buttons(window: &winit::window::Window) {
+///     if let Ok(handle) = window.window_handle() {
+///         set_titlebar_height(handle, 38.0);
+///     }
+/// }
+/// ```
+#[cfg(feature = "rwh_06")]
+pub fn set_titlebar_height(window: rwh_06::WindowHandle<'_>, height: f64) -> bool {
+    crate::platform_impl::set_titlebar_height(window, height)
+}
+
 pub trait EventLoopBuilderExtMacOS {
     /// Sets the activation policy for the application. If used, this will override
     /// any relevant settings provided in the package manifest.

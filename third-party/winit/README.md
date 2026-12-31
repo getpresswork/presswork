@@ -20,6 +20,7 @@ All patches change only the behavior on macOS.
 | Report each change of the system theme on macOS | Presswork changes to dark or light together with the system, and not only at its next start. |
 | Close a window of the system with a menu command on macOS | Cmd+W closes the window **About Presswork** when it is in front, and not the window behind it. |
 | Go back to the place before full screen on macOS | After focus mode, the window has the size and the place from before, also when Presswork opened it at its kept place. |
+| Put the window buttons at the center of a higher title bar on macOS | The close, minimize, and zoom buttons are in line with the tabs of the top bar, at each interface scale. |
 
 ## Change a patch
 

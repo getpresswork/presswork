@@ -129,7 +129,11 @@ impl App {
 
     pub(crate) fn scaled(&self) -> Task<Message> {
         set_scale(self.scale());
-        Task::done(Message::Measure)
+        let bars = self
+            .windows()
+            .into_iter()
+            .map(|id| chrome::center_buttons(id, self.scale()));
+        Task::batch(bars.chain([Task::done(Message::Measure)]))
     }
 
     pub(super) fn measure(&self) -> Task<Message> {
