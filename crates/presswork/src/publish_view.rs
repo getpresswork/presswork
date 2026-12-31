@@ -616,16 +616,14 @@ impl PublishView {
 
 /// The mark at the start shows that a click goes to the source.
 pub(crate) fn problem_line<'a, M: 'a>(words: Text<'a>, has_source: bool) -> Element<'a, M> {
-    let mark = has_source.then(|| {
-        icon(Icon::SquarePen)
-            .size(size::ICON_SMALL)
-            .style(style::tone(Tone::Accent))
-    });
-    row![]
-        .push(mark)
-        .push(words)
-        .spacing(gap::XS)
-        .align_y(Vertical::Center)
+    let mark = has_source.then(|| problem_mark(Icon::SquarePen, Tone::Accent));
+    row![].push(mark).push(words).spacing(gap::S).into()
+}
+
+/// The mark is in the middle of the first line, also if the words need more lines.
+pub(crate) fn problem_mark<'a, M: 'a>(symbol: Icon, tone: Tone) -> Element<'a, M> {
+    container(icon(symbol).size(size::ICON_SMALL).style(style::tone(tone)))
+        .center_y(line_height::BODY_PIXELS)
         .into()
 }
 
@@ -851,6 +849,27 @@ mod tests {
             ui.into_messages().collect::<Vec<_>>().as_slice(),
             [Message::Export(1)]
         ));
+    }
+
+    #[test]
+    fn the_mark_of_a_problem_is_at_its_first_line() {
+        let words = text("The image is too small. ".repeat(4)).size(font_size::SMALL);
+        let line: Element<'_, Message> = problem_line(words, true);
+        let mut ui = simulator(container(line).width(200.0));
+
+        let mark = ui
+            .find(Icon::SquarePen.unicode().to_string())
+            .unwrap()
+            .bounds();
+        let words = ui
+            .find("The image is too small. ".repeat(4))
+            .unwrap()
+            .bounds();
+
+        assert!(words.height > 2.0 * line_height::BODY_PIXELS, "{words:?}");
+        let middle = words.y + line_height::BODY_PIXELS / 2.0;
+        assert!((mark.center_y() - middle).abs() < 0.01, "{mark:?}");
+        assert!((words.x - mark.x - mark.width - gap::S).abs() < 0.01);
     }
 
     #[test]

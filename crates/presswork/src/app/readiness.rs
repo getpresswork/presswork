@@ -298,7 +298,7 @@ impl App {
                 .style(style::muted)
         });
         container(row(pages).push(others).align_y(Vertical::Center).wrap())
-            .padding(iced::padding::left(size::ICON_SMALL + gap::S))
+            .padding(iced::padding::left(size::ICON_SMALL + gap::M))
             .into()
     }
 
@@ -359,15 +359,14 @@ fn found_button<'a>(
 ) -> Element<'a, Message> {
     button(
         row![
-            icon(symbol).size(size::ICON_SMALL).style(style::tone(tone)),
+            publish_view::problem_mark(symbol, tone),
             text(words)
                 .size(font_size::SMALL)
                 .style(style::tone(Tone::Warning))
                 .width(Fill),
             text(place).size(font_size::SMALL).style(style::muted),
         ]
-        .spacing(gap::XS)
-        .align_y(Vertical::Center),
+        .spacing(gap::S),
     )
     .width(Fill)
     .padding([gap::XXS, gap::S])
