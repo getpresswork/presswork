@@ -30,7 +30,7 @@ index 4e01420..1bf5665 100644
      ThemeChanged(Theme),
  
 diff --git a/src/platform_impl/macos/window_delegate.rs b/src/platform_impl/macos/window_delegate.rs
-index 92bc8cf..b2663e5 100644
+index 70477e4..79c862c 100644
 --- a/src/platform_impl/macos/window_delegate.rs
 +++ b/src/platform_impl/macos/window_delegate.rs
 @@ -458,23 +458,9 @@ declare_class!(
@@ -71,7 +71,7 @@ index 92bc8cf..b2663e5 100644
          }
      }
  }
-@@ -752,18 +739,21 @@ impl WindowDelegate {
+@@ -770,18 +757,21 @@ impl WindowDelegate {
          }
          window.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
  
@@ -105,7 +105,7 @@ index 92bc8cf..b2663e5 100644
  
          if attrs.blur {
              delegate.set_blur(attrs.blur);
-@@ -1901,6 +1891,13 @@ pub fn appearance_to_theme(appearance: &NSAppearance) -> Theme {
+@@ -1919,6 +1909,13 @@ pub fn appearance_to_theme(appearance: &NSAppearance) -> Theme {
      }
  }
  
@@ -119,14 +119,10 @@ index 92bc8cf..b2663e5 100644
  fn theme_to_appearance(theme: Option<Theme>) -> Option<Retained<NSAppearance>> {
      let appearance = match theme? {
          Theme::Light => unsafe { NSAppearance::appearanceNamed(NSAppearanceNameAqua) },
-@@ -1914,3 +1911,18 @@ fn theme_to_appearance(theme: Option<Theme>) -> Option<Retained<NSAppearance>> {
-         None
+@@ -1959,4 +1956,14 @@ mod tests {
+     fn at_the_edge_the_places_start_again() {
+         assert_eq!(place(640.0, 70.0, 800.0, 600.0), (0.0, 270.0));
      }
- }
-+
-+#[cfg(test)]
-+mod tests {
-+    use super::*;
 +
 +    #[test]
 +    fn a_change_of_the_system_theme_is_a_change_for_the_window() {
@@ -137,4 +133,4 @@ index 92bc8cf..b2663e5 100644
 +        assert_eq!(changed_theme(&dark, &light), Some(Theme::Light));
 +        assert_eq!(changed_theme(&dark, &dark), None);
 +    }
-+}
+ }

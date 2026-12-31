@@ -478,6 +478,22 @@ impl Drop for WindowDelegate {
     }
 }
 
+/// The place of a new window that has the size of the window in front.
+///
+/// A direction without space for the step starts again at the left or at the top. AppKit has a
+/// similar function, but it returns the same place if the window is as high as the screen.
+fn beside(front: NSRect, screen: NSRect) -> NSPoint {
+    const STEP: CGFloat = 24.0;
+    let right = front.origin.x + STEP;
+    let below = front.origin.y - STEP;
+    let end = screen.origin.x + screen.size.width - front.size.width;
+    let top = screen.origin.y + screen.size.height - front.size.height;
+    NSPoint::new(
+        if right <= end { right } else { screen.origin.x },
+        if below >= screen.origin.y { below } else { top },
+    )
+}
+
 fn new_window(
     app_delegate: &ApplicationDelegate,
     attrs: &WindowAttributes,
@@ -619,8 +635,10 @@ fn new_window(
             // In the center, a window of the same size would hide the window that is in front.
             let front = unsafe { NSApplication::sharedApplication(mtm).mainWindow() };
             if let Some(front) = front.filter(|front| front.frame().size == window.frame().size) {
-                let place = unsafe { front.cascadeTopLeftFromPoint(NSPoint::ZERO) };
-                unsafe { window.cascadeTopLeftFromPoint(place) };
+                if let Some(screen) = front.screen() {
+                    let place = beside(front.frame(), screen.visibleFrame());
+                    unsafe { window.setFrameOrigin(place) };
+                }
             }
         }
 
@@ -1916,6 +1934,29 @@ fn theme_to_appearance(theme: Option<Theme>) -> Option<Retained<NSAppearance>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const SCREEN: NSRect = NSRect::new(NSPoint::new(0.0, 70.0), NSSize::new(1440.0, 800.0));
+
+    fn place(x: CGFloat, y: CGFloat, width: CGFloat, height: CGFloat) -> (CGFloat, CGFloat) {
+        let front = NSRect::new(NSPoint::new(x, y), NSSize::new(width, height));
+        let place = beside(front, SCREEN);
+        (place.x, place.y)
+    }
+
+    #[test]
+    fn a_new_window_is_to_the_right_and_below() {
+        assert_eq!(place(100.0, 200.0, 800.0, 600.0), (124.0, 176.0));
+    }
+
+    #[test]
+    fn a_window_as_high_as_the_screen_moves_only_to_the_right() {
+        assert_eq!(place(80.0, 70.0, 1280.0, 800.0), (104.0, 70.0));
+    }
+
+    #[test]
+    fn at_the_edge_the_places_start_again() {
+        assert_eq!(place(640.0, 70.0, 800.0, 600.0), (0.0, 270.0));
+    }
 
     #[test]
     fn a_change_of_the_system_theme_is_a_change_for_the_window() {

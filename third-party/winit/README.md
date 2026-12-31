@@ -16,7 +16,7 @@ All patches change only the behavior on macOS.
 | Give the application the files and the links that macOS opens | A person can open a file or a project of Presswork from the Finder, and a `presswork://` link from a browser. |
 | Send the keys of the Edit menu to the window | The Edit menu in the menu bar operates in the text of Presswork and in the dialogs of the system. |
 | Give the window the keys of a menu command | The menu bar shows Cmd+F, and the PDF reader can still use these keys for its own search. |
-| Put a new window beside the window in front on macOS | A new window does not cover the window before it. |
+| Put a new window beside the window in front on macOS | A new window does not cover the window before it, also on the screen of a small laptop. |
 | Report each change of the system theme on macOS | Presswork changes to dark or light together with the system, and not only at its next start. |
 | Close a window of the system with a menu command on macOS | Cmd+W closes the window **About Presswork** when it is in front, and not the window behind it. |
 
