@@ -121,4 +121,4 @@ pub use typst::foundations::Datetime;
 pub use typst_layout::PagedDocument;
 pub use version::version;
 pub use word_count::{Chapter, Words, count_words};
-pub use world::{PageLayout, World, package_folders, refinements};
+pub use world::{PageLayout, TriedPackage, World, package_folders, refinements};

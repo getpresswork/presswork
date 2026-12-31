@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use typst::diag::{EcoString, FileError, FileResult, PackageError};
 use typst::foundations::{Bytes, Datetime, Dict, Duration, IntoValue as _};
-use typst::syntax::package::PackageSpec;
+use typst::syntax::package::{PackageSpec, PackageVersion};
 use typst::syntax::{FileId, RootedPath, Source, VirtualPath, VirtualRoot};
 use typst::text::{Font, FontBook};
 use typst::utils::LazyHash;
@@ -17,8 +17,8 @@ use presswork_project::Manifest;
 use crate::files::Files;
 use crate::fonts::Fonts;
 use crate::package::{
-    DownloadError, Downloader, LOCAL_NAMESPACE, PACKAGE_MANIFEST, PackageName, own_packages,
-    package_cache, package_in,
+    DownloadError, Downloader, LOCAL_NAMESPACE, PACKAGE_MANIFEST, PackageName, UNIVERSE,
+    own_packages, package_cache, package_in, parse_manifest,
 };
 
 /// The two editions of the built-in Typst. They have the same version and the
@@ -82,6 +82,13 @@ impl Overlay {
     }
 }
 
+/// A package that a person tries in a book before its next version is there.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TriedPackage {
+    pub name: String,
+    pub folder: PathBuf,
+}
+
 #[derive(Debug, Clone)]
 pub struct World {
     library: LazyHash<Library>,
@@ -96,8 +103,9 @@ pub struct World {
     packages: Vec<PathBuf>,
     /// The own packages with their descriptions, for the suggestions after an `@`.
     suggested: Vec<(PackageSpec, Option<EcoString>)>,
-    /// The name, the version, and the folder of the package that the project is.
-    own_package: Option<(String, String, PathBuf)>,
+    /// The name and the version of the package that the project is.
+    own_package: Option<(EcoString, PackageVersion)>,
+    tried_package: Option<TriedPackage>,
     downloader: Option<Arc<dyn Downloader>>,
     earlier: Option<PagedDocument>,
 }
@@ -127,6 +135,7 @@ impl World {
             packages: package_folders(),
             suggested: Vec::new(),
             own_package: None,
+            tried_package: None,
             downloader: None,
             earlier: None,
         }
@@ -212,24 +221,63 @@ impl World {
         self.packages = packages;
     }
 
-    /// If the folder is a package, each import of its name and version reads the
-    /// files in the folder. Without this, a test of the package can use an older
-    /// copy.
-    #[must_use]
-    pub fn with_own_package(mut self, folder: &Path) -> Self {
-        self.own_package = package_in(folder).map(|package| {
-            (
-                package.name.to_string(),
-                package.version.to_string(),
-                folder.to_path_buf(),
-            )
-        });
-        self
+    /// Each import of this package reads the files in the folder, whatever its version is.
+    pub fn set_tried_package(&mut self, package: Option<TriedPackage>) {
+        self.tried_package = package;
+    }
+
+    /// If the project is a package, each import of its name and version reads the files of the
+    /// project, also the texts that are not saved. Without this, the import finds an older copy.
+    fn follow_own_package(&mut self) {
+        let Some(root) = &self.root else {
+            return;
+        };
+        let open = file_id(Path::new(PACKAGE_MANIFEST)).and_then(|id| self.overlays.get(&id));
+        let manifest = match open {
+            Some(overlay) => Some(overlay.source.text().to_owned()),
+            None => std::fs::read_to_string(root.join(PACKAGE_MANIFEST)).ok(),
+        };
+        let own = manifest
+            .and_then(|text| parse_manifest(&text).ok())
+            .map(|package| (package.name, package.version));
+        if own == self.own_package {
+            return;
+        }
+        self.own_package = own;
+        self.overlays
+            .retain(|id, _| matches!(id.get().root(), VirtualRoot::Project));
+        let texts: Vec<(FileId, String)> = self
+            .overlays
+            .iter()
+            .map(|(&id, overlay)| (id, overlay.source.text().to_owned()))
+            .collect();
+        for (id, text) in texts {
+            for id in self.package_ids(id) {
+                self.set_source(Source::new(id, text.clone()));
+            }
+        }
+    }
+
+    /// The IDs that a file of the project has for an import of its package.
+    fn package_ids(&self, id: FileId) -> impl Iterator<Item = FileId> + use<> {
+        let own = self.own_package.clone();
+        let namespaces = [LOCAL_NAMESPACE, UNIVERSE];
+        own.into_iter().flat_map(move |(name, version)| {
+            namespaces.into_iter().map(move |namespace| {
+                let spec = PackageSpec {
+                    namespace: namespace.into(),
+                    name: name.clone(),
+                    version,
+                };
+                let path = id.get().vpath().clone();
+                FileId::new(RootedPath::new(VirtualRoot::Package(spec), path))
+            })
+        })
     }
 
     /// The name and version for an import of the package in the folder of the project.
     pub(crate) fn own_package(&self) -> Option<String> {
-        let (name, version, _) = self.own_package.as_ref()?;
+        let (name, version) = self.own_package.as_ref()?;
         Some(format!("@preview/{name}:{version}"))
     }
 
@@ -244,9 +292,9 @@ impl World {
     }
 
     fn is_own_package(&self, spec: &PackageSpec) -> bool {
-        self.own_package.as_ref().is_some_and(|(name, version, _)| {
-            *name == spec.name && *version == spec.version.to_string()
-        })
+        self.own_package
+            .as_ref()
+            .is_some_and(|(name, version)| *name == spec.name && *version == spec.version)
     }
 
     #[must_use]
@@ -261,11 +309,13 @@ impl World {
 
     #[must_use]
     pub fn open(fonts: Arc<Fonts>, today: Option<Datetime>, root: PathBuf, main: &Path) -> Self {
-        Self {
+        let mut world = Self {
             root: Some(root),
             main: file_id(main).unwrap_or_else(main_id),
             ..Self::new(fonts, today)
-        }
+        };
+        world.follow_own_package();
+        world
     }
 
     pub fn set_main_text(&mut self, text: &str) {
@@ -299,6 +349,7 @@ impl World {
     }
 
     pub(crate) fn read_files_again(&mut self) {
+        self.follow_own_package();
         self.files = self.files.read_again();
         for overlay in self.overlays.values_mut() {
             overlay.is_used = Arc::default();
@@ -316,7 +367,10 @@ impl World {
     pub(crate) fn has_read(&self, id: FileId, text: &str) -> bool {
         match self.overlays.get(&id) {
             Some(overlay) => overlay.source.text() == text,
-            None => self.files.has_read(id, text),
+            None => {
+                self.files.has_read(id, text)
+                    || self.package_ids(id).any(|id| self.files.has_read(id, text))
+            }
         }
     }
 
@@ -329,6 +383,9 @@ impl World {
     pub fn remove_text(&mut self, path: &Path) {
         if let Some(id) = file_id(path) {
             self.overlays.remove(&id);
+            for id in self.package_ids(id) {
+                self.overlays.remove(&id);
+            }
         }
     }
 
@@ -343,14 +400,32 @@ impl World {
             .realize(&root)
             .map_err(|_| FileError::AccessDenied)?;
         self.files.will_read(&path);
-        std::fs::read(&path).map_err(|error| FileError::from_io(error, &path))
+        let content = std::fs::read(&path).map_err(|error| FileError::from_io(error, &path))?;
+        Ok(match rooted.root() {
+            VirtualRoot::Package(spec)
+                if self.is_tried(spec) && path == root.join(PACKAGE_MANIFEST) =>
+            {
+                manifest_with(content, &spec.version.to_string())
+            }
+            _ => content,
+        })
+    }
+
+    fn is_tried(&self, spec: &PackageSpec) -> bool {
+        let mut tried = self.tried_package.iter();
+        spec.namespace == LOCAL_NAMESPACE && tried.any(|tried| spec.name == tried.name.as_str())
     }
 
     fn package_root(&self, spec: &PackageSpec) -> FileResult<PathBuf> {
-        if let Some((.., folder)) = &self.own_package
+        if let Some(root) = &self.root
             && self.is_own_package(spec)
         {
-            return Ok(folder.clone());
+            return Ok(root.clone());
+        }
+        if let Some(tried) = &self.tried_package
+            && self.is_tried(spec)
+        {
+            return Ok(tried.folder.clone());
         }
         let relative = Path::new(spec.namespace.as_str())
             .join(spec.name.as_str())
@@ -417,6 +492,13 @@ impl World {
     }
 
     fn set_overlay(&mut self, id: FileId, text: &str) {
+        for id in self.package_ids(id) {
+            self.set_one_overlay(id, text);
+        }
+        self.set_one_overlay(id, text);
+    }
+
+    fn set_one_overlay(&mut self, id: FileId, text: &str) {
         let Some(Overlay { source, .. }) = self.overlays.get_mut(&id) else {
             self.set_source(Source::new(id, text.to_owned()));
             return;
@@ -498,6 +580,19 @@ impl typst_ide::IdeWorld for World {
     fn upcast(&self) -> &dyn typst::World {
         self
     }
+}
+
+/// Typst refuses a package if its manifest has a different version than the import. A draft
+/// has the number of the next version, while the book still imports the number from before.
+fn manifest_with(content: Vec<u8>, version: &str) -> Vec<u8> {
+    let table = std::str::from_utf8(&content).ok();
+    let Some(mut table) = table.and_then(|text| text.parse::<toml::Table>().ok()) else {
+        return content;
+    };
+    if let Some(toml::Value::Table(package)) = table.get_mut("package") {
+        package.insert("version".to_owned(), version.into());
+    }
+    table.to_string().into_bytes()
 }
 
 #[cfg(test)]
@@ -741,6 +836,73 @@ mod tests {
         fs::write(&manifest, format!("{text}description = \"Paper\"\n")).unwrap();
 
         assert!(world.has_old_files());
+    }
+
+    /// A package whose sheet has this kind of paper.
+    fn package_with(version: &str, sheet: &str) -> TempDir {
+        let package = own_package(version);
+        fs::write(package.path().join("lib.typ"), sheet_of(sheet)).unwrap();
+        package
+    }
+
+    fn sheet_of(kind: &str) -> String {
+        format!("#let sheet = \"{kind}\"")
+    }
+
+    /// The kind of paper that an import of this version gives.
+    fn sheet(world: &mut World, version: &str) -> String {
+        world.set_main_text(&format!(
+            "#import \"@local/paper:{version}\": sheet\n#panic(sheet)"
+        ));
+        world.read_files_again();
+        let errors = errors(world);
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        let sheet = errors[0].strip_prefix("panicked with: ");
+        sheet.unwrap_or(&errors[0]).trim_matches('"').to_owned()
+    }
+
+    #[test]
+    fn a_package_project_imports_its_own_files_and_the_texts_that_are_not_saved() {
+        let (package, older) = (package_with("1.2.0", "Laid"), package_with("1.2.0", "Wove"));
+        let mut world = project(package.path()).with_packages(vec![older.path().to_path_buf()]);
+        assert_eq!(sheet(&mut world, "1.2.0"), "Laid");
+
+        world.set_text(Path::new("lib.typ"), &sheet_of("Rag"));
+        assert_eq!(sheet(&mut world, "1.2.0"), "Rag");
+        world.set_text(Path::new("lib.typ"), &sheet_of("Linen"));
+        assert_eq!(sheet(&mut world, "1.2.0"), "Linen");
+
+        world.remove_text(Path::new("lib.typ"));
+        assert_eq!(sheet(&mut world, "1.2.0"), "Laid");
+    }
+
+    #[test]
+    fn a_new_version_in_an_open_manifest_counts_at_once() {
+        let package = package_with("1.2.0", "Laid");
+        let mut world = project(package.path());
+        world.set_text(Path::new("lib.typ"), &sheet_of("Rag"));
+        let manifest = fs::read_to_string(package.path().join("typst.toml")).unwrap();
+
+        let manifest = manifest.replace("1.2.0", "2.0.0");
+        world.set_text(Path::new("typst.toml"), &manifest);
+
+        assert_eq!(sheet(&mut world, "2.0.0"), "Rag");
+    }
+
+    #[test]
+    fn a_book_can_try_a_package_whatever_version_it_imports() {
+        let (package, older) = (package_with("1.3.0", "Rag"), package_with("1.2.0", "Laid"));
+        let book = folder(&[]);
+        let mut world = project(book.path()).with_packages(vec![older.path().to_path_buf()]);
+
+        world.set_tried_package(Some(TriedPackage {
+            name: "paper".to_owned(),
+            folder: package.path().to_path_buf(),
+        }));
+        assert_eq!(sheet(&mut world, "1.2.0"), "Rag");
+
+        world.set_tried_package(None);
+        assert_eq!(sheet(&mut world, "1.2.0"), "Laid");
     }
 
     #[test]

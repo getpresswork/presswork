@@ -201,7 +201,6 @@ impl Service {
                         PageLayout::Official
                     })
                     .with_refinements(manifest.map_or_else(Refinements::default, refinements))
-                    .with_own_package(root)
                     .with_packages(self.packages.clone()),
             )
         })

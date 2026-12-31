@@ -88,6 +88,17 @@ impl Analysis {
         used.contains(&file) || used.iter().any(|id| id.get().vpath() == file.get().vpath())
     }
 
+    /// The packages that the compilation read, also the ones that it did not find.
+    #[must_use]
+    pub fn packages(&self) -> BTreeSet<PackageName> {
+        let used = self.used.iter().flat_map(|used| used.iter());
+        used.filter_map(|id| match id.get().root() {
+            VirtualRoot::Package(spec) => Some(PackageName::from(spec)),
+            VirtualRoot::Project => None,
+        })
+        .collect()
+    }
+
     /// Whether the compilation read this text in the file.
     #[must_use]
     pub fn has_read(&self, file: &Path, text: &str) -> bool {

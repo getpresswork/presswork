@@ -193,7 +193,7 @@ mod tests {
             "[package]\nname = \"letterhead\"\nversion = \"1.2.0\"\nentrypoint = \"lib.typ\"\n";
         fs::write(root.join("typst.toml"), manifest).unwrap();
         fs::write(root.join("lib.typ"), text).unwrap();
-        Typesetter::new(typesetter(root).world.with_own_package(root))
+        Typesetter::new(typesetter(root).world)
     }
 
     fn settings() -> TypesetSettings {

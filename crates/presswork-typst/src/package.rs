@@ -6,7 +6,7 @@ use typst::syntax::package::{PackageInfo, PackageManifest, PackageSpec};
 pub(crate) const PACKAGE_MANIFEST: &str = "typst.toml";
 /// The namespace of the packages of the person.
 pub const LOCAL_NAMESPACE: &str = "local";
-const UNIVERSE: &str = "preview";
+pub(crate) const UNIVERSE: &str = "preview";
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct PackageName {
@@ -76,7 +76,11 @@ impl OwnPackage {
 fn read_manifest(folder: &Path) -> Result<PackageInfo, String> {
     let text =
         fs::read_to_string(folder.join(PACKAGE_MANIFEST)).map_err(|error| error.to_string())?;
-    toml::from_str::<PackageManifest>(&text)
+    parse_manifest(&text)
+}
+
+pub(crate) fn parse_manifest(text: &str) -> Result<PackageInfo, String> {
+    toml::from_str::<PackageManifest>(text)
         .map(|manifest| manifest.package)
         .map_err(|error| error.message().to_owned())
 }
