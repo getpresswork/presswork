@@ -15,8 +15,8 @@ use presswork_ui::{font, font_size};
 use presswork_api::live::{ChatMessage, ServerMessage as LiveMessage};
 use presswork_api::{
     Annotation, AnnotationReply, ClaudeAccess, Comment, Document, Edition, FileState, LabelStyle,
-    LibraryFile, PageArea, Project, QuotationCheck, QuotationState, SearchHit, Stage, Task,
-    TaskState, TeamPackage, Work,
+    LibraryFile, PackageDraft, PageArea, Project, QuotationCheck, QuotationState, SearchHit, Stage,
+    Task, TaskState, TeamPackage, Work,
 };
 use presswork_api::{ItemState, Removal, RemovedItems, RemovedPackage, RemovedProject};
 use presswork_client::Api;
@@ -51,6 +51,7 @@ use crate::cover_dialog::Message as CoverMessage;
 use crate::date_field::DateText;
 use crate::design_dialog::Message as DesignMessage;
 use crate::docs_view::Message as DocsMessage;
+use crate::draft_view::Message as DraftMessage;
 use crate::file_panel::Message as FileMessage;
 use crate::find_bar::Message as FindMessage;
 use crate::git_packages::GitMessage;
@@ -67,6 +68,7 @@ use crate::live_session::Event as LiveEvent;
 use crate::lock_dialog::Message as LockMessage;
 use crate::math_builder::Message as MathMessage;
 use crate::notifications::Message as NotificationsMessage;
+use crate::open_windows::Shown;
 use crate::packages_view::Message as PackagesMessage;
 use crate::pdf_notes::Message as NotesMessage;
 use crate::pdf_page::Gesture;
@@ -415,6 +417,7 @@ fn render_screens() {
     render_server_suggestions(&mut app);
     render_packages(&mut app);
     render_files(&mut app);
+    render_draft(&mut app);
     render_index();
     render_python_tests();
     render_home();
@@ -815,8 +818,7 @@ fn package(name: &str, version: &str, description: &str) -> PackageInfo {
     }
 }
 
-fn render_team_package(app: &mut App) {
-    let press = Uuid::from_u128(1);
+fn field_packages(press: Uuid) -> Vec<TeamPackage> {
     let package = |id: u128, name: &str, version: &str, description: &str| TeamPackage {
         id: Uuid::from_u128(id),
         organization_id: press,
@@ -833,12 +835,7 @@ fn render_team_package(app: &mut App) {
         published_at: "2026-11-30T09:00:00Z".parse().unwrap(),
         is_archived: false,
     };
-    app.show_teams(vec![Organization {
-        id: press,
-        name: "Field Press".to_owned(),
-        manages: true,
-    }]);
-    let packages = vec![
+    vec![
         package(
             1,
             "field-notes",
@@ -857,11 +854,20 @@ fn render_team_package(app: &mut App) {
             "1.4.0",
             "The title page and the page with the rights.",
         ),
-    ];
+    ]
+}
+
+fn render_team_package(app: &mut App) {
+    let press = Uuid::from_u128(1);
+    app.show_teams(vec![Organization {
+        id: press,
+        name: "Field Press".to_owned(),
+        manages: true,
+    }]);
     let readme = "# Field Notes\n\nPut this rule at the start of the book:\n\n\
                   ```typ\n#show: book.with(title: \"Moths of the Coast\")\n```\n";
     for message in [
-        PackagesMessage::TeamLoaded(press, Ok(packages)),
+        PackagesMessage::TeamLoaded(press, Ok(field_packages(press))),
         PackagesMessage::SelectVersion(Uuid::from_u128(1)),
         PackagesMessage::TeamReadme(Uuid::from_u128(1), Ok(Some(readme.to_owned()))),
     ] {
@@ -2675,6 +2681,133 @@ fn render_server(app: &mut App) {
     );
     app.compile_now();
     render(app, "server-live");
+}
+
+/// The draft of a package on the server, and then a book that shows it.
+fn render_draft(app: &mut App) {
+    let (press, draft) = (Uuid::from_u128(1), Uuid::from_u128(6));
+    let texts = [
+        (
+            "typst.toml",
+            "[package]\nname = \"field-notes\"\nversion = \"2.1.1\"\nentrypoint = \"lib.typ\"\n",
+        ),
+        (
+            "lib.typ",
+            "#let book(title: none, body) = {\n  set page(width: 6in, height: 9in)\n  align(center, text(24pt, title))\n  body\n}\n",
+        ),
+        (
+            "example.typ",
+            "#import \"@local/field-notes:2.1.1\": book\n\n#show: book.with(title: \"Moths of the Coast\")\n\n#lorem(120)\n",
+        ),
+        (
+            "presswork.toml",
+            "[project]\nname = \"field-notes\"\nmain = \"example.typ\"\n",
+        ),
+    ];
+    let shelf = |id: Uuid, name: &str, paths: &[&str], draft: Option<PackageDraft>| Shelf {
+        organization: "Field Press".to_owned(),
+        project: Project {
+            id,
+            organization_id: press,
+            name: name.to_owned(),
+            draft,
+        },
+        documents: (600..)
+            .zip(paths)
+            .map(|(document, path)| Document {
+                id: Uuid::from_u128(document),
+                project_id: id,
+                path: (*path).to_owned(),
+            })
+            .collect(),
+    };
+    let of_package = PackageDraft {
+        package: "field-notes".to_owned(),
+        base: "2.1.0".to_owned(),
+    };
+    let listed = Listed {
+        memberships: vec![presswork_api::Membership {
+            organization_id: press,
+            name: "Field Press".to_owned(),
+            role: presswork_api::Role::Administrator,
+        }],
+        shelves: vec![
+            shelf(
+                draft,
+                "field-notes",
+                &texts.map(|(path, _)| path),
+                Some(of_package),
+            ),
+            shelf(Uuid::from_u128(2), "Field Notes", &["main.typ"], None),
+            shelf(Uuid::from_u128(3), "Atlas of Presses", &["main.typ"], None),
+            shelf(Uuid::from_u128(4), "Ink and Paper", &["main.typ"], None),
+        ],
+        me: None,
+    };
+    send(app, Message::Server(ServerMessage::Loaded(Ok(listed))));
+    let packages = PackagesMessage::TeamLoaded(press, Ok(field_packages(press)));
+    send(app, Message::Packages(packages));
+    send(app, Message::Server(ServerMessage::OpenProject(draft)));
+    send(app, Message::Unsaved(unsaved::Answer::Discard));
+    let (sender, _receiver) = futures::channel::mpsc::unbounded();
+    send(app, Message::Live(LiveEvent::Ready(sender)));
+    send(app, Message::Live(LiveEvent::Connected(1)));
+    for (document, (_, text)) in (600..).zip(texts) {
+        let mut server = TextDocument::new();
+        let insert = Edit::insert(Position::new(0), text);
+        server
+            .apply(&ChangeSet::new(0, [insert]).unwrap(), None)
+            .unwrap();
+        let received = LiveMessage::Subscribed {
+            document: Uuid::from_u128(document),
+            version: server.version(),
+            data: server
+                .updates_since(&TextDocument::new().version())
+                .unwrap(),
+        };
+        send(app, Message::Live(LiveEvent::Received(received)));
+    }
+    app.compile_now();
+    send(app, Message::SelectWorkspace(Workspace::Publish));
+    render(app, "draft");
+    send(app, Message::Draft(DraftMessage::ChooseBook));
+    render(app, "draft-books");
+    send(app, Message::Escape);
+    render_tried_draft(app);
+}
+
+fn render_tried_draft(app: &mut App) {
+    let package = folder(&[
+        (
+            "typst.toml",
+            "[package]\nname = \"field-notes\"\nversion = \"2.1.1\"\nentrypoint = \"lib.typ\"\n",
+        ),
+        (
+            "lib.typ",
+            "#let book(title: none, body) = {\n  set page(width: 6in, height: 9in)\n  align(center, text(24pt, title))\n  body\n}\n",
+        ),
+    ]);
+    let book = folder(&[
+        (
+            "presswork.toml",
+            "[project]\nname = \"Moths of the Coast\"\n",
+        ),
+        (
+            "main.typ",
+            "#import \"@local/field-notes:2.1.0\": book\n\n#show: book.with(title: \"Moths of the Coast\")\n\n#lorem(260)\n",
+        ),
+    ]);
+    open_folder(app, book.path());
+    let tried = presswork_typst::TriedPackage {
+        name: "field-notes".to_owned(),
+        folder: package.path().to_path_buf(),
+    };
+    let _ = app.try_package(Shown::Folder(book.path().to_path_buf()), tried);
+    app.compile_now();
+    app.draw_document_now();
+    send(app, Message::SelectWorkspace(Workspace::Write));
+    render(app, "draft-in-book");
+    send(app, Message::DismissNotice);
 }
 
 fn sample_events() -> Vec<presswork_api::AuditEvent> {

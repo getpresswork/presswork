@@ -29,7 +29,7 @@ const ROW_HEIGHT: f32 = 42.0;
 const SKELETON_ROWS: usize = 5;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 15] = [
+pub(crate) const TEXT_IDS: [&str; 16] = [
     "archive-open",
     "archive-empty",
     "archive-archived",
@@ -45,6 +45,7 @@ pub(crate) const TEXT_IDS: [&str; 15] = [
     "archive-trash-confirm",
     "archive-delete-archived",
     "archive-moved",
+    "archive-draft",
 ];
 
 /// A project or a package of an organization.
@@ -65,6 +66,12 @@ pub(crate) enum Question {
     Package {
         organization: Organization,
         name: String,
+    },
+    /// The project with the next version of a package.
+    Draft {
+        organization: Organization,
+        id: Uuid,
+        package: String,
     },
     /// A folder on this computer goes to the trash of the system.
     Folder { name: String, folder: PathBuf },
@@ -186,9 +193,13 @@ impl Archive {
                 .iter()
                 .filter(|project| project.removal.state == state)
                 .map(|project| Shown {
-                    icon: Icon::BookOpen,
+                    icon: if project.is_draft {
+                        Icon::Package
+                    } else {
+                        Icon::BookOpen
+                    },
                     name: &project.name,
-                    versions: &[],
+                    about: project.is_draft.then(|| localizer.text("archive-draft")),
                     removal: &project.removal,
                     item: Item::Project(project.id),
                 });
@@ -199,7 +210,7 @@ impl Archive {
                 .map(|package| Shown {
                     icon: Icon::Package,
                     name: &package.name,
-                    versions: &package.versions,
+                    about: Some(localizer.list(&package.versions)),
                     removal: &package.removal,
                     item: Item::Package(package.name.clone(), package.versions.clone()),
                 });
@@ -223,13 +234,11 @@ impl Archive {
 
     fn row<'a>(&'a self, shown: Shown<'a>, localizer: &'a Localizer) -> Element<'a, Message> {
         let organization = self.organization.id;
-        let versions = (!shown.versions.is_empty()).then(|| {
-            line(localizer.list(shown.versions))
-                .size(font_size::SMALL)
-                .style(style::muted)
-        });
+        let about_item = shown
+            .about
+            .map(|about| line(about).size(font_size::SMALL).style(style::muted));
         let name = row![line(shown.name).font(font::UI_SEMIBOLD)]
-            .push(versions)
+            .push(about_item)
             .spacing(gap::S)
             .align_y(Vertical::Center);
         let about = line(removal_text(shown.removal, localizer))
@@ -271,7 +280,8 @@ impl Archive {
 struct Shown<'a> {
     icon: Icon,
     name: &'a str,
-    versions: &'a [String],
+    /// The versions of a package, or the word for a draft.
+    about: Option<String>,
     removal: &'a Removal,
     item: Item,
 }
@@ -355,6 +365,12 @@ impl Question {
                 "archive-delete-confirm",
                 name,
             ),
+            Self::Draft { package, .. } => (
+                "archive-delete-draft",
+                "archive-delete-draft-body",
+                "archive-delete-confirm",
+                package,
+            ),
             Self::Folder { name, .. } => (
                 "archive-trash-title",
                 "archive-trash-body",
@@ -364,7 +380,9 @@ impl Question {
         };
         args.set("name", name.clone());
         match self {
-            Self::Project { organization, .. } | Self::Package { organization, .. } => {
+            Self::Project { organization, .. }
+            | Self::Package { organization, .. }
+            | Self::Draft { organization, .. } => {
                 args.set("organization", organization.name.clone());
                 args.set("until", last_day(localizer));
             }

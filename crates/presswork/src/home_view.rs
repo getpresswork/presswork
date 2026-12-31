@@ -354,7 +354,7 @@ fn projects_of<'a>(
     let id = organization.id;
     shelves
         .iter()
-        .filter(move |shelf| shelf.project.organization_id == id)
+        .filter(move |shelf| shelf.project.organization_id == id && shelf.project.draft.is_none())
 }
 
 fn books_load<'a>(host: &str, rows: &[usize]) -> Element<'a, Message> {

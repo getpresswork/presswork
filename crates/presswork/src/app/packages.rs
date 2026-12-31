@@ -29,7 +29,11 @@ impl App {
     }
 
     pub(super) fn packages_message(&mut self, message: packages_view::Message) -> Task<Message> {
+        let is_list = matches!(message, packages_view::Message::TeamLoaded(..));
         let (task, request) = self.packages_view.update(message, self.packages.as_ref());
+        if is_list {
+            self.offer_new_version();
+        }
         let done = request.map_or_else(Task::none, |request| self.packages_request(request));
         Task::batch([task.map(Message::Packages), done])
     }
@@ -57,6 +61,8 @@ impl App {
             Request::TeamReadme(package) => self.team_readme(*package),
             Request::Publish(folder, organization) => self.publish_package(folder, organization),
             Request::DeleteVersion(version) => self.delete_team_package(version),
+            Request::Edit(version) => self.edit_package(version),
+            Request::Use(package) => self.use_version(&package),
             Request::Git(request) => self.git_request(request),
             Request::Archive(message) => self.archive_message(message),
         }

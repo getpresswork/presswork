@@ -11,6 +11,7 @@ use presswork_typst::{Analysis, Jump, Output, PagePoint, Resized, SourceRange};
 
 use super::archive::Archiving;
 use super::compiling::{first_error, lasting_problem, preview_words, problem_text};
+use super::drafts::Drafting;
 use super::editor_menu::TextMenu;
 use super::git_packages::GitSource;
 use super::lifting::Lifting;
@@ -78,6 +79,7 @@ pub(super) struct Beside {
     pub(super) reader_window: Option<ReaderWindow>,
     pub(super) pace: Watch,
     pub(super) archiving: Archiving,
+    pub(super) drafting: Drafting,
 }
 
 #[derive(Debug, Default)]

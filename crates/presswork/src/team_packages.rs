@@ -10,10 +10,10 @@ use jiff::tz::TimeZone;
 use presswork_api::{ItemState, TeamPackage};
 use presswork_client::ClientError;
 use presswork_i18n::{dates, fold};
-use presswork_package::PackageError;
+use presswork_package::{PackageError, version_numbers};
 use presswork_typst::PackageName;
 use presswork_ui::confirm::confirms;
-use presswork_ui::context_menu::context_menu;
+use presswork_ui::context_menu::{Entry, context_menu};
 use presswork_ui::icon::Icon;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{dialog_button, pick_list, small_button, text};
@@ -49,10 +49,20 @@ impl Organization {
     }
 }
 
+/// The project with the next version of a package.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct DraftProject {
+    pub(crate) id: Uuid,
+    pub(crate) organization: Uuid,
+    pub(crate) package: String,
+}
+
 #[derive(Debug)]
 struct Team {
     organization: Organization,
     list: List,
+    /// The app asked the server for the list.
+    is_asked: bool,
 }
 
 #[derive(Debug)]
@@ -69,6 +79,11 @@ pub(crate) struct Teams {
     /// The version that goes after one more click.
     deleting: Option<Uuid>,
     problem: Option<Problem>,
+    drafts: Vec<DraftProject>,
+    /// The version whose draft opens now.
+    opening: Option<Uuid>,
+    /// The packages in the pages of the open book.
+    used: Vec<PackageName>,
 }
 
 #[derive(Debug)]
@@ -112,7 +127,7 @@ impl From<ClientError> for PublishProblem {
 }
 
 impl PublishProblem {
-    fn text(&self, localizer: &Localizer) -> String {
+    pub(crate) fn text(&self, localizer: &Localizer) -> String {
         match self {
             Self::Package(id, detail) => {
                 let mut args = FluentArgs::new();
@@ -126,7 +141,7 @@ impl PublishProblem {
 }
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 18] = [
+pub(crate) const TEXT_IDS: [&str; 22] = [
     "package-no-manifest",
     "package-manifest",
     "package-name",
@@ -145,6 +160,10 @@ pub(crate) const TEXT_IDS: [&str; 18] = [
     "packages-keep",
     "packages-confirm-delete",
     "packages-team-failed",
+    "packages-use",
+    "packages-edit",
+    "packages-draft",
+    "packages-delete-draft",
 ];
 
 /// A version in the list of versions of a package.
@@ -197,10 +216,15 @@ fn matches(package: &TeamPackage, query: &str) -> bool {
 }
 
 fn import_line(package: &TeamPackage) -> String {
-    format!(
-        "#import \"@{NAMESPACE}/{}:{}\"",
-        package.name, package.version
-    )
+    format!("#import \"{}\"", name_of(package))
+}
+
+fn name_of(package: &TeamPackage) -> PackageName {
+    PackageName {
+        namespace: NAMESPACE.to_owned(),
+        name: package.name.clone(),
+        version: package.version.clone(),
+    }
 }
 
 impl Teams {
@@ -210,17 +234,95 @@ impl Teams {
         self.list = organizations
             .into_iter()
             .map(|organization| {
-                let list = known
+                let before = known
                     .iter()
                     .position(|team| team.organization.id == organization.id)
-                    .map_or(List::Loading, |at| known.swap_remove(at).list);
-                Team { organization, list }
+                    .map(|at| known.swap_remove(at));
+                match before {
+                    Some(team) => Team {
+                        organization,
+                        ..team
+                    },
+                    None => Team {
+                        organization,
+                        list: List::Loading,
+                        is_asked: false,
+                    },
+                }
             })
             .collect();
     }
 
     pub(crate) fn organizations(&self) -> Vec<Uuid> {
         self.list.iter().map(|team| team.organization.id).collect()
+    }
+
+    pub(crate) fn asks(&mut self, organization: Uuid) {
+        if let Some(team) = self.team_mut(organization) {
+            team.is_asked = true;
+        }
+    }
+
+    /// The organizations whose list the app did not ask for.
+    pub(crate) fn not_asked(&self) -> Vec<Uuid> {
+        let teams = self.list.iter().filter(|team| !team.is_asked);
+        teams.map(|team| team.organization.id).collect()
+    }
+
+    pub(crate) fn set_drafts(&mut self, drafts: Vec<DraftProject>) {
+        self.drafts = drafts;
+    }
+
+    pub(crate) fn draft_of(&self, package: &TeamPackage) -> Option<Uuid> {
+        let mut drafts = self.drafts.iter();
+        let draft = drafts.find(|draft| {
+            draft.organization == package.organization_id && draft.package == package.name
+        })?;
+        Some(draft.id)
+    }
+
+    pub(crate) fn opens_draft(&mut self, version: Option<Uuid>) {
+        self.opening = version;
+        self.problem = None;
+    }
+
+    pub(crate) fn set_problem(&mut self, problem: Problem) {
+        self.problem = Some(problem);
+    }
+
+    pub(crate) fn set_used(&mut self, used: Vec<PackageName>) {
+        self.used = used;
+    }
+
+    pub(crate) fn name_of(&self, id: Uuid) -> Option<PackageName> {
+        self.package(id).map(name_of)
+    }
+
+    /// The versions of a package that an organization has now, with the newest one first.
+    pub(crate) fn versions(&self, organization: Uuid, name: &str) -> Vec<&str> {
+        let team = self
+            .list
+            .iter()
+            .find(|team| team.organization.id == organization);
+        team.map_or(&[][..], Team::packages)
+            .iter()
+            .filter(|package| package.name == name && !package.is_archived)
+            .map(|package| package.version.as_str())
+            .collect()
+    }
+
+    /// The newest version of each package that the open book uses in an older version.
+    pub(crate) fn newer(&self) -> impl Iterator<Item = (&PackageName, PackageName)> {
+        self.used.iter().filter_map(|used| {
+            let newest = self.list.iter().find_map(|team| {
+                let packages = team.packages().iter();
+                packages
+                    .filter(|package| !package.is_archived)
+                    .find(|package| package.name == used.name)
+            })?;
+            let is_newer = version_numbers(&newest.version) > version_numbers(&used.version);
+            is_newer.then(|| (used, name_of(newest)))
+        })
     }
 
     /// The first list of an organization did not come yet.
@@ -366,7 +468,7 @@ impl Teams {
                     selected.organization_id == package.organization_id
                         && selected.name == package.name
                 });
-                package_row(team, package, is_selected, localizer)
+                self.package_row(team, package, is_selected, localizer)
             });
             groups.push(column![title()].extend(rows).spacing(gap::XXS));
         }
@@ -381,6 +483,83 @@ impl Teams {
         Some(Column::with_children(groups).spacing(gap::XXS))
     }
 
+    fn package_row<'a>(
+        &'a self,
+        team: &'a Team,
+        package: &'a TeamPackage,
+        selected: bool,
+        localizer: &'a Localizer,
+    ) -> Element<'a, Message> {
+        let row = in_list(
+            package.name.as_str(),
+            Some(package.version.as_str()),
+            package.description.as_deref(),
+            false,
+            selected,
+        )
+        .on_press(Message::SelectVersion(package.id));
+        context_menu(row, package.id, move || {
+            self.entries(team, package, localizer)
+        })
+        .into()
+    }
+
+    fn entries(
+        &self,
+        team: &Team,
+        package: &TeamPackage,
+        localizer: &Localizer,
+    ) -> Vec<Entry<Message>> {
+        let line = import_line(package);
+        let insert = Message::Insert(line.clone());
+        let mut entries = vec![
+            entry(localizer, Icon::TextCursorInput, "packages-insert", insert),
+            entry(localizer, Icon::Copy, "packages-copy", Message::Copy(line)),
+        ];
+        if let Some(address) = &package.repository {
+            let open = Message::Link(address.clone());
+            entries.push(entry(localizer, Icon::ExternalLink, "packages-repository", open).group());
+        }
+        let draft = self.draft_of(package);
+        if team.organization.manages || draft.is_some() {
+            let edit = Message::Edit(package.id);
+            entries.push(entry(localizer, Icon::Pencil, "packages-edit", edit).group());
+        }
+        if !team.organization.manages {
+            return entries;
+        }
+        let organization = team.organization.on_server();
+        if let Some(id) = draft {
+            let question = Question::Draft {
+                organization: organization.clone(),
+                id,
+                package: package.name.clone(),
+            };
+            entries.push(entry(
+                localizer,
+                Icon::Trash2,
+                "packages-delete-draft",
+                Message::Archive(ArchiveMessage::Ask(question)),
+            ));
+        }
+        let archived = ArchiveMessage::Set(
+            organization.id,
+            Item::Package(package.name.clone(), Vec::new()),
+            ItemState::Archived,
+        );
+        let deleted = ArchiveMessage::Ask(Question::Package {
+            organization,
+            name: package.name.clone(),
+        });
+        entries.extend(archive::entries(
+            localizer,
+            archived,
+            deleted,
+            Message::Archive,
+        ));
+        entries
+    }
+
     /// All but the README.
     pub(crate) fn details<'a>(
         &'a self,
@@ -391,7 +570,10 @@ impl Teams {
         let mut content = column![title(team, package)]
             .push(package.description.as_deref().map(text))
             .spacing(gap::S);
-        for fact in facts(package, localizer) {
+        let work = self
+            .draft_of(package)
+            .map(|_| localizer.text("packages-draft"));
+        for fact in facts(package, localizer).into_iter().chain(work) {
             content = content.push(text(fact).size(font_size::SMALL).style(style::muted));
         }
         let line = import_line(package);
@@ -404,6 +586,22 @@ impl Teams {
             )
         ]
         .spacing(gap::S);
+        if self.used.iter().any(|used| used.name == package.name)
+            && !self.used.contains(&name_of(package))
+        {
+            actions = actions.push(
+                dialog_button(localizer.text("packages-use"), style::secondary)
+                    .on_press(Message::Use(package.id)),
+            );
+        }
+        let has_draft = self.draft_of(package).is_some();
+        if team.organization.manages || has_draft {
+            let edit = self.opening.is_none().then_some(Message::Edit(package.id));
+            actions = actions.push(
+                dialog_button(localizer.text("packages-edit"), style::secondary)
+                    .on_press_maybe(edit),
+            );
+        }
         if let Some(address) = &package.repository {
             actions = actions.push(
                 dialog_button(localizer.text("packages-repository"), style::link)
@@ -610,54 +808,6 @@ fn team_title<'a>(organization: &Organization, localizer: &Localizer) -> Element
     ]
     .padding(iced::Padding::ZERO.right(gap::S))
     .align_y(Vertical::Center)
-    .into()
-}
-
-fn package_row<'a>(
-    team: &'a Team,
-    package: &'a TeamPackage,
-    selected: bool,
-    localizer: &'a Localizer,
-) -> Element<'a, Message> {
-    let row = in_list(
-        package.name.as_str(),
-        Some(package.version.as_str()),
-        package.description.as_deref(),
-        false,
-        selected,
-    )
-    .on_press(Message::SelectVersion(package.id));
-    context_menu(row, package.id, move || {
-        let line = import_line(package);
-        let insert = Message::Insert(line.clone());
-        let mut entries = vec![
-            entry(localizer, Icon::TextCursorInput, "packages-insert", insert),
-            entry(localizer, Icon::Copy, "packages-copy", Message::Copy(line)),
-        ];
-        if let Some(address) = &package.repository {
-            let open = Message::Link(address.clone());
-            entries.push(entry(localizer, Icon::ExternalLink, "packages-repository", open).group());
-        }
-        if team.organization.manages {
-            let organization = team.organization.on_server();
-            let archived = ArchiveMessage::Set(
-                organization.id,
-                Item::Package(package.name.clone(), Vec::new()),
-                ItemState::Archived,
-            );
-            let deleted = ArchiveMessage::Ask(Question::Package {
-                organization,
-                name: package.name.clone(),
-            });
-            entries.extend(archive::entries(
-                localizer,
-                archived,
-                deleted,
-                Message::Archive,
-            ));
-        }
-        entries
-    })
     .into()
 }
 

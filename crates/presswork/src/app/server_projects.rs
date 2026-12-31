@@ -351,7 +351,7 @@ impl App {
             return;
         };
         let root = server.root().to_path_buf();
-        let mut manifest = false;
+        let (mut manifest, mut has_written) = (false, false);
         let current = self
             .file
             .as_ref()
@@ -369,11 +369,15 @@ impl App {
             }
             if write_file(&root, path, editor).is_ok() {
                 *saved = editor.revision();
+                has_written = true;
                 manifest = manifest || path.as_path() == Path::new(MANIFEST);
             }
         }
         if manifest {
             server.note_manifest_change();
+        }
+        if has_written {
+            self.draft_saved();
         }
     }
 
@@ -939,7 +943,7 @@ pub(super) mod tests {
         signed_in_at("https://press.example.com")
     }
 
-    fn signed_in_at(server: &str) -> App {
+    pub(in crate::app) fn signed_in_at(server: &str) -> App {
         let mut app = App::with_toolchains(presswork_log::LogStore::with_capacity(10), None);
         app.live = Some(LiveSession::new(Connection {
             api: Api::new(server).unwrap(),
@@ -974,7 +978,7 @@ pub(super) mod tests {
         Message::Server(server_dialog::Message::Loaded(Ok(listed)))
     }
 
-    fn connected(app: &mut App) -> mpsc::UnboundedReceiver<ClientMessage> {
+    pub(in crate::app) fn connected(app: &mut App) -> mpsc::UnboundedReceiver<ClientMessage> {
         let (sender, mut receiver) = mpsc::unbounded();
         send(app, Message::Live(live_session::Event::Ready(sender)));
         send(app, Message::Live(live_session::Event::Connected(7)));

@@ -2,6 +2,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use iced::{Element, Subscription, Task};
+use presswork_typst::PackageName;
 use presswork_ui::style::Tone;
 
 use super::server_age::RELEASES;
@@ -31,6 +32,9 @@ pub(super) enum NoticeAction {
     HideBusy,
     GetPackages,
     GetPackagesAgain,
+    /// The book uses the package again in place of its draft.
+    StopDraft,
+    UseVersion(PackageName),
 }
 
 impl NoticeAction {
@@ -49,6 +53,8 @@ impl NoticeAction {
             Self::UndoPages => "lock-undo",
             Self::ShowPage(_) => "lock-show",
             Self::HideBusy => "busy-hide",
+            Self::StopDraft => "draft-stop",
+            Self::UseVersion(_) => "draft-use-version",
         }
     }
 
@@ -58,6 +64,8 @@ impl NoticeAction {
             | Self::MakeProject(_)
             | Self::OpenPage(_)
             | Self::HideBusy
+            | Self::StopDraft
+            | Self::UseVersion(_)
             | Self::GetPackages => Tone::Accent,
             Self::OpenManifest(_)
             | Self::SupportBundle
@@ -83,6 +91,8 @@ impl NoticeAction {
             | Self::UndoPages
             | Self::GetPackages
             | Self::GetPackagesAgain
+            | Self::StopDraft
+            | Self::UseVersion(_)
             | Self::ShowPage(_) => true,
             Self::SupportBundle
             | Self::OpenPage(_)
@@ -115,6 +125,18 @@ impl App {
         });
         self.offers.push(Offer { text, action });
         self.notice = None;
+    }
+
+    /// Shows an offer that can already be there. Then a notice above it stays.
+    pub(super) fn offer_one_time(&mut self, text: String, action: NoticeAction) {
+        let offer = Offer { text, action };
+        if !self.offers.contains(&offer) {
+            self.offer(offer.text, offer.action);
+        }
+    }
+
+    pub(super) fn end_offer(&mut self, is_over: impl Fn(&NoticeAction) -> bool) {
+        self.offers.retain(|offer| !is_over(&offer.action));
     }
 
     /// Reports about the packages that do not come without the person.
@@ -247,14 +269,18 @@ impl App {
         });
     }
 
-    pub(super) fn dismiss_notice(&mut self) {
-        if self.notice.take().is_none()
-            && let Some(offer) = self.offers.pop()
-            && offer.action == NoticeAction::HideBusy
-        {
-            self.beside.busy_closed = Some(Instant::now());
-        }
+    pub(super) fn dismiss_notice(&mut self) -> Task<Message> {
         self.notifications.mark_read();
+        if self.notice.take().is_some() {
+            return Task::none();
+        }
+        match self.offers.pop().map(|offer| offer.action) {
+            Some(NoticeAction::HideBusy) => self.beside.busy_closed = Some(Instant::now()),
+            Some(NoticeAction::StopDraft) => return self.stop_draft(),
+            Some(NoticeAction::UseVersion(package)) => self.close_version_offer(&package),
+            _ => {}
+        }
+        Task::none()
     }
 
     pub(super) fn notice_action(&mut self) -> Task<Message> {
@@ -290,6 +316,8 @@ impl App {
             NoticeAction::ShowPage(page) => return self.show_page(page),
             NoticeAction::Reconnect => self.connect_again(),
             NoticeAction::HideBusy => self.set_busy_notice(false),
+            NoticeAction::StopDraft => return self.stop_draft(),
+            NoticeAction::UseVersion(package) => return self.use_version(&package),
             NoticeAction::GetPackages | NoticeAction::GetPackagesAgain => {
                 return self.get_offered();
             }

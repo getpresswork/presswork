@@ -165,6 +165,7 @@ impl App {
             })
             .collect();
         self.packages_view.set_teams(organizations);
+        self.list_drafts();
         if self.pane != super::Pane::Packages {
             return Task::none();
         }
@@ -177,10 +178,11 @@ impl App {
         self.packages_view.set_teams(organizations);
     }
 
-    pub(super) fn load_team(&self, organization: Uuid) -> Task<Message> {
+    pub(super) fn load_team(&mut self, organization: Uuid) -> Task<Message> {
         let Some(connection) = self.connection() else {
             return Task::none();
         };
+        self.packages_view.team_packages_mut().asks(organization);
         Task::perform(
             async move {
                 connection

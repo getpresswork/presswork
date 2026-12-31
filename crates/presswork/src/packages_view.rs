@@ -67,6 +67,10 @@ pub(crate) enum Message {
     KeepVersion,
     DeleteVersion(Uuid),
     VersionDeleted(Uuid, Result<(), Problem>),
+    /// Opens the draft of the package, or makes one from this version.
+    Edit(Uuid),
+    /// The open book changes to this version.
+    Use(Uuid),
     Git(GitMessage),
     Archive(ArchiveMessage),
 }
@@ -84,6 +88,8 @@ pub(crate) enum Request {
     TeamReadme(Box<TeamPackage>),
     Publish(PathBuf, Uuid),
     DeleteVersion(Uuid),
+    Edit(Uuid),
+    Use(PackageName),
     Git(GitRequest),
     Archive(ArchiveMessage),
 }
@@ -284,6 +290,14 @@ impl PackagesView {
         matches!(&self.readme, Readme::Loaded { key, .. } if *key == id.to_string())
     }
 
+    pub(crate) fn team_packages(&self) -> &Teams {
+        &self.teams
+    }
+
+    pub(crate) fn team_packages_mut(&mut self) -> &mut Teams {
+        &mut self.teams
+    }
+
     pub(crate) fn teams(&self) -> Vec<Uuid> {
         self.teams.organizations()
     }
@@ -336,6 +350,11 @@ impl PackagesView {
             }
             Message::KeepVersion => self.teams.ask_delete(None),
             Message::DeleteVersion(id) => return Some(Request::DeleteVersion(id)),
+            Message::Edit(id) => {
+                self.teams.opens_draft(Some(id));
+                return Some(Request::Edit(id));
+            }
+            Message::Use(id) => return self.teams.name_of(id).map(Request::Use),
             Message::VersionDeleted(id, result) => {
                 self.teams.deleted(id, result);
                 self.keep_selection();

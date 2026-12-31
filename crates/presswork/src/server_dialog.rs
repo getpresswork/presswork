@@ -2,7 +2,7 @@ use std::fmt;
 
 use iced::widget::{button, column, container, row, space};
 use iced::{Element, Task};
-use presswork_api::{Document, IN_PROGRESS, Me, Membership, Project, Role};
+use presswork_api::{Document, IN_PROGRESS, Me, Membership, PackageDraft, Project, Role};
 use presswork_client::{Api, ClientError};
 use presswork_ui::control::WithKeys as _;
 use presswork_ui::style::{self, Tone};
@@ -16,6 +16,8 @@ use crate::i18n::{FluentArgs, Localizer};
 use crate::invite_link::{InviteLink, Kind};
 
 const MAIN_FILE: &str = "main.typ";
+/// The usual name of the main file of a package.
+const LIBRARY: &str = "lib.typ";
 pub(crate) const CODE_INPUT: &str = "server-code";
 
 #[cfg(test)]
@@ -292,6 +294,21 @@ impl ServerDialog {
             .iter()
             .find(|shelf| shelf.project.id == project)
             .map(|shelf| shelf.project.name.clone())
+    }
+
+    /// The part of a package that a project is, or `None` for a book.
+    pub(crate) fn draft_of(&self, project: Uuid) -> Option<&PackageDraft> {
+        let mut listed = self.listed().iter();
+        let found = listed.find(|shelf| shelf.project.id == project)?;
+        found.project.draft.as_ref()
+    }
+
+    /// All projects, or none before the list came.
+    pub(crate) fn listed(&self) -> &[Shelf] {
+        match self.shelves() {
+            Shelves::Loaded(shelves) => shelves,
+            Shelves::Loading | Shelves::Failed(_) => &[],
+        }
     }
 
     pub(crate) fn documents_of(&self, project: Uuid) -> Vec<Document> {
@@ -931,6 +948,9 @@ impl ServerDialog {
             ..
         }) = &mut self.browse
         {
+            listed
+                .shelves
+                .retain(|shelf| shelf.project.id != made.project.id);
             listed.shelves.push(made);
         }
     }
@@ -949,6 +969,7 @@ pub(crate) fn main_document(documents: &[Document]) -> Option<&Document> {
     documents
         .iter()
         .find(|document| document.path == MAIN_FILE)
+        .or_else(|| documents.iter().find(|document| document.path == LIBRARY))
         .or_else(|| {
             documents.iter().find(|document| {
                 std::path::Path::new(&document.path)

@@ -7,7 +7,7 @@ use presswork_project::ExportProfile;
 pub(crate) use presswork_typst::Export;
 use presswork_typst::{
     Downloader, ExportError, Fonts, Output, PageLayout, ProfileError, Program, Refinements,
-    Scheduler, Stop, World, analyze_then, package_folders, source_analysis, today,
+    Scheduler, Stop, TriedPackage, World, analyze_then, package_folders, source_analysis, today,
 };
 
 pub(crate) const SCALE: f32 = 2.0;
@@ -104,6 +104,7 @@ struct Given {
     texts: Vec<(PathBuf, String)>,
     packages: Vec<PathBuf>,
     downloader: Option<Arc<dyn Downloader>>,
+    tried: Option<TriedPackage>,
 }
 
 pub(crate) struct Compiler {
@@ -193,6 +194,11 @@ impl Compiler {
 
     pub(crate) fn set_downloader(&mut self, downloader: Option<Arc<dyn Downloader>>) {
         self.given.downloader = downloader;
+    }
+
+    /// The next compilation uses the draft of a package in place of the package.
+    pub(crate) fn set_tried(&mut self, tried: Option<TriedPackage>) {
+        self.given.tried = tried;
     }
 
     pub(crate) fn set_file(&mut self, path: &Path, text: &str) {
@@ -448,6 +454,7 @@ fn world_with<'a>(
         world.set_packages(given.packages.clone());
     }
     world.set_downloader(given.downloader.clone());
+    world.set_tried_package(given.tried.clone());
     for (path, text) in &given.texts {
         world.set_text(path, text);
     }

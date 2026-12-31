@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use iced::widget::space;
 use iced::{Element, Subscription, Task, Theme, window};
 use presswork_log::LogStore;
+use presswork_typst::TriedPackage;
 
 use crate::app::{self, App};
 use crate::files;
@@ -33,6 +34,12 @@ pub(crate) enum Request {
     Close,
     QuitAll,
     Focus(Opened),
+    /// Shows a project in its window, or in a new one.
+    Show(Shown),
+    /// A book shows the draft of a package.
+    Try(Shown, TriedPackage),
+    /// The files of a draft changed on the disk.
+    DraftSaved(PathBuf),
 }
 
 #[derive(Debug, Clone)]
@@ -341,7 +348,33 @@ impl Windows {
                     window::gain_focus(slot.app.main_window())
                 }),
             Request::Focus(Opened::Scratchpad) => self.share_scratchpad(key),
+            Request::Show(shown) => self.show(shown).1,
+            Request::Try(book, package) => {
+                let (key, shown) = self.show(book.clone());
+                let tried = self.call(key, |app| app.try_package(book, package));
+                Task::batch([shown, tried])
+            }
+            Request::DraftSaved(folder) => {
+                let books: Vec<u32> = self
+                    .slots
+                    .iter()
+                    .filter(|slot| slot.app.tries(&folder))
+                    .map(|slot| slot.key)
+                    .collect();
+                let compiled = books
+                    .into_iter()
+                    .map(|key| self.call(key, App::request_compile));
+                Task::batch(compiled)
+            }
         }
+    }
+
+    fn show(&mut self, shown: Shown) -> (u32, Task<Message>) {
+        if let Some(slot) = self.slots.iter().find(|slot| slot.app.is_shown(&shown)) {
+            return (slot.key, window::gain_focus(slot.app.main_window()));
+        }
+        let key = self.next;
+        (key, self.open_window(Some(OpenWindow::of(shown))))
     }
 
     fn share_scratchpad(&mut self, key: u32) -> Task<Message> {
@@ -543,6 +576,29 @@ mod tests {
 
         assert_eq!(windows.app(0).holds().len(), 1);
         assert_eq!(windows.app(1).holds(), Vec::<Opened>::new());
+    }
+
+    #[test]
+    fn a_book_tries_a_draft_in_its_own_window_or_in_a_new_one() {
+        let (folder, draft) = (book(), tempfile::tempdir().unwrap());
+        let mut windows = windows();
+        let ask = |windows: &mut Windows| {
+            let package = TriedPackage {
+                name: "paper".to_owned(),
+                folder: draft.path().to_path_buf(),
+            };
+            let shown = Shown::Folder(folder.path().to_path_buf());
+            let _ = windows.request(0, Request::Try(shown, package));
+        };
+
+        ask(&mut windows);
+        ask(&mut windows);
+
+        assert_eq!(windows.keys(), [0, 1]);
+        assert!(windows.app(1).tries(draft.path()));
+        assert!(!windows.app(0).tries(draft.path()));
+        let _ = windows.request(0, Request::DraftSaved(draft.path().to_path_buf()));
+        assert!(windows.app(1).tries(draft.path()));
     }
 
     fn start(windows: &mut Windows, path: &Path) {

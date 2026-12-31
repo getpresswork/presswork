@@ -394,12 +394,18 @@ impl PublishView {
         main: &Path,
         from_manifest: bool,
         pinned: Option<&str>,
+        is_book: bool,
     ) -> Element<'a, Message> {
         let is_free = (0..profiles.len()).any(|index| !self.is_running(index));
         let all = (profiles.len() > 1).then(|| {
             dialog_button(localizer.text("publish-export-all"), style::primary)
                 .on_press_maybe(is_free.then_some(Message::ExportAll))
         });
+        let of_book = [
+            ("book-details-open", Message::Details),
+            ("publish-cover", Message::Cover),
+        ];
+        let of_book = of_book.into_iter().filter(|_| is_book);
         let mut content = column![
             row![
                 text(localizer.text("publish-title"))
@@ -407,13 +413,16 @@ impl PublishView {
                     .size(font_size::TITLE)
                     .line_height(line_height::TITLE)
                     .width(Fill),
-                dialog_button(localizer.text("book-details-open"), style::secondary)
-                    .on_press(Message::Details),
-                dialog_button(localizer.text("publish-cover"), style::secondary)
-                    .on_press(Message::Cover),
-                dialog_button(localizer.text("publish-add"), style::secondary)
-                    .on_press(Message::Add),
             ]
+            .extend(of_book.map(|(words, message)| {
+                dialog_button(localizer.text(words), style::secondary)
+                    .on_press(message)
+                    .into()
+            }))
+            .push(
+                dialog_button(localizer.text("publish-add"), style::secondary)
+                    .on_press(Message::Add)
+            )
             .push(all)
             .spacing(gap::S)
             .align_y(Vertical::Center)
@@ -771,7 +780,14 @@ mod tests {
         let view = PublishView::default();
         let localizer = Localizer::english();
 
-        let mut ui = simulator(view.view(&localizer, &[pdf()], Path::new("main.typ"), false, None));
+        let mut ui = simulator(view.view(
+            &localizer,
+            &[pdf()],
+            Path::new("main.typ"),
+            false,
+            None,
+            true,
+        ));
 
         assert!(ui.find("main.pdf").is_ok());
     }
@@ -781,8 +797,14 @@ mod tests {
         let view = PublishView::default();
         let localizer = Localizer::english();
 
-        let mut ui =
-            simulator(view.view(&localizer, &[print()], Path::new("main.typ"), true, None));
+        let mut ui = simulator(view.view(
+            &localizer,
+            &[print()],
+            Path::new("main.typ"),
+            true,
+            None,
+            true,
+        ));
 
         assert!(ui.find("PDF/A-2b").is_ok());
         assert!(ui.find("out/book.pdf").is_ok());
@@ -797,7 +819,14 @@ mod tests {
             ..ExportProfile::named("Pages", ExportFormat::Png)
         };
 
-        let mut ui = simulator(view.view(&localizer, &[pages], Path::new("main.typ"), true, None));
+        let mut ui = simulator(view.view(
+            &localizer,
+            &[pages],
+            Path::new("main.typ"),
+            true,
+            None,
+            true,
+        ));
 
         assert!(ui.find("PNG, 144 ppi").is_ok());
         assert!(ui.find("out/page-{0p}.png").is_ok());
@@ -813,6 +842,7 @@ mod tests {
             Path::new("main.typ"),
             true,
             None,
+            true,
         ));
 
         ui.click(selector::id(export_id(1))).unwrap();
@@ -830,7 +860,14 @@ mod tests {
         assert!(view.start(0).is_some());
         assert_eq!(view.start(0), None);
         let localizer = Localizer::english();
-        let mut ui = simulator(view.view(&localizer, &[pdf()], Path::new("main.typ"), true, None));
+        let mut ui = simulator(view.view(
+            &localizer,
+            &[pdf()],
+            Path::new("main.typ"),
+            true,
+            None,
+            true,
+        ));
         assert!(ui.find("Exporting…").is_ok());
     }
 
@@ -860,8 +897,14 @@ mod tests {
         view.finish(0, run, Ok(report()));
         let localizer = Localizer::english();
 
-        let mut ui =
-            simulator(view.view(&localizer, &[print()], Path::new("main.typ"), true, None));
+        let mut ui = simulator(view.view(
+            &localizer,
+            &[print()],
+            Path::new("main.typ"),
+            true,
+            None,
+            true,
+        ));
 
         assert!(
             ui.find("Presswork wrote out/book.pdf and the build report out/print.report.json.")
@@ -929,8 +972,14 @@ mod tests {
         let localizer = Localizer::english();
         let offered = |view: &PublishView| {
             let profiles = [print(), print()];
-            let mut ui =
-                simulator(view.view(&localizer, &profiles, Path::new("main.typ"), true, None));
+            let mut ui = simulator(view.view(
+                &localizer,
+                &profiles,
+                Path::new("main.typ"),
+                true,
+                None,
+                true,
+            ));
             ui.click("Download and check").unwrap();
             ui.into_messages().count()
         };
@@ -958,7 +1007,14 @@ mod tests {
         view.finish(0, run, Err(ExportFailure::NoPages));
         let localizer = Localizer::english();
 
-        let mut ui = simulator(view.view(&localizer, &[pdf()], Path::new("main.typ"), true, None));
+        let mut ui = simulator(view.view(
+            &localizer,
+            &[pdf()],
+            Path::new("main.typ"),
+            true,
+            None,
+            true,
+        ));
 
         assert!(ui.find(localizer.text("publish-no-pages")).is_ok());
     }
@@ -990,6 +1046,7 @@ mod tests {
             Path::new("main.typ"),
             true,
             Some("0.13.1"),
+            true,
         ));
 
         assert!(
@@ -1036,6 +1093,7 @@ mod tests {
             &manifest.main,
             !manifest.exports.is_empty(),
             None,
+            true,
         ));
         ui.click(label).unwrap();
         ui.into_messages().collect()
@@ -1108,7 +1166,14 @@ mod tests {
         let localizer = Localizer::english();
         let view = PublishView::default();
 
-        let mut ui = simulator(view.view(&localizer, &[pdf()], Path::new("main.typ"), false, None));
+        let mut ui = simulator(view.view(
+            &localizer,
+            &[pdf()],
+            Path::new("main.typ"),
+            false,
+            None,
+            true,
+        ));
 
         assert!(ui.find("Edit").is_ok());
         assert!(ui.find("Remove").is_err());
@@ -1143,7 +1208,14 @@ mod tests {
 
         assert!(!view.has_form());
         assert_eq!(names(&project), ["print", "screen"]);
-        let mut ui = simulator(view.view(&localizer, &[pdf()], Path::new("main.typ"), true, None));
+        let mut ui = simulator(view.view(
+            &localizer,
+            &[pdf()],
+            Path::new("main.typ"),
+            true,
+            None,
+            true,
+        ));
         assert!(ui.find(localizer.text("publish-profiles-unsaved")).is_ok());
     }
 
@@ -1161,7 +1233,14 @@ mod tests {
 
         assert_eq!(names(&project), ["web"]);
         assert!(!view.has_form());
-        let mut ui = simulator(view.view(&localizer, &[pdf()], Path::new("main.typ"), true, None));
+        let mut ui = simulator(view.view(
+            &localizer,
+            &[pdf()],
+            Path::new("main.typ"),
+            true,
+            None,
+            true,
+        ));
         assert!(ui.find(localizer.text("publish-profiles-changed")).is_ok());
     }
 

@@ -16,6 +16,9 @@ const SHOWN_CHARACTERS: usize = 240;
 
 impl App {
     pub(super) fn proofs_message(&mut self, message: proofs_view::Message) -> Task<Message> {
+        if matches!(message, proofs_view::Message::Make) && self.tried_package().is_some() {
+            return self.tell("draft-no-export");
+        }
         let shown = match &message {
             proofs_view::Message::Show(id) => self
                 .proofs

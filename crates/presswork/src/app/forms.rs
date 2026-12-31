@@ -8,9 +8,10 @@ use presswork_ui::focus::{self, Step};
 use super::{App, EDITOR, Message, escape_key};
 use crate::table_builder::TableBuilder;
 use crate::{
-    archive, book_details, cover_dialog, design_dialog, export_form, file_panel, files, home_view,
-    image_dialog, lift_dialog, lock_dialog, math_builder, menu, new_project, publish_view,
-    rename_dialog, search_everywhere, server_dialog, support_bundle, table_builder, unsaved,
+    archive, book_details, cover_dialog, design_dialog, draft_view, export_form, file_panel, files,
+    home_view, image_dialog, lift_dialog, lock_dialog, math_builder, menu, new_project,
+    publish_view, rename_dialog, search_everywhere, server_dialog, support_bundle, table_builder,
+    unsaved,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -32,6 +33,7 @@ pub(super) enum Form {
     News,
     Archive,
     Removal,
+    DraftBooks,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -63,6 +65,7 @@ impl Form {
             Self::News => Message::Home(home_view::Action::CloseNews),
             Self::Archive => Message::Archive(archive::Message::Close),
             Self::Removal => Message::Archive(archive::Message::Cancel),
+            Self::DraftBooks => Message::Draft(draft_view::Message::CloseBooks),
         }
     }
 }
@@ -91,6 +94,7 @@ impl App {
             (self.home.news.is_some(), Form::News),
             (self.beside.archiving.archive.is_some(), Form::Archive),
             (self.beside.archiving.question.is_some(), Form::Removal),
+            (self.beside.drafting.books.is_some(), Form::DraftBooks),
         ]
         .into_iter()
         .rfind(|(open, _)| *open)
@@ -143,6 +147,7 @@ impl App {
             Form::News => self.news_view(),
             Form::Archive => self.archive_view(),
             Form::Removal => self.removal_view(),
+            Form::DraftBooks => self.draft_books_view(),
         }
     }
 

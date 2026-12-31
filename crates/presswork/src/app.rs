@@ -55,10 +55,12 @@ use crate::books::{self, Books};
 use crate::chat_files;
 use crate::chat_panel::{self, ChatPanel};
 use crate::chrome::{self, Controls, Frame};
+use crate::closed_offers::{self, ClosedOffers};
 use crate::compiler::{self, Backend, Compiler, Sources};
 use crate::cover_dialog::{self, CoverDialog};
 use crate::design_dialog::{self, DesignDialog};
 use crate::docs_view::{self, DocsView};
+use crate::draft_view;
 use crate::editor_tabs::{self, EditorTabs};
 use crate::file_panel::{self, FilePanel};
 use crate::files;
@@ -151,6 +153,7 @@ mod covers;
 mod data_files;
 mod details;
 mod documents;
+mod drafts;
 mod editor_menu;
 mod export_checks;
 mod focus;
@@ -593,6 +596,7 @@ pub(crate) enum Message {
     Table(table_builder::Message),
     Lift(lift_dialog::Message),
     Archive(item_archive::Message),
+    Draft(draft_view::Message),
     Design(design_dialog::Message),
     Cover(cover_dialog::Message),
     Details(book_details::Message),
@@ -655,6 +659,7 @@ impl App {
         app.sessions = saved_session::system();
         app.recent = RecentProjects::load(crate::recent::recent_projects_file());
         app.beside.trusted = TrustedProjects::load(crate::trusted::trusted_projects_file());
+        app.beside.drafting.closed = ClosedOffers::load(closed_offers::closed_offers_file());
         app.places = WindowPlaces::load(window_places::window_places_file());
         app.beside.reading = ReadingPlaces::load(reading_places::reading_places_file());
         app.beside.panes = Panes::load(panes::panes_file());
@@ -1822,6 +1827,7 @@ impl App {
         self.beside.picture = None;
         self.beside.waiting = page_tests::WaitingExports::default();
         self.beside.tests.close_project();
+        self.close_draft();
         self.logs.close_project();
         self.notice = None;
         self.workspace = Workspace::Write;
@@ -3149,7 +3155,12 @@ impl App {
         match message {
             export @ (publish_view::Message::Export(_)
             | publish_view::Message::ExportChanged(_)
-            | publish_view::Message::ExportAll) => self.export_after_tests(export),
+            | publish_view::Message::ExportAll) => {
+                if self.tried_package().is_some() {
+                    return self.tell("draft-no-export");
+                }
+                self.export_after_tests(export)
+            }
             publish_view::Message::Open(index) => self.open_export(index, self.opener.file),
             publish_view::Message::ShowInFolder(index) => {
                 self.open_export(index, self.opener.folder)
@@ -4622,6 +4633,7 @@ impl App {
             Message::Table(message) => return self.table_message(message),
             Message::Lift(message) => return self.lift_message(message),
             Message::Archive(message) => return self.archive_message(message),
+            Message::Draft(message) => return self.draft_message(message),
             Message::Design(message) => return self.design_message(message),
             Message::Cover(message) => return self.cover_message(message),
             Message::Details(message) => return self.details_message(message),
@@ -5354,6 +5366,7 @@ impl App {
     #[cfg(test)]
     pub(crate) fn compile_now(&mut self) {
         self.follow_repositories();
+        self.use_tried_package();
         let (sources, map, revision, files) = self.compile_sources();
         self.keep_compile_texts();
         let result = self.compiler.run_now(sources);
@@ -5929,7 +5942,7 @@ impl App {
                 files,
             } => {
                 let shown = self.show_output(generation, revision, output, map, files);
-                Task::batch([shown, self.get_missing()])
+                Task::batch([shown, self.get_missing(), self.follow_used_packages()])
             }
             Message::CompileFailed {
                 generation,
@@ -6031,7 +6044,7 @@ impl App {
             Message::Home(action) => return self.home_action(action),
             Message::OpenScratchpad => return self.after_question(Pending::Scratchpad),
             Message::NoticeEnds(number) => self.end_notice(number),
-            Message::DismissNotice => self.dismiss_notice(),
+            Message::DismissNotice => return self.dismiss_notice(),
             Message::NoticeAction => return self.notice_action(),
             Message::KeepUnsaved => self.unsaved_tick(Instant::now()),
             Message::UpdateFound(update) => self.update_found(update),
@@ -7346,7 +7359,9 @@ impl App {
     }
 
     fn publish_area(&self) -> Element<'_, Message> {
-        let proofs = self.proofs.as_ref().map(|proofs| {
+        let draft = self.draft_area();
+        let is_book = draft.is_none();
+        let proofs = self.proofs.as_ref().filter(|_| is_book).map(|proofs| {
             proofs
                 .view(&self.localizer, self.can_make_proofs())
                 .map(Message::Proofs)
@@ -7370,12 +7385,14 @@ impl App {
                 &project.manifest().main,
                 from_manifest,
                 pinned.as_deref(),
+                is_book,
             )
             .map(Message::Publish);
         let ready = self.readiness_area();
         let waiting = self.waiting_exports();
-        let sections = ready.into_iter().chain(waiting).chain([export]);
-        publish_view::page(sections.chain(self.price_area()).chain(proofs))
+        let price = self.price_area().filter(|_| is_book);
+        let sections = draft.into_iter().chain(ready).chain(waiting);
+        publish_view::page(sections.chain([export]).chain(price).chain(proofs))
     }
 
     fn location(&self) -> String {

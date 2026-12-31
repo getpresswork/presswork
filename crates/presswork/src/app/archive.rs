@@ -177,9 +177,14 @@ impl App {
 
     fn delete_item(&mut self) -> Task<Message> {
         match self.beside.archiving.question.take() {
-            Some(Question::Project {
-                organization, id, ..
-            }) => self.set_item(organization.id, Item::Project(id), ItemState::Deleted),
+            Some(
+                Question::Project {
+                    organization, id, ..
+                }
+                | Question::Draft {
+                    organization, id, ..
+                },
+            ) => self.set_item(organization.id, Item::Project(id), ItemState::Deleted),
             Some(Question::Package { organization, name }) => {
                 let item = Item::Package(name, Vec::new());
                 self.set_item(organization.id, item, ItemState::Deleted)
