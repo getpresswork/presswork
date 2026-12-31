@@ -102,7 +102,8 @@ The numbers are the same as in the JetBrains IDEs. Each button on the side strip
 | Ctrl+click | Go to the definition. |
 | Alt+click | Add or remove a cursor. |
 | Click on a page | Go to the source of that point. |
-| Right-click | Open the commands for the thing at the pointer: a file, a tab, a page, the text, a text field, or a row of a list. The Menu key and Shift+F10 do the same in the text and in a text field. |
+| Right-click | Open the commands for the thing at the pointer: a file, a tab, a page, the text, a text field, or a row of a list. The Menu key and Shift+F10 do the same in the text and in a text field. On macOS, a click with the Control key does the same. |
+| Ctrl and the wheel over the pages | Make the pages of the preview or of a PDF file larger or smaller. On a touchpad of a Mac, you can also move two fingers apart or together. |
 
 ## macOS exceptions
 

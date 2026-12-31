@@ -29,3 +29,4 @@ mod testing;
 pub mod theme;
 pub mod wheel;
 pub mod widget;
+pub mod zoom;

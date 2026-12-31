@@ -8,6 +8,7 @@ use std::ops::Range;
 use std::time::Duration;
 
 use iced::Point;
+use iced::keyboard::Modifiers;
 use iced::keyboard::key::Named;
 use iced::mouse::{self, ScrollDelta};
 use iced_test::simulator;
@@ -244,6 +245,14 @@ fn each_action_in_a_book_of_three_hundred_pages_is_fast() {
     bench.hands.moves_to(OVER_PAGES);
     bench.act("scroll the pages", FRAME, |hands, index| {
         hands.frame(vec![wheel(if index % 20 < 10 { -3.0 } else { 3.0 })]);
+    });
+    bench.act("change the size of the pages", FRAME, |hands, index| {
+        let keys = |keys| iced::Event::Keyboard(keyboard::Event::ModifiersChanged(keys));
+        hands.frame(vec![
+            keys(Modifiers::COMMAND),
+            wheel(if index % 20 < 10 { -0.5 } else { 0.5 }),
+            keys(Modifiers::empty()),
+        ]);
     });
     let divider = (560..1000)
         .map(|x| Point::new(pixels(x), 400.0))

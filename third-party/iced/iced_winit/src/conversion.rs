@@ -1,3 +1,4 @@
+// Presswork changed this file. Refer to third-party/iced/README.md.
 //! Convert [`winit`] types into [`iced_runtime`] types, and viceversa.
 //!
 //! [`winit`]: https://github.com/rust-windowing/winit
@@ -576,6 +577,29 @@ pub fn modifiers(
     result.set(keyboard::Modifiers::LOGO, modifiers.super_key());
 
     result
+}
+
+/// Converts a pinch on a touchpad into the events of the wheel with the command
+/// key, as browsers do.
+///
+/// `delta` is the change of the size, where `0.1` makes the content larger by
+/// 10%. A distance of `100` pixels changes the size by the factor `e`.
+pub fn pinch_gesture(
+    delta: f64,
+    modifiers: winit::keyboard::ModifiersState,
+) -> [Event; 3] {
+    let modifiers = self::modifiers(modifiers);
+    let y = 100.0 * (1.0 + delta).max(0.01).ln() as f32;
+
+    [
+        Event::Keyboard(keyboard::Event::ModifiersChanged(
+            modifiers | keyboard::Modifiers::COMMAND,
+        )),
+        Event::Mouse(mouse::Event::WheelScrolled {
+            delta: mouse::ScrollDelta::Pixels { x: 0.0, y },
+        }),
+        Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)),
+    ]
 }
 
 /// Converts a physical cursor position into a logical `Point`.
@@ -1263,4 +1287,50 @@ pub fn ime_purpose(
 // See: https://en.wikipedia.org/wiki/Private_Use_Areas
 fn is_private_use(c: char) -> bool {
     ('\u{E000}'..='\u{F8FF}').contains(&c)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use winit::keyboard::ModifiersState;
+
+    fn distance(events: &[Event; 3]) -> f32 {
+        match events[1] {
+            Event::Mouse(mouse::Event::WheelScrolled {
+                delta: mouse::ScrollDelta::Pixels { y, .. },
+            }) => y,
+            _ => panic!("a pinch turns the wheel"),
+        }
+    }
+
+    #[test]
+    fn a_pinch_turns_the_wheel_with_the_command_key() {
+        let events = pinch_gesture(0.5, ModifiersState::SHIFT);
+
+        assert!(((distance(&events) / 100.0).exp() - 1.5).abs() < 0.001);
+        assert_eq!(
+            events[0],
+            Event::Keyboard(keyboard::Event::ModifiersChanged(
+                keyboard::Modifiers::COMMAND | keyboard::Modifiers::SHIFT
+            ))
+        );
+        assert_eq!(
+            events[2],
+            Event::Keyboard(keyboard::Event::ModifiersChanged(
+                keyboard::Modifiers::SHIFT
+            ))
+        );
+    }
+
+    #[test]
+    fn two_opposite_pinches_have_no_effect() {
+        let larger = distance(&pinch_gesture(0.25, ModifiersState::empty()));
+        let smaller = distance(&pinch_gesture(-0.2, ModifiersState::empty()));
+
+        assert!((larger + smaller).abs() < 0.001);
+        assert!(
+            distance(&pinch_gesture(-2.0, ModifiersState::empty())).is_finite()
+        );
+    }
 }

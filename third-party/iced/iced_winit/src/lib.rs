@@ -1113,7 +1113,19 @@ async fn run_instance<P>(
                                 &window_event,
                             );
 
-                            if let Some(event) = conversion::window_event(
+                            if let winit::event::WindowEvent::PinchGesture {
+                                delta,
+                                ..
+                            } = window_event
+                            {
+                                events.extend(
+                                    conversion::pinch_gesture(
+                                        delta,
+                                        window.state.modifiers(),
+                                    )
+                                    .map(|event| (id, event)),
+                                );
+                            } else if let Some(event) = conversion::window_event(
                                 window_event,
                                 window.state.scale_factor(),
                                 window.state.modifiers(),

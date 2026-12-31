@@ -204,7 +204,7 @@ The interface follows the Islands theme of the JetBrains development tools (D275
 - A person can drag a dialog, the page design form, and the search at each part without a control. The card stays in the window, and it opens at its usual place the next time. Use `widget::dialog()`, or put `movable()` around the card (D450).
 - A pressed button has a stronger color than a button under the pointer, in each theme. Colored text on it takes the ink color, so that you can read it.
 - A button that copies shows a check mark in place of its content for 1.5 seconds. The size of the button does not change. Put `confirms()` around each button that copies (D451).
-- The wheel and the touchpad move the content as far as in GTK applications. The content glides, and it moves on after a swipe (D423). A scroll stays with the pane where it started (D454).
+- The wheel and the touchpad move the content as far as in GTK applications. The content glides, and it moves on after a swipe (D423). A scroll stays with the pane where it started (D454). With Ctrl (Cmd on macOS), the wheel changes the size of the pages, and on macOS a pinch does the same (D515).
 - The editor shows a scroll bar when the text is higher than the editor (D456).
 - A form does not move while you type (D435). The problem of a field takes the place of its hint, or stands at the side of a short field.
 - Show one dialog at a time. A question hides an open form, and the form comes back after the answer (D411).

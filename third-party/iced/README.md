@@ -14,6 +14,7 @@ iced has the MIT License, and `LICENSE` contains its text. A changed file starts
 | Compile without a warning | A build of Presswork shows no warning from iced. |
 | Keep the scroller large enough to grab | The handle of a scroll bar has a length of 24 pixels or more, also in a book of 1,000 pages. |
 | Type no character for a shortcut in a text field | Ctrl+Comma and Alt with a digit operate also from a text field, and the field gets no character. |
+| Turn the wheel for a pinch on a touchpad | On macOS, two fingers change the size of the pages. |
 
 ## Change a patch
 

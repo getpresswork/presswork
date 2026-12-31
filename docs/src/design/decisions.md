@@ -5269,3 +5269,14 @@ Do not change what an accepted decision says. You can correct its language. To c
   - `draw-background.py` draws the arrow, with one picture for usual screens and one for Retina screens. The background is light in the dark mode too, because the Finder then writes the names in black.
 - **Reason:** The window was large and empty, with **Applications** to the left of the app. It did not show what to do.
 - **Other options:** `dmgbuild` in each build. A build then needs one more program for a result that does not change.
+
+## D515. The Mac touchpad, the Control key, and the dark mode
+
+- **Status:** Accepted, 2026-12-31. This adds to D423, D461, and D511. **Origin:** Project owner (Presswork is not good on a Mac). Default (the details).
+- **Decision:**
+  - On macOS, a click with the Control key is a right-click. The widget `wheel` changes the event before all other widgets get it.
+  - The wheel with Ctrl (Cmd on macOS) changes the size of the pages in the preview and in the PDF reader. One step is about 10%. The limits are 25% and 400%, as for the buttons.
+  - A pinch on the touchpad of a Mac does the same. A patch of iced sends it as the wheel with the Cmd key, as browsers do.
+  - Presswork follows a change of the system between light and dark while it runs. A patch of winit reports this change on macOS. Windows and Linux already did this.
+- **Reason:** Each of them is usual on a Mac, and Presswork ignored them. Without the Control key, a person with a mouse of one button had no right-click menus.
+- **Other options:** A new event for the pinch in iced. All widgets then need code for it, and the wheel with Ctrl is still necessary for a mouse.

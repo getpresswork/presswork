@@ -22,6 +22,7 @@ use presswork_ui::icon::{Icon, icon};
 use presswork_ui::number_field::number_field;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{scrollable, scrollbar, small_button, text};
+use presswork_ui::zoom::{percent, zoom as zoom_area};
 use presswork_ui::{font, font_size, line_height, size, space as gap};
 
 use crate::page::page_area;
@@ -127,6 +128,7 @@ pub enum Action {
     ZoomOut,
     /// A percentage of the full size.
     ZoomTo(u16),
+    ZoomBy(f32),
     FitWidth,
     Spreads,
     Guides,
@@ -1100,6 +1102,7 @@ impl Preview {
         let zoom = match *action {
             Action::FitWidth => Zoom::FitWidth,
             Action::ZoomTo(percent) => Zoom::Percent(percent),
+            Action::ZoomBy(factor) => Zoom::Percent(percent(current, factor)),
             Action::ZoomIn => STEPS
                 .into_iter()
                 .find(|&step| f32::from(step) > current && !is_same(step))
@@ -1508,6 +1511,7 @@ impl Preview {
                 on_action(Action::ShowProblem),
             )
         });
+        let pages = zoom_area(pages, move |factor| on_action(Action::ZoomBy(factor)));
         let pages = stack![pages].push(problem);
         let (strip, line): (Element<'a, Message>, Element<'a, Message>) = if self.thumbnails {
             (
@@ -2253,6 +2257,8 @@ mod tests {
         assert_eq!(preview.zoom(), Zoom::FitWidth);
         preview.perform(&Action::ZoomOut);
         assert_eq!(preview.zoom(), Zoom::Percent(90));
+        preview.perform(&Action::ZoomBy(0.5));
+        assert_eq!(preview.zoom(), Zoom::Percent(45));
         preview.perform(&Action::ZoomTo(137));
         assert_eq!(preview.zoom(), Zoom::Percent(137));
         preview.perform(&Action::ZoomIn);

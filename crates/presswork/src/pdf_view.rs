@@ -29,6 +29,7 @@ use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{dialog_button, scrollable, scrollbar, small_button};
 use presswork_ui::widget::{text, text_input};
+use presswork_ui::zoom::{percent, zoom as zoom_area};
 use presswork_ui::{font, font_size, size, space as gap};
 use uuid::Uuid;
 
@@ -161,6 +162,7 @@ pub(crate) enum Message {
     ZoomIn,
     ZoomOut,
     ZoomTo(u16),
+    ZoomBy(f32),
     FitWidth,
     FitPage,
     PageInput(String),
@@ -592,7 +594,11 @@ impl PdfView {
                 self.density = density.clamp(SMALLEST_DENSITY, LARGEST_DENSITY);
                 Task::none()
             }
-            Message::ZoomIn | Message::ZoomOut | Message::ZoomTo(_) | Message::FitWidth => {
+            Message::ZoomIn
+            | Message::ZoomOut
+            | Message::ZoomTo(_)
+            | Message::ZoomBy(_)
+            | Message::FitWidth => {
                 self.set_zoom(&message);
                 self.return_to_place().unwrap_or_else(Task::none)
             }
@@ -1106,6 +1112,7 @@ impl PdfView {
                     .unwrap_or(STEPS[0]),
             ),
             Message::ZoomTo(percent) => Zoom::Percent(*percent),
+            Message::ZoomBy(factor) => Zoom::Percent(percent(current, *factor)),
             _ => Zoom::FitWidth,
         };
     }
@@ -1877,7 +1884,7 @@ impl PdfView {
                 }
             });
         let width = (size.width - SCROLLBAR_SPACE).max(self.widest() * scale + 2.0 * PADDING);
-        scrollable(
+        let pages = scrollable(
             column(pages)
                 .spacing(PAGE_GAP)
                 .padding(PADDING)
@@ -1891,8 +1898,8 @@ impl PdfView {
         })
         .on_scroll(|viewport| Message::Scrolled(viewport.into()))
         .width(Fill)
-        .height(Fill)
-        .into()
+        .height(Fill);
+        zoom_area(pages, Message::ZoomBy)
     }
 
     fn page_entries(&self, page: usize, spot: Spot, localizer: &Localizer) -> Vec<Entry<Message>> {
@@ -2621,6 +2628,8 @@ mod tests {
         assert!((view.known_scale() - fitted).abs() < f32::EPSILON);
         settle(&mut view, Message::ZoomTo(137));
         assert!((view.known_scale() - 1.37 * PX_PER_PT).abs() < 0.001);
+        settle(&mut view, Message::ZoomBy(2.0));
+        assert!((view.known_scale() - 2.74 * PX_PER_PT).abs() < 0.001);
     }
 
     #[test]

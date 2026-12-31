@@ -37,7 +37,8 @@ struct Wheel<'a, Message> {
 }
 
 /// The wheel and the touchpad move the content as far as in other
-/// applications of the system, and the content glides there.
+/// applications of the system, and the content glides there. On macOS, a click
+/// with the Control key is a right-click.
 pub fn wheel<'a, Message: 'a>(content: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
     Element::new(Wheel {
         content: content.into(),
@@ -186,9 +187,9 @@ struct State {
     /// The part of a pixel that the content did not move yet.
     rest: Vector,
     scale: f32,
-    shift: bool,
-    /// With the control key, the wheel changes the zoom, and nothing glides.
-    zooms: bool,
+    keys: keyboard::Modifiers,
+    /// The left button went down as the right button.
+    is_right: bool,
 }
 
 impl State {
@@ -198,8 +199,8 @@ impl State {
             hold: None,
             rest: Vector::ZERO,
             scale: 1.0,
-            shift: false,
-            zooms: false,
+            keys: keyboard::Modifiers::empty(),
+            is_right: false,
         }
     }
 
@@ -243,12 +244,31 @@ impl State {
     /// The distance for a step of the wheel. With Shift, the content moves to
     /// the side. macOS changes the direction itself.
     fn distance(&self, x: f32, y: f32, height: f32) -> Vector {
-        let (x, y) = if self.shift && !cfg!(target_os = "macos") {
+        let (x, y) = if self.keys.shift() && !cfg!(target_os = "macos") {
             (y, x)
         } else {
             (x, y)
         };
         Vector::new(x, y) * step(height)
+    }
+
+    /// The event of the right button for a click with the Control key.
+    fn right_click(&mut self, event: &Event) -> Option<Event> {
+        let event = match event {
+            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
+                if self.keys.control() =>
+            {
+                self.is_right = true;
+                mouse::Event::ButtonPressed(mouse::Button::Right)
+            }
+            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
+                if std::mem::take(&mut self.is_right) =>
+            {
+                mouse::Event::ButtonReleased(mouse::Button::Right)
+            }
+            _ => return None,
+        };
+        Some(Event::Mouse(event))
     }
 
     /// The events that the content gets for this event.
@@ -261,7 +281,8 @@ impl State {
     ) -> [Option<Event>; 2] {
         let (motion, lifts) = wheel;
         match event {
-            Event::Mouse(mouse::Event::WheelScrolled { .. }) if self.zooms => {
+            // The wheel changes the zoom, and nothing glides.
+            Event::Mouse(mouse::Event::WheelScrolled { .. }) if self.keys.command() => {
                 [Some(event.clone()), None]
             }
             Event::Mouse(mouse::Event::WheelScrolled {
@@ -296,8 +317,7 @@ impl State {
                 [Some(event.clone()), None]
             }
             Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) => {
-                self.shift = modifiers.shift();
-                self.zooms = modifiers.command();
+                self.keys = *modifiers;
                 [Some(event.clone()), None]
             }
             Event::Mouse(mouse::Event::ButtonPressed(_) | mouse::Event::CursorLeft)
@@ -381,6 +401,12 @@ impl<Message> Widget<Message, Theme, Renderer> for Wheel<'_, Message> {
         viewport: &Rectangle,
     ) {
         let state = tree.state.downcast_mut::<State>();
+        let right_click = if cfg!(target_os = "macos") {
+            state.right_click(event)
+        } else {
+            None
+        };
+        let event = right_click.as_ref().unwrap_or(event);
         let now = Instant::now();
         let mut is_behind_a_menu = false;
         if let Event::Mouse(mouse::Event::WheelScrolled { delta }) = event {
@@ -545,6 +571,25 @@ mod tests {
         let events = state.events(&wheel_event(turn), (false, false), HEIGHT, Instant::now());
 
         assert_eq!(moved(&events), Some((-100.0, 0.0)));
+    }
+
+    #[test]
+    fn a_click_with_the_control_key_is_a_right_click() {
+        let pressed = |button| Event::Mouse(mouse::Event::ButtonPressed(button));
+        let released = |button| Event::Mouse(mouse::Event::ButtonReleased(button));
+        let (left, right) = (mouse::Button::Left, mouse::Button::Right);
+        let keys = |keys| Event::Keyboard(keyboard::Event::ModifiersChanged(keys));
+        let mut state = state();
+        let hold = |state: &mut State, modifiers| {
+            let _ = state.events(&keys(modifiers), (false, false), HEIGHT, Instant::now());
+        };
+
+        assert_eq!(state.right_click(&pressed(left)), None);
+        hold(&mut state, Modifiers::CTRL);
+        assert_eq!(state.right_click(&pressed(left)), Some(pressed(right)));
+        hold(&mut state, Modifiers::empty());
+        assert_eq!(state.right_click(&released(left)), Some(released(right)));
+        assert_eq!(state.right_click(&released(left)), None);
     }
 
     #[test]
