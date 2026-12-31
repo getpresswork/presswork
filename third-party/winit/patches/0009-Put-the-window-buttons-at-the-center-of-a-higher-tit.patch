@@ -364,10 +364,10 @@ index 2897bd5..d66d215 100644
          let size = NSSize::new(800.0, 600.0);
 diff --git a/tests/titlebar_macos.rs b/tests/titlebar_macos.rs
 new file mode 100644
-index 0000000..4cd79db
+index 0000000..d608258
 --- /dev/null
 +++ b/tests/titlebar_macos.rs
-@@ -0,0 +1,140 @@
+@@ -0,0 +1,142 @@
 +//! Opens a window on macOS, and measures the window buttons after each change that makes AppKit
 +//! put the title bar back.
 +//!
@@ -478,6 +478,8 @@ index 0000000..4cd79db
 +            self.measure();
 +            self.step += 1;
 +            if self.step == STEPS.len() {
++                // Without this, the time of the last step comes again before the loop ends.
++                event_loop.set_control_flow(ControlFlow::Wait);
 +                event_loop.exit();
 +            } else {
 +                self.start_step(event_loop);
