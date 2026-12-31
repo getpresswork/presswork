@@ -5259,3 +5259,13 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The file or the link takes the same way as a second start (D219).
   - The app names English and Spanish as its languages. The file dialogs of the system then have the language of the person.
 - **Reason:** An invite link did nothing on a Mac, and a person had to copy the address and the token by hand.
+
+## D514. The window of the DMG file
+
+- **Status:** Accepted, 2026-12-31. This adds to D220. **Origin:** Project owner (Presswork is not good on a Mac). Default (the details).
+- **Decision:**
+  - The window that opens for the DMG file has the app on the left, the **Applications** folder on the right, and an arrow between them. It has no text.
+  - The Finder reads this layout from the file `.DS_Store`. `packaging/macos/layout.dsstore` is this file, and `package-macos.sh` copies it. `dmgbuild` made it one time on a Mac.
+  - `draw-background.py` draws the arrow, with one picture for usual screens and one for Retina screens. The background is light in the dark mode too, because the Finder then writes the names in black.
+- **Reason:** The window was large and empty, with **Applications** to the left of the app. It did not show what to do.
+- **Other options:** `dmgbuild` in each build. A build then needs one more program for a result that does not change.

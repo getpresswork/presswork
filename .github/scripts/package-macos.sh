@@ -35,6 +35,9 @@ else
   codesign --force --sign - "${app}"
 fi
 ln -s /Applications "${work}/image/Applications"
+# The Finder reads the size of the window and the places of the icons from .DS_Store.
+cp packaging/macos/layout.dsstore "${work}/image/.DS_Store"
+cp packaging/macos/background.tiff "${work}/image/.background.tiff"
 
 for attempt in 1 2 3 4 5; do
   if hdiutil create -volname Presswork -srcfolder "${work}/image" -fs HFS+ -format UDZO -ov "dist/${name}.dmg"; then

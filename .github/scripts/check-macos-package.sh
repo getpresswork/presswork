@@ -44,6 +44,11 @@ app="${mount}/Presswork.app"
 if [[ ! -L "${mount}/Applications" ]]; then
   fail "the DMG file has no link to the Applications folder"
 fi
+for file in .DS_Store .background.tiff; do
+  if [[ ! -f "${mount}/${file}" ]]; then
+    fail "the window of the DMG file has no ${file}"
+  fi
+done
 expect_key CFBundleIdentifier io.github.getpresswork.Presswork
 expect_key CFBundleExecutable presswork
 expect_key CFBundleIconFile presswork
