@@ -459,18 +459,36 @@ fn lines(text: &str, found: &[Range<usize>]) -> Vec<Line> {
     lines
 }
 
+/// The part starts with a complete word. Only a word that is longer than the part is cut.
 fn last_part(words: &str) -> String {
-    match words.char_indices().rev().nth(BEFORE) {
-        Some((at, character)) => format!("\u{2026}{}", &words[at + character.len_utf8()..]),
-        None => words.to_owned(),
-    }
+    let Some((at, cut)) = words.char_indices().rev().nth(BEFORE) else {
+        return words.to_owned();
+    };
+    let part = &words[at + cut.len_utf8()..];
+    let whole = if cut.is_whitespace() {
+        part
+    } else {
+        part.split_once(char::is_whitespace)
+            .map_or("", |(_, rest)| rest)
+    };
+    let shown = if whole.trim().is_empty() { part } else { whole };
+    format!("\u{2026}{}", shown.trim_start())
 }
 
+/// The part ends with a complete word. Only a word that is longer than the part is cut.
 fn first_part(words: &str) -> String {
-    match words.char_indices().nth(AFTER) {
-        Some((at, _)) => format!("{}\u{2026}", &words[..at]),
-        None => words.to_owned(),
-    }
+    let Some((at, cut)) = words.char_indices().nth(AFTER) else {
+        return words.to_owned();
+    };
+    let part = &words[..at];
+    let whole = if cut.is_whitespace() {
+        part
+    } else {
+        part.rsplit_once(char::is_whitespace)
+            .map_or("", |(rest, _)| rest)
+    };
+    let shown = if whole.trim().is_empty() { part } else { whole };
+    format!("{}\u{2026}", shown.trim_end())
 }
 
 #[cfg(test)]
@@ -518,6 +536,35 @@ mod tests {
         assert!(line.before.starts_with('\u{2026}'));
         assert_eq!(line.after.chars().count(), AFTER + 1);
         assert!(line.after.ends_with('\u{2026}'));
+    }
+
+    #[test]
+    fn the_words_around_a_result_are_complete() {
+        for (before, after, shown) in [
+            (
+                "Good books start with good ",
+                ". The weight, the grain, and the color of the sheet change how it looks.",
+                [
+                    "\u{2026}books start with good ",
+                    ". The weight, the grain, and the color of the sheet change\u{2026}",
+                ],
+            ),
+            (
+                "A good book starts on the strong ",
+                " that comes from the mill in the north, where the water is clear all year.",
+                [
+                    "\u{2026}starts on the strong ",
+                    " that comes from the mill in the north, where the water is\u{2026}",
+                ],
+            ),
+        ] {
+            let mut search = search("paper");
+
+            search.set_text(Path::new("one.typ"), &format!("{before}paper{after}"));
+
+            let line = &search.files[0].lines[0];
+            assert_eq!([line.before.as_str(), &line.after], shown);
+        }
     }
 
     #[test]
