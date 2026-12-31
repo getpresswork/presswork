@@ -311,7 +311,7 @@ fn spelling_text(localizer: &Localizer, dictionaries: &[String]) -> String {
 fn size_row<'a>(localizer: &Localizer, appearance: &Appearance) -> Element<'a, AppMessage> {
     let step = |item: Item| {
         let symbol = button(icon(item.icon()).size(size::ICON_SMALL))
-            .padding([gap::XS, gap::S])
+            .padding([gap::XS + gap::XXS, gap::S])
             .style(style::secondary)
             .on_press(AppMessage::MenuItem(item))
             .with_keys();

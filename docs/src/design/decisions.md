@@ -5183,3 +5183,14 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Decision:** The programs for Windows contain the C library of Visual C++. The file `.cargo/config.toml` sets this for each build. The check of the MSI file fails if `presswork.exe` needs `VCRUNTIME140.dll`.
 - **Reason:** A new Windows does not have this library. The builds before did not contain it, so Presswork could not start on such a computer. The computers of GitHub have Visual C++, so no check found the fault.
 - **Other options:** The redistributable package of Microsoft in the MSI file. It needs the permission of an administrator, and the ZIP file and Scoop do not have it.
+
+## D508. Buttons next to each other have one height
+
+- **Status:** Accepted, 2026-12-31. This adds to D388. **Origin:** Project owner (the sizes of **Edit** and **Export** do not match). Default (the details).
+- **Decision:**
+  - A button with a frame has one of two heights: 28 pixels for the main actions, and 24 pixels in lists and panels. `widget::dialog_button()` and `widget::small_button()` set them.
+  - All buttons of one row have the same height. Only the color shows the primary action.
+  - A button next to a field has the height of the field.
+  - A test measures the buttons of all screens. It fails if two neighbors do not have the same height.
+- **Reason:** More than 20 buttons set their own space around the text. As a result, the buttons had four heights from 20 to 28 pixels, and **Export** was 4 pixels higher than **Edit** next to it.
+- **Not in this version:** The icons without a frame in the bars and the headers. Nobody can see their height.

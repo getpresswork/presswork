@@ -13,7 +13,7 @@ use presswork_ui::confirm::confirms;
 use presswork_ui::context_menu::context_menu;
 use presswork_ui::icon::Icon;
 use presswork_ui::style::Tone;
-use presswork_ui::widget::{pick_list, text, text_input};
+use presswork_ui::widget::{dialog_button, pick_list, text, text_input};
 use presswork_ui::{font, font_size, line_height, space as gap, style};
 
 use crate::i18n::{FluentArgs, Localizer};
@@ -328,21 +328,17 @@ impl Repositories {
             content = content.push(text(fact).size(font_size::SMALL).style(style::muted));
         }
         let get = |words: &str, look: fn(&iced::Theme, button::Status) -> button::Style| {
-            button(text(localizer.text(words)))
-                .style(look)
-                .on_press_maybe(
-                    self.can_start()
-                        .then(|| Message::Git(GitMessage::GetNewest(package.name.clone()))),
-                )
+            dialog_button(localizer.text(words), look).on_press_maybe(
+                self.can_start()
+                    .then(|| Message::Git(GitMessage::GetNewest(package.name.clone()))),
+            )
         };
         let actions = match package.import_line() {
             Some(line) => row![
-                button(text(localizer.text("packages-insert")))
-                    .style(style::primary)
+                dialog_button(localizer.text("packages-insert"), style::primary)
                     .on_press(Message::Insert(line.clone())),
                 confirms(
-                    button(text(localizer.text("packages-copy")))
-                        .style(style::secondary)
+                    dialog_button(localizer.text("packages-copy"), style::secondary)
                         .on_press(Message::Copy(line))
                 ),
                 get("packages-git-newest", style::secondary),
@@ -379,11 +375,9 @@ impl Repositories {
             .on_submit_maybe(can_add.then(|| add.clone()))
             .style(style::field);
         let actions = row![
-            button(text(localizer.text("packages-git-add")))
-                .style(style::primary)
+            dialog_button(localizer.text("packages-git-add"), style::primary)
                 .on_press_maybe(can_add.then_some(add)),
-            button(text(localizer.text("confirm-cancel")))
-                .style(style::secondary)
+            dialog_button(localizer.text("confirm-cancel"), style::secondary)
                 .on_press(Message::Git(GitMessage::CloseForm)),
         ]
         .spacing(gap::S);

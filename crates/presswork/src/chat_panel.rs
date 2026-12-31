@@ -7,7 +7,7 @@ use presswork_api::live::{ChatFile, ChatMessage};
 use presswork_i18n::{dates, numbers};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::style::Tone;
-use presswork_ui::widget::{checkbox, scrollable};
+use presswork_ui::widget::{checkbox, dialog_button, scrollable, small_button};
 use presswork_ui::widget::{pick_list, text, text_input};
 use presswork_ui::{font, font_size, line_height, size, space as gap, style};
 use uuid::Uuid;
@@ -243,6 +243,7 @@ impl ChatPanel {
                 .spacing(gap::XS)
                 .align_y(Vertical::Center),
             )
+            .padding([gap::XS + gap::XXS, gap::S])
             .style(style::secondary)
             .on_press(Message::Attach),
             text_input(&localizer.text(placeholder), &self.draft)
@@ -250,9 +251,7 @@ impl ChatPanel {
                 .on_submit(Message::Send)
                 .padding([gap::XS + gap::XXS, gap::S])
                 .style(style::field),
-            button(text(localizer.text("chat-send")))
-                .padding([gap::XS + gap::XXS, gap::M])
-                .style(style::primary)
+            dialog_button(localizer.text("chat-send"), style::primary)
                 .on_press_maybe(self.is_ready().then_some(Message::Send)),
         ]
         .spacing(gap::S)
@@ -343,9 +342,7 @@ impl ChatPanel {
         }
         if let Some(me) = chat.me() {
             controls = controls.push(
-                button(text(localizer.text("chat-leave")).size(font_size::SMALL))
-                    .padding([gap::XXS, gap::S])
-                    .style(style::secondary)
+                small_button(localizer.text("chat-leave"), style::secondary)
                     .on_press(Message::Leave(me)),
             );
         }
@@ -391,7 +388,7 @@ impl ChatPanel {
                 .on_input(Message::ChannelDraft)
                 .on_submit(Message::AddChannel)
                 .size(font_size::SMALL)
-                .padding([gap::XS, gap::S])
+                .padding([gap::XS + gap::XXS, gap::S])
                 .style(style::field),
             row![
                 checkbox(self.private)
@@ -399,9 +396,8 @@ impl ChatPanel {
                     .text_size(font_size::SMALL)
                     .on_toggle(Message::Private),
                 space::horizontal(),
-                button(text(localizer.text("chat-add-channel")).size(font_size::SMALL))
-                    .padding([gap::XXS, gap::S])
-                    .style(style::secondary)
+                small_button(localizer.text("chat-add-channel"), style::secondary)
+                    .padding([gap::XS + gap::XXS, gap::S])
                     .on_press_maybe(ready.then_some(Message::AddChannel)),
             ]
             .align_y(Vertical::Center),
@@ -553,9 +549,7 @@ fn file_line<'a>(file: &'a ChatFile, localizer: &Localizer) -> Element<'a, Messa
             file.name,
             numbers::size(localizer, file.size)
         )),
-        button(text(localizer.text("chat-save-file")).size(font_size::SMALL))
-            .padding([gap::XXS, gap::S])
-            .style(style::secondary)
+        small_button(localizer.text("chat-save-file"), style::secondary)
             .on_press(Message::SaveFile(file.clone())),
     ]
     .spacing(gap::S)

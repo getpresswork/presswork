@@ -494,15 +494,13 @@ impl PublishView {
             );
         }
         let words = localizer.text("publish-export");
-        let export = if is_only {
-            button(text(words))
-                .padding([gap::XS + gap::XXS, gap::M])
-                .style(style::primary)
+        let look = if is_only {
+            style::primary
         } else {
-            small_button(words, style::secondary)
+            style::secondary
         };
-        let export =
-            export.on_press_maybe((!self.is_running(index)).then_some(Message::Export(index)));
+        let export = small_button(words, look)
+            .on_press_maybe((!self.is_running(index)).then_some(Message::Export(index)));
         buttons.push(container(export).id(export_id(index))).into()
     }
 

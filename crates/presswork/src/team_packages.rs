@@ -16,7 +16,7 @@ use presswork_ui::confirm::confirms;
 use presswork_ui::context_menu::context_menu;
 use presswork_ui::icon::Icon;
 use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::{pick_list, small_button, text};
+use presswork_ui::widget::{dialog_button, pick_list, small_button, text};
 use presswork_ui::{font, font_size, line_height, space as gap};
 use uuid::Uuid;
 
@@ -374,20 +374,17 @@ impl Teams {
         }
         let line = import_line(package);
         let mut actions = row![
-            button(text(localizer.text("packages-insert")))
-                .style(style::primary)
+            dialog_button(localizer.text("packages-insert"), style::primary)
                 .on_press(Message::Insert(line.clone())),
             confirms(
-                button(text(localizer.text("packages-copy")))
-                    .style(style::secondary)
+                dialog_button(localizer.text("packages-copy"), style::secondary)
                     .on_press(Message::Copy(line))
             )
         ]
         .spacing(gap::S);
         if let Some(address) = &package.repository {
             actions = actions.push(
-                button(text(localizer.text("packages-repository")))
-                    .style(style::link)
+                dialog_button(localizer.text("packages-repository"), style::link)
                     .on_press(Message::Link(address.clone())),
             );
         }

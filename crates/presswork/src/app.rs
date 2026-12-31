@@ -40,7 +40,7 @@ use presswork_ui::island::{self, island};
 use presswork_ui::line::width_of;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::theme::{self as ui_theme, Mode};
-use presswork_ui::widget::text;
+use presswork_ui::widget::{dialog_button, text};
 use presswork_ui::{font, font_size, line_height, size, space as gap};
 
 use crate::account_panel;
@@ -5268,9 +5268,7 @@ impl App {
                 .style(style::muted)
                 .width(DESCRIPTION_WIDTH)
                 .align_x(Horizontal::Center),
-            button(text(self.localizer.text("toolchains-install")))
-                .padding([gap::XS + gap::XXS, gap::M])
-                .style(style::primary)
+            dialog_button(self.localizer.text("toolchains-install"), style::primary)
                 .on_press_maybe(
                     (!self.toolchains.is_busy()).then_some(Message::Toolchains(install))
                 ),

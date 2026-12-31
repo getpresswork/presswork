@@ -14,7 +14,7 @@ use presswork_ui::confirm::confirms;
 use presswork_ui::reveal::reveal;
 use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::small_button;
+use presswork_ui::widget::{dialog_button, small_button};
 use presswork_ui::widget::{text, text_input};
 use presswork_ui::{font, font_size, line_height, space as gap};
 use uuid::Uuid;
@@ -368,9 +368,7 @@ impl ProofsView {
                 Some(choice(self.days)),
                 |choice| Message::Days(choice.value)
             ),
-            button(text(localizer.text("proofs-make")))
-                .padding([gap::XS + gap::XXS, gap::M])
-                .style(style::primary)
+            dialog_button(localizer.text("proofs-make"), style::primary)
                 .on_press_maybe(ready.then_some(Message::Make)),
         ]
         .spacing(gap::S)

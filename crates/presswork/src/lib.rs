@@ -10,6 +10,8 @@ mod book_details;
 mod book_rows;
 mod books;
 mod busy;
+#[cfg(test)]
+mod button_sizes;
 mod chat_files;
 mod chat_panel;
 mod chrome;

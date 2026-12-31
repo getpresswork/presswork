@@ -199,6 +199,7 @@ The interface follows the Islands theme of the JetBrains development tools (D275
 - The titles, the tabs, and the toolbars of adjacent islands are at one height (D388).
 - In a panel, the title, the rows, the fields, and the notes start 12 pixels from the edge. The highlight of a row starts 4 pixels from the edge (D388).
 - A field and the button next to it have one height, with 8 pixels between them (D388).
+- Buttons next to each other have one height. Use `widget::dialog_button()` for the main actions, and `widget::small_button()` in lists and panels. A test measures the buttons of all screens (D508).
 - The buttons of a dialog are always in view, also in the smallest window. The form above them scrolls (D402).
 - A person can drag a dialog, the page design form, and the search at each part without a control. The card stays in the window, and it opens at its usual place the next time. Use `widget::dialog()`, or put `movable()` around the card (D450).
 - A pressed button has a stronger color than a button under the pointer, in each theme. Colored text on it takes the ink color, so that you can read it.

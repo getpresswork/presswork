@@ -1,3 +1,4 @@
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -41,6 +42,7 @@ use uuid::Uuid;
 use crate::admin_panel::{Message as AdminMessage, Section, Team};
 use crate::app::{App, Message, Pane, PlanList, resize, send};
 use crate::book_details::{Field as DetailsField, Message as DetailsMessage};
+use crate::button_sizes::uneven_neighbors;
 use crate::chat_panel::Message as ChatPanelMessage;
 use crate::claude_panel::Message as ClaudeMessage;
 use crate::cover_dialog::Message as CoverMessage;
@@ -95,6 +97,11 @@ const PREVIEW: (f32, f32) = (720.0, 900.0);
 const NARROW: (f32, f32) = (760.0, 560.0);
 const IMAGE_UPLOAD: Duration = Duration::from_millis(300);
 const TOOLTIP_WAIT: Duration = Duration::from_millis(600);
+
+thread_local! {
+    /// The pairs of buttons with different heights, while a test measures the scenes and draws nothing.
+    static UNEVEN: RefCell<Option<Vec<String>>> = const { RefCell::new(None) };
+}
 
 fn directory() -> PathBuf {
     std::env::var_os("PRESSWORK_SCREENS").map_or_else(
@@ -182,6 +189,10 @@ fn render_prepared(
     size: (f32, f32),
     prepare: impl Fn(&mut Simulator<'_, Message>),
 ) {
+    if UNEVEN.with_borrow(Option::is_some) {
+        measure_buttons(app, name, window, size);
+        return;
+    }
     if !is_wanted(name) {
         return;
     }
@@ -207,6 +218,15 @@ fn render_prepared(
             .matches_image(directory.join(stem))
             .unwrap();
     }
+}
+
+fn measure_buttons(app: &App, name: &str, window: Option<window::Id>, size: (f32, f32)) {
+    let view = window.map_or_else(|| app.view(), |id| app.view_window(id));
+    let mut ui = Simulator::with_size(settings(), size, view);
+    let pairs = uneven_neighbors(&mut ui)
+        .into_iter()
+        .map(|pair| format!("{name}: {pair}"));
+    UNEVEN.with_borrow_mut(|all| all.get_or_insert_default().extend(pairs));
 }
 
 /// `PRESSWORK_SCREENS_ONLY` has the start of each name to draw, for example `home,project`.
@@ -396,6 +416,14 @@ fn render_screens() {
     render_index();
     render_python_tests();
     render_home();
+}
+
+#[test]
+fn the_buttons_of_each_screen_have_one_height() {
+    UNEVEN.set(Some(Vec::new()));
+    render_screens();
+    let uneven = UNEVEN.take().unwrap();
+    assert!(uneven.is_empty(), "{}", uneven.join("\n"));
 }
 
 /// The tests in the pictures. Each value at the end of a line is a value of the sample book.

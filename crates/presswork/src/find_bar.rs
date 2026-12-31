@@ -8,7 +8,7 @@ use presswork_editor::Editor;
 use presswork_text::{Query, Search};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::{text, text_input};
+use presswork_ui::widget::{small_button, text, text_input};
 use presswork_ui::{font_size, size, space as gap};
 
 use crate::chrome;
@@ -334,9 +334,7 @@ fn action<'a>(symbol: Icon, message: Message, words: String) -> Element<'a, Mess
 }
 
 fn text_button<'a>(words: String, message: Message, enabled: bool) -> Element<'a, Message> {
-    button(text(words).size(font_size::SMALL))
-        .padding([gap::XS, gap::S])
-        .style(style::secondary)
+    small_button(words, style::secondary)
         .on_press_maybe(enabled.then_some(message))
         .into()
 }

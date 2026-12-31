@@ -16,7 +16,7 @@ use presswork_ui::icon::{Icon, icon};
 use presswork_ui::line::line;
 use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::Tone;
-use presswork_ui::widget::scrollable;
+use presswork_ui::widget::{dialog_button, scrollable};
 use presswork_ui::widget::{text, text_input};
 use presswork_ui::{font, font_size, line_height, size, space as gap, style};
 use uuid::Uuid;
@@ -621,8 +621,7 @@ impl PackagesView {
             Index::Failed(error) => {
                 let mut args = FluentArgs::new();
                 args.set("error", error.clone());
-                let again = button(text(localizer.text("packages-retry")))
-                    .style(style::secondary)
+                let again = dialog_button(localizer.text("packages-retry"), style::secondary)
                     .on_press(Message::Retry);
                 return column![
                     note_line(localizer.format("packages-failed", &args)),
@@ -717,20 +716,17 @@ fn details<'a>(entry: &'a PackageEntry, localizer: &Localizer) -> Element<'a, Me
         content = content.push(text(fact).size(font_size::SMALL).style(style::muted));
     }
     let mut actions = row![
-        button(text(localizer.text("packages-insert")))
-            .style(style::primary)
+        dialog_button(localizer.text("packages-insert"), style::primary)
             .on_press(Message::Insert(import_line(entry))),
         confirms(
-            button(text(localizer.text("packages-copy")))
-                .style(style::secondary)
+            dialog_button(localizer.text("packages-copy"), style::secondary)
                 .on_press(Message::Copy(import_line(entry)))
         ),
     ]
     .spacing(gap::S);
     if let Some(url) = info.repository.as_ref().or(info.homepage.as_ref()) {
         actions = actions.push(
-            button(text(localizer.text("packages-repository")))
-                .style(style::link)
+            dialog_button(localizer.text("packages-repository"), style::link)
                 .on_press(Message::Link(url.clone())),
         );
     }

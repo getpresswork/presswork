@@ -1,5 +1,5 @@
 use iced::alignment::{Horizontal, Vertical};
-use iced::widget::{button, column, container, row, space};
+use iced::widget::{Button, button, column, container, row, space};
 use iced::{Element, Fill, Length, Point, Task, Theme, padding};
 use jiff::ToSpan;
 use jiff::civil::Date;
@@ -13,8 +13,7 @@ use presswork_ui::icon::Icon;
 use presswork_ui::line::{line, width_of};
 use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::small_button;
-use presswork_ui::widget::{checkbox, scrollable};
+use presswork_ui::widget::{checkbox, dialog_button, scrollable, small_button};
 use presswork_ui::widget::{text, text_input};
 use presswork_ui::{font, font_size, line_height, space as gap};
 use uuid::Uuid;
@@ -711,9 +710,7 @@ impl TaskList {
                 .on_submit(Message::Add)
                 .padding([gap::XS + gap::XXS, gap::S])
                 .style(style::field),
-            button(text(localizer.text("tasks-add")))
-                .padding([gap::XS + gap::XXS, gap::M])
-                .style(style::primary)
+            dialog_button(localizer.text("tasks-add"), style::primary)
                 .on_press_maybe(ready.then_some(Message::Add)),
         ]
         .spacing(gap::S)
@@ -725,7 +722,8 @@ impl TaskList {
                     .size(font_size::TITLE)
                     .line_height(line_height::TITLE),
                 space::horizontal(),
-                self.templates_button("tasks-templates", style::link, localizer),
+                self.templates_button("tasks-templates", style::link, localizer)
+                    .map(|button| button.padding([gap::XXS, gap::S])),
                 self.layouts(localizer),
             ]
             .spacing(gap::S)
@@ -776,10 +774,9 @@ impl TaskList {
         id: &str,
         look: fn(&Theme, button::Status) -> button::Style,
         localizer: &Localizer,
-    ) -> Option<Element<'a, Message>> {
+    ) -> Option<Button<'a, Message>> {
         self.organization?;
-        let open = small_button(localizer.text(id), look).on_press(Message::OpenTemplates);
-        Some(open.into())
+        Some(small_button(localizer.text(id), look).on_press(Message::OpenTemplates))
     }
 
     fn entries<'a>(

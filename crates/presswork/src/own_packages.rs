@@ -11,7 +11,7 @@ use presswork_typst::{OwnPackage, PackageName, own_packages};
 use presswork_ui::confirm::confirms;
 use presswork_ui::context_menu::{Entry, context_menu};
 use presswork_ui::icon::Icon;
-use presswork_ui::widget::text;
+use presswork_ui::widget::{dialog_button, text};
 use presswork_ui::{font, font_size, line_height, space as gap, style};
 
 use crate::chrome;
@@ -196,13 +196,11 @@ impl Own {
         if let Some(line) = self.import_line() {
             actions = actions
                 .push(
-                    button(text(localizer.text("packages-insert")))
-                        .style(style::primary)
+                    dialog_button(localizer.text("packages-insert"), style::primary)
                         .on_press(Message::Insert(line.clone())),
                 )
                 .push(confirms(
-                    button(text(localizer.text("packages-copy")))
-                        .style(style::secondary)
+                    dialog_button(localizer.text("packages-copy"), style::secondary)
                         .on_press(Message::Copy(line)),
                 ));
         }

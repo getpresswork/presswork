@@ -12,7 +12,7 @@ use presswork_text::{ComparedLine, LineChange, SuggestionKind, compare_lines};
 use presswork_ui::color::{Colors, mix};
 use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::scrollable;
+use presswork_ui::widget::{dialog_button, scrollable, small_button};
 use presswork_ui::widget::{text, text_input};
 use presswork_ui::{font, font_size, space as gap};
 use uuid::Uuid;
@@ -383,9 +383,7 @@ impl HistoryView {
             self.edit_history(edits, localizer, colors)
         } else {
             content = content.push(self.save_row(localizer)).push(
-                button(text(localizer.text("history-edits")).size(font_size::SMALL))
-                    .padding([gap::XXS, gap::S])
-                    .style(style::secondary)
+                small_button(localizer.text("history-edits"), style::secondary)
                     .on_press(Message::OpenEdits),
             );
             let [vertical, horizontal] = tool_header::AROUND_LISTS;
@@ -414,9 +412,7 @@ impl HistoryView {
                 .on_submit(Message::Save)
                 .padding([gap::XS + gap::XXS, gap::S])
                 .style(style::field),
-            button(text(localizer.text("history-save")))
-                .padding([gap::XS + gap::XXS, gap::M])
-                .style(style::primary)
+            dialog_button(localizer.text("history-save"), style::primary)
                 .on_press_maybe(ready.then_some(Message::Save)),
         ]
         .spacing(gap::S)
@@ -484,10 +480,7 @@ impl HistoryView {
             text(localizer.format("history-changes", &args))
                 .font(font::UI_SEMIBOLD)
                 .width(Fill),
-            button(text(localizer.text("history-back")).size(font_size::SMALL))
-                .padding([gap::XXS, gap::S])
-                .style(style::link)
-                .on_press(Message::Back),
+            small_button(localizer.text("history-back"), style::link).on_press(Message::Back),
         ]
         .align_y(Vertical::Center);
         if compared.old.is_none() {
@@ -535,10 +528,7 @@ impl HistoryView {
                 text(localizer.text("history-edits"))
                     .font(font::UI_SEMIBOLD)
                     .width(Fill),
-                button(text(localizer.text("history-back")).size(font_size::SMALL))
-                    .padding([gap::XXS, gap::S])
-                    .style(style::link)
-                    .on_press(Message::Back),
+                small_button(localizer.text("history-back"), style::link).on_press(Message::Back),
             ]
             .align_y(Vertical::Center)
         };
@@ -563,17 +553,13 @@ impl HistoryView {
                 .on_release(Message::Fetch)
                 .style(style::slider),
             row![
-                button(text(localizer.text("history-earlier")).size(font_size::SMALL))
-                    .padding([gap::XXS, gap::S])
-                    .style(style::secondary)
+                small_button(localizer.text("history-earlier"), style::secondary)
                     .on_press_maybe((edits.at > 0).then_some(Message::Earlier)),
                 text(localizer.format("history-step", &args))
                     .size(font_size::SMALL)
                     .width(Fill)
                     .align_x(Horizontal::Center),
-                button(text(localizer.text("history-later")).size(font_size::SMALL))
-                    .padding([gap::XXS, gap::S])
-                    .style(style::secondary)
+                small_button(localizer.text("history-later"), style::secondary)
                     .on_press_maybe((edits.at + 1 < steps.len()).then_some(Message::Later)),
             ]
             .align_y(Vertical::Center),
@@ -590,9 +576,7 @@ impl HistoryView {
             return content.push(skeleton(8).view()).into();
         }
         content = content.push(
-            button(text(localizer.text("history-restore")).size(font_size::SMALL))
-                .padding([gap::XXS, gap::S])
-                .style(style::secondary)
+            small_button(localizer.text("history-restore"), style::secondary)
                 .on_press(Message::Restore),
         );
         if !has_changes(&edits.lines) {

@@ -14,8 +14,7 @@ use presswork_project::write_whole;
 use presswork_text::ComparedLine;
 use presswork_ui::color::Colors;
 use presswork_ui::style;
-use presswork_ui::widget::scrollable;
-use presswork_ui::widget::text;
+use presswork_ui::widget::{scrollable, small_button, text};
 use presswork_ui::{font, font_size, space as gap};
 
 use crate::history_view::{changed_lines, compared_with_editor, has_changes, text_now};
@@ -403,9 +402,7 @@ fn comparison<'a>(
     }
     content
         .push(
-            button(small(localizer.text("history-restore")))
-                .padding([gap::XXS, gap::S])
-                .style(style::secondary)
+            small_button(localizer.text("history-restore"), style::secondary)
                 .on_press(Message::Restore),
         )
         .push(changed_lines(&compared.lines, localizer, colors))
