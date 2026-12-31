@@ -238,7 +238,7 @@ pub(crate) enum Message {
     Copy,
     CopyInvite(String),
     Revoke(Uuid),
-    KeepInvite,
+    Keep,
     Revoked(Uuid, Result<(), Problem>),
     Close,
 }
@@ -255,7 +255,6 @@ pub(crate) struct AdminPanel {
     team: Option<Team>,
     email: String,
     role: Role,
-    removing: Option<Uuid>,
     created: Option<CreatedInvite>,
     problem: Option<Problem>,
     asked: Asked,
@@ -295,7 +294,6 @@ impl AdminPanel {
             team: None,
             email: String::new(),
             role: Role::Member,
-            removing: None,
             created: None,
             problem: None,
             asked: Asked::default(),
@@ -393,7 +391,7 @@ impl AdminPanel {
                     self.team = None;
                     self.claude = None;
                     self.created = None;
-                    self.removing = None;
+                    self.asked.cancel();
                     self.problem = None;
                     return Task::batch([self.load(), self.open_house_style(), self.open_claude()]);
                 }
@@ -407,7 +405,11 @@ impl AdminPanel {
                 }
             }
             Message::Role(user, choice) => return self.change_role(user, choice.value),
-            Message::Remove(user) => return self.remove(user),
+            Message::Remove(user) => {
+                if self.asked.confirms(user) {
+                    return self.remove(user);
+                }
+            }
             Message::Email(email) => self.email = email,
             Message::InviteRole(choice) => self.role = choice.value,
             Message::Invite => return self.invite(),
@@ -427,7 +429,7 @@ impl AdminPanel {
                     return self.revoke(invite);
                 }
             }
-            Message::KeepInvite => self.asked.cancel(),
+            Message::Keep => self.asked.cancel(),
             Message::Changed(Ok(changed)) => {
                 if let Some(team) = &mut self.team
                     && let Some(member) = team
@@ -493,11 +495,6 @@ impl AdminPanel {
     }
 
     fn remove(&mut self, user: Uuid) -> Task<Message> {
-        if self.removing != Some(user) {
-            self.removing = Some(user);
-            return Task::none();
-        }
-        self.removing = None;
         let Some((api, token, organization)) = self.context() else {
             return Task::none();
         };
@@ -742,15 +739,19 @@ impl AdminPanel {
                 .iter()
                 .find(|choice| choice.value == member.role)
                 .cloned();
-            let remove = if self.removing == Some(id) {
+            let remove: Element<'_, Message> = if self.asked.is(id) {
                 let mut args = FluentArgs::new();
                 args.set("name", member.name.clone());
-                small_button(
+                confirm::question(
+                    localizer,
                     localizer.format("members-remove-confirm", &args),
-                    style::danger,
+                    Message::Remove(id),
+                    Message::Keep,
                 )
             } else {
                 small_button(localizer.text("members-remove"), style::secondary)
+                    .on_press(Message::Remove(id))
+                    .into()
             };
             list = list.push(
                 row![
@@ -764,7 +765,7 @@ impl AdminPanel {
                     choose(roles.clone(), selected, move |choice| Message::Role(
                         id, choice
                     )),
-                    remove.on_press(Message::Remove(id)),
+                    remove,
                 ]
                 .spacing(gap::S)
                 .align_y(Vertical::Center),
@@ -805,7 +806,7 @@ impl AdminPanel {
                     localizer,
                     localizer.text("members-revoke-confirm"),
                     Message::Revoke(invite.id),
-                    Message::KeepInvite,
+                    Message::Keep,
                 )
             } else {
                 small_button(localizer.text("members-revoke"), style::secondary)
@@ -1033,6 +1034,7 @@ mod tests {
     use presswork_client::Api;
 
     use super::*;
+    use crate::i18n::Language;
     use crate::testing::{Route, run_task, serve, waits};
 
     const PRESS: Uuid = Uuid::from_u128(1);
@@ -1340,7 +1342,7 @@ mod tests {
         let _ = dialog.update(Message::Show(Section::Members));
 
         assert!(run_task(dialog.update(Message::Remove(BOB))).is_empty());
-        assert!(shows(&dialog, "Remove Bob?"));
+        assert!(shows(&dialog, "Remove Bob"));
         let removed = run_task(dialog.update(Message::Remove(BOB)));
 
         assert!(
@@ -1349,6 +1351,29 @@ mod tests {
         );
         let _ = dialog.update(Message::Removed(BOB, Ok(())));
         assert!(!shows(&dialog, "bob@example.com"));
+    }
+
+    #[test]
+    fn a_double_click_does_not_remove_a_member() {
+        for language in [Language::English, Language::Spanish] {
+            let localizer = Localizer::new(language);
+            let mut dialog = loaded("http://127.0.0.1:1");
+            let _ = dialog.update(Message::Show(Section::Members));
+            let mut ui = simulator(dialog.view(&localizer));
+            let first = ui.click(localizer.text("members-remove").as_str()).unwrap();
+            let asked: Vec<Message> = ui.into_messages().collect();
+            assert!(matches!(asked[..], [Message::Remove(ANN)]), "{asked:?}");
+            let _ = dialog.update(Message::Remove(ANN));
+
+            let mut ui = simulator(dialog.view(&localizer));
+            ui.point_at(first.bounds().center());
+            let _ = ui.simulate(iced_test::simulator::click());
+
+            let second: Vec<Message> = ui.into_messages().collect();
+            assert!(matches!(second[..], [Message::Keep]), "{second:?}");
+            let _ = dialog.update(Message::Keep);
+            assert!(!shows(&dialog, "Remove Ann"));
+        }
     }
 
     #[test]
