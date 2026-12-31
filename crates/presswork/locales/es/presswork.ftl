@@ -399,6 +399,7 @@ menu-bar-services = Servicios
 menu-bar-hide = Ocultar Presswork
 menu-bar-hide-others = Ocultar otros
 menu-bar-show-all = Mostrar todo
+menu-bar-quit = Salir de Presswork
 menu-bar-file = Archivo
 menu-bar-edit = Edición
 menu-bar-format = Formato

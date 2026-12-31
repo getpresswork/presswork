@@ -18,6 +18,7 @@ All patches change only the behavior on macOS.
 | Give the window the keys of a menu command | The menu bar shows Cmd+F, and the PDF reader can still use these keys for its own search. |
 | Put a new window beside the window in front on macOS | A new window does not cover the window before it. |
 | Report each change of the system theme on macOS | Presswork changes to dark or light together with the system, and not only at its next start. |
+| Close a window of the system with a menu command on macOS | Cmd+W closes the window **About Presswork** when it is in front, and not the window behind it. |
 
 ## Change a patch
 

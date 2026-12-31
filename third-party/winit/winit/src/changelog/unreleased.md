@@ -46,6 +46,7 @@ changelog entry.
 - On macOS, add `set_open_handler` and `Opened` for the files and the links that the system gives to the application.
 - On macOS, send the keyboard events of Cmd+Z, Cmd+Shift+Z, Cmd+X, Cmd+C, Cmd+V, and Cmd+A for the items of an Edit menu.
 - On macOS, add `give_menu_keys_to_window` for the keys of a menu command.
+- On macOS, add `close_system_panel` for a menu command that closes a window.
 
 ### Fixed
 

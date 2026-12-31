@@ -207,6 +207,14 @@ pub(crate) fn items(server: &[Item]) -> Vec<Item> {
     commands(&menus(server)).collect()
 }
 
+/// The text of a command, which in one case is different from the menu in the window.
+fn text_id(item: Item) -> &'static str {
+    match item {
+        Item::Quit => "menu-bar-quit",
+        other => other.text_id(),
+    }
+}
+
 /// The keys of a command as the system reads them. The names of the keys are in English.
 fn keys(item: Item, english: &Localizer) -> Option<String> {
     item.keys(english).map(|keys| keys.to_lowercase())
@@ -228,9 +236,11 @@ mod native {
         AboutMetadata, IsMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Result, Submenu,
     };
 
-    use winit::platform::macos::give_menu_keys_to_window;
+    use winit::platform::macos::{close_system_panel, give_menu_keys_to_window};
 
-    use super::{Entry, Item, Localizer, SERVER, System, Title, commands, keys, menus, version};
+    use super::{
+        Entry, Item, Localizer, SERVER, System, Title, commands, keys, menus, text_id, version,
+    };
     use crate::i18n::Language;
 
     /// The menu bar that macOS shows now.
@@ -262,7 +272,12 @@ mod native {
                 let chosen = commands(&everything).find(|item| event.id == item.text_id());
                 // The window knows best what its keys do, for example Cmd+F in a source. Only a
                 // window with a file closes the file first, so this command never uses the keys.
-                if chosen != Some(Item::Close) && give_menu_keys_to_window() {
+                let is_done = if chosen == Some(Item::Close) {
+                    close_system_panel()
+                } else {
+                    give_menu_keys_to_window()
+                };
+                if is_done {
                     return;
                 }
                 if let Some(item) = chosen {
@@ -323,7 +338,7 @@ mod native {
                 match entry {
                     Entry::Command(item) => {
                         let enabled = is_enabled(item);
-                        let text = localizer.text(item.text_id());
+                        let text = localizer.text(text_id(item));
                         let entry = MenuItem::with_id(item.text_id(), text, enabled, None);
                         if let Some(keys) = keys(item, &english).and_then(|keys| keys.parse().ok())
                         {
@@ -437,7 +452,7 @@ mod tests {
         let localizer = Localizer::english();
         for (title, entries) in menus(&SERVER) {
             let ids = entries.iter().filter_map(|entry| match entry {
-                Entry::Command(item) => Some(item.text_id()),
+                Entry::Command(item) => Some(text_id(*item)),
                 Entry::System(command) => Some(command.text_id()),
                 Entry::Line => None,
             });

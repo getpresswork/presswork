@@ -28,6 +28,17 @@ pub(crate) fn give_keys_to_window() -> bool {
     true
 }
 
+pub(crate) fn close_panel() -> bool {
+    let window = MainThreadMarker::new()
+        .and_then(|mtm| NSApplication::sharedApplication(mtm).keyWindow())
+        .filter(|window| !window.contentView().is_some_and(|it| it.is_kind_of::<WinitView>()));
+    let Some(window) = window else {
+        return false;
+    };
+    unsafe { window.performClose(None) };
+    true
+}
+
 pub fn initialize(app: &NSApplication) {
     let mtm = MainThreadMarker::from(app);
     let menubar = NSMenu::new(mtm);
@@ -132,5 +143,10 @@ mod tests {
     #[test]
     fn a_window_gets_no_keys_without_a_key_event() {
         assert!(!give_keys_to_window());
+    }
+
+    #[test]
+    fn without_a_window_there_is_no_panel_to_close() {
+        assert!(!close_panel());
     }
 }

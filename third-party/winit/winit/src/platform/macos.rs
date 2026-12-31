@@ -436,6 +436,14 @@ pub fn give_menu_keys_to_window() -> bool {
     crate::platform_impl::menu::give_keys_to_window()
 }
 
+/// Closes the window with the focus if the system made it, for example the window "About".
+///
+/// Call this function first in the action of a menu command that closes a window, on the main
+/// thread. If the result is `false`, a window of the application has the focus, or no window.
+pub fn close_system_panel() -> bool {
+    crate::platform_impl::menu::close_panel()
+}
+
 pub trait EventLoopBuilderExtMacOS {
     /// Sets the activation policy for the application. If used, this will override
     /// any relevant settings provided in the package manifest.
