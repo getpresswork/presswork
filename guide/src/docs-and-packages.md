@@ -41,7 +41,7 @@ Your documents use the files in that folder. So a change in the package shows in
 
 The import must have the version that is in `typst.toml`. If you change the version there, also change it in your documents.
 
-**Remove from the list** does not delete the folder. Right-click a package to see its commands.
+**Remove from the list** does not delete the folder. **Move to the trash…** asks first, and then moves the folder to the trash of your system. Right-click a package to see its commands.
 
 A package that you put into the `local` folder of Typst also shows here. That folder is `~/.local/share/typst/packages/local` on Linux, `~/Library/Application Support/typst/packages/local` on macOS, and `%APPDATA%\typst\packages\local` on Windows.
 
@@ -90,6 +90,13 @@ Administrators publish and delete packages:
 2. Select the package and click **Publish to** with the name of the organization.
 3. For the next change, give the package a new version in `typst.toml`, and publish it again.
 
-The files of a published version cannot change. To delete a version, select it and click **Delete**. The documents of persons who already have that version still compile.
+The files of a published version cannot change. To delete a version, select it and click **Delete this version**. The documents of persons who already have that version still compile.
+
+Right-click a package for the commands that change all its versions:
+
+- **Move to the archive** takes the package out of the list. The documents that import it still compile, also on a new computer. A new version takes the package out of the archive.
+- **Delete…** asks first. After that, no new computer can get the package.
+
+The server keeps a deleted version or package for one year. Until then, an administrator can restore it from the **Archive** of the organization. Refer to [Archive and delete projects](connect.md#archive-and-delete-projects).
 
 To publish from a script, or to use the packages of your team in one, refer to [The command-line tool](export.md#packages-of-your-team).

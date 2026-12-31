@@ -21,6 +21,7 @@ use presswork_ui::widget::{text, text_input};
 use presswork_ui::{font, font_size, line_height, size, space as gap, style};
 use uuid::Uuid;
 
+use crate::archive::Message as ArchiveMessage;
 use crate::git_packages::{GitMessage, GitRequest, Repositories};
 use crate::i18n::{FluentArgs, Localizer};
 use crate::own_packages::{self, Own};
@@ -67,6 +68,7 @@ pub(crate) enum Message {
     DeleteVersion(Uuid),
     VersionDeleted(Uuid, Result<(), Problem>),
     Git(GitMessage),
+    Archive(ArchiveMessage),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -83,6 +85,7 @@ pub(crate) enum Request {
     Publish(PathBuf, Uuid),
     DeleteVersion(Uuid),
     Git(GitRequest),
+    Archive(ArchiveMessage),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -417,6 +420,7 @@ impl PackagesView {
             Message::RemoveFolder(folder) => {
                 return (Task::none(), Some(Request::RemoveFolder(folder)));
             }
+            Message::Archive(message) => return (Task::none(), Some(Request::Archive(message))),
             Message::Git(message) => {
                 return (Task::none(), self.update_git(message).map(Request::Git));
             }

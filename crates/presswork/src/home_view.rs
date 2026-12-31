@@ -8,7 +8,7 @@ use iced::widget::{Button, Column, button, column, container, responsive, row, s
 use iced::{Element, Fill, Length};
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
-use presswork_api::{BookStatus, Stage};
+use presswork_api::{BookStatus, ItemState, Stage};
 use presswork_i18n::{dates, fold};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::line::line;
@@ -17,8 +17,10 @@ use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::scrollable;
 use presswork_ui::widget::{text, text_input};
 use presswork_ui::{font, font_size, line_height, size, space as gap};
+use uuid::Uuid;
 
 use crate::app::Message;
+use crate::archive::{self, Message as ArchiveMessage, Question};
 use crate::book_rows::BookRows;
 use crate::books::stage_id;
 use crate::chrome;
@@ -29,7 +31,7 @@ use crate::menu;
 use crate::news;
 use crate::recent::RecentProject;
 use crate::right_click;
-use crate::server_dialog::{self, Problem, Shelf, Shelves, problem_text};
+use crate::server_dialog::{self, Organization, Problem, Shelf, Shelves, problem_text};
 use crate::your_tasks::due_date_text;
 
 /// From this width, the two cards at the top are side by side, and each book has all columns.
@@ -103,7 +105,9 @@ pub(crate) struct Server<'a> {
     pub(crate) host: &'a str,
     pub(crate) shelves: Shelves<'a>,
     pub(crate) problem: Option<&'a Problem>,
-    pub(crate) administrator: bool,
+    pub(crate) organizations: Vec<Organization>,
+    /// The organizations in which the person is an administrator.
+    pub(crate) administered: Vec<Uuid>,
     pub(crate) work: Waiting<'a>,
 }
 
@@ -287,17 +291,19 @@ fn action<'a>(
     .on_press(message)
 }
 
+fn group_title<'a>(words: String) -> Element<'a, Message> {
+    container(
+        text(words)
+            .font(font::UI_SEMIBOLD)
+            .size(font_size::SMALL)
+            .style(style::muted),
+    )
+    .padding([0.0, gap::S])
+    .into()
+}
+
 fn group<'a>(words: String) -> Column<'a, Message> {
-    column![
-        container(
-            text(words)
-                .font(font::UI_SEMIBOLD)
-                .size(font_size::SMALL)
-                .style(style::muted)
-        )
-        .padding([0.0, gap::S])
-    ]
-    .spacing(gap::XXS)
+    column![group_title(words)].spacing(gap::XXS)
 }
 
 fn note<'a>(words: String) -> Element<'a, Message> {
@@ -332,19 +338,23 @@ fn problem_note<'a>(localizer: &Localizer, problem: &Problem) -> Element<'a, Mes
         .into()
 }
 
-/// The number of projects in each organization, in the order of the page.
-pub(crate) fn rows_of(shelves: &[Shelf]) -> Vec<usize> {
-    let mut groups: Vec<(&str, usize)> = Vec::new();
-    for shelf in shelves {
-        match groups
-            .iter_mut()
-            .find(|(name, _)| *name == shelf.organization)
-        {
-            Some((_, count)) => *count += 1,
-            None => groups.push((&shelf.organization, 1)),
-        }
-    }
-    groups.into_iter().map(|(_, count)| count).collect()
+/// The number of rows of each organization, in the order of the page. An organization without
+/// a project has a row with a note.
+pub(crate) fn rows_of(organizations: &[Organization], shelves: &[Shelf]) -> Vec<usize> {
+    organizations
+        .iter()
+        .map(|organization| projects_of(organization, shelves).count().max(1))
+        .collect()
+}
+
+fn projects_of<'a>(
+    organization: &Organization,
+    shelves: &'a [Shelf],
+) -> impl Iterator<Item = &'a Shelf> {
+    let id = organization.id;
+    shelves
+        .iter()
+        .filter(move |shelf| shelf.project.organization_id == id)
 }
 
 fn books_load<'a>(host: &str, rows: &[usize]) -> Element<'a, Message> {
@@ -377,57 +387,113 @@ fn server_groups<'a>(
             let failed = problem_note(localizer, problem);
             return (vec![in_place_of_books(server.host, rows, failed)], 0);
         }
-        Shelves::Loaded([]) => {
-            let id = if server.administrator {
+        Shelves::Loaded(shelves) => *shelves,
+    };
+    let books = home.state.books.as_ref();
+    let mut groups: Vec<Element<'a, Message>> = Vec::new();
+    let mut found = 0;
+    for organization in &server.organizations {
+        let is_wanted = |shelf: &&Shelf| {
+            matches(&shelf.project.name, words) || matches(&shelf.organization, words)
+        };
+        let administers = server.administered.contains(&organization.id);
+        let mut shown = projects_of(organization, shelves)
+            .filter(is_wanted)
+            .peekable();
+        let mut group =
+            column![organization_title(localizer, server.host, organization)].spacing(gap::XXS);
+        if shown.peek().is_none() {
+            if !words.is_empty() {
+                continue;
+            }
+            let id = if administers {
                 "server-no-projects-admin"
             } else {
                 "server-no-projects"
             };
-            let empty = note(localizer.text(id));
-            return (vec![in_place_of_books(server.host, rows, empty)], 0);
-        }
-        Shelves::Loaded(shelves) => *shelves,
-    };
-    let books = home.state.books.as_ref();
-    let mut groups: Vec<(&'a str, Column<'a, Message>)> = Vec::new();
-    let mut found = 0;
-    for shelf in shelves {
-        if !matches(&shelf.project.name, words) && !matches(&shelf.organization, words) {
+            let empty = container(note(localizer.text(id))).height(ROW_HEIGHT);
+            groups.push(group.push(empty).into());
             continue;
         }
-        found += 1;
-        let status = match books {
-            None => Status::Loads,
-            Some(Err(_)) => Status::Unknown,
-            Some(Ok(books)) => books
-                .iter()
-                .find(|book| book.project_id == shelf.project.id)
-                .map_or(Status::Unknown, Status::Known),
-        };
-        let shown = server_row(localizer, shelf, &status, home.today, is_wide);
-        if let Some(index) = groups
-            .iter()
-            .position(|(name, _)| *name == shelf.organization)
-        {
-            let (name, known) = groups.remove(index);
-            groups.insert(index, (name, known.push(shown)));
-        } else {
-            let mut args = FluentArgs::new();
-            args.set("organization", shelf.organization.clone());
-            args.set("server", server.host.to_owned());
-            let title = localizer.format("home-on-server", &args);
-            groups.push((shelf.organization.as_str(), group(title).push(shown)));
+        for shelf in shown {
+            found += 1;
+            let status = match books {
+                None => Status::Loads,
+                Some(Err(_)) => Status::Unknown,
+                Some(Ok(books)) => books
+                    .iter()
+                    .find(|book| book.project_id == shelf.project.id)
+                    .map_or(Status::Unknown, Status::Known),
+            };
+            let row = server_row(localizer, shelf, &status, home.today, is_wide);
+            group = group.push(server_menu(
+                localizer,
+                row,
+                shelf,
+                organization,
+                administers,
+            ));
         }
+        groups.push(group.into());
     }
     let problem = server
         .problem
         .map(|problem| problem_note(localizer, problem));
-    let groups = groups
-        .into_iter()
-        .map(|(_, group)| group.into())
-        .chain(problem)
-        .collect();
+    groups.extend(problem);
     (groups, found)
+}
+
+/// The name of the organization, and the way to its archive.
+fn organization_title<'a>(
+    localizer: &Localizer,
+    host: &str,
+    organization: &Organization,
+) -> Element<'a, Message> {
+    let mut args = FluentArgs::new();
+    args.set("organization", organization.name.clone());
+    args.set("server", host.to_owned());
+    let open = archive::open_button(localizer, organization.clone());
+    row![
+        group_title(localizer.format("home-on-server", &args)),
+        space::horizontal(),
+        Element::from(open).map(Message::Archive)
+    ]
+    .padding(iced::Padding::ZERO.right(gap::S))
+    .align_y(Vertical::Center)
+    .into()
+}
+
+fn server_menu<'a>(
+    localizer: &Localizer,
+    row: Element<'a, Message>,
+    shelf: &'a Shelf,
+    organization: &Organization,
+    administers: bool,
+) -> Element<'a, Message> {
+    let (organization, project) = (organization.clone(), &shelf.project);
+    right_click::row_menu(row, project.id, localizer, move |localizer| {
+        let open = server_dialog::Message::OpenProject(project.id);
+        let mut entries = vec![right_click::open(localizer, Message::Server(open))];
+        if administers {
+            let archived = ArchiveMessage::Set(
+                organization.id,
+                archive::Item::Project(project.id),
+                ItemState::Archived,
+            );
+            let deleted = ArchiveMessage::Ask(Question::Project {
+                organization: organization.clone(),
+                id: project.id,
+                name: project.name.clone(),
+            });
+            entries.extend(archive::entries(
+                localizer,
+                archived,
+                deleted,
+                Message::Archive,
+            ));
+        }
+        entries
+    })
 }
 
 fn tile<'a>(name: &str) -> Element<'a, Message> {
@@ -664,7 +730,7 @@ fn recent_row<'a>(
         .push(remove)
         .spacing(gap::XS)
         .align_y(Vertical::Center);
-    let folder = project.folder.clone();
+    let (folder, name) = (project.folder.clone(), project.name.clone());
     right_click::row_menu(row, folder.clone(), localizer, move |localizer| {
         let mut entries = vec![right_click::open(
             localizer,
@@ -679,6 +745,19 @@ fn recent_row<'a>(
         ));
         let forget = Message::Home(Action::Forget(folder.clone()));
         entries.push(right_click::entry(localizer, Icon::X, "home-remove", forget).group());
+        if folder.is_dir() {
+            let question = Question::Folder {
+                name: name.clone(),
+                folder: folder.clone(),
+            };
+            let trash = Message::Archive(ArchiveMessage::Ask(question));
+            entries.push(right_click::entry(
+                localizer,
+                Icon::Trash2,
+                "archive-to-trash",
+                trash,
+            ));
+        }
         entries
     })
 }
@@ -728,12 +807,27 @@ mod tests {
         ]
     }
 
+    fn organizations() -> Vec<Organization> {
+        ["Field Press", "Night Press"]
+            .into_iter()
+            .zip(1..)
+            .map(|(name, number)| Organization {
+                id: Uuid::from_u128(number),
+                name: name.to_owned(),
+            })
+            .collect()
+    }
+
     fn shelves() -> Vec<Shelf> {
         let shelf = |id, organization: &str, name: &str| Shelf {
             organization: organization.to_owned(),
             project: Project {
                 id,
-                organization_id: Uuid::from_u128(1),
+                organization_id: organizations()
+                    .iter()
+                    .find(|known| known.name == organization)
+                    .unwrap()
+                    .id,
                 name: name.to_owned(),
             },
             documents: vec![Document {
@@ -781,7 +875,12 @@ mod tests {
             host: "press.example.com",
             shelves,
             problem,
-            administrator,
+            organizations: organizations(),
+            administered: if administrator {
+                organizations().iter().map(|known| known.id).collect()
+            } else {
+                Vec::new()
+            },
             work: Waiting {
                 assigned: None,
                 unread: 0,
@@ -977,7 +1076,8 @@ mod tests {
                 host: "press.example.com",
                 shelves: Shelves::Loaded(&shelves),
                 problem: None,
-                administrator: false,
+                organizations: organizations(),
+                administered: Vec::new(),
                 work: Waiting {
                     assigned: None,
                     unread: 0,
@@ -1031,7 +1131,8 @@ mod tests {
             host: "press.example.com",
             shelves,
             problem: None,
-            administrator: false,
+            organizations: organizations(),
+            administered: Vec::new(),
             work: Waiting {
                 assigned: None,
                 unread: 0,
@@ -1065,8 +1166,9 @@ mod tests {
         let mut shelves = shelves();
         shelves.push(shelves[0].clone());
 
-        assert_eq!(rows_of(&shelves), [2, 1]);
-        assert_eq!(rows_of(&[]), Vec::<usize>::new());
+        assert_eq!(rows_of(&organizations(), &shelves), [2, 1]);
+        assert_eq!(rows_of(&organizations(), &[]), [1, 1]);
+        assert_eq!(rows_of(&[], &[]), Vec::<usize>::new());
     }
 
     fn place(ui: &mut Simulator<'_, Message>, words: &str) -> Rectangle {
@@ -1129,13 +1231,86 @@ mod tests {
         assert!(shows(
             Shelves::Loaded(&[]),
             false,
-            "Your organizations have no projects. Ask an administrator of your organization to make one."
+            "No projects. An administrator of the organization can make one."
         ));
         assert!(shows(
             Shelves::Loaded(&[]),
             true,
-            "Your organizations have no projects yet. Make the first one with New project."
+            "No projects. Make the first one with New project."
         ));
+    }
+
+    fn archive_messages(messages: Vec<Message>) -> Vec<ArchiveMessage> {
+        messages
+            .into_iter()
+            .filter_map(|message| match message {
+                Message::Archive(message) => Some(message),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn an_administrator_archives_and_deletes_a_project_from_its_menu() {
+        let shelves = shelves();
+        let page = || simulator(with_server(Shelves::Loaded(&shelves), true, None, ""));
+        let organization = organizations().remove(1);
+
+        let archived = archive_messages(from_menu(page(), "Atlas", "Move to the archive"));
+        let deleted = archive_messages(from_menu(page(), "Atlas", "Delete…"));
+
+        let item = archive::Item::Project(ATLAS);
+        let set = ArchiveMessage::Set(organization.id, item, ItemState::Archived);
+        assert_eq!(archived, [set]);
+        let question = Question::Project {
+            organization,
+            id: ATLAS,
+            name: "Atlas".to_owned(),
+        };
+        assert_eq!(deleted, [ArchiveMessage::Ask(question)]);
+    }
+
+    #[test]
+    fn a_member_can_only_open_a_project_from_its_menu() {
+        let shelves = shelves();
+        let mut ui = simulator(with_server(Shelves::Loaded(&shelves), false, None, ""));
+
+        assert!(crate::testing::right_click(&mut ui, "Atlas"));
+
+        assert!(ui.find("Open").is_ok());
+        assert!(ui.find("Delete…").is_err());
+    }
+
+    #[test]
+    fn each_organization_has_the_way_to_its_archive_also_without_a_project() {
+        let shelves = shelves();
+        for shown in [&shelves[..], &shelves[1..], &[]] {
+            let mut ui = simulator(with_server(Shelves::Loaded(shown), true, None, ""));
+            ui.click("Archive").unwrap();
+            let first = organizations().remove(0);
+            assert_eq!(
+                archive_messages(messages(ui)),
+                [ArchiveMessage::Open(first)]
+            );
+        }
+    }
+
+    #[test]
+    fn a_project_of_the_computer_can_go_to_the_trash() {
+        let place = tempfile::tempdir().unwrap();
+        let folder = place.path().to_path_buf();
+        let projects = [RecentProject {
+            name: "The Press".to_owned(),
+            folder: folder.clone(),
+            opened: None,
+        }];
+
+        let ui = simulator(local(&projects, ""));
+        let asked = archive_messages(from_menu(ui, "The Press", "Move to the trash…"));
+
+        let name = "The Press".to_owned();
+        let question = Question::Folder { name, folder };
+        assert_eq!(asked, [ArchiveMessage::Ask(question)]);
     }
 
     #[test]

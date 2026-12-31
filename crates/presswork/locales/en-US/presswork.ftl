@@ -228,6 +228,12 @@ audit-permission-refused = { $permission ->
     }
    *[other] { $actor } refused { $subject } a permission in { $project }.
 }
+audit-project-archived = { $actor } moved the project “{ $subject }” to the archive.
+audit-project-deleted = { $actor } deleted the project “{ $subject }”.
+audit-project-restored = { $actor } restored the project “{ $subject }”.
+audit-package-archived = { $actor } moved the package { $subject } to the archive.
+audit-package-deleted = { $actor } deleted the package { $subject } { $versions }.
+audit-package-restored = { $actor } restored the package { $subject } { $versions }.
 support-title = Make a support bundle
 support-intro = The bundle contains this summary and the last log files. Presswork replaced the path of your home folder, the paths of your projects, and email addresses. Look at the content before you send the file to a person.
 support-logs = Log files
@@ -404,8 +410,8 @@ server-sign-out = Sign out
 server-problem-expired = The session ended. Sign in again.
 server-signed-in-title = Connected to a server
 server-signed-in = You are signed in to { $server } as { $user }.
-server-no-projects = Your organizations have no projects. Ask an administrator of your organization to make one.
-server-no-projects-admin = Your organizations have no projects yet. Make the first one with New project.
+server-no-projects = No projects. An administrator of the organization can make one.
+server-no-projects-admin = No projects. Make the first one with New project.
 server-project-no-folder = Presswork did not find a folder for the files of the project.
 server-project-problem = The server did not make the change. { $problem }
 server-invite-title = Join with an invite
@@ -862,6 +868,37 @@ home-documents = { $count ->
    *[other] { $count } documents
 }
 home-no-recent = Make a new project, or open a folder that has Typst files. To try Typst without a project, open the Scratchpad.
+archive-open = Archive
+archive-title = Archive of { $organization }
+archive-empty = The archive is empty.
+archive-archived = Archived
+archive-deleted = Deleted
+archive-archived-by = { $person ->
+    [none] Archived on { $date }
+   *[other] Archived by { $person }, { $date }
+}
+archive-deleted-by = { $person ->
+    [none] Kept until { $until }.
+   *[other] Kept until { $until }. Deleted by { $person }.
+}
+archive-restore = Restore
+archive-close = Close
+archive-old-server = This server has an older version of Presswork, without an archive.
+archive-move = Move to the archive
+archive-moved = “{ $name }” is in the archive.
+archive-delete = Delete…
+archive-delete-archived = Delete
+archive-delete-project = Delete the project “{ $name }”?
+archive-delete-package = Delete the package “{ $name }”?
+archive-delete-body = It goes away for each person in { $organization }. An administrator can restore it from the archive until { $until }.
+archive-delete-cancel = Cancel
+archive-delete-confirm = Delete
+archive-to-trash = Move to the trash…
+archive-trash-title = Move “{ $name }” to the trash?
+archive-trash-body = The folder { $folder } goes to the trash of the system with all its files. You can restore it from there.
+archive-trash-confirm = Move to the trash
+archive-trash-error = Presswork cannot move “{ $name }” to the trash. The folder stays in its place.
+archive-project-gone = The project “{ $name }” is not on the server anymore. For one year after a deletion, an administrator can restore it.
 home-missing = The folder is not there.
 home-remove = Remove from the list
 home-opened-today = Opened today
@@ -1308,11 +1345,12 @@ packages-readme-missing = The package has no README file.
 packages-readme-failed = Presswork cannot get the README: { $error }
 packages-team-failed = Presswork cannot get the packages of the team: { $error }
 packages-publish = Publish to { $team }
+packages-team-none = No packages.
 packages-team-has-version = { $team } has this version.
 packages-version-taken = The team had this version before with different files. Give the package a new version number in typst.toml.
 packages-published-by = Published by { $name } on { $date }
 packages-published = Published on { $date }
-packages-delete = Delete
+packages-delete = Delete this version
 packages-keep = Keep the package
 packages-confirm-delete = Delete version { $version } for the team
 packages-git = Packages from Git

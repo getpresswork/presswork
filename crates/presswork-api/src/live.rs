@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use crate::{Channel, Notification, Ticket, Work};
 
-pub const PROTOCOL: u32 = 13;
+pub const PROTOCOL: u32 = 14;
 const OLDEST_PROTOCOL: u32 = 2;
 /// The desktop application uses all messages of the client up to this version.
 const OLDEST_SERVER_PROTOCOL: u32 = 9;
@@ -23,6 +23,7 @@ pub const PROOF_LIST_PROTOCOL: u32 = 10;
 pub const ANNOTATION_PROTOCOL: u32 = 11;
 pub const PACKAGE_PROTOCOL: u32 = 12;
 pub const PERMISSION_PROTOCOL: u32 = 13;
+pub const PROJECT_PROTOCOL: u32 = 14;
 
 /// Each side sends a ping after this time, because a lost network gives no sign of its own.
 pub const PING_INTERVAL: Duration = Duration::from_secs(20);
@@ -249,6 +250,10 @@ pub enum ServerMessage {
     PackagesChanged {
         organization: Uuid,
     },
+    /// The list of the projects of an organization is different.
+    ProjectsChanged {
+        organization: Uuid,
+    },
 }
 
 pub type EncodeError = rmp_serde::encode::Error;
@@ -441,6 +446,9 @@ impl fmt::Debug for ServerMessage {
             }
             Self::PackagesChanged { organization } => {
                 one_id(formatter, "PackagesChanged", "organization", organization)
+            }
+            Self::ProjectsChanged { organization } => {
+                one_id(formatter, "ProjectsChanged", "organization", organization)
             }
         }
     }
@@ -665,7 +673,7 @@ mod tests {
 
     #[test]
     fn the_server_accepts_the_protocols_from_2() {
-        assert_eq!(PROTOCOL, 13);
+        assert_eq!(PROTOCOL, 14);
         assert!(supported(2));
         assert!(supported(3));
         assert!(supported(4));
@@ -679,7 +687,8 @@ mod tests {
         assert!(supported(11));
         assert!(supported(12));
         assert!(supported(13));
-        assert!(!supported(14));
+        assert!(supported(14));
+        assert!(!supported(15));
         assert!(!reply_protocol(5));
         assert!(reply_protocol(6));
         assert!(!presence_protocol(2));
@@ -698,7 +707,10 @@ mod tests {
 
     #[test]
     fn a_client_starts_with_its_newest_version() {
-        assert_eq!(client_protocols().collect::<Vec<_>>(), [13, 12, 11, 10, 9]);
+        assert_eq!(
+            client_protocols().collect::<Vec<_>>(),
+            [14, 13, 12, 11, 10, 9]
+        );
     }
 
     fn client_messages() -> [ClientMessage; 8] {
@@ -743,7 +755,7 @@ mod tests {
         ]
     }
 
-    fn server_messages() -> [ServerMessage; 14] {
+    fn server_messages() -> [ServerMessage; 15] {
         [
             ServerMessage::Welcome {
                 user: document(),
@@ -795,6 +807,9 @@ mod tests {
             },
             ServerMessage::PackagesChanged {
                 organization: Uuid::from_u128(16),
+            },
+            ServerMessage::ProjectsChanged {
+                organization: Uuid::from_u128(17),
             },
             ServerMessage::WorkChanged {
                 work: Box::new(crate::Work {
@@ -909,6 +924,10 @@ mod tests {
                 format!(
                     "PackagesChanged {{ organization: {} }}",
                     Uuid::from_u128(16)
+                ),
+                format!(
+                    "ProjectsChanged {{ organization: {} }}",
+                    Uuid::from_u128(17)
                 ),
                 format!("WorkChanged {{ work: {} }}", Uuid::from_u128(10)),
             ]

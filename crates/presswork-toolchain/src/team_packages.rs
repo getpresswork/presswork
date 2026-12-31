@@ -308,6 +308,7 @@ mod tests {
             sha256: Digest::of_bytes(&archive).to_hex(),
             published_by_name: None,
             published_at: jiff::Timestamp::UNIX_EPOCH,
+            is_archived: false,
         };
         (package, archive)
     }

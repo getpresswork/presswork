@@ -291,6 +291,7 @@ mod tests {
             sha256: presswork_toolchain::Digest::of_bytes(&archive).to_hex(),
             published_by_name: None,
             published_at: jiff::Timestamp::UNIX_EPOCH,
+            is_archived: false,
         };
         let list = serde_json::to_vec(&[&package]).unwrap();
         serve(vec![

@@ -170,6 +170,22 @@ async fn delete_blob(library: &Library, file: Uuid) {
     }
 }
 
+/// Deletes the contents of all files of a project. The entries stay.
+pub(crate) async fn delete_blobs(
+    pool: &PgPool,
+    library: &Library,
+    project: Uuid,
+) -> Result<(), sqlx::Error> {
+    let files: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM project_files WHERE project_id = $1")
+        .bind(project)
+        .fetch_all(pool)
+        .await?;
+    for file in files {
+        delete_blob(library, file).await;
+    }
+    Ok(())
+}
+
 pub(crate) async fn content(library: &Library, file: Uuid) -> Result<Bytes, ProjectFileError> {
     Ok(library.blobs().get(&blob_path(file)).await?.bytes().await?)
 }

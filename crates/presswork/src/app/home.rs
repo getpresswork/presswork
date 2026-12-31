@@ -58,7 +58,8 @@ impl App {
         if let (Some(server), Shelves::Loaded(shelves)) =
             (self.server_dialog.host(), self.server_dialog.shelves())
         {
-            self.home.rows.set(server, home_view::rows_of(shelves));
+            let rows = home_view::rows_of(&self.server_dialog.organizations(), shelves);
+            self.home.rows.set(server, rows);
         }
         if self.workspace == Workspace::Home && self.home.books.is_none() {
             self.load_home()
@@ -84,7 +85,13 @@ impl App {
             host,
             shelves: self.server_dialog.shelves(),
             problem: self.server_dialog.problem(),
-            administrator: !self.server_dialog.administered().is_empty(),
+            organizations: self.server_dialog.organizations(),
+            administered: self
+                .server_dialog
+                .administered()
+                .into_iter()
+                .map(|(id, _)| id)
+                .collect(),
             work: Waiting {
                 assigned: self.your_tasks.assigned(),
                 unread: self.inbox.unread(),
@@ -105,7 +112,7 @@ impl App {
 #[cfg(test)]
 mod tests {
     use iced_test::simulator;
-    use presswork_api::Project;
+    use presswork_api::{Membership, Project, Role};
     use serde_json::json;
     use uuid::Uuid;
 
@@ -218,7 +225,11 @@ mod tests {
             documents: Vec::new(),
         };
         let listed = Listed {
-            memberships: Vec::new(),
+            memberships: vec![Membership {
+                organization_id: Uuid::from_u128(1),
+                name: "Field Press".to_owned(),
+                role: Role::Member,
+            }],
             shelves: vec![shelf],
             me: None,
         };

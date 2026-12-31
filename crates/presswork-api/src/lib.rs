@@ -6,6 +6,7 @@ mod document;
 mod error;
 mod health;
 mod house_style;
+mod item;
 mod library;
 pub mod live;
 mod notification;
@@ -35,6 +36,7 @@ pub use document::{Document, NewDocument, PathChange, ProjectFile};
 pub use error::{ApiError, IDEMPOTENCY_KEY, IN_PROGRESS};
 pub use health::{Health, Status};
 pub use house_style::{HouseStyleChange, HouseStyleText, MAX_HOUSE_STYLE_BYTES};
+pub use item::{ItemState, ItemStateChange, Removal, RemovedItems, RemovedPackage, RemovedProject};
 pub use library::{
     Edition, FileState, LabelStyle, LibraryFile, NewEdition, NewWork, PageMap, PageRange,
     Quotation, QuotationCheck, QuotationState, SearchHit, Work,

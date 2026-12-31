@@ -74,6 +74,19 @@ An administrator of an organization can make a project:
 
 Members ask an administrator for a new project.
 
+### Archive and delete projects
+
+An administrator can take a project out of the lists. Right-click the project on the Home tab:
+
+- **Move to the archive** is for a project that is complete. The project leaves the lists of all persons, together with its tasks and tickets. A person who has it open can continue to work.
+- **Delete…** asks first. Then the project goes away for all persons, and it closes for each person who has it open. The server keeps it for one year.
+
+To get a project back, select **Archive** at the end of the name of the organization, on the Home tab or in the Packages tab. The list shows who archived or deleted each project and package, and how long the server keeps it. Select **Restore**. The project comes back with all its files, tasks, and comments.
+
+Members can see the archived items, but only administrators can restore them. Members do not see the deleted items.
+
+For a project on this computer, right-click it on the Home tab. **Remove from the list** does not change the folder. **Move to the trash…** asks first, and then moves the folder to the trash of your system.
+
 ## Your account
 
 Select **Account…** in the Presswork menu. The item shows while a server connection is open. The panel takes the place of the workspace. Select **Close** or a workspace to go back.
@@ -142,7 +155,7 @@ If you are an administrator of an organization or of the server, select **Admini
 - **Invites**: type the email address, select the role, and select **Make invite**. If the server can send email, it sends the token to the person. If not, select **Copy invite message**, and send the message to the person, for example in a chat app. The message has the steps, the invite link, the server address, the token, and the end date. **Copy** copies only the token. The token shows only one time. The list below shows the invites that are not used. **Revoke** makes an invite not valid.
 - **House style** has the rules that all projects of the organization use. Refer to [The rules of an organization](spelling.md#the-rules-of-an-organization).
 - **Claude** has the limit for the costs of each month in US dollars, and the costs of this month. Select the persons who can use Claude. An administrator can always use it. For each person, the list shows the number of tables and their cost in this month. A limit of zero turns Claude off. Refer to [Lift a table](tasks-chat-library.md#lift-a-table).
-- **Activity** lists the last 200 changes: invites, revokes, accepted invites, role changes, removals, and requests for a permission with their answers. Each change has the person and the time.
+- **Activity** lists the last 200 changes: invites, revokes, accepted invites, role changes, removals, archived, deleted, and restored projects and packages, and requests for a permission with their answers. Each change has the person and the time.
 
 If you administer more organizations, select the organization in the list at the top of the panel.
 

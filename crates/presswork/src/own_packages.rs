@@ -14,6 +14,7 @@ use presswork_ui::icon::Icon;
 use presswork_ui::widget::{dialog_button, text};
 use presswork_ui::{font, font_size, line_height, space as gap, style};
 
+use crate::archive::{Message as ArchiveMessage, Question};
 use crate::chrome;
 use crate::files;
 use crate::i18n::{FluentArgs, Localizer};
@@ -132,6 +133,12 @@ impl Own {
                     .group(),
                 );
             }
+            let trash = Message::Archive(ArchiveMessage::Ask(Question::Folder {
+                name: self.name().clone(),
+                folder: self.folder.clone(),
+            }));
+            let trash = entry(localizer, Icon::Trash2, "archive-to-trash", trash);
+            entries.push(if self.is_added { trash } else { trash.group() });
             entries
         })
         .into()

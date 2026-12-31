@@ -71,6 +71,7 @@ async fn of_user(pool: &PgPool, user: Uuid, today: Date) -> Result<Vec<BookStatu
           LEFT JOIN users ON users.id = last.author_id \
           WHERE documents.project_id = projects.id AND documents.deleted_at IS NULL \
           ORDER BY last.created_at DESC LIMIT 1) AS change ON true \
+         WHERE projects.state = 'active' \
          ORDER BY change.created_at DESC NULLS LAST, projects.name, projects.id",
     )
     .bind(user)

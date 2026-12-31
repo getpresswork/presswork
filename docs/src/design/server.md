@@ -65,7 +65,10 @@ The API has these operations for accounts:
 | `GET /api/v1/organizations/{id}/packages` | The Typst packages of the organization, in the sequence of their names, with the newest version first (D488). | Member |
 | `POST /api/v1/organizations/{id}/packages` | Publish a package. The body is a `.tar.gz` archive. | Administrator |
 | `GET /api/v1/packages/{id}` | The archive of a package. | Member |
-| `DELETE /api/v1/packages/{id}` | Delete a version of a package. Its number stays used. | Administrator |
+| `DELETE /api/v1/packages/{id}` | Delete a version of a package. Its number stays used, and the server keeps its files for one year (D509). | Administrator |
+| `PUT /api/v1/organizations/{id}/packages/{name}/state` | Archive, delete, or restore a package, or some of its versions (D509). | Administrator |
+| `PUT /api/v1/projects/{id}/state` | Archive, delete, or restore a project (D509). | Administrator |
+| `GET /api/v1/organizations/{id}/removed` | The archived projects and packages. An administrator also gets the deleted ones. | Member |
 | `GET /api/v1/organizations/{id}/memberships` | List the members with their email addresses, roles, and join times. | Administrator |
 | `PATCH /api/v1/organizations/{id}/memberships/{user}` | Change the role of a member. | Administrator |
 | `DELETE /api/v1/organizations/{id}/memberships/{user}` | Remove a member, and close the live connections of that person. | Administrator |

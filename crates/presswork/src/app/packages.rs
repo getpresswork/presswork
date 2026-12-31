@@ -52,16 +52,19 @@ impl App {
                 self.show_place(&folder, files::folder_text(&folder));
                 Task::none()
             }
-            Request::RemoveFolder(folder) => {
-                let result = self.beside.package_folders.remove(&folder);
-                self.package_folders_changed(result)
-            }
+            Request::RemoveFolder(folder) => self.forget_package_folder(&folder),
             Request::LoadTeam(organization) => self.load_team(organization),
             Request::TeamReadme(package) => self.team_readme(*package),
             Request::Publish(folder, organization) => self.publish_package(folder, organization),
             Request::DeleteVersion(version) => self.delete_team_package(version),
             Request::Git(request) => self.git_request(request),
+            Request::Archive(message) => self.archive_message(message),
         }
+    }
+
+    pub(super) fn forget_package_folder(&mut self, folder: &Path) -> Task<Message> {
+        let result = self.beside.package_folders.remove(folder);
+        self.package_folders_changed(result)
     }
 
     fn add_package_folder(&mut self, folder: &Path) -> Task<Message> {

@@ -5194,3 +5194,18 @@ Do not change what an accepted decision says. You can correct its language. To c
   - A test measures the buttons of all screens. It fails if two neighbors do not have the same height.
 - **Reason:** More than 20 buttons set their own space around the text. As a result, the buttons had four heights from 20 to 28 pixels, and **Export** was 4 pixels higher than **Edit** next to it.
 - **Not in this version:** The icons without a frame in the bars and the headers. Nobody can see their height.
+
+## D509. An archive for projects and packages, and one year to restore a deleted item
+
+- **Status:** Accepted, 2026-12-31. This adds to D488. **Origin:** Project owner (archive or delete projects, templates, and packages, and restore a deleted item for one year). Default (the details).
+- **Decision:**
+  - A project and each version of a package are active, archived, or deleted. Only administrators change this state, and the activity list records each change.
+  - An archived item leaves the lists, together with its tasks and tickets. It continues to work for a person who has it open and for a document that imports it.
+  - A deleted item does not exist for a request, also not for an administrator. The server keeps it for one year. A job that starts with the server, and then each day, deletes the older items and their files.
+  - The number of a deleted version stays used after that year, because a different package with the same number would change old documents.
+  - The table of the projects is `all_projects`. The view `projects` does not contain the deleted projects, and all other queries use the view. A new query cannot show a deleted project by mistake.
+  - The dialog **Archive** of an organization shows who archived each item and when, and for a deleted item the person and the last day. The question before a deletion does not ask for the name of the item, because a person can undo the deletion.
+  - A folder on the computer goes to the trash of the system.
+- **Reason:** The lists of a press grow with each book. Before this decision, a project on a server could not leave the list, and the deletion of a version was final.
+- **Not in this version:** The dialog does not open an archived project. An administrator restores the project first. The changes that a person made without a connection to a deleted project stay on the computer of that person.
+- **Other options:** A deletion that is final after a person types the name. A wrong deletion would then cost a book. A shorter time, such as 30 days. A press can find such an error only at the next edition.

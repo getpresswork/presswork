@@ -953,7 +953,8 @@ impl LiveSession {
             | ServerMessage::FilesChanged { .. }
             | ServerMessage::ProofChanged { .. }
             | ServerMessage::AnnotationsChanged { .. }
-            | ServerMessage::PackagesChanged { .. } => Ok(None),
+            | ServerMessage::PackagesChanged { .. }
+            | ServerMessage::ProjectsChanged { .. } => Ok(None),
             ServerMessage::ChannelAdded { channel } => {
                 self.add_channel(*channel, false);
                 Ok(None)

@@ -72,6 +72,26 @@ mod tests {
     use crate::{accounts, links};
 
     #[tokio::test]
+    async fn the_database_accepts_each_action() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let press = links::create_organization(&database.pool, "Field Press")
+            .await
+            .unwrap()
+            .id;
+
+        for action in AuditAction::ALL {
+            record(&database.pool, press, None, action, "Atlas", "")
+                .await
+                .unwrap();
+        }
+
+        let kept = events(&database.pool, press).await.unwrap();
+        assert_eq!(kept.len(), AuditAction::ALL.len());
+    }
+
+    #[tokio::test]
     async fn events_come_newest_first_with_the_name_of_the_actor() {
         let Some(database) = test_database().await else {
             return;

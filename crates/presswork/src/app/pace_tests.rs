@@ -11,15 +11,18 @@ use iced::Point;
 use iced::keyboard::key::Named;
 use iced::mouse::{self, ScrollDelta};
 use iced_test::simulator;
+use presswork_api::ItemState;
 use presswork_api::live::{Peer, Presence, Selection, ServerMessage};
 use presswork_editor::Action::{Redo, Undo};
 use presswork_sync::TextDocument;
 use presswork_text::{ChangeSet, Edit};
 
 use super::tests::{
-    SERVER_DOCUMENT, app, move_to, open, open_server_document, server_with, subscribed,
+    SERVER_DOCUMENT, app, move_to, open, open_server_document, server_with, signed_in_at,
+    subscribed,
 };
 use super::*;
+use crate::archive::Message as ArchiveMessage;
 use crate::pace::{self, ANSWER, FRAME};
 use crate::testing::{Hands, key_press};
 
@@ -247,6 +250,61 @@ fn each_action_in_a_book_of_three_hundred_pages_is_fast() {
         hands.does(Message::ShowSource(chapter(index)));
     });
     bench.opens_and_closes();
+
+    assert!(bench.slow.is_empty(), "{}", bench.slow.join("\n"));
+}
+
+#[test]
+#[ignore = "a performance limit, which the CI job Performance checks in a release build"]
+fn the_archive_of_a_large_press_is_fast() {
+    let press = crate::server_dialog::Organization {
+        id: uuid::Uuid::from_u128(1),
+        name: "Field Press".to_owned(),
+    };
+    let removal = presswork_api::Removal {
+        state: ItemState::Archived,
+        at: jiff::Timestamp::UNIX_EPOCH,
+        by_name: Some("Ann".to_owned()),
+        until: None,
+    };
+    let items = presswork_api::RemovedItems {
+        projects: (0..500)
+            .map(|number| presswork_api::RemovedProject {
+                id: uuid::Uuid::from_u128(100 + number),
+                name: format!("Book {number}"),
+                removal: removal.clone(),
+            })
+            .collect(),
+        packages: Vec::new(),
+    };
+    let archive = Message::Archive;
+    let loaded = archive(ArchiveMessage::Loaded(press.id, Ok(items)));
+    let mut app = app();
+    signed_in_at(&mut app, "https://press.example.com");
+    send(&mut app, Message::SelectWorkspace(Workspace::Home));
+    let mut bench = Bench {
+        hands: Hands::on(app),
+        slow: Vec::new(),
+    };
+    bench.hands.redraw();
+
+    bench.act("open and close the archive", ANSWER, |hands, index| {
+        hands.does(if index % 2 == 0 {
+            archive(ArchiveMessage::Open(press.clone()))
+        } else {
+            Message::Escape
+        });
+    });
+    bench
+        .hands
+        .does(archive(ArchiveMessage::Open(press.clone())));
+    bench.act("show 500 archived books", ANSWER, |hands, _| {
+        hands.does(loaded.clone());
+    });
+    bench.hands.moves_to(Point::new(640.0, 400.0));
+    bench.act("scroll the archive", FRAME, |hands, index| {
+        hands.frame(vec![wheel(if index % 20 < 10 { -3.0 } else { 3.0 })]);
+    });
 
     assert!(bench.slow.is_empty(), "{}", bench.slow.join("\n"));
 }

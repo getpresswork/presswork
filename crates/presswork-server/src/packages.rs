@@ -10,22 +10,24 @@ use jiff_sqlx::Timestamp as SqlTimestamp;
 use object_store::path::Path as BlobPath;
 use object_store::{ObjectStoreExt, PutPayload};
 use presswork_api::live::{PACKAGE_PROTOCOL, ServerMessage};
-use presswork_api::{ApiError, TeamPackage};
+use presswork_api::{ApiError, AuditAction, ItemState, ItemStateChange, TeamPackage};
 use presswork_domain::Action;
 use presswork_package::{MAX_ARCHIVE_BYTES, Manifest};
 use sha2::{Digest as _, Sha256};
 use sqlx::PgPool;
 use uuid::Uuid;
 
+use crate::audit;
 use crate::http::{Caller, HttpError};
 use crate::library::Library;
 use crate::project_files::hex;
+use crate::removed::change_package;
 use crate::routes::{AppState, authorize};
 
 const COLUMNS: &str = "packages.id, packages.organization_id, packages.name, packages.version, \
      packages.description, packages.authors, packages.license, packages.repository, \
      packages.compiler, packages.size, packages.sha256, users.name AS published_by_name, \
-     packages.published_at";
+     packages.published_at, packages.state";
 const TAKEN: &str = "The server has this version of the package, and its files are different. \
      Give the package a new version number.";
 
@@ -44,6 +46,7 @@ struct Row {
     sha256: Vec<u8>,
     published_by_name: Option<String>,
     published_at: SqlTimestamp,
+    state: String,
 }
 
 impl From<Row> for TeamPackage {
@@ -62,6 +65,7 @@ impl From<Row> for TeamPackage {
             sha256: hex(&row.sha256),
             published_by_name: row.published_by_name,
             published_at: row.published_at.to_jiff(),
+            is_archived: ItemState::parse(&row.state) == Some(ItemState::Archived),
         }
     }
 }
@@ -80,7 +84,7 @@ pub(crate) fn routes() -> Router<AppState> {
         )
 }
 
-async fn tell(state: &AppState, organization: Uuid) {
+pub(crate) async fn tell(state: &AppState, organization: Uuid) {
     let message = ServerMessage::PackagesChanged { organization };
     state
         .hub
@@ -107,7 +111,7 @@ async fn package_for(
     security(("bearer" = [])),
     params(("id" = Uuid, Path, description = "The ID of the organization.")),
     responses(
-        (status = 200, description = "All versions of the Typst packages of the organization, in the sequence of their names. The newest version of a package comes first.", body = [TeamPackage]),
+        (status = 200, description = "All versions of the Typst packages of the organization, also the archived ones, in the sequence of their names. The newest version of a package comes first.", body = [TeamPackage]),
         (status = 404, description = "The user is not a member of the organization.", body = ApiError)
     )
 )]
@@ -187,7 +191,7 @@ pub(crate) async fn download_package(
     security(("bearer" = [])),
     params(("id" = Uuid, Path, description = "The ID of the version of the package.")),
     responses(
-        (status = 204, description = "The version is deleted. A different package cannot get its number."),
+        (status = 204, description = "The version is deleted. An administrator can restore it for one year. A different package cannot get its number."),
         (status = 403, description = "Only an administrator can delete a package.", body = ApiError),
         (status = 404, description = "The package does not exist for this user.", body = ApiError)
     )
@@ -198,15 +202,35 @@ pub(crate) async fn delete_package(
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode, HttpError> {
     let package = package_for(&state, id, signed.user_id, Action::ManagePackages).await?;
-    delete(&state.database, &state.library, id)
+    let organization = package.organization_id;
+    let mut transaction = state.database.begin().await.map_err(internal)?;
+    let change = ItemStateChange {
+        state: ItemState::Deleted,
+        versions: vec![package.version.clone()],
+    };
+    let user = signed.user_id;
+    change_package(&mut transaction, organization, &package.name, &change, user)
         .await
         .map_err(internal)?;
+    let action = AuditAction::PackageDeleted;
+    let (name, version) = (&package.name, &package.version);
+    audit::record(
+        &mut *transaction,
+        organization,
+        Some(user),
+        action,
+        name,
+        version,
+    )
+    .await
+    .map_err(internal)?;
+    transaction.commit().await.map_err(internal)?;
     tracing::info!(user = %signed.user_id, package = %id, "Package deleted");
-    tell(&state, package.organization_id).await;
+    tell(&state, organization).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
-fn internal(error: impl std::fmt::Display) -> HttpError {
+pub(crate) fn internal(error: impl std::fmt::Display) -> HttpError {
     HttpError::Internal(error.to_string())
 }
 
@@ -229,7 +253,7 @@ pub(crate) async fn list(
 ) -> Result<Vec<TeamPackage>, sqlx::Error> {
     let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM packages LEFT JOIN users ON users.id = packages.published_by \
-         WHERE packages.organization_id = $1 AND packages.deleted_at IS NULL \
+         WHERE packages.organization_id = $1 AND packages.state <> 'deleted' \
          ORDER BY packages.name, string_to_array(packages.version, '.')::bigint[] DESC"
     )))
     .bind(organization)
@@ -241,7 +265,7 @@ pub(crate) async fn list(
 async fn find(pool: &PgPool, id: Uuid) -> Result<Option<TeamPackage>, sqlx::Error> {
     let row: Option<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM packages LEFT JOIN users ON users.id = packages.published_by \
-         WHERE packages.id = $1 AND packages.deleted_at IS NULL"
+         WHERE packages.id = $1 AND packages.state <> 'deleted'"
     )))
     .bind(id)
     .fetch_optional(pool)
@@ -263,7 +287,7 @@ async fn version_of(
     manifest: &Manifest,
 ) -> Result<Option<(Option<Uuid>, Vec<u8>)>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT CASE WHEN deleted_at IS NULL THEN id END, sha256 FROM packages \
+        "SELECT CASE WHEN state <> 'deleted' THEN id END, sha256 FROM packages \
          WHERE organization_id = $1 AND name = $2 AND version = $3",
     )
     .bind(organization)
@@ -346,19 +370,20 @@ async fn insert(
     .bind(user)
     .execute(pool)
     .await?;
+    // A new version takes the package out of the archive.
+    sqlx::query(
+        "UPDATE packages SET state = 'active', state_at = now(), state_by = $3 \
+         WHERE organization_id = $1 AND name = $2 AND state = 'archived'",
+    )
+    .bind(organization)
+    .bind(&manifest.name)
+    .bind(user)
+    .execute(pool)
+    .await?;
     Ok(())
 }
 
-async fn delete(pool: &PgPool, library: &Library, id: Uuid) -> Result<(), sqlx::Error> {
-    sqlx::query("UPDATE packages SET deleted_at = now() WHERE id = $1")
-        .bind(id)
-        .execute(pool)
-        .await?;
-    delete_blob(library, id).await;
-    Ok(())
-}
-
-async fn delete_blob(library: &Library, package: Uuid) {
+pub(crate) async fn delete_blob(library: &Library, package: Uuid) {
     if let Err(error) = library.blobs().delete(&blob_path(package)).await {
         tracing::warn!(%error, "A package without an entry was not deleted");
     }
@@ -464,9 +489,15 @@ mod tests {
             Err(HttpError::Conflict(_))
         ));
 
-        delete(&database.pool, &library, first.id).await.unwrap();
+        let mut connection = database.pool.acquire().await.unwrap();
+        let change = ItemStateChange {
+            state: ItemState::Deleted,
+            versions: vec!["1.0.0".to_owned()],
+        };
+        change_package(&mut connection, press, "letterhead", &change, ann)
+            .await
+            .unwrap();
         assert_eq!(list(&database.pool, press).await.unwrap(), []);
-        assert!(content(&library, first.id).await.is_err());
         assert!(matches!(
             publish("#let sheet = [Paper]").await,
             Err(HttpError::Conflict(_))

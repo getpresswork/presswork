@@ -234,7 +234,8 @@ pub async fn rename_project(
 
 pub async fn projects(pool: &PgPool, organization_id: Uuid) -> Result<Vec<Project>, WorkError> {
     let rows: Vec<(Uuid, String)> = sqlx::query_as(
-        "SELECT id, name FROM projects WHERE organization_id = $1 ORDER BY name, id",
+        "SELECT id, name FROM projects WHERE organization_id = $1 AND state = 'active' \
+         ORDER BY name, id",
     )
     .bind(organization_id)
     .fetch_all(pool)
@@ -397,7 +398,7 @@ pub async fn assigned_tasks(pool: &PgPool, user_id: Uuid) -> Result<Vec<Assigned
          JOIN organizations ON organizations.id = projects.organization_id \
          JOIN memberships ON memberships.organization_id = organizations.id \
          AND memberships.user_id = tasks.assignee_id \
-         WHERE tasks.assignee_id = $1 AND tasks.state <> $2 \
+         WHERE tasks.assignee_id = $1 AND tasks.state <> $2 AND projects.state = 'active' \
          ORDER BY tasks.due_date NULLS LAST, projects.name, tasks.number, tasks.id"
     )))
     .bind(user_id)

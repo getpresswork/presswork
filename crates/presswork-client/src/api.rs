@@ -32,6 +32,7 @@ use presswork_api::{
 };
 use presswork_api::{HouseStyleChange, HouseStyleText, Quotation, QuotationCheck};
 use presswork_api::{IDEMPOTENCY_KEY, ProjectStage, StageChange, TeamPackage};
+use presswork_api::{ItemState, ItemStateChange, RemovedItems};
 use presswork_api::{NewPermissionRequest, PermissionAnswer, PermissionDecision, PermissionState};
 use reqwest::header::CONTENT_TYPE;
 use reqwest::{IntoUrl, RequestBuilder, Url};
@@ -365,6 +366,42 @@ impl Api {
     ) -> Result<Vec<Project>, ClientError> {
         let path = format!("/api/v1/organizations/{organization}/projects");
         answer(self.http.get(self.url(&path)).bearer_auth(token)).await
+    }
+
+    /// The archived and the deleted projects and packages.
+    pub async fn removed_items(
+        &self,
+        token: &str,
+        organization: Uuid,
+    ) -> Result<RemovedItems, ClientError> {
+        let path = format!("/api/v1/organizations/{organization}/removed");
+        answer(self.http.get(self.url(&path)).bearer_auth(token)).await
+    }
+
+    pub async fn set_project_state(
+        &self,
+        token: &str,
+        project: Uuid,
+        state: ItemState,
+    ) -> Result<(), ClientError> {
+        let address = self.url(&format!("/api/v1/projects/{project}/state"));
+        let change = ItemStateChange {
+            state,
+            versions: Vec::new(),
+        };
+        nothing(self.http.put(address).bearer_auth(token).json(&change)).await
+    }
+
+    pub async fn set_package_state(
+        &self,
+        token: &str,
+        organization: Uuid,
+        name: &str,
+        change: &ItemStateChange,
+    ) -> Result<(), ClientError> {
+        let path = format!("/api/v1/organizations/{organization}/packages/{name}/state");
+        let request = self.http.put(self.url(&path)).bearer_auth(token);
+        nothing(request.json(change)).await
     }
 
     pub async fn stages(
@@ -1044,7 +1081,8 @@ impl Api {
         token: &str,
         organization: Uuid,
     ) -> Result<Vec<AuditEvent>, ClientError> {
-        let path = format!("/api/v1/organizations/{organization}/audit?permissions=true");
+        let path =
+            format!("/api/v1/organizations/{organization}/audit?permissions=true&items=true");
         answer(self.http.get(self.url(&path)).bearer_auth(token)).await
     }
 
@@ -4005,7 +4043,44 @@ mod tests {
             sha256: "00".to_owned(),
             published_by_name: Some("Ann".to_owned()),
             published_at: Timestamp::UNIX_EPOCH,
+            is_archived: false,
         }
+    }
+
+    #[tokio::test]
+    async fn projects_and_packages_go_to_the_archive_and_come_back() {
+        let expected = |state| {
+            put(move |Json(change): Json<ItemStateChange>| async move {
+                assert_eq!(change.state, state);
+                StatusCode::NO_CONTENT
+            })
+        };
+        let items = RemovedItems::default();
+        let server = Router::new()
+            .route("/api/v1/projects/{id}/state", expected(ItemState::Archived))
+            .route(
+                "/api/v1/organizations/{id}/packages/letterhead/state",
+                expected(ItemState::Deleted),
+            )
+            .route(
+                "/api/v1/organizations/{id}/removed",
+                get(|| async { Json(RemovedItems::default()) }),
+            );
+        let api = Api::new(&serve(server).await).unwrap();
+        let token = "pws_ann";
+        let deleted = ItemStateChange {
+            state: ItemState::Deleted,
+            versions: vec!["1.0.0".to_owned()],
+        };
+
+        api.set_project_state(token, NOTES, ItemState::Archived)
+            .await
+            .unwrap();
+        api.set_package_state(token, PRESS, "letterhead", &deleted)
+            .await
+            .unwrap();
+
+        assert_eq!(api.removed_items(token, PRESS).await.unwrap(), items);
     }
 
     #[tokio::test]

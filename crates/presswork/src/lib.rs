@@ -2,6 +2,7 @@ mod account_panel;
 mod admin_panel;
 mod app;
 mod appearance;
+mod archive;
 mod assist;
 mod author;
 mod autosave;

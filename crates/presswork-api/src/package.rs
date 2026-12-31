@@ -23,4 +23,7 @@ pub struct TeamPackage {
     pub published_by_name: Option<String>,
     #[schema(value_type = String, format = DateTime)]
     pub published_at: Timestamp,
+    /// An archived package is not in the lists. The books that import it still get it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_archived: bool,
 }

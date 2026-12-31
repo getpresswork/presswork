@@ -9,6 +9,7 @@ use presswork_python_ide::Service;
 use presswork_toolchain::PackageFolders;
 use presswork_typst::{Analysis, Jump, Output, PagePoint, Resized, SourceRange};
 
+use super::archive::Archiving;
 use super::compiling::{first_error, lasting_problem, preview_words, problem_text};
 use super::editor_menu::TextMenu;
 use super::git_packages::GitSource;
@@ -76,6 +77,7 @@ pub(super) struct Beside {
     pub(super) reading: ReadingPlaces,
     pub(super) reader_window: Option<ReaderWindow>,
     pub(super) pace: Watch,
+    pub(super) archiving: Archiving,
 }
 
 #[derive(Debug, Default)]

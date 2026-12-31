@@ -251,10 +251,32 @@ async fn close_expired(pool: &PgPool, library: &Library, project: Uuid) -> Resul
     Ok(())
 }
 
+/// Deletes the page images of all proofs of a project. The entries stay.
+pub(crate) async fn delete_blobs(
+    pool: &PgPool,
+    library: &Library,
+    project: Uuid,
+) -> Result<(), sqlx::Error> {
+    let pages: Vec<(Uuid, i32)> = sqlx::query_as(
+        "SELECT proofs.id, proof_pages.number FROM proofs \
+         JOIN proof_pages ON proof_pages.proof_id = proofs.id \
+         WHERE proofs.project_id = $1 AND proofs.closed_at IS NULL AND proof_pages.width IS NOT NULL",
+    )
+    .bind(project)
+    .fetch_all(pool)
+    .await?;
+    for (proof, page) in pages {
+        if let Err(error) = library.blobs().delete(&blob_path(proof, page)).await {
+            tracing::warn!(%error, "A page of a proof was not deleted");
+        }
+    }
+    Ok(())
+}
+
 async fn opened(pool: &PgPool, token: &str) -> Result<(Uuid, String, jiff::Timestamp), ProofError> {
     let row: Option<(Uuid, String, SqlTimestamp)> = sqlx::query_as(
         "SELECT id, title, expires_at FROM proofs WHERE token_hash = $1 AND closed_at IS NULL \
-         AND expires_at > now() AND NOT EXISTS \
+         AND expires_at > now() AND project_id IN (SELECT id FROM projects) AND NOT EXISTS \
          (SELECT 1 FROM proof_pages WHERE proof_id = proofs.id AND width IS NULL)",
     )
     .bind(sessions::token_hash(token))

@@ -36,6 +36,7 @@ mod proof_routes;
 mod proofs;
 mod quotations;
 pub mod references;
+mod removed;
 pub mod revisions;
 mod routes;
 pub mod server_admin;

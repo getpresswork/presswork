@@ -7,7 +7,7 @@ use iced::alignment::Vertical;
 use iced::widget::{Column, button, column, row};
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
-use presswork_api::TeamPackage;
+use presswork_api::{ItemState, TeamPackage};
 use presswork_client::ClientError;
 use presswork_i18n::{dates, fold};
 use presswork_package::PackageError;
@@ -20,6 +20,7 @@ use presswork_ui::widget::{dialog_button, pick_list, small_button, text};
 use presswork_ui::{font, font_size, line_height, space as gap};
 use uuid::Uuid;
 
+use crate::archive::{self, Item, Message as ArchiveMessage, Question};
 use crate::i18n::{FluentArgs, Localizer};
 use crate::own_packages::Own;
 use crate::packages_view::{Message, hairline, in_list, note_line, section};
@@ -37,6 +38,15 @@ pub(crate) struct Organization {
     pub(crate) name: String,
     /// The person can publish and delete packages.
     pub(crate) manages: bool,
+}
+
+impl Organization {
+    fn on_server(&self) -> server_dialog::Organization {
+        server_dialog::Organization {
+            id: self.id,
+            name: self.name.clone(),
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -116,7 +126,7 @@ impl PublishProblem {
 }
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 17] = [
+pub(crate) const TEXT_IDS: [&str; 18] = [
     "package-no-manifest",
     "package-manifest",
     "package-name",
@@ -130,6 +140,7 @@ pub(crate) const TEXT_IDS: [&str; 17] = [
     "packages-published",
     "packages-publish",
     "packages-team-has-version",
+    "packages-team-none",
     "packages-delete",
     "packages-keep",
     "packages-confirm-delete",
@@ -157,6 +168,13 @@ impl Team {
         }
     }
 
+    /// Without this, the archive of a team is not in reach after its last package goes there.
+    fn has_archive(&self, query: &str) -> bool {
+        let is_loaded = matches!(self.list, List::Loaded(_));
+        let can_have_items = self.organization.manages || !self.packages().is_empty();
+        query.trim().is_empty() && is_loaded && can_have_items
+    }
+
     /// The newest version of each package that agrees with the search.
     fn search(&self, query: &str) -> impl Iterator<Item = &TeamPackage> {
         let packages = self.packages();
@@ -165,7 +183,7 @@ impl Team {
             .enumerate()
             .filter_map(move |(at, package)| {
                 let is_newest = at == 0 || packages[at - 1].name != package.name;
-                (is_newest && matches(package, query)).then_some(package)
+                (is_newest && !package.is_archived && matches(package, query)).then_some(package)
             })
     }
 }
@@ -319,7 +337,7 @@ impl Teams {
         let selected = selected.and_then(|id| self.package(id));
         let mut groups = Vec::new();
         for team in &self.list {
-            let title = || section(team.organization.name.clone(), None);
+            let title = || team_title(&team.organization, localizer);
             if let List::Failed(problem) = &team.list {
                 let mut args = FluentArgs::new();
                 args.set("error", server_dialog::problem_text(problem, localizer));
@@ -337,6 +355,10 @@ impl Teams {
             }
             let mut found = team.search(query).peekable();
             if found.peek().is_none() {
+                if team.has_archive(query) {
+                    let none = note_line(localizer.text("packages-team-none"));
+                    groups.push(column![title(), none].spacing(gap::S));
+                }
                 continue;
             }
             let rows = found.map(|package| {
@@ -579,6 +601,18 @@ fn facts(package: &TeamPackage, localizer: &Localizer) -> Vec<String> {
     facts
 }
 
+/// The name of the team, and the way to its archive.
+fn team_title<'a>(organization: &Organization, localizer: &Localizer) -> Element<'a, Message> {
+    let open = archive::open_button(localizer, organization.on_server());
+    row![
+        section(organization.name.clone(), None),
+        Element::from(open).map(Message::Archive)
+    ]
+    .padding(iced::Padding::ZERO.right(gap::S))
+    .align_y(Vertical::Center)
+    .into()
+}
+
 fn package_row<'a>(
     team: &'a Team,
     package: &'a TeamPackage,
@@ -605,8 +639,22 @@ fn package_row<'a>(
             entries.push(entry(localizer, Icon::ExternalLink, "packages-repository", open).group());
         }
         if team.organization.manages {
-            let delete = Message::AskDelete(package.id);
-            entries.push(entry(localizer, Icon::Trash2, "packages-delete", delete).group());
+            let organization = team.organization.on_server();
+            let archived = ArchiveMessage::Set(
+                organization.id,
+                Item::Package(package.name.clone(), Vec::new()),
+                ItemState::Archived,
+            );
+            let deleted = ArchiveMessage::Ask(Question::Package {
+                organization,
+                name: package.name.clone(),
+            });
+            entries.extend(archive::entries(
+                localizer,
+                archived,
+                deleted,
+                Message::Archive,
+            ));
         }
         entries
     })
@@ -620,6 +668,7 @@ mod tests {
 
     use super::*;
     use crate::packages_view::{PackagesView, Request};
+    use crate::testing::from_menu;
 
     const PRESS: Uuid = Uuid::from_u128(1);
 
@@ -638,6 +687,7 @@ mod tests {
             sha256: String::new(),
             published_by_name: Some("Ann Lee".to_owned()),
             published_at: "2001-03-04T12:00:00Z".parse().unwrap(),
+            is_archived: false,
         }
     }
 
@@ -794,11 +844,11 @@ mod tests {
     fn only_an_administrator_can_delete_a_version_and_presswork_asks_first() {
         let mut view = listed(false);
         send(&mut view, Message::SelectVersion(Uuid::from_u128(3)));
-        assert!(!shows(&view, "Delete"));
+        assert!(!shows(&view, "Delete this version"));
 
         let mut view = listed(true);
         send(&mut view, Message::SelectVersion(Uuid::from_u128(3)));
-        for message in clicks(&view, "Delete") {
+        for message in clicks(&view, "Delete this version") {
             assert_eq!(send(&mut view, message), None);
         }
         assert!(shows(&view, "Keep the package"));
@@ -812,6 +862,66 @@ mod tests {
         send(&mut view, gone);
         assert!(shows(&view, "1.9.0"));
         assert!(!shows(&view, "Insert import"));
+    }
+
+    #[test]
+    fn an_administrator_archives_and_deletes_a_package_from_its_menu() {
+        let view = listed(true);
+        let page = || simulate(&view);
+        let organization = organization(true).on_server();
+        let name = "paper".to_owned();
+
+        let archived = from_menu(page(), "paper", "Move to the archive");
+        let deleted = from_menu(page(), "paper", "Delete…");
+
+        let item = Item::Package(name.clone(), Vec::new());
+        assert!(matches!(
+            archived.as_slice(),
+            [Message::Archive(ArchiveMessage::Set(PRESS, set, ItemState::Archived))] if *set == item
+        ));
+        let question = Question::Package { organization, name };
+        assert!(matches!(
+            deleted.as_slice(),
+            [Message::Archive(ArchiveMessage::Ask(asked))] if *asked == question
+        ));
+    }
+
+    #[test]
+    fn an_archived_package_is_not_in_the_list_but_its_version_stays_taken() {
+        let mut view = listed(true);
+        let archived = TeamPackage {
+            is_archived: true,
+            ..package(3, "paper", "1.10.0")
+        };
+        send(&mut view, Message::TeamLoaded(PRESS, Ok(vec![archived])));
+        assert!(!shows(&view, "paper"));
+        assert!(shows(&view, "No packages."));
+        assert!(shows(&view, "Archive"));
+
+        let (_place, _) = with_own(&mut view, "1.10.0");
+
+        assert!(shows(&view, "Field Press has this version."));
+        assert!(!shows(&view, "Publish to Field Press"));
+    }
+
+    #[test]
+    fn a_team_without_packages_shows_only_to_its_administrators() {
+        for manages in [true, false] {
+            let mut view = PackagesView::default();
+            view.set_teams(vec![organization(manages)]);
+            send(&mut view, Message::TeamLoaded(PRESS, Ok(Vec::new())));
+
+            assert_eq!(shows(&view, "Field Press"), manages);
+            assert_eq!(shows(&view, "Archive"), manages);
+        }
+    }
+
+    #[test]
+    fn a_search_hides_a_team_without_a_result() {
+        let mut view = listed(true);
+        send(&mut view, Message::Query("zzz".to_owned()));
+
+        assert!(!shows(&view, "Field Press"));
     }
 
     #[test]

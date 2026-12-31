@@ -14,9 +14,32 @@ pub enum AuditAction {
     PermissionRequested,
     PermissionAllowed,
     PermissionRefused,
+    ProjectArchived,
+    ProjectDeleted,
+    ProjectRestored,
+    PackageArchived,
+    PackageDeleted,
+    PackageRestored,
 }
 
 impl AuditAction {
+    pub const ALL: [Self; 14] = [
+        Self::InviteMade,
+        Self::InviteRevoked,
+        Self::InviteAccepted,
+        Self::RoleChanged,
+        Self::MemberRemoved,
+        Self::PermissionRequested,
+        Self::PermissionAllowed,
+        Self::PermissionRefused,
+        Self::ProjectArchived,
+        Self::ProjectDeleted,
+        Self::ProjectRestored,
+        Self::PackageArchived,
+        Self::PackageDeleted,
+        Self::PackageRestored,
+    ];
+
     #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
@@ -28,23 +51,18 @@ impl AuditAction {
             Self::PermissionRequested => "permission_requested",
             Self::PermissionAllowed => "permission_allowed",
             Self::PermissionRefused => "permission_refused",
+            Self::ProjectArchived => "project_archived",
+            Self::ProjectDeleted => "project_deleted",
+            Self::ProjectRestored => "project_restored",
+            Self::PackageArchived => "package_archived",
+            Self::PackageDeleted => "package_deleted",
+            Self::PackageRestored => "package_restored",
         }
     }
 
     #[must_use]
     pub fn parse(text: &str) -> Option<Self> {
-        [
-            Self::InviteMade,
-            Self::InviteRevoked,
-            Self::InviteAccepted,
-            Self::RoleChanged,
-            Self::MemberRemoved,
-            Self::PermissionRequested,
-            Self::PermissionAllowed,
-            Self::PermissionRefused,
-        ]
-        .into_iter()
-        .find(|action| action.as_str() == text)
+        Self::ALL.into_iter().find(|action| action.as_str() == text)
     }
 
     /// The releases before 1.0.0-alpha.5 refuse a list with one of these events.
@@ -53,6 +71,20 @@ impl AuditAction {
         matches!(
             self,
             Self::PermissionRequested | Self::PermissionAllowed | Self::PermissionRefused
+        )
+    }
+
+    /// The releases before 1.0.0-alpha.6 refuse a list with one of these events.
+    #[must_use]
+    pub fn is_about_item(self) -> bool {
+        matches!(
+            self,
+            Self::ProjectArchived
+                | Self::ProjectDeleted
+                | Self::ProjectRestored
+                | Self::PackageArchived
+                | Self::PackageDeleted
+                | Self::PackageRestored
         )
     }
 }
@@ -84,6 +116,12 @@ mod tests {
             AuditAction::PermissionRequested,
             AuditAction::PermissionAllowed,
             AuditAction::PermissionRefused,
+            AuditAction::ProjectArchived,
+            AuditAction::ProjectDeleted,
+            AuditAction::ProjectRestored,
+            AuditAction::PackageArchived,
+            AuditAction::PackageDeleted,
+            AuditAction::PackageRestored,
         ] {
             assert_eq!(
                 serde_json::to_value(action).unwrap(),

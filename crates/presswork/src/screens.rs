@@ -18,6 +18,7 @@ use presswork_api::{
     LibraryFile, PageArea, Project, QuotationCheck, QuotationState, SearchHit, Stage, Task,
     TaskState, TeamPackage, Work,
 };
+use presswork_api::{ItemState, Removal, RemovedItems, RemovedPackage, RemovedProject};
 use presswork_client::Api;
 use presswork_editor::{Action as EditorAction, Motion, VimKey};
 use presswork_git::Address;
@@ -41,6 +42,7 @@ use uuid::Uuid;
 
 use crate::admin_panel::{Message as AdminMessage, Section, Team};
 use crate::app::{App, Message, Pane, PlanList, resize, send};
+use crate::archive::{Message as ArchiveMessage, Question};
 use crate::book_details::{Field as DetailsField, Message as DetailsMessage};
 use crate::button_sizes::uneven_neighbors;
 use crate::chat_panel::Message as ChatPanelMessage;
@@ -74,7 +76,7 @@ use crate::proofreading::Message as ProofreadingMessage;
 use crate::proofs_view::Message as ProofsMessage;
 use crate::publish_view::Message as PublishMessage;
 use crate::quotation_view::Message as QuotationMessage;
-use crate::server_dialog::{Connection, Listed, Message as ServerMessage, Shelf};
+use crate::server_dialog::{self, Connection, Listed, Message as ServerMessage, Shelf};
 use crate::server_panel::Message as ServerPanelMessage;
 use crate::settings_dialog::Message as SettingsMessage;
 use crate::support_bundle::Message as SupportMessage;
@@ -829,6 +831,7 @@ fn render_team_package(app: &mut App) {
         sha256: String::new(),
         published_by_name: Some("Ann Lee".to_owned()),
         published_at: "2026-11-30T09:00:00Z".parse().unwrap(),
+        is_archived: false,
     };
     app.show_teams(vec![Organization {
         id: press,
@@ -2521,6 +2524,64 @@ fn render_sign_in(app: &mut App) {
     render(app, "server-sign-in");
 }
 
+fn render_archive(app: &mut App) {
+    let press = server_dialog::Organization {
+        id: Uuid::from_u128(1),
+        name: "Field Press".to_owned(),
+    };
+    let removal = |state, at: &str, person: &str, until: Option<&str>| Removal {
+        state,
+        at: at.parse().unwrap(),
+        by_name: Some(person.to_owned()),
+        until: until.map(|until| until.parse().unwrap()),
+    };
+    let project = |number, name: &str, removal| RemovedProject {
+        id: Uuid::from_u128(number),
+        name: name.to_owned(),
+        removal,
+    };
+    let (archived, deleted) = (ItemState::Archived, ItemState::Deleted);
+    let (at, until) = ("2026-11-09T12:00:00Z", "2027-11-09T12:00:00Z");
+    let items = RemovedItems {
+        projects: vec![
+            project(
+                21,
+                "Press History",
+                removal(archived, "2026-12-04T12:00:00Z", "Ann", None),
+            ),
+            project(
+                22,
+                "Autumn List",
+                removal(archived, "2026-10-02T12:00:00Z", "Bob", None),
+            ),
+            project(
+                23,
+                "Trial of the Template",
+                removal(deleted, at, "Ann", Some(until)),
+            ),
+        ],
+        packages: vec![RemovedPackage {
+            name: "letterhead".to_owned(),
+            versions: vec!["1.1.0".to_owned(), "1.0.0".to_owned()],
+            removal: removal(archived, "2026-11-20T12:00:00Z", "Ann", None),
+        }],
+    };
+    let archive = Message::Archive;
+    send(app, archive(ArchiveMessage::Open(press.clone())));
+    render(app, "archive-loads");
+    send(app, archive(ArchiveMessage::Loaded(press.id, Ok(items))));
+    render(app, "archive");
+    send(app, Message::Escape);
+    let question = Question::Project {
+        organization: press,
+        id: Uuid::from_u128(3),
+        name: "Atlas of Presses".to_owned(),
+    };
+    send(app, archive(ArchiveMessage::Ask(question)));
+    render(app, "archive-delete");
+    send(app, Message::Escape);
+}
+
 fn render_server(app: &mut App) {
     render_sign_in(app);
     let connection = Connection {
@@ -2580,6 +2641,7 @@ fn render_server(app: &mut App) {
     send(app, Message::Home(crate::home_view::Action::ShowNews));
     render(app, "home-news");
     send(app, Message::Escape);
+    render_archive(app);
     send(app, Message::MenuItem(menu::Item::NewProject));
     render(app, "server-new-project");
     send(app, Message::Escape);

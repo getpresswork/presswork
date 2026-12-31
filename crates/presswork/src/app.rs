@@ -46,6 +46,7 @@ use presswork_ui::{font, font_size, line_height, size, space as gap};
 use crate::account_panel;
 use crate::admin_panel::{self, AdminPanel};
 use crate::appearance::{self, Appearance, Scale};
+use crate::archive as item_archive;
 use crate::assist;
 use crate::autosave::{self, Autosave};
 use crate::book_details::{self, BookDetails};
@@ -140,6 +141,7 @@ use notices::NoticeAction;
 use reader_window::Reader;
 
 mod annotations;
+mod archive;
 mod book_board;
 mod book_index;
 mod book_words;
@@ -590,6 +592,7 @@ pub(crate) enum Message {
     Support(support_bundle::Message),
     Table(table_builder::Message),
     Lift(lift_dialog::Message),
+    Archive(item_archive::Message),
     Design(design_dialog::Message),
     Cover(cover_dialog::Message),
     Details(book_details::Message),
@@ -4392,6 +4395,7 @@ impl App {
                 self.teams_changed(),
                 self.load_price(),
                 self.fill_home(),
+                self.check_open_project(),
             ]);
         }
         match opened {
@@ -4610,6 +4614,7 @@ impl App {
             Message::Support(message) => return self.support_message(message),
             Message::Table(message) => return self.table_message(message),
             Message::Lift(message) => return self.lift_message(message),
+            Message::Archive(message) => return self.archive_message(message),
             Message::Design(message) => return self.design_message(message),
             Message::Cover(message) => return self.cover_message(message),
             Message::Details(message) => return self.details_message(message),
@@ -5025,7 +5030,13 @@ impl App {
         if let live_session::Event::Received(ServerMessage::PackagesChanged { organization }) =
             event
         {
-            return self.team_packages_changed(organization);
+            let packages = self.team_packages_changed(organization);
+            return Task::batch([packages, self.refresh_archive(organization)]);
+        }
+        if let live_session::Event::Received(ServerMessage::ProjectsChanged { organization }) =
+            event
+        {
+            return self.projects_changed(organization);
         }
         if let live_session::Event::Received(ServerMessage::Notified { notification }) = event {
             let task = notification.task.as_ref().map(|notice| notice.task);

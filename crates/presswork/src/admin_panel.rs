@@ -34,7 +34,7 @@ const CONTENT_WIDTH: f32 = 860.0;
 const FIGURE_LABEL: f32 = 200.0;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 46] = [
+pub(crate) const TEXT_IDS: [&str; 52] = [
     "menu-admin",
     "admin-title",
     "admin-close",
@@ -81,6 +81,12 @@ pub(crate) const TEXT_IDS: [&str; 46] = [
     "audit-permission-requested",
     "audit-permission-allowed",
     "audit-permission-refused",
+    "audit-project-archived",
+    "audit-project-deleted",
+    "audit-project-restored",
+    "audit-package-archived",
+    "audit-package-deleted",
+    "audit-package-restored",
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -970,6 +976,7 @@ fn event_text(event: &AuditEvent, localizer: &Localizer) -> String {
         args.set("permission", permission.to_owned());
         args.set("project", project.to_owned());
     }
+    args.set("versions", event.detail.clone());
     let id = match event.action {
         AuditAction::InviteMade => "audit-invite-made",
         AuditAction::InviteRevoked => "audit-invite-revoked",
@@ -979,6 +986,12 @@ fn event_text(event: &AuditEvent, localizer: &Localizer) -> String {
         AuditAction::PermissionRequested => "audit-permission-requested",
         AuditAction::PermissionAllowed => "audit-permission-allowed",
         AuditAction::PermissionRefused => "audit-permission-refused",
+        AuditAction::ProjectArchived => "audit-project-archived",
+        AuditAction::ProjectDeleted => "audit-project-deleted",
+        AuditAction::ProjectRestored => "audit-project-restored",
+        AuditAction::PackageArchived => "audit-package-archived",
+        AuditAction::PackageDeleted => "audit-package-deleted",
+        AuditAction::PackageRestored => "audit-package-restored",
     };
     localizer.format(id, &args)
 }

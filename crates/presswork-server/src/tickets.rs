@@ -244,6 +244,7 @@ pub async fn assigned_tickets(
          JOIN memberships ON memberships.organization_id = organizations.id \
          AND memberships.user_id = tickets.assignee_id \
          WHERE tickets.assignee_id = $1 AND documents.deleted_at IS NULL AND tickets.state = $2 \
+         AND projects.state = 'active' \
          ORDER BY projects.name, documents.path, tickets.number, tickets.id"
     )))
     .bind(user_id)

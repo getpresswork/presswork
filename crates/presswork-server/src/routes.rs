@@ -33,7 +33,10 @@ use presswork_api::{
     CreatedProof, HouseStyleChange, HouseStyleText, NewProof, PathChange, ProjectFile, Proof,
     ProofComment, RecoveryCodes, TeamPackage, TwoFactorCode, TwoFactorSetup,
 };
-use presswork_api::{Quotation, QuotationCheck, QuotationState};
+use presswork_api::{
+    ItemState, ItemStateChange, Quotation, QuotationCheck, QuotationState, Removal, RemovedItems,
+    RemovedPackage, RemovedProject,
+};
 use serde::Deserialize;
 use sqlx::PgPool;
 use utoipa::openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme};
@@ -65,7 +68,7 @@ use crate::{
     notifications, references, revisions, server_admin, sessions, task_comments, tickets,
     two_factor, work,
 };
-use crate::{book_status, checklists, claude, permissions, task_templates};
+use crate::{book_status, checklists, claude, permissions, removed, task_templates};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const MAX_READ: usize = 200;
@@ -113,6 +116,9 @@ const MAX_READ: usize = 200;
         list_projects,
         create_project,
         rename_project,
+        removed::list_removed,
+        removed::set_project_state,
+        removed::set_package_state,
         list_stages,
         set_stage,
         list_tasks,
@@ -244,6 +250,12 @@ const MAX_READ: usize = 200;
         Project,
         NewProject,
         ProjectChange,
+        ItemState,
+        ItemStateChange,
+        Removal,
+        RemovedItems,
+        RemovedPackage,
+        RemovedProject,
         ProjectStage,
         Stage,
         StageChange,
@@ -406,6 +418,7 @@ impl AppState {
 
     pub fn start_workers(&self) {
         crate::jobs::start(self);
+        removed::start(self.database.clone(), self.library.clone());
         if let Some(mailer) = &self.mailer {
             crate::summaries::start(
                 self.database.clone(),
@@ -489,6 +502,18 @@ pub fn router(state: AppState) -> Router {
         .with_state(state)
 }
 
+fn project_routes() -> Router<AppState> {
+    Router::new()
+        .route(
+            "/api/v1/organizations/{id}/projects",
+            get(list_projects).post(create_project),
+        )
+        .route("/api/v1/projects/{id}", patch(rename_project))
+        .route("/api/v1/organizations/{id}/stages", get(list_stages))
+        .route("/api/v1/projects/{id}/stage", put(set_stage))
+        .merge(removed::routes())
+}
+
 fn routes() -> Router<AppState> {
     Router::new()
         .route("/api/v1/health/live", get(live))
@@ -531,13 +556,7 @@ fn routes() -> Router<AppState> {
             patch(change_membership).delete(remove_membership),
         )
         .route("/api/v1/organizations", get(list_organizations))
-        .route(
-            "/api/v1/organizations/{id}/projects",
-            get(list_projects).post(create_project),
-        )
-        .route("/api/v1/projects/{id}", patch(rename_project))
-        .route("/api/v1/organizations/{id}/stages", get(list_stages))
-        .route("/api/v1/projects/{id}/stage", put(set_stage))
+        .merge(project_routes())
         .merge(task_routes())
         .merge(proof_routes::routes())
         .merge(project_file_routes::routes())
@@ -676,6 +695,7 @@ async fn create_project(
 ) -> Result<(StatusCode, Json<Project>), HttpError> {
     authorize(&state, id, signed.user_id, Action::ManageProjects).await?;
     let project = work::create_project(&state.database, id, &request.name).await?;
+    removed::tell_projects(&state, id).await;
     Ok((StatusCode::CREATED, Json(project)))
 }
 
@@ -701,9 +721,9 @@ async fn rename_project(
 ) -> Result<Json<Project>, HttpError> {
     let organization = project_organization(&state, id).await?;
     authorize(&state, organization, signed.user_id, Action::ManageProjects).await?;
-    Ok(Json(
-        work::rename_project(&state.database, id, &request.name).await?,
-    ))
+    let project = work::rename_project(&state.database, id, &request.name).await?;
+    removed::tell_projects(&state, organization).await;
+    Ok(Json(project))
 }
 
 #[utoipa::path(
@@ -2367,6 +2387,8 @@ async fn organization_overview(
 struct AuditQuery {
     #[serde(default)]
     permissions: bool,
+    #[serde(default)]
+    items: bool,
 }
 
 #[utoipa::path(
@@ -2375,7 +2397,8 @@ struct AuditQuery {
     security(("bearer" = [])),
     params(
         ("id" = Uuid, Path, description = "The ID of the organization."),
-        ("permissions" = Option<bool>, Query, description = "With true, the list also has the requests for a permission and their answers. Older clients do not know them.")
+        ("permissions" = Option<bool>, Query, description = "With true, the list also has the requests for a permission and their answers. Older clients do not know them."),
+        ("items" = Option<bool>, Query, description = "With true, the list also has the archived, deleted, and restored projects and packages. Older clients do not know them.")
     ),
     responses(
         (status = 200, description = "The last 200 administration events of the organization, newest first.", body = [AuditEvent]),
@@ -2392,7 +2415,10 @@ async fn list_audit(
     let mut events = audit::events(&state.database, id)
         .await
         .map_err(|error| HttpError::Internal(error.to_string()))?;
-    events.retain(|event| query.permissions || !event.action.is_about_permission());
+    events.retain(|event| {
+        (query.permissions || !event.action.is_about_permission())
+            && (query.items || !event.action.is_about_item())
+    });
     Ok(Json(events))
 }
 
@@ -5026,6 +5052,69 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn only_administrators_archive_delete_and_restore_projects() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let pool = &database.pool;
+        let team = team(pool).await;
+        let project = project(pool, &team).await;
+        let state = format!("/api/v1/projects/{project}/state");
+        let removed = format!("/api/v1/organizations/{}/removed", team.organization);
+        let set = |token, value| {
+            let (state, change) = (state.clone(), json!({ "state": value }));
+            async move {
+                send(app(pool), "PUT", &state, Some(token), Some(change))
+                    .await
+                    .0
+            }
+        };
+
+        assert_eq!(set(&team.member, "archived").await, StatusCode::FORBIDDEN);
+        assert_eq!(set(&team.outsider, "deleted").await, StatusCode::NOT_FOUND);
+        assert_eq!(
+            set(&team.administrator, "archived").await,
+            StatusCode::NO_CONTENT
+        );
+        let (_, seen) = send(app(pool), "GET", &removed, Some(&team.member), None).await;
+        assert_eq!(seen["projects"][0]["name"], "Field Notes");
+
+        assert_eq!(
+            set(&team.administrator, "deleted").await,
+            StatusCode::NO_CONTENT
+        );
+        let (_, seen) = send(app(pool), "GET", &removed, Some(&team.member), None).await;
+        assert_eq!(seen["projects"], json!([]));
+        let (_, seen) = send(app(pool), "GET", &removed, Some(&team.administrator), None).await;
+        assert_eq!(seen["projects"][0]["removal"]["state"], "deleted");
+        let documents = format!("/api/v1/projects/{project}/documents");
+        let (status, _) = send(app(pool), "GET", &documents, Some(&team.member), None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+
+        assert_eq!(
+            set(&team.administrator, "active").await,
+            StatusCode::NO_CONTENT
+        );
+        let (status, _) = send(app(pool), "GET", &documents, Some(&team.member), None).await;
+        assert_eq!(status, StatusCode::OK);
+        let audit = format!("/api/v1/organizations/{}/audit", team.organization);
+        let (_, old) = send(app(pool), "GET", &audit, Some(&team.administrator), None).await;
+        assert_eq!(old, json!([]));
+        let audit = format!("{audit}?items=true");
+        let (_, events) = send(app(pool), "GET", &audit, Some(&team.administrator), None).await;
+        let actions: Vec<&Value> = events
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|event| &event["action"])
+            .collect();
+        assert_eq!(
+            actions,
+            ["project_restored", "project_deleted", "project_archived"]
+        );
+    }
+
+    #[tokio::test]
     async fn members_make_change_and_complete_tasks() {
         let Some(database) = test_database().await else {
             return;
@@ -5213,6 +5302,9 @@ mod tests {
             ("/api/v1/organizations/{id}/projects", "get"),
             ("/api/v1/organizations/{id}/projects", "post"),
             ("/api/v1/projects/{id}", "patch"),
+            ("/api/v1/projects/{id}/state", "put"),
+            ("/api/v1/organizations/{id}/removed", "get"),
+            ("/api/v1/organizations/{id}/packages/{name}/state", "put"),
             ("/api/v1/organizations/{id}/stages", "get"),
             ("/api/v1/projects/{id}/stage", "put"),
             ("/api/v1/organizations/{id}/library/quotations", "post"),

@@ -228,6 +228,12 @@ audit-permission-refused = { $permission ->
     }
    *[other] { $actor } denegó a { $subject } un permiso en { $project }.
 }
+audit-project-archived = { $actor } archivó el proyecto “{ $subject }”.
+audit-project-deleted = { $actor } eliminó el proyecto “{ $subject }”.
+audit-project-restored = { $actor } restauró el proyecto “{ $subject }”.
+audit-package-archived = { $actor } archivó el paquete { $subject }.
+audit-package-deleted = { $actor } eliminó el paquete { $subject } { $versions }.
+audit-package-restored = { $actor } restauró el paquete { $subject } { $versions }.
 support-title = Crear un paquete de soporte
 support-intro = El paquete contiene este resumen y los últimos archivos de registro. Presswork sustituyó la ruta de su carpeta personal, las rutas de sus proyectos y las direcciones de correo electrónico. Revise el contenido antes de enviar el archivo a otra persona.
 support-logs = Archivos de registro
@@ -404,8 +410,8 @@ server-sign-out = Cerrar sesión
 server-problem-expired = La sesión ha terminado. Inicie sesión de nuevo.
 server-signed-in-title = Conectado a un servidor
 server-signed-in = Ha iniciado sesión en { $server } como { $user }.
-server-no-projects = Sus organizaciones no tienen proyectos. Pida a un administrador de su organización que cree uno.
-server-no-projects-admin = Sus organizaciones aún no tienen proyectos. Cree el primero con Nuevo proyecto.
+server-no-projects = No hay proyectos. Un administrador de la organización puede crear uno.
+server-no-projects-admin = No hay proyectos. Cree el primero con Nuevo proyecto.
 server-project-no-folder = No se encontró una carpeta para los archivos del proyecto.
 server-project-problem = El servidor no hizo el cambio. { $problem }
 server-invite-title = Unirse con una invitación
@@ -862,6 +868,37 @@ home-documents = { $count ->
    *[other] { $count } documentos
 }
 home-no-recent = Cree un proyecto o abra una carpeta que tenga archivos de Typst. Para probar Typst sin un proyecto, abra el Borrador.
+archive-open = Archivo
+archive-title = Archivo de { $organization }
+archive-empty = El archivo está vacío.
+archive-archived = Archivados
+archive-deleted = Eliminados
+archive-archived-by = { $person ->
+    [none] Archivado el { $date }
+   *[other] Archivado por { $person }, { $date }
+}
+archive-deleted-by = { $person ->
+    [none] Se conserva hasta el { $until }.
+   *[other] Se conserva hasta el { $until }. Eliminado por { $person }.
+}
+archive-restore = Restaurar
+archive-close = Cerrar
+archive-old-server = Este servidor tiene una versión anterior de Presswork, sin archivo.
+archive-move = Mover al archivo
+archive-moved = “{ $name }” está en el archivo.
+archive-delete = Eliminar…
+archive-delete-archived = Eliminar
+archive-delete-project = ¿Eliminar el proyecto “{ $name }”?
+archive-delete-package = ¿Eliminar el paquete “{ $name }”?
+archive-delete-body = Desaparecerá para todas las personas de { $organization }. Un administrador puede restaurarlo desde el archivo hasta el { $until }.
+archive-delete-cancel = Cancelar
+archive-delete-confirm = Eliminar
+archive-to-trash = Mover a la papelera…
+archive-trash-title = ¿Mover “{ $name }” a la papelera?
+archive-trash-body = La carpeta { $folder } irá a la papelera del sistema con todos sus archivos. Podrá restaurarla desde allí.
+archive-trash-confirm = Mover a la papelera
+archive-trash-error = No se pudo mover “{ $name }” a la papelera. La carpeta sigue en su lugar.
+archive-project-gone = El proyecto “{ $name }” ya no está en el servidor. Durante un año después de eliminarlo, un administrador puede restaurarlo.
 home-missing = La carpeta ya no está ahí.
 home-remove = Quitar de la lista
 home-opened-today = Abierto hoy
@@ -1308,11 +1345,12 @@ packages-readme-missing = El paquete no tiene un archivo README.
 packages-readme-failed = No se pudo obtener el README: { $error }
 packages-team-failed = No se pudieron obtener los paquetes del equipo: { $error }
 packages-publish = Publicar en { $team }
+packages-team-none = No hay paquetes.
 packages-team-has-version = { $team } ya tiene esta versión.
 packages-version-taken = El equipo ya tuvo esta versión con otros archivos. Asigne un nuevo número de versión al paquete en typst.toml.
 packages-published-by = Publicado por { $name } el { $date }
 packages-published = Publicado el { $date }
-packages-delete = Eliminar
+packages-delete = Eliminar esta versión
 packages-keep = Conservar el paquete
 packages-confirm-delete = Eliminar la versión { $version } para el equipo
 packages-git = Paquetes de Git
