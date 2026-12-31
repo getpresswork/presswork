@@ -10,7 +10,7 @@
 use std::collections::VecDeque;
 use std::io::{self, BufRead, Read, Write};
 use std::num::NonZeroU32;
-use std::process::{ChildStdin, Command, Stdio};
+use std::process::{Command, Stdio};
 use std::rc::Rc;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -60,7 +60,7 @@ const LINE_TIME: Duration = Duration::from_millis(300);
 
 /// The splash screen, which shows until this value is dropped.
 pub(crate) struct Splash {
-    lines: ChildStdin,
+    lines: Box<dyn Write>,
     held: Shared<BoxFuture<'static, ()>>,
 }
 
@@ -89,7 +89,18 @@ impl Splash {
             child.wait()
         });
         let held = hold(seen, PATIENCE, HOLD).boxed().shared();
-        Some(Self { lines, held })
+        Some(Self {
+            lines: Box::new(lines),
+            held,
+        })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn empty() -> Self {
+        Self {
+            lines: Box::new(io::sink()),
+            held: futures::future::ready(()).boxed().shared(),
+        }
     }
 
     /// Shows the name of a thing that the app loads now.

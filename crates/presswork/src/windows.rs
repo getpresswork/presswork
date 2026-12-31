@@ -50,6 +50,8 @@ pub(crate) enum Request {
 pub(crate) enum Message {
     App(u32, Box<app::Message>),
     Focused(window::Id),
+    /// The splash screen was there long enough, so the window can open.
+    Open(u32),
     Instance(instance::Request),
     #[cfg(any(target_os = "macos", test))]
     Menu(Item),
@@ -122,13 +124,23 @@ impl Windows {
     }
 
     /// A window can cover the splash screen, so it waits until the splash screen was there
-    /// long enough. Everything else loads in the meantime.
+    /// long enough. Everything else loads in the meantime, also a project from the Finder, and
+    /// the window opens at the place of that project.
     fn open_main_window(&mut self, key: u32) -> Task<Message> {
-        let opened = self.call(key, App::open_main_window);
         match &self.splash {
-            Some(splash) => Task::future(splash.held()).discard().chain(opened),
-            None => opened,
+            Some(splash) => Task::perform(splash.held(), move |()| Message::Open(key)),
+            None => self.open_now(key),
         }
+    }
+
+    fn open_now(&mut self, key: u32) -> Task<Message> {
+        // In the center, a second window hides the first one.
+        let position = if key == 0 {
+            window::Position::Centered
+        } else {
+            window::Position::Default
+        };
+        self.call(key, |app| app.open_main_window(position))
     }
 
     pub(crate) fn start(&mut self, start: Option<Start>, file: Option<PathBuf>) -> Task<Message> {
@@ -242,6 +254,7 @@ impl Windows {
                 self.open.keep(now);
                 Task::none()
             }
+            Message::Open(key) => self.open_now(key),
             Message::Drawn => {
                 self.splash = None;
                 Task::none()
@@ -537,6 +550,19 @@ mod tests {
         .unwrap();
         fs::write(folder.path().join("main.typ"), "= Book").unwrap();
         folder
+    }
+
+    #[test]
+    fn a_window_opens_only_after_the_splash_screen_was_there_long_enough() {
+        let mut windows = windows();
+        windows.keep_splash(Some(Splash::empty()));
+        let waits = windows.app(0).main_window();
+
+        let _ = windows.open_first_window();
+        assert_eq!(windows.app(0).main_window(), waits);
+
+        let _ = windows.update(Message::Open(0));
+        assert_ne!(windows.app(0).main_window(), waits);
     }
 
     #[test]

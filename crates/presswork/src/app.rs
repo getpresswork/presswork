@@ -791,8 +791,8 @@ impl App {
         }
     }
 
-    pub(crate) fn open_main_window(&mut self) -> Task<Message> {
-        let (id, opened) = window::open(self.main_window_settings());
+    pub(crate) fn open_main_window(&mut self, position: window::Position) -> Task<Message> {
+        let (id, opened) = window::open(self.main_window_settings(position));
         self.main_window = id;
         opened.discard()
     }

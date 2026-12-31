@@ -6,9 +6,9 @@ use super::{App, MAIN_WINDOW, Message};
 use crate::chrome::{self, Controls};
 
 impl App {
-    pub(super) fn main_window_settings(&self) -> window::Settings {
+    pub(super) fn main_window_settings(&self, position: window::Position) -> window::Settings {
         self.places.current.place().settings(window::Settings {
-            position: window::Position::Centered,
+            position,
             ..chrome::settings(MAIN_WINDOW, Controls::CURRENT)
         })
     }
@@ -121,7 +121,7 @@ mod tests {
 
         assert_eq!(app.places.current.place(), KEPT);
         assert_eq!(app.restore_place(&root).units(), 3);
-        let settings = app.main_window_settings();
+        let settings = app.main_window_settings(window::Position::Centered);
         assert_eq!(settings.size, Size::new(900.0, 700.0));
         assert!(matches!(
             settings.position,
@@ -137,7 +137,8 @@ mod tests {
         assert_eq!(app.restore_place(Path::new("/books/none")).units(), 0);
         assert_eq!(app.places.current.place(), Place::default());
         assert!(matches!(
-            app.main_window_settings().position,
+            app.main_window_settings(window::Position::Centered)
+                .position,
             window::Position::Centered
         ));
     }

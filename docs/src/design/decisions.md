@@ -5302,3 +5302,12 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** Each fault showed in pictures of Presswork on a Mac at GitHub. The tests of the code did not find them, because the windows of the system are not part of the tests.
 - **Not in this version:** Presswork ends when its last window closes. Many Mac apps continue without a window, but then each command of the menu bar needs a new window first.
 - **Other options:** No menu command for Cmd+W, so that AppKit closes the window in front. Cmd+W could then not close only the open file.
+
+## D518. The place of a window at the start and of a second window
+
+- **Status:** Accepted, 2026-12-31. This adds to D317 and D517. **Origin:** Project owner (Presswork is not good on a Mac). Default (the details).
+- **Decision:**
+  - Presswork selects the place of its first window when the splash screen ends.
+  - Only the first window opens in the middle of the screen. For each later window without a kept place, the system selects the place. Windows and macOS put it beside the window before it.
+- **Reason:** If a person opens a project from the Finder, macOS sends the folder to Presswork while the splash screen shows. The window then ignored the kept place of the project. In the middle of the screen, a second window of the same size covers the first one, and a person sees no change after **New window**.
+- **Other options:** Move the window after it opens. The person then sees a jump. Put a second window beside the first one in Presswork itself. On Wayland, an app cannot do this, and each other system already has its own order.
