@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use iced::alignment::Vertical;
 use iced::widget::{button, column, container, row};
-use iced::{Element, Fill};
+use iced::{Element, Fill, Padding};
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
 use presswork_editor::Editor;
@@ -20,6 +20,7 @@ use presswork_ui::{font, font_size, space as gap};
 use crate::history_view::{changed_lines, compared_with_editor, has_changes, text_now};
 use crate::i18n::{FluentArgs, Localizer};
 use crate::server_project;
+use crate::tool_header;
 
 const LOCAL_DATA: &str = ".presswork";
 const FOLDER: &str = ".presswork/history";
@@ -299,8 +300,14 @@ impl Versions {
                 .into(),
             None => self.list_view(localizer),
         };
+        let [_, around] = tool_header::AROUND_LISTS;
+        let sides = if self.compared.is_none() && !self.times.is_empty() {
+            around
+        } else {
+            gap::M
+        };
         container(content)
-            .padding(gap::L)
+            .padding([gap::M, sides])
             .width(Fill)
             .height(Fill)
             .style(style::panel)
@@ -341,7 +348,7 @@ impl Versions {
                 shown.clone_from(&day);
                 rows = rows.push(
                     container(text(day).font(font::UI_SEMIBOLD).size(font_size::SMALL))
-                        .padding([gap::XS, gap::S]),
+                        .padding(Padding::from([gap::XXS, gap::S]).top(gap::M)),
                 );
             }
             rows =
@@ -411,6 +418,9 @@ fn comparison<'a>(
 
 #[cfg(test)]
 mod tests {
+    use iced_test::simulator;
+    use presswork_ui::color::LIGHT;
+
     use super::*;
 
     const START: i64 = 1_766_000_000;
@@ -446,6 +456,27 @@ mod tests {
         for id in TEXT_IDS {
             assert_ne!(localizer.text(id), id, "{id} has no English text");
         }
+    }
+
+    #[test]
+    fn the_versions_and_their_changes_start_at_the_edge_of_the_title() {
+        let localizer = Localizer::english();
+        let mut versions = Versions {
+            times: vec![at(0)],
+            ..Versions::default()
+        };
+        let time = dates::time(&localizer, at(0), &TimeZone::system());
+        let start = |versions: &Versions, words: &str| {
+            let mut ui = simulator(versions.view(&localizer, &LIGHT));
+            ui.find(words).unwrap().bounds().x
+        };
+
+        let row = start(&versions, &time);
+        versions.compare(at(0), String::new());
+        let note = start(&versions, &localizer.text("versions-no-changes"));
+
+        assert!((row - gap::M).abs() < 0.01, "{row}");
+        assert!((note - gap::M).abs() < 0.01, "{note}");
     }
 
     #[test]
