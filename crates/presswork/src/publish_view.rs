@@ -9,6 +9,7 @@ use presswork_project::{
 };
 use presswork_typst::{PageNames, Problem};
 use presswork_ui::icon::{Icon, icon};
+use presswork_ui::line::width_of;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::text;
 use presswork_ui::widget::{dialog_button, scrollable, small_button};
@@ -480,27 +481,24 @@ impl PublishView {
             args.set("profile", name.to_owned());
             buttons = buttons
                 .push(
-                    small_button(localizer.text("publish-keep"), style::secondary)
-                        .on_press(Message::Keep),
-                )
-                .push(
                     small_button(
                         localizer.format("publish-confirm-remove", &args),
                         style::danger,
                     )
                     .on_press(Message::ConfirmRemove(index)),
-                );
-            return buttons.into();
-        }
-        buttons = buttons.push(
-            small_button(localizer.text("publish-edit"), style::secondary)
-                .on_press(Message::Edit(index)),
-        );
-        if from_manifest {
+                )
+                .push(keep_button(localizer));
+        } else {
             buttons = buttons.push(
-                small_button(localizer.text("publish-remove"), style::secondary)
-                    .on_press(Message::Remove(index)),
+                small_button(localizer.text("publish-edit"), style::secondary)
+                    .on_press(Message::Edit(index)),
             );
+            if from_manifest {
+                buttons = buttons.push(
+                    small_button(localizer.text("publish-remove"), style::secondary)
+                        .on_press(Message::Remove(index)),
+                );
+            }
         }
         let words = localizer.text("publish-export");
         let look = if is_only {
@@ -629,6 +627,25 @@ pub(crate) fn problem_line<'a, M: 'a>(words: Text<'a>, has_source: bool) -> Elem
         .into()
 }
 
+/// This button covers the place of the Remove button. A double click then does not confirm.
+fn keep_button<'a>(localizer: &Localizer) -> Element<'a, Message> {
+    let words = localizer.text("publish-keep");
+    let width = [&words, &localizer.text("publish-remove")]
+        .map(|words| width_of(words, font_size::SMALL, font::UI).ceil())
+        .into_iter()
+        .fold(0.0, f32::max);
+    button(
+        text(words)
+            .size(font_size::SMALL)
+            .width(width)
+            .align_x(Horizontal::Center),
+    )
+    .padding([gap::XS, gap::S])
+    .style(style::secondary)
+    .on_press(Message::Keep)
+    .into()
+}
+
 pub(crate) fn export_id(index: usize) -> String {
     format!("export-{index}")
 }
@@ -738,11 +755,13 @@ pub(crate) fn no_project<'a>(localizer: &Localizer) -> Element<'a, Message> {
 mod tests {
     use std::path::PathBuf;
 
+    use iced::Point;
     use iced_test::{selector, simulator};
     use presswork_toolchain::Checker;
     use presswork_typst::ProblemKind;
 
     use super::*;
+    use crate::i18n::Language;
 
     fn pdf() -> ExportProfile {
         ExportProfile::named("PDF", ExportFormat::Pdf)
@@ -1121,6 +1140,31 @@ mod tests {
         view.change_profiles(name_message("press"), &mut project, false);
         assert!(view.change_profiles(save(), &mut project, false));
         assert_eq!(names(&project), ["PDF", "press"]);
+    }
+
+    #[test]
+    fn a_double_click_does_not_remove_a_profile() {
+        let (_folder, mut project) = book(TWO);
+        for language in [Language::English, Language::Spanish] {
+            let localizer = Localizer::new(language);
+            let mut view = PublishView::default();
+            let profiles = project.manifest().export_profiles();
+            let main = project.manifest().main.clone();
+            let mut ui = simulator(view.view(&localizer, &profiles, &main, true, None, true));
+            let first = ui.click(localizer.text("publish-remove").as_str()).unwrap();
+            drop(ui);
+            view.change_profiles(Message::Remove(0), &mut project, false);
+
+            let button = first.bounds();
+            for across in [button.x, button.center_x(), button.x + button.width - 1.0] {
+                let mut ui = simulator(view.view(&localizer, &profiles, &main, true, None, true));
+                ui.point_at(Point::new(across, button.center_y()));
+                let _ = ui.simulate(iced_test::simulator::click());
+
+                let second: Vec<Message> = ui.into_messages().collect();
+                assert!(matches!(second[..], [Message::Keep]), "{second:?}");
+            }
+        }
     }
 
     #[test]

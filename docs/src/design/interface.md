@@ -374,7 +374,7 @@ Each export also writes a build report, `<profile name>.report.json`, in the fol
 
 - Presswork writes only the values that changed. The comments, the sequence, and the line ends of the manifest stay.
 - A new profile goes to the end of the manifest. The first new profile of a manifest without profiles also writes the built-in PDF profile, so that the list keeps it.
-- **Remove** changes into two buttons: **Keep**, and **Remove** with the name of the profile. The second click removes the profile.
+- The first click on **Remove** shows two buttons: **Remove** with the name of the profile, and **Keep**. The second click, on the red button, removes the profile. **Keep** is where the first button was, so a double click does not remove the profile.
 - If the editor has unsaved changes of the manifest, Presswork asks the user to save them first.
 - If a different program changed the profile in the file, Presswork writes nothing and shows the profiles of the file.
 
