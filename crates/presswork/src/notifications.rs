@@ -87,13 +87,19 @@ impl Notifications {
             return;
         };
         self.number += 1;
-        self.entries.insert(
-            0,
-            Entry {
-                time: time(),
-                text: notice.to_owned(),
-            },
-        );
+        self.add(notice, time());
+    }
+
+    /// Puts a notice with a button into the list.
+    pub(crate) fn record_offer(&mut self, text: &str, time: impl FnOnce() -> String) {
+        if self.entries.first().is_none_or(|entry| entry.text != text) {
+            self.add(text, time());
+        }
+    }
+
+    fn add(&mut self, text: &str, time: String) {
+        let text = text.to_owned();
+        self.entries.insert(0, Entry { time, text });
         self.entries.truncate(KEPT);
         if !self.open {
             self.unread += 1;
@@ -195,6 +201,19 @@ mod tests {
                 ("09:00", "Saved.")
             ]
         );
+    }
+
+    #[test]
+    fn the_same_offer_two_times_in_a_row_is_one_entry() {
+        let mut notifications = Notifications::default();
+
+        notifications.record_offer("Update ready.", at("09:00"));
+        notifications.record_offer("Update ready.", at("09:01"));
+        notifications.record(Some("Saved."), at("09:02"));
+        notifications.record_offer("Update ready.", at("09:03"));
+
+        assert_eq!(notifications.count(), 3);
+        assert_eq!(notifications.unread(), 3);
     }
 
     #[test]
