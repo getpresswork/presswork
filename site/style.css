@@ -5,6 +5,19 @@
     font-display: swap;
 }
 
+@font-face {
+    font-family: Goussier;
+    src: url("fonts/Goussier-Regular.woff2") format("woff2");
+    font-display: swap;
+}
+
+@font-face {
+    font-family: Goussier;
+    src: url("fonts/Goussier-Italic.woff2") format("woff2");
+    font-style: italic;
+    font-display: swap;
+}
+
 :root {
     --page: #ffffff;
     --chrome: #e9eaee;
@@ -354,6 +367,65 @@ section.band {
     box-shadow: var(--shadow);
 }
 
+/* The card of the font. The complete card is a link. */
+.font {
+    display: grid;
+    grid-template-columns: 5fr 6fr;
+    gap: 24px 64px;
+    align-items: center;
+    max-width: 940px;
+    margin: 104px auto 0;
+    padding: 30px 40px 34px;
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    color: var(--ink);
+    text-decoration: none;
+    transition: border-color 0.15s ease;
+}
+
+.font:hover {
+    border-color: var(--accent);
+    color: var(--ink);
+}
+
+.font h3 {
+    margin: 0 0 14px -0.03em;
+    font: 400 92px/1 Goussier, var(--serif);
+}
+
+.font p {
+    margin: 0;
+    color: var(--ink-muted);
+    font-size: 16px;
+}
+
+.font .go {
+    margin-top: 10px;
+    color: var(--accent);
+}
+
+.font:hover .go {
+    text-decoration: underline;
+}
+
+.font blockquote {
+    margin: 0;
+    font: 400 21px/1.45 Goussier, var(--serif);
+}
+
+.font blockquote p {
+    color: inherit;
+    font-size: inherit;
+    text-wrap: pretty;
+}
+
+.font cite {
+    display: block;
+    margin-top: 10px;
+    color: var(--ink-muted);
+    font-size: 17px;
+}
+
 .grid,
 .milestones {
     display: grid;
@@ -563,6 +635,16 @@ footer a {
 
     .news {
         gap: 28px;
+    }
+
+    .font {
+        grid-template-columns: 1fr;
+        margin-top: 64px;
+        padding: 22px 24px 26px;
+    }
+
+    .font h3 {
+        font-size: 72px;
     }
 
     .plate {
