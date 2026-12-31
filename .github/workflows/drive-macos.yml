@@ -1,0 +1,67 @@
+name: Drive on macOS
+
+# A maintainer starts this workflow to use Presswork on a Mac without a Mac. The script gets the
+# package of a release or of a workflow run, clicks and types, and takes pictures of the screen.
+on:
+  workflow_dispatch:
+    inputs:
+      package:
+        description: The tag of a release, or the number of a run of Build for macOS.
+        type: string
+        required: true
+      runner:
+        description: The runner, for example macos-latest, macos-15, or macos-26-intel.
+        type: string
+        default: macos-latest
+      script:
+        description: The steps, as a Bash script in base64 with gzip. It can use drive-macos.sh.
+        type: string
+        required: true
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  drive:
+    name: Drive Presswork
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Get the package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PACKAGE: ${{ inputs.package }}
+        run: |
+          set -euo pipefail
+          case "$(uname -m)" in
+            arm64) target=aarch64-apple-darwin ;;
+            *) target=x86_64-apple-darwin ;;
+          esac
+          mkdir -p "${RUNNER_TEMP}/package"
+          if [[ "${PACKAGE}" == v* ]]; then
+            gh release download "${PACKAGE}" --pattern "*${target}.dmg" --dir "${RUNNER_TEMP}/package"
+          else
+            gh run download "${PACKAGE}" --name "presswork-${target}" --dir "${RUNNER_TEMP}/package"
+          fi
+          ls -l "${RUNNER_TEMP}/package"
+      - name: Drive Presswork
+        env:
+          SCRIPT: ${{ inputs.script }}
+        run: |
+          set -euo pipefail
+          export SHOTS="${RUNNER_TEMP}/shots" DRIVE="${RUNNER_TEMP}/drive" PACKAGES="${RUNNER_TEMP}/package"
+          mkdir -p "${SHOTS}"
+          swiftc -O .github/scripts/drive-macos.swift -o "${DRIVE}"
+          base64 --decode <<< "${SCRIPT}" | gunzip > "${RUNNER_TEMP}/steps.sh"
+          # The steps go on after a fault, because each picture helps.
+          (source .github/scripts/drive-macos.sh && source "${RUNNER_TEMP}/steps.sh") 2>&1 | tee "${SHOTS}/output.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: shots
+          path: ${{ runner.temp }}/shots
+          retention-days: 7
