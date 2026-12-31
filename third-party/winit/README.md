@@ -17,6 +17,7 @@ All patches change only the behavior on macOS.
 | Send the keys of the Edit menu to the window | The Edit menu in the menu bar operates in the text of Presswork and in the dialogs of the system. |
 | Give the window the keys of a menu command | The menu bar shows Cmd+F, and the PDF reader can still use these keys for its own search. |
 | Put a new window beside the window in front on macOS | A new window does not cover the window before it. |
+| Report each change of the system theme on macOS | Presswork changes to dark or light together with the system, and not only at its next start. |
 
 ## Change a patch
 

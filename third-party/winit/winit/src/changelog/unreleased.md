@@ -50,4 +50,5 @@ changelog entry.
 ### Fixed
 
 - On macOS, keep an application with `ActivationPolicy::Accessory` or `ActivationPolicy::Prohibited` out of the Dock while it starts.
+- On macOS, send `WindowEvent::ThemeChanged` for each change of the system theme, also after `Window::set_theme`.
 - On macOS, put a new window without a position beside the window in front, if both have the same size.

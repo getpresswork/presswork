@@ -1,3 +1,4 @@
+// Presswork changed this file. Refer to third-party/winit/README.md.
 //! The [`Event`] enum and assorted supporting types.
 //!
 //! These are sent to the closure given to [`EventLoop::run_app(...)`], where they get
@@ -393,6 +394,7 @@ pub enum WindowEvent {
     ///
     /// ## Platform-specific
     ///
+    /// - **macOS:** This reports each change of the system theme, also after [`Window::set_theme`].
     /// - **iOS / Android / X11 / Wayland / Orbital:** Unsupported.
     ThemeChanged(Theme),
 

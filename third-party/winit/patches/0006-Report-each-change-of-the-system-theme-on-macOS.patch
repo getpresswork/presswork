@@ -1,0 +1,140 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: The Presswork Authors <presswork@localhost>
+Date: Thu, 31 Dec 2026 04:56:15 +0000
+Subject: [PATCH] Report each change of the system theme on macOS
+
+A window that overrides its theme did not get ThemeChanged. iced overrides the
+theme of each window, so a dark mode that starts later did not reach the
+application. The delegate now observes the appearance of the application.
+
+diff --git a/src/changelog/unreleased.md b/src/changelog/unreleased.md
+index f877cb2..8812ead 100644
+--- a/src/changelog/unreleased.md
++++ b/src/changelog/unreleased.md
+@@ -49,4 +49,5 @@ changelog entry.
+ ### Fixed
+ 
+ - On macOS, keep an application with `ActivationPolicy::Accessory` or `ActivationPolicy::Prohibited` out of the Dock while it starts.
++- On macOS, send `WindowEvent::ThemeChanged` for each change of the system theme, also after `Window::set_theme`.
+ - On macOS, put a new window without a position beside the window in front, if both have the same size.
+diff --git a/src/event.rs b/src/event.rs
+index 4e01420..1bf5665 100644
+--- a/src/event.rs
++++ b/src/event.rs
+@@ -393,6 +393,7 @@ pub enum WindowEvent {
+     ///
+     /// ## Platform-specific
+     ///
++    /// - **macOS:** This reports each change of the system theme, also after [`Window::set_theme`].
+     /// - **iOS / Android / X11 / Wayland / Orbital:** Unsupported.
+     ThemeChanged(Theme),
+ 
+diff --git a/src/platform_impl/macos/window_delegate.rs b/src/platform_impl/macos/window_delegate.rs
+index 92bc8cf..b2663e5 100644
+--- a/src/platform_impl/macos/window_delegate.rs
++++ b/src/platform_impl/macos/window_delegate.rs
+@@ -458,23 +458,9 @@ declare_class!(
+ 
+                 trace!(old = %unsafe { old.name() }, new = %unsafe { new.name() }, "effectiveAppearance changed");
+ 
+-                // Ignore the change if the window's theme is customized by the user (since in that
+-                // case the `effectiveAppearance` is only emitted upon said customization, and then
+-                // it's triggered directly by a user action, and we don't want to emit the event).
+-                if unsafe { self.window().appearance() }.is_some() {
+-                    return;
++                if let Some(theme) = changed_theme(old, new) {
++                    self.queue_event(WindowEvent::ThemeChanged(theme));
+                 }
+-
+-                let old = appearance_to_theme(old);
+-                let new = appearance_to_theme(new);
+-                // Check that the theme changed in Winit's terms (the theme might have changed on
+-                // other parameters, such as level of contrast, but the event should not be emitted
+-                // in those cases).
+-                if old == new {
+-                    return;
+-                }
+-
+-                self.queue_event(WindowEvent::ThemeChanged(new));
+             } else {
+                 panic!("unknown observed keypath {key_path:?}");
+             }
+@@ -484,8 +470,9 @@ declare_class!(
+ 
+ impl Drop for WindowDelegate {
+     fn drop(&mut self) {
+-        unsafe {
+-            self.window().removeObserver_forKeyPath(self, ns_string!("effectiveAppearance"));
++        let app = NSApplication::sharedApplication(MainThreadMarker::from(&*self));
++        if app.respondsToSelector(sel!(effectiveAppearance)) {
++            unsafe { app.removeObserver_forKeyPath(self, ns_string!("effectiveAppearance")) };
+         }
+     }
+ }
+@@ -752,18 +739,21 @@ impl WindowDelegate {
+         }
+         window.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
+ 
+-        // Listen for theme change event.
+-        //
+-        // SAFETY: The observer is un-registered in the `Drop` of the delegate.
+-        unsafe {
+-            window.addObserver_forKeyPath_options_context(
+-                &delegate,
+-                ns_string!("effectiveAppearance"),
+-                NSKeyValueObservingOptions::NSKeyValueObservingOptionNew
+-                    | NSKeyValueObservingOptions::NSKeyValueObservingOptionOld,
+-                ptr::null_mut(),
+-            )
+-        };
++        // Listen for theme change event. The appearance of the application is the appearance of the
++        // system. The appearance of the window does not change with the system after `set_theme`.
++        let app = NSApplication::sharedApplication(mtm);
++        if app.respondsToSelector(sel!(effectiveAppearance)) {
++            // SAFETY: The observer is un-registered in the `Drop` of the delegate.
++            unsafe {
++                app.addObserver_forKeyPath_options_context(
++                    &delegate,
++                    ns_string!("effectiveAppearance"),
++                    NSKeyValueObservingOptions::NSKeyValueObservingOptionNew
++                        | NSKeyValueObservingOptions::NSKeyValueObservingOptionOld,
++                    ptr::null_mut(),
++                )
++            };
++        }
+ 
+         if attrs.blur {
+             delegate.set_blur(attrs.blur);
+@@ -1901,6 +1891,13 @@ pub fn appearance_to_theme(appearance: &NSAppearance) -> Theme {
+     }
+ }
+ 
++/// The new theme, if it changed in Winit's terms. The appearance can also change in other
++/// parameters, such as the level of contrast.
++fn changed_theme(old: &NSAppearance, new: &NSAppearance) -> Option<Theme> {
++    let theme = appearance_to_theme(new);
++    (appearance_to_theme(old) != theme).then_some(theme)
++}
++
+ fn theme_to_appearance(theme: Option<Theme>) -> Option<Retained<NSAppearance>> {
+     let appearance = match theme? {
+         Theme::Light => unsafe { NSAppearance::appearanceNamed(NSAppearanceNameAqua) },
+@@ -1914,3 +1911,18 @@ fn theme_to_appearance(theme: Option<Theme>) -> Option<Retained<NSAppearance>> {
+         None
+     }
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn a_change_of_the_system_theme_is_a_change_for_the_window() {
++        let light = theme_to_appearance(Some(Theme::Light)).unwrap();
++        let dark = theme_to_appearance(Some(Theme::Dark)).unwrap();
++
++        assert_eq!(changed_theme(&light, &dark), Some(Theme::Dark));
++        assert_eq!(changed_theme(&dark, &light), Some(Theme::Light));
++        assert_eq!(changed_theme(&dark, &dark), None);
++    }
++}
