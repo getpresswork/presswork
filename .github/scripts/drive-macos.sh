@@ -22,11 +22,16 @@ keys() {
 
 # press CODE [MODIFIERS]: pushes one key, for example "press 36" for Return or "press 1 command" for Cmd+S.
 press() {
-  local modifiers="" name
-  for name in "${@:2}"; do
-    modifiers="${modifiers:+${modifiers}, }${name} down"
-  done
-  osascript -e "tell application \"System Events\" to key code $1${modifiers:+ using {${modifiers}\}}"
+  local command="key code $1" name
+  shift
+  if [[ $# -ne 0 ]]; then
+    command="${command} using {$1 down"
+    for name in "${@:2}"; do
+      command="${command}, ${name} down"
+    done
+    command="${command}}"
+  fi
+  osascript -e "tell application \"System Events\" to ${command}"
 }
 
 # window: the place and the size of the main window of Presswork.
