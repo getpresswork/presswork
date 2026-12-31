@@ -106,4 +106,5 @@ if ($null -ne (Get-Value '.typ\OpenWithProgIds' 'Presswork.Typst')) {
 }
 
 if ($failures -ne 0) { throw "$failures Scoop checks failed." }
-Write-Output 'Scoop installs, updates, and removes Presswork correctly.'
+$did = if ($Manifest -match '^https://') { 'installs and removes' } else { 'installs, updates, and removes' }
+Write-Output "Scoop $did Presswork correctly."
