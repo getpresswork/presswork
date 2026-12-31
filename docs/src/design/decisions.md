@@ -5318,7 +5318,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Decision:**
   - On macOS, the top bar does not contain the Presswork menu. The menu bar at the top of the screen has its commands, and the top bar starts with the tabs.
   - All items of the top bar are at its vertical center on each system. The bar is 38 pixels high.
-  - The traffic lights go to the same center. A patch for winit moves them, and it moves them again after AppKit puts them back. This occurs after a change between light and dark, and after full screen.
+  - The traffic lights go to the same center. A patch for winit moves them, and it moves them again after AppKit puts them back. This occurs after a change between light and dark, and after full screen. Their distance from the left edge is 12 points, as in the windows of Apple with a toolbar.
   - The traffic lights keep their size when the interface scale changes. The bar does not. So Presswork moves them after each change of the scale, and the tabs always start at the same distance from them.
 - **Reason:** A Mac shows the menus of an app at one place. A second menu with the same commands takes space and makes a person search in two places. The traffic lights were 2 pixels above the tabs on macOS 15, and the tabs were 3 pixels above the center of the bar.
 - **Other options:** An empty toolbar of AppKit, which makes the title bar higher. The title bar is then 40 pixels high on macOS 26 at each interface scale, and the toolbar covers the top of the window in full screen.

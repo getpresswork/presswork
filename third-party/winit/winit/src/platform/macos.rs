@@ -446,6 +446,8 @@ pub fn close_system_panel() -> bool {
 
 /// Sets the height of the title bar, and puts the window buttons at its vertical center.
 ///
+/// The buttons get the same distance from the edge of the window as in a window with a toolbar.
+///
 /// Use this function for a window with a transparent title bar and a full-size content view, if
 /// the content draws a title bar that is higher than the one of the system. The height is in
 /// logical pixels. The buttons stay there after a change of the size, of the appearance, or of

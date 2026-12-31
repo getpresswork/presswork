@@ -124,8 +124,8 @@ pub(crate) struct State {
     standard_frame: Cell<Option<NSRect>>,
     /// The place of the window before full screen. Empty for a maximized window.
     frame_before_fullscreen: Cell<Option<NSRect>>,
-    /// The height of the title bar that `set_titlebar_height` set.
-    titlebar_height: Cell<Option<CGFloat>>,
+    /// The title bar after `set_titlebar_height`.
+    titlebar: Cell<Option<Titlebar>>,
     is_simple_fullscreen: Cell<bool>,
     saved_style: Cell<Option<NSWindowStyleMask>>,
     is_borderless_game: Cell<bool>,
@@ -756,14 +756,47 @@ fn titlebar_place(titlebar: NSRect, window: NSSize, height: CGFloat) -> NSRect {
     )
 }
 
-/// The place of a window button at the vertical center of a title bar.
-fn button_place(button: NSRect, height: CGFloat) -> NSPoint {
-    NSPoint::new(button.origin.x, (height - button.size.height) / 2.0)
+/// A title bar with the height that the application wants.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Titlebar {
+    height: CGFloat,
+    /// The positions of the window buttons. Without them, the buttons keep the ones of AppKit.
+    columns: Option<[CGFloat; 3]>,
+}
+
+impl Titlebar {
+    /// Moves the window buttons to the distance from the edge that AppKit uses with a toolbar.
+    ///
+    /// In a right-to-left layout, the buttons are at the other edge, and they stay there.
+    fn columns(buttons: &[CGFloat]) -> Option<[CGFloat; 3]> {
+        const EDGE: CGFloat = 12.0;
+        match *buttons {
+            [close, minimize, zoom] if (0.0..=EDGE).contains(&close) => {
+                let step = EDGE - close;
+                Some([close + step, minimize + step, zoom + step])
+            },
+            _ => None,
+        }
+    }
+
+    /// The place of a window button at the vertical center of the title bar.
+    fn button_place(&self, index: usize, button: NSRect) -> NSPoint {
+        let x = self.columns.map_or(button.origin.x, |columns| columns[index]);
+        NSPoint::new(x, (self.height - button.size.height) / 2.0)
+    }
 }
 
 impl WindowDelegate {
     fn set_titlebar_height(&self, height: CGFloat) -> bool {
-        let before = self.ivars().titlebar_height.replace(Some(height));
+        let before = self.ivars().titlebar.get();
+        let columns = before.map_or_else(
+            || {
+                let buttons = window_buttons(self.window()).map(|button| button.frame().origin.x);
+                Titlebar::columns(&buttons.collect::<Vec<_>>())
+            },
+            |before| before.columns,
+        );
+        self.ivars().titlebar.set(Some(Titlebar { height, columns }));
         if before.is_none() {
             self.watch_window_buttons();
         }
@@ -788,7 +821,7 @@ impl WindowDelegate {
     }
 
     fn center_window_buttons(&self) -> bool {
-        let Some(height) = self.ivars().titlebar_height.get() else {
+        let Some(wanted) = self.ivars().titlebar.get() else {
             return false;
         };
         let window: &NSWindow = self.window();
@@ -802,12 +835,12 @@ impl WindowDelegate {
         };
 
         // A change of a frame calls this function again, so a correct frame stays as it is.
-        let place = titlebar_place(titlebar.frame(), all.frame().size, height);
+        let place = titlebar_place(titlebar.frame(), all.frame().size, wanted.height);
         if titlebar.frame() != place {
             unsafe { titlebar.setFrame(place) };
         }
-        for button in window_buttons(window) {
-            let place = button_place(button.frame(), height);
+        for (index, button) in window_buttons(window).enumerate() {
+            let place = wanted.button_place(index, button.frame());
             if button.frame().origin != place {
                 unsafe { button.setFrameOrigin(place) };
             }
@@ -875,7 +908,7 @@ impl WindowDelegate {
             in_fullscreen_transition: Cell::new(false),
             standard_frame: Cell::new(None),
             frame_before_fullscreen: Cell::new(None),
-            titlebar_height: Cell::new(None),
+            titlebar: Cell::new(None),
             is_simple_fullscreen: Cell::new(false),
             saved_style: Cell::new(None),
             is_borderless_game: Cell::new(attrs.platform_specific.borderless_game),
@@ -2115,10 +2148,20 @@ mod tests {
 
     #[test]
     fn a_window_button_goes_to_the_center_of_the_titlebar() {
-        let button = NSRect::new(NSPoint::new(28.0, 8.0), NSSize::new(12.0, 12.0));
+        let button = NSRect::new(NSPoint::new(27.0, 6.0), NSSize::new(14.0, 16.0));
+        let titlebar = Titlebar { height: 38.0, columns: Some([12.0, 32.0, 52.0]) };
 
-        assert_eq!(button_place(button, 38.0), NSPoint::new(28.0, 13.0));
-        assert_eq!(button_place(button, 28.0), NSPoint::new(28.0, 8.0));
+        assert_eq!(titlebar.button_place(1, button), NSPoint::new(32.0, 11.0));
+        let titlebar = Titlebar { columns: None, ..titlebar };
+        assert_eq!(titlebar.button_place(1, button), NSPoint::new(27.0, 11.0));
+    }
+
+    #[test]
+    fn the_window_buttons_have_the_distance_of_a_window_with_a_toolbar() {
+        assert_eq!(Titlebar::columns(&[7.0, 27.0, 47.0]), Some([12.0, 32.0, 52.0]));
+        assert_eq!(Titlebar::columns(&[9.0, 32.0, 55.0]), Some([12.0, 35.0, 58.0]));
+        assert_eq!(Titlebar::columns(&[1260.0, 1240.0, 1220.0]), None);
+        assert_eq!(Titlebar::columns(&[]), None);
     }
 
     #[test]

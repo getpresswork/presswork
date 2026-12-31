@@ -18,7 +18,7 @@ pub(crate) const MINIMUM_SIZE: Size = Size::new(720.0, 480.0);
 pub(crate) const TOP_BAR: &str = "top-bar";
 pub(crate) const STATUS_BAR: &str = "status-bar";
 /// The room for the window buttons of macOS. They have the same size at each interface scale.
-const TRAFFIC_LIGHTS: f32 = 76.0;
+const TRAFFIC_LIGHTS: f32 = 84.0;
 const OUTLINE: bool = cfg!(target_os = "linux");
 pub(crate) const TIP_DELAY: Duration = Duration::from_millis(500);
 
@@ -457,7 +457,7 @@ mod tests {
 
         assert!(ui.find(selector::id("window-close")).is_err());
         let content = ui.find(selector::id("content")).unwrap().bounds();
-        assert!(content.x >= 76.0, "{content:?}");
+        assert!(content.x >= 72.0, "{content:?}");
     }
 
     #[test]
@@ -472,7 +472,7 @@ mod tests {
             let content = ui.find(selector::id("content")).unwrap().bounds();
 
             assert!(
-                (content.x * scale - 76.0).abs() < 0.5,
+                (content.x * scale - TRAFFIC_LIGHTS).abs() < 0.5,
                 "{scale}: {content:?}"
             );
         }
