@@ -39,7 +39,7 @@ Download a package of the desktop application from the [releases](https://github
 
 Fedora, AlmaLinux, Ubuntu, and Linux Mint have a [repository](https://getpresswork.github.io/presswork/guide/install.html#linux) with Presswork, so new releases come with the updates of the system. On macOS and Linux, `brew install --cask getpresswork/tap/presswork` installs Presswork with Homebrew. On Windows, `scoop install https://getpresswork.github.io/presswork/scoop/presswork.json` installs it with Scoop.
 
-Use the `x86_64` packages for Intel and Advanced Micro Devices (AMD) processors, and the `aarch64` packages for Arm processors, for example Apple silicon. The packages have no digital signatures yet. Windows shows a SmartScreen warning before the installation. macOS opens the app only after you approve it in System Settings, in Privacy & Security.
+Use the `x86_64` packages for Intel and Advanced Micro Devices (AMD) processors, and the `aarch64` packages for Arm processors, for example Apple silicon. The packages have no digital signatures yet. Windows shows a SmartScreen warning before the installation. macOS stops the first start. Select **Done**, and then **Open Anyway** in System Settings, in Privacy & Security.
 
 For the server, use the container image `ghcr.io/getpresswork/presswork-server` or the server archive from the releases. Refer to [Run a server](https://getpresswork.github.io/presswork/guide/server.html).
 

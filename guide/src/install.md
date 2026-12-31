@@ -43,8 +43,15 @@ Presswork needs macOS 13 or later.
 
 1. Download the file that ends with `apple-darwin.dmg`. For Apple silicon, use the `aarch64` file.
 2. Open the file, and drag **Presswork** into the **Applications** folder.
-3. Start Presswork. macOS stops the first start, because the app has no notarization yet.
-4. Open **System Settings** > **Privacy & Security**. Find the message about Presswork, and select **Open Anyway**.
+3. Start Presswork. macOS stops the first start, because the app has no notarization yet. Select **Done**. Do not select **Move to Trash**, because that removes the app.
+
+   ![The message of macOS with the buttons Move to Trash and Done](../images/macos-first-start.png)
+
+4. Open **System Settings** > **Privacy & Security**, and go to the end of the page. Next to the message about Presswork, select **Open Anyway**. macOS shows this button for about one hour after step 3.
+
+   ![The message about Presswork in Privacy & Security, with the button Open Anyway](../images/macos-open-anyway.png)
+
+5. Confirm the question of macOS, and type your password. The next starts come without a question.
 
 You can open a `.typ` file from the Finder. To open a project, right-click its folder, and select **Open With** > **Presswork**.
 
@@ -106,7 +113,7 @@ On macOS and Linux, [Homebrew](https://brew.sh) can install Presswork and keep i
 brew install --cask getpresswork/tap/presswork
 ```
 
-On macOS, approve Presswork at its first start, as step 4 of [macOS](#macos) describes. On Linux, Homebrew installs the AppImage and adds Presswork to the application menu.
+On macOS, approve Presswork at its first start, as steps 3 to 5 of [macOS](#macos) describe. On Linux, Homebrew installs the AppImage and adds Presswork to the application menu.
 
 To install a new release, run `brew upgrade`. Before 1.0, Homebrew also installs the prereleases.
 
