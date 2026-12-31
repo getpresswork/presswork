@@ -13497,10 +13497,7 @@ mod tests {
             .find(iced_test::selector::id(chrome::STATUS_BAR))
             .unwrap()
             .bounds();
-        let top = match Controls::CURRENT {
-            Controls::Custom => islands.y / 2.0,
-            Controls::Native => (islands.y - size::ISLAND_GAP) / 2.0,
-        };
+        let top = islands.y / 2.0;
         let bottom = f32::midpoint(islands.y + islands.height, window.y + window.height);
         for (label, middle) in [
             ("Write", top),

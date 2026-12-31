@@ -162,6 +162,7 @@ mod tests {
     use super::super::server_projects::tests::{administers, all_arrive, opened};
     use super::super::tests::{app, chaptered, open, signed_in};
     use super::*;
+    use crate::chrome::Controls;
     use crate::i18n::Localizer;
     use crate::live_session;
 
@@ -220,9 +221,10 @@ mod tests {
         let mut app = app();
         open(&mut app, &chaptered());
         let laptop = Icon::Laptop.unicode().to_string();
+        let narrow = app.bar_width(Controls::CURRENT, true) + app.place_width() - 1.0;
 
-        assert!(shows(&app, 760.0, &laptop));
-        assert!(!shows(&app, 760.0, "On this computer"));
+        assert!(shows(&app, narrow, &laptop));
+        assert!(!shows(&app, narrow, "On this computer"));
     }
 
     #[test]
