@@ -5280,3 +5280,13 @@ Do not change what an accepted decision says. You can correct its language. To c
   - Presswork follows a change of the system between light and dark while it runs. A patch of winit reports this change on macOS. Windows and Linux already did this.
 - **Reason:** Each of them is usual on a Mac, and Presswork ignored them. Without the Control key, a person with a mouse of one button had no right-click menus.
 - **Other options:** A new event for the pinch in iced. All widgets then need code for it, and the wheel with Ctrl is still necessary for a mouse.
+
+## D516. What the Mac app declares about folders and graphics
+
+- **Status:** Accepted, 2026-12-31. This adds to D220 and D513. **Origin:** Project owner (Presswork is not good on a Mac). Default (the details).
+- **Decision:**
+  - macOS asks a person before Presswork can use the desktop, the folders **Documents** and **Downloads**, a network drive, or an external drive. `Info.plist` has a sentence for these questions, and `es.lproj/InfoPlist.strings` has it in Spanish.
+  - `Info.plist` sets `WGPU_POWER_PREF` to `low`. On a MacBook with two graphics processors, Presswork then uses the one that needs less power.
+- **Reason:** Without the sentence, the question does not say why Presswork needs the folder. iced asks for the faster processor, and Presswork does not need it to draw text and pages.
+- **Not in this version:** The same choice for laptops with Windows or Linux. No such computer was available for a test.
+- **Other options:** A setting for the graphics processor. Most persons do not know which one to select.
