@@ -52,4 +52,5 @@ changelog entry.
 
 - On macOS, keep an application with `ActivationPolicy::Accessory` or `ActivationPolicy::Prohibited` out of the Dock while it starts.
 - On macOS, send `WindowEvent::ThemeChanged` for each change of the system theme, also after `Window::set_theme`.
+- On macOS, go back to the place before full screen, also if `Window::request_inner_size` or `Window::set_outer_position` made it.
 - On macOS, put a new window without a position beside the window in front, if both have the same size.

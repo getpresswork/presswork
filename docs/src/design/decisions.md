@@ -5290,3 +5290,15 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** Without the sentence, the question does not say why Presswork needs the folder. iced asks for the faster processor, and Presswork does not need it to draw text and pages.
 - **Not in this version:** The same choice for laptops with Windows or Linux. No such computer was available for a test.
 - **Other options:** A setting for the graphics processor. Most persons do not know which one to select.
+
+## D517. Windows on macOS after the first tries on a Mac
+
+- **Status:** Accepted, 2026-12-31. This adds to D511 and D512. **Origin:** Project owner (Presswork is not good on a Mac). Default (the details).
+- **Decision:**
+  - Cmd+W closes the window **About Presswork** when that window is in front. Before, it closed the window of the project behind it.
+  - A new window is 24 pixels to the right of the window in front and 24 pixels below it. On a small screen without space below, it is only to the right.
+  - After focus mode, the window goes back to its size and its place. macOS remembers only a place that a person made with the pointer, and not one that Presswork set.
+  - The last command of the first menu is **Quit Presswork**, as in other apps for the Mac.
+- **Reason:** Each fault showed in pictures of Presswork on a Mac at GitHub. The tests of the code did not find them, because the windows of the system are not part of the tests.
+- **Not in this version:** Presswork ends when its last window closes. Many Mac apps continue without a window, but then each command of the menu bar needs a new window first.
+- **Other options:** No menu command for Cmd+W, so that AppKit closes the window in front. Cmd+W could then not close only the open file.

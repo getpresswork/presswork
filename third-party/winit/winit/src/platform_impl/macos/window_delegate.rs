@@ -121,6 +121,8 @@ pub(crate) struct State {
     // We must not toggle fullscreen when this is true.
     in_fullscreen_transition: Cell<bool>,
     standard_frame: Cell<Option<NSRect>>,
+    /// The place of the window before full screen. Empty for a maximized window.
+    frame_before_fullscreen: Cell<Option<NSRect>>,
     is_simple_fullscreen: Cell<bool>,
     saved_style: Cell<Option<NSWindowStyleMask>>,
     is_borderless_game: Cell<bool>,
@@ -233,7 +235,10 @@ declare_class!(
         fn window_will_enter_fullscreen(&self, _: Option<&AnyObject>) {
             trace_scope!("windowWillEnterFullScreen:");
 
-            self.ivars().maximized.set(self.is_zoomed());
+            let maximized = self.is_zoomed();
+            self.ivars().maximized.set(maximized);
+            let frame = (!maximized).then(|| self.window().frame());
+            self.ivars().frame_before_fullscreen.set(frame);
             let mut fullscreen = self.ivars().fullscreen.borrow_mut();
             match &*fullscreen {
                 // Exclusive mode sets the state in `set_fullscreen` as the user
@@ -476,6 +481,15 @@ impl Drop for WindowDelegate {
             unsafe { app.removeObserver_forKeyPath(self, ns_string!("effectiveAppearance")) };
         }
     }
+}
+
+/// If the screen of a window goes away during full screen, its old place is not visible.
+fn touches(frame: NSRect, screen: NSRect) -> bool {
+    let overlaps = |start: CGFloat, length: CGFloat, from: CGFloat, span: CGFloat| {
+        start < from + span && from < start + length
+    };
+    overlaps(frame.origin.x, frame.size.width, screen.origin.x, screen.size.width)
+        && overlaps(frame.origin.y, frame.size.height, screen.origin.y, screen.size.height)
 }
 
 /// The place of a new window that has the size of the window in front.
@@ -744,6 +758,7 @@ impl WindowDelegate {
             target_fullscreen: RefCell::new(None),
             in_fullscreen_transition: Cell::new(false),
             standard_frame: Cell::new(None),
+            frame_before_fullscreen: Cell::new(None),
             is_simple_fullscreen: Cell::new(false),
             saved_style: Cell::new(None),
             is_borderless_game: Cell::new(attrs.platform_specific.borderless_game),
@@ -1246,6 +1261,19 @@ impl WindowDelegate {
 
         self.set_style_mask(mask);
         self.set_maximized(maximized);
+        if maximized {
+            return;
+        }
+
+        // AppKit goes back to the last place that a person gave the window. It ignores a place from
+        // `setFrame:display:`.
+        let window = self.window();
+        let frame = self.ivars().frame_before_fullscreen.take();
+        if let (Some(frame), Some(screen)) = (frame, window.screen()) {
+            if touches(frame, screen.visibleFrame()) {
+                window.setFrame_display(frame, true);
+            }
+        }
     }
 
     #[inline]
@@ -1956,6 +1984,15 @@ mod tests {
     #[test]
     fn at_the_edge_the_places_start_again() {
         assert_eq!(place(640.0, 70.0, 800.0, 600.0), (0.0, 270.0));
+    }
+
+    #[test]
+    fn a_window_goes_back_only_to_a_place_on_the_screen() {
+        let size = NSSize::new(800.0, 600.0);
+
+        assert!(touches(NSRect::new(NSPoint::new(90.0, 90.0), size), SCREEN));
+        assert!(!touches(NSRect::new(NSPoint::new(1500.0, 90.0), size), SCREEN));
+        assert!(!touches(NSRect::new(NSPoint::new(90.0, -700.0), size), SCREEN));
     }
 
     #[test]

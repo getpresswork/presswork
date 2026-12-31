@@ -19,6 +19,7 @@ All patches change only the behavior on macOS.
 | Put a new window beside the window in front on macOS | A new window does not cover the window before it, also on the screen of a small laptop. |
 | Report each change of the system theme on macOS | Presswork changes to dark or light together with the system, and not only at its next start. |
 | Close a window of the system with a menu command on macOS | Cmd+W closes the window **About Presswork** when it is in front, and not the window behind it. |
+| Go back to the place before full screen on macOS | After focus mode, the window has the size and the place from before, also when Presswork opened it at its kept place. |
 
 ## Change a patch
 
