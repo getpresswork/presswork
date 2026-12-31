@@ -677,6 +677,23 @@ mod tests {
     }
 
     #[test]
+    fn a_start_with_a_faulty_project_file_shows_the_fault() {
+        let folder = tempfile::tempdir().unwrap();
+        fs::write(folder.path().join("presswork.toml"), "name = \"Harbor\"\n").unwrap();
+        let data = tempfile::tempdir().unwrap();
+
+        let path = start::target(folder.path(), Path::new(""));
+        let windows = started(Some(path), &data.path().join("open.json"));
+
+        let app = windows.app(0);
+        assert!(
+            iced_test::simulator(app.view())
+                .find("Open presswork.toml")
+                .is_ok()
+        );
+    }
+
+    #[test]
     fn after_a_sudden_stop_a_path_opens_next_to_the_other_windows() {
         let (first, second, third) = (book(), book(), book());
         fs::write(second.path().join("notes.typ"), "Notes.").unwrap();
