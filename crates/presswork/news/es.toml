@@ -2,6 +2,30 @@
 # `en-US.toml` tiene las mismas novedades en inglés.
 
 [[release]]
+version = "1.0.0-alpha.6"
+date = "2026-12-31"
+
+[[release.news]]
+title = "Tablas sacadas de un libro"
+text = "Seleccione una tabla en un PDF y Claude la escribe en Typst. Un administrador elige a las personas que pueden usarlo."
+
+[[release.news]]
+title = "Un Presswork mejor en el Mac"
+text = "Los comandos están en la barra de menús, los archivos se abren desde el Finder y cada ventana conserva su lugar."
+
+[[release.news]]
+title = "Los paquetes de su equipo"
+text = "Edite un paquete del servidor como borrador, vea sus páginas y publique la versión siguiente."
+
+[[release.news]]
+title = "Proyectos y paquetes archivados"
+text = "Archive los proyectos terminados y los paquetes antiguos. Un administrador puede recuperar lo eliminado durante un año."
+
+[[release.news]]
+title = "Fechas como en su país"
+text = "Las fechas, las horas y el primer día de la semana siguen el país de su sistema."
+
+[[release]]
 version = "1.0.0-alpha.5"
 date = "2026-12-30"
 

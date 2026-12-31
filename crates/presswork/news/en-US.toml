@@ -2,6 +2,30 @@
 # `es.toml` has the same news in Spanish.
 
 [[release]]
+version = "1.0.0-alpha.6"
+date = "2026-12-31"
+
+[[release.news]]
+title = "Tables out of a book"
+text = "Select a table in a PDF, and Claude writes it in Typst. An administrator selects the persons who can use this."
+
+[[release.news]]
+title = "A better Presswork on the Mac"
+text = "The commands are in the menu bar, files open from the Finder, and each window keeps its place."
+
+[[release.news]]
+title = "Packages of your team"
+text = "Edit a package on the server as a draft, see its pages, and publish the next version."
+
+[[release.news]]
+title = "An archive on the server"
+text = "Put complete projects and old packages into the archive. An administrator can restore a deletion for one year."
+
+[[release.news]]
+title = "Dates as in your country"
+text = "Dates, times, and the first day of the week follow the country of your system."
+
+[[release]]
 version = "1.0.0-alpha.5"
 date = "2026-12-30"
 
