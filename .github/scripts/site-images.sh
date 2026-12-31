@@ -34,6 +34,7 @@ notes server-library-notes
 packages packages
 packages-own packages-own
 packages-team packages-team
+draft draft
 packages-git packages-git
 page-compare history-pages
 page-design page-design

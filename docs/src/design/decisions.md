@@ -5209,3 +5209,19 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** The lists of a press grow with each book. Before this decision, a project on a server could not leave the list, and the deletion of a version was final.
 - **Not in this version:** The dialog does not open an archived project. An administrator restores the project first. The changes that a person made without a connection to a deleted project stay on the computer of that person.
 - **Other options:** A deletion that is final after a person types the name. A wrong deletion would then cost a book. A shorter time, such as 30 days. A press can find such an error only at the next edition.
+
+## D510. A team changes a package on its server in a draft
+
+- **Status:** Accepted, 2026-12-31. This adds to D488 and D509. **Origin:** Project owner (edit a template or package of the server in Presswork, as a draft that a person publishes). Default (the details).
+- **Decision:**
+  - The next version of a package is a draft. A draft is a project of the server with the files of the last version, so all functions of a project work in it: live changes, comments, history, and the archive.
+  - A package has one draft. An administrator starts and publishes it. Each member of the organization can change it.
+  - The new draft has the next free number in `typst.toml` and in the imports of its own examples. A number that a deleted version had stays used.
+  - A project needs a document to show. The draft uses the template of the package, then `example.typ`, then a document in `examples`. If the package has none of them, the draft gets a new `example.typ`, which `exclude` keeps out of the package.
+  - **Publish** writes the number into the files, and sends only the files of the project. The server records which version the draft became.
+  - A person can see a draft in a book. The engine then takes the files of the draft for each import of the package, whatever version the book imports. The files of the book do not change. Exports and proof links stop until the person goes back to the published version.
+  - No book changes to a new version by itself. The book shows one notice for each new version, with a button that changes all its imports.
+  - Drafts are not in the lists of the books, on the Home tab and in the calendar. The Packages tab opens them.
+- **Reason:** Before this decision, an administrator changed a package in a folder on one computer. No other person saw the work, and no person saw the change in a real book before the publication. A finished book must not change when the template changes.
+- **Not in this version:** A new package that starts on the server. The files that `exclude` kept out of the last version are not in the draft, because the server never got them. A person cannot have two drafts of one package, for example for the versions 1 and 2.
+- **Other options:** A change that goes at once into each book. One error would then break the pages of all persons, and an old edition could change. A copy of the package on the computer of one person. Two persons then cannot work on it together.

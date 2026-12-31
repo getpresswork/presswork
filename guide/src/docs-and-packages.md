@@ -84,13 +84,14 @@ Presswork downloads a package when a document needs it, and keeps it on your com
 
 If the same version is in **Your packages** too, your documents use that one.
 
-Administrators publish and delete packages:
+An administrator publishes the first version of a package:
 
 1. Add the folder of the package, as in [Your own packages](#your-own-packages).
 2. Select the package and click **Publish to** with the name of the organization.
-3. For the next change, give the package a new version in `typst.toml`, and publish it again.
 
-The files of a published version cannot change. To delete a version, select it and click **Delete this version**. The documents of persons who already have that version still compile.
+The files of a published version cannot change. To make the next version, refer to [Change a package on the server](#change-a-package-on-the-server).
+
+To delete a version, select it and click **Delete this version**. The documents of persons who already have that version still compile.
 
 Right-click a package for the commands that change all its versions:
 
@@ -100,3 +101,24 @@ Right-click a package for the commands that change all its versions:
 The server keeps a deleted version or package for one year. Until then, an administrator can restore it from the **Archive** of the organization. Refer to [Archive and delete projects](connect.md#archive-and-delete-projects).
 
 To publish from a script, or to use the packages of your team in one, refer to [The command-line tool](export.md#packages-of-your-team).
+
+### Change a package on the server
+
+![The Publish tab with the draft of a package](../images/draft.png)
+
+You change a template or package of your team in Presswork, together with the other persons of the organization:
+
+1. Select the package in the Packages tab and click **Edit**. Its files open as a draft on the server. If a project is open, the draft opens in a new window.
+2. Change the files. The draft is a project on the server, so your changes go to the other persons while you type.
+3. To see the change in a book, open the Publish tab and click **Preview in a book…**. Select a book. It opens in its own window and shows each change to the draft. The files of the book stay the same.
+4. On the Publish tab, examine the number of the version and click **Publish**. Presswork writes the number into `typst.toml` and into the examples of the package.
+
+The preview of the draft shows the template of the package. For a package without a template, it shows `example.typ` or the first document in the folder `examples`. If the package has none of these, the draft gets a new `example.typ`, which does not go into the published package.
+
+Only an administrator can start a draft and publish it. While a package has a draft, each member of the organization can open it with **Edit** and change it. A package has one draft, which stays after the publication.
+
+A book that shows a draft has a notice with **Stop**. Click it to go back to the published version. You cannot export the book or make a proof link before that.
+
+No book changes to a new version by itself. If a book uses an older version, a notice in the book has the button **Use the new version**. It changes all imports of the package in the book. If you close the notice, the Packages tab still has **Use in this book**.
+
+To remove a draft, right-click the package and select **Delete the draft…**. The published versions stay.
