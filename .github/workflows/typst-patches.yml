@@ -106,3 +106,17 @@ jobs:
           workspaces: ../rappct
       - run: cargo test --locked --lib --test windows_launch
         working-directory: ../rappct
+
+  winit:
+    name: Tests of winit
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install
+      # In the folder of Presswork, Cargo takes winit for a part of the workspace.
+      - run: bash .github/scripts/typst-patches.sh open winit ../winit
+      - run: cargo test --lib
+        working-directory: ../winit
+        env:
+          RUSTUP_TOOLCHAIN: "1.101.0"

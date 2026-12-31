@@ -4,6 +4,7 @@ third-party/iced/iced_*/** linguist-generated linguist-vendored
 third-party/krilla/krilla/** linguist-generated linguist-vendored
 third-party/rappct/rappct/** linguist-generated linguist-vendored
 third-party/typst/typst-*/** linguist-generated linguist-vendored
+third-party/winit/winit/** linguist-generated linguist-vendored
 
 *.icc binary
 *.icns binary

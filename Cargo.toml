@@ -193,3 +193,4 @@ typst-realize = { path = "third-party/typst/typst-realize" }
 typst-render = { path = "third-party/typst/typst-render" }
 typst-svg = { path = "third-party/typst/typst-svg" }
 typst-syntax = { path = "third-party/typst/typst-syntax" }
+winit = { path = "third-party/winit/winit" }

@@ -1,0 +1,197 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: The Presswork Authors <presswork@localhost>
+Date: Thu, 31 Dec 2026 04:27:13 +0000
+Subject: [PATCH] Send the keys of the Edit menu to the window
+
+
+diff --git a/src/changelog/unreleased.md b/src/changelog/unreleased.md
+index 132b2a4..0eebc2d 100644
+--- a/src/changelog/unreleased.md
++++ b/src/changelog/unreleased.md
+@@ -43,6 +43,7 @@ changelog entry.
+ ### Added
+ 
+ - On macOS, add `set_open_handler` and `Opened` for the files and the links that the system gives to the application.
++- On macOS, send the keyboard events of Cmd+Z, Cmd+Shift+Z, Cmd+X, Cmd+C, Cmd+V, and Cmd+A for the items of an Edit menu.
+ 
+ ### Fixed
+ 
+diff --git a/src/platform/macos.rs b/src/platform/macos.rs
+index de4a390..bd72ca7 100644
+--- a/src/platform/macos.rs
++++ b/src/platform/macos.rs
+@@ -456,6 +456,11 @@ pub trait EventLoopBuilderExtMacOS {
+     ///
+     /// Menu creation is enabled by default.
+     ///
++    /// An application with its own menu can have a usual Edit menu. If its items have the actions
++    /// `undo:`, `redo:`, `cut:`, `copy:`, `paste:`, and `selectAll:`, the window gets the keyboard
++    /// events of the usual keys, for example of Cmd+C. The items also operate in the text fields of
++    /// the dialogs of the system.
++    ///
+     /// # Example
+     ///
+     /// Disable creating a default menubar.
+diff --git a/src/platform_impl/macos/view.rs b/src/platform_impl/macos/view.rs
+index c7ca5bc..3ed8ce1 100644
+--- a/src/platform_impl/macos/view.rs
++++ b/src/platform_impl/macos/view.rs
+@@ -29,7 +29,7 @@ use crate::event::{
+     DeviceEvent, ElementState, Ime, KeyEvent, Modifiers, MouseButton, MouseScrollDelta, TouchPhase,
+     WindowEvent,
+ };
+-use crate::keyboard::{Key, KeyCode, KeyLocation, ModifiersState, NamedKey};
++use crate::keyboard::{Key, KeyCode, KeyLocation, ModifiersState, NamedKey, PhysicalKey};
+ use crate::platform::macos::OptionAsAlt;
+ 
+ #[derive(Debug)]
+@@ -437,6 +437,46 @@ declare_class!(
+         }
+     }
+ 
++    // The commands of a usual Edit menu. The system sends them to the first responder, so they also
++    // operate in the text fields of its own dialogs. The application gets the keys of the command.
++    unsafe impl WinitView {
++        #[method(undo:)]
++        fn undo(&self, _sender: Option<&AnyObject>) {
++            trace_scope!("undo:");
++            self.edit(EditCommand::Undo);
++        }
++
++        #[method(redo:)]
++        fn redo(&self, _sender: Option<&AnyObject>) {
++            trace_scope!("redo:");
++            self.edit(EditCommand::Redo);
++        }
++
++        #[method(cut:)]
++        fn cut(&self, _sender: Option<&AnyObject>) {
++            trace_scope!("cut:");
++            self.edit(EditCommand::Cut);
++        }
++
++        #[method(copy:)]
++        fn copy_selection(&self, _sender: Option<&AnyObject>) {
++            trace_scope!("copy:");
++            self.edit(EditCommand::Copy);
++        }
++
++        #[method(paste:)]
++        fn paste(&self, _sender: Option<&AnyObject>) {
++            trace_scope!("paste:");
++            self.edit(EditCommand::Paste);
++        }
++
++        #[method(selectAll:)]
++        fn select_all(&self, _sender: Option<&AnyObject>) {
++            trace_scope!("selectAll:");
++            self.edit(EditCommand::SelectAll);
++        }
++    }
++
+     unsafe impl WinitView {
+         #[method(keyDown:)]
+         fn key_down(&self, event: &NSEvent) {
+@@ -835,6 +875,12 @@ impl WinitView {
+         self.ivars()._ns_window.load().expect("view to have a window")
+     }
+ 
++    fn edit(&self, command: EditCommand) {
++        for event in command.events(self.ivars().modifiers.get()) {
++            self.queue_event(event);
++        }
++    }
++
+     fn queue_event(&self, event: WindowEvent) {
+         self.ivars().app_delegate.maybe_queue_window_event(self.window().id(), event);
+     }
+@@ -1086,6 +1132,58 @@ impl WinitView {
+     }
+ }
+ 
++/// A command of the Edit menu.
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++enum EditCommand {
++    Undo,
++    Redo,
++    Cut,
++    Copy,
++    Paste,
++    SelectAll,
++}
++
++impl EditCommand {
++    fn key(self) -> (&'static str, KeyCode, ModifiersState) {
++        match self {
++            Self::Undo => ("z", KeyCode::KeyZ, ModifiersState::SUPER),
++            Self::Redo => ("z", KeyCode::KeyZ, ModifiersState::SUPER | ModifiersState::SHIFT),
++            Self::Cut => ("x", KeyCode::KeyX, ModifiersState::SUPER),
++            Self::Copy => ("c", KeyCode::KeyC, ModifiersState::SUPER),
++            Self::Paste => ("v", KeyCode::KeyV, ModifiersState::SUPER),
++            Self::SelectAll => ("a", KeyCode::KeyA, ModifiersState::SUPER),
++        }
++    }
++
++    /// The events of a person who pushes the keys of this command. At the end, the modifiers are
++    /// the same as before, because a click in the menu does not hold a key.
++    fn events(self, before: Modifiers) -> [WindowEvent; 4] {
++        let (character, code, state) = self.key();
++        let key = |element_state| WindowEvent::KeyboardInput {
++            device_id: DEVICE_ID,
++            event: KeyEvent {
++                physical_key: PhysicalKey::Code(code),
++                logical_key: Key::Character(character.into()),
++                text: (element_state == ElementState::Pressed).then(|| character.into()),
++                location: KeyLocation::Standard,
++                state: element_state,
++                repeat: false,
++                platform_specific: KeyEventExtra {
++                    text_with_all_modifiers: Some(character.into()),
++                    key_without_modifiers: Key::Character(character.into()),
++                },
++            },
++            is_synthetic: false,
++        };
++        [
++            WindowEvent::ModifiersChanged(state.into()),
++            key(ElementState::Pressed),
++            key(ElementState::Released),
++            WindowEvent::ModifiersChanged(before),
++        ]
++    }
++}
++
+ /// Get the mouse button from the NSEvent.
+ fn mouse_button(event: &NSEvent) -> MouseButton {
+     // The buttonNumber property only makes sense for the mouse events:
+@@ -1140,3 +1238,30 @@ fn replace_event(event: &NSEvent, option_as_alt: OptionAsAlt) -> Retained<NSEven
+         event.copy()
+     }
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn a_command_of_the_edit_menu_has_the_events_of_its_keys() {
++        let before = Modifiers::default();
++        let [hold, press, release, end] = EditCommand::Redo.events(before);
++
++        assert_eq!(
++            hold,
++            WindowEvent::ModifiersChanged((ModifiersState::SUPER | ModifiersState::SHIFT).into())
++        );
++        for (event, state, text) in
++            [(press, ElementState::Pressed, Some("z")), (release, ElementState::Released, None)]
++        {
++            let WindowEvent::KeyboardInput { event, .. } = event else {
++                panic!("{event:?} is not a key");
++            };
++            assert_eq!(event.logical_key, Key::Character("z".into()));
++            assert_eq!(event.physical_key, PhysicalKey::Code(KeyCode::KeyZ));
++            assert_eq!((event.state, event.text.as_deref()), (state, text));
++        }
++        assert_eq!(end, WindowEvent::ModifiersChanged(before));
++    }
++}

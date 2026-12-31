@@ -5225,3 +5225,13 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** Before this decision, an administrator changed a package in a folder on one computer. No other person saw the work, and no person saw the change in a real book before the publication. A finished book must not change when the template changes.
 - **Not in this version:** A new package that starts on the server. The files that `exclude` kept out of the last version are not in the draft, because the server never got them. A person cannot have two drafts of one package, for example for the versions 1 and 2.
 - **Other options:** A change that goes at once into each book. One error would then break the pages of all persons, and an old edition could change. A copy of the package on the computer of one person. Two persons then cannot work on it together.
+
+## D511. Patches for winit
+
+- **Status:** Accepted, 2026-12-31. This adds to D447. **Origin:** Project owner (Presswork is not good on a Mac). Default (the details).
+- **Decision:**
+  - The patches for winit, the library that opens the windows, are in `third-party/winit`. They have the same structure and the same script as the patches for iced.
+  - All of them change only the behavior on macOS. The README of the folder lists them.
+  - CI runs the tests of winit on macOS when a patch changes.
+- **Reason:** winit 0.30 does not send the files and links of the Finder to an application, and its windows do not answer the commands of an Edit menu. An application can correct this only with unsafe code for the system, and the crates of Presswork contain none.
+- **Other options:** The prerelease of winit 0.31. iced does not support it.

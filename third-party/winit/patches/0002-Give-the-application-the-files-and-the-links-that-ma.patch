@@ -1,0 +1,205 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: The Presswork Authors <presswork@localhost>
+Date: Thu, 31 Dec 2026 04:26:54 +0000
+Subject: [PATCH] Give the application the files and the links that macOS opens
+
+
+diff --git a/src/changelog/unreleased.md b/src/changelog/unreleased.md
+index 90cc106..132b2a4 100644
+--- a/src/changelog/unreleased.md
++++ b/src/changelog/unreleased.md
+@@ -40,6 +40,10 @@ changelog entry.
+ 
+ ## Unreleased
+ 
++### Added
++
++- On macOS, add `set_open_handler` and `Opened` for the files and the links that the system gives to the application.
++
+ ### Fixed
+ 
+ - On macOS, keep an application with `ActivationPolicy::Accessory` or `ActivationPolicy::Prohibited` out of the Dock while it starts.
+diff --git a/src/platform/macos.rs b/src/platform/macos.rs
+index b69c30f..de4a390 100644
+--- a/src/platform/macos.rs
++++ b/src/platform/macos.rs
+@@ -26,8 +26,8 @@
+ //!
+ //! [reopen]: https://developer.apple.com/documentation/appkit/nsapplicationdelegate/1428638-applicationshouldhandlereopen?language=objc
+ //!
+-//! Instead, Winit guarantees that it will not register an application delegate, so the solution is
+-//! to register your own application delegate, as outlined in the following example (see
++//! For the files and the links that the system gives to the application, use [`set_open_handler`].
++//! For the other events, the solution is to register your own application delegate, as outlined in the following example (see
+ //! `objc2-app-kit` for more detailed information).
+ #![cfg_attr(target_os = "macos", doc = "```")]
+ #![cfg_attr(not(target_os = "macos"), doc = "```ignore")]
+@@ -83,6 +83,7 @@
+ //! ```
+ 
+ use std::os::raw::c_void;
++use std::path::PathBuf;
+ 
+ #[cfg(feature = "serde")]
+ use serde::{Deserialize, Serialize};
+@@ -380,6 +381,48 @@ impl WindowAttributesExtMacOS for WindowAttributes {
+     }
+ }
+ 
++/// A file or a link that the system gives to this application. Refer to [`set_open_handler`].
++#[derive(Debug, Clone, PartialEq, Eq, Hash)]
++pub enum Opened {
++    /// A file or a folder, for example from the Finder or from the Dock.
++    File(PathBuf),
++    /// A link with a scheme of this application, for example from a browser.
++    Link(String),
++}
++
++/// Sets the function that gets the files and the links that the system gives to this application.
++///
++/// The system gives them only to an application in a bundle. The `Info.plist` file of the bundle
++/// names the types of the files in `CFBundleDocumentTypes`, and the schemes of the links in
++/// `CFBundleURLTypes`.
++///
++/// Call this function before [`EventLoop::run_app`]. If the system starts the application for a
++/// file, the function gets this file before the first event. It always operates on the main thread.
++///
++/// Only the first call has an effect. The result is `false` for each subsequent call.
++///
++/// [`EventLoop::run_app`]: crate::event_loop::EventLoop::run_app
++///
++/// # Example
++///
++/// ```
++/// # #[cfg(target_os = "macos")]
++/// use winit::platform::macos::{set_open_handler, Opened};
++///
++/// # #[cfg(target_os = "macos")]
++/// set_open_handler(|opened| {
++///     for item in opened {
++///         match item {
++///             Opened::File(path) => println!("open {}", path.display()),
++///             Opened::Link(link) => println!("follow {link}"),
++///         }
++///     }
++/// });
++/// ```
++pub fn set_open_handler(handler: impl Fn(Vec<Opened>) + Send + Sync + 'static) -> bool {
++    crate::platform_impl::opened::set_handler(Box::new(handler))
++}
++
+ pub trait EventLoopBuilderExtMacOS {
+     /// Sets the activation policy for the application. If used, this will override
+     /// any relevant settings provided in the package manifest.
+diff --git a/src/platform_impl/macos/app_state.rs b/src/platform_impl/macos/app_state.rs
+index dd2ccd1..b3c5a35 100644
+--- a/src/platform_impl/macos/app_state.rs
++++ b/src/platform_impl/macos/app_state.rs
+@@ -8,12 +8,12 @@ use objc2::{declare_class, msg_send_id, mutability, ClassType, DeclaredClass};
+ use objc2_app_kit::{
+     NSApplication, NSApplicationActivationPolicy, NSApplicationDelegate, NSRunningApplication,
+ };
+-use objc2_foundation::{MainThreadMarker, NSNotification, NSObject, NSObjectProtocol};
++use objc2_foundation::{MainThreadMarker, NSArray, NSNotification, NSObject, NSObjectProtocol};
+ 
+ use super::event_handler::EventHandler;
+ use super::event_loop::{notify_windows_of_exit, stop_app_immediately, ActiveEventLoop, PanicInfo};
+ use super::observer::{EventLoopWaker, RunLoop};
+-use super::{menu, WindowId, DEVICE_ID};
++use super::{menu, opened, WindowId, DEVICE_ID};
+ use crate::event::{DeviceEvent, Event, StartCause, WindowEvent};
+ use crate::event_loop::{ActiveEventLoop as RootActiveEventLoop, ControlFlow};
+ use crate::window::WindowId as RootWindowId;
+@@ -71,6 +71,14 @@ declare_class!(
+             self.will_terminate(notification)
+         }
+     }
++
++    unsafe impl ApplicationDelegate {
++        #[method(application:openURLs:)]
++        fn app_open_urls(&self, _app: &NSApplication, urls: &NSArray<NSObject>) {
++            trace_scope!("application:openURLs:");
++            opened::open(urls.iter().filter_map(opened::read).collect());
++        }
++    }
+ );
+ 
+ impl ApplicationDelegate {
+diff --git a/src/platform_impl/macos/mod.rs b/src/platform_impl/macos/mod.rs
+index 1b427a8..08004fd 100644
+--- a/src/platform_impl/macos/mod.rs
++++ b/src/platform_impl/macos/mod.rs
+@@ -11,6 +11,7 @@ mod ffi;
+ mod menu;
+ mod monitor;
+ mod observer;
++pub(crate) mod opened;
+ mod view;
+ mod window;
+ mod window_delegate;
+diff --git a/src/platform_impl/macos/opened.rs b/src/platform_impl/macos/opened.rs
+new file mode 100644
+index 0000000..8a89b1f
+--- /dev/null
++++ b/src/platform_impl/macos/opened.rs
+@@ -0,0 +1,60 @@
++//! The files and the links that the system gives to this application.
++
++use std::path::PathBuf;
++use std::sync::OnceLock;
++
++use objc2::rc::Retained;
++use objc2::{msg_send, msg_send_id};
++use objc2_foundation::{NSObject, NSString};
++
++use crate::platform::macos::Opened;
++
++type Handler = Box<dyn Fn(Vec<Opened>) + Send + Sync>;
++
++static HANDLER: OnceLock<Handler> = OnceLock::new();
++
++/// Keeps the first handler only.
++pub(crate) fn set_handler(handler: Handler) -> bool {
++    HANDLER.set(handler).is_ok()
++}
++
++pub(super) fn open(opened: Vec<Opened>) {
++    if let Some(handler) = HANDLER.get().filter(|_| !opened.is_empty()) {
++        handler(opened);
++    }
++}
++
++/// Reads an object of the class `NSURL`.
++pub(super) fn read(url: &NSObject) -> Option<Opened> {
++    // SAFETY: The object is an `NSURL`, and these are methods of this class.
++    unsafe {
++        if msg_send![url, isFileURL] {
++            let path: Option<Retained<NSString>> = msg_send_id![url, path];
++            path.map(|path| Opened::File(PathBuf::from(path.to_string())))
++        } else {
++            let link: Option<Retained<NSString>> = msg_send_id![url, absoluteString];
++            link.map(|link| Opened::Link(link.to_string()))
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use objc2::class;
++
++    use super::*;
++
++    fn url(text: &str) -> Retained<NSObject> {
++        let text = NSString::from_str(text);
++        unsafe { msg_send_id![class!(NSURL), URLWithString: &*text] }
++    }
++
++    #[test]
++    fn a_file_is_a_path_and_other_addresses_are_links() {
++        let file = url("file:///Users/ann/A%20book/main.typ");
++        let link = url("example://book/7?page=3");
++
++        assert_eq!(read(&file), Some(Opened::File("/Users/ann/A book/main.typ".into())));
++        assert_eq!(read(&link), Some(Opened::Link("example://book/7?page=3".to_owned())));
++    }
++}

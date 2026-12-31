@@ -1,0 +1,111 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: The Presswork Authors <presswork@localhost>
+Date: Thu, 31 Dec 2026 04:25:46 +0000
+Subject: [PATCH] Keep an accessory application out of the Dock while it starts
+
+
+diff --git a/src/changelog/unreleased.md b/src/changelog/unreleased.md
+index f3a0f6d..90cc106 100644
+--- a/src/changelog/unreleased.md
++++ b/src/changelog/unreleased.md
+@@ -39,3 +39,7 @@ The migration guide could reference other migration examples in the current
+ changelog entry.
+ 
+ ## Unreleased
++
++### Fixed
++
++- On macOS, keep an application with `ActivationPolicy::Accessory` or `ActivationPolicy::Prohibited` out of the Dock while it starts.
+diff --git a/src/platform/macos.rs b/src/platform/macos.rs
+index 30623b0..b69c30f 100644
+--- a/src/platform/macos.rs
++++ b/src/platform/macos.rs
+@@ -388,6 +388,9 @@ pub trait EventLoopBuilderExtMacOS {
+     ///
+     /// If unused, the Winit will honor the package manifest.
+     ///
++    /// With `ActivationPolicy::Accessory` or `ActivationPolicy::Prohibited`, the Dock does not show
++    /// the icon of the application, also while the application starts.
++    ///
+     /// # Example
+     ///
+     /// Set the activation policy to "accessory".
+diff --git a/src/platform_impl/macos/event_loop.rs b/src/platform_impl/macos/event_loop.rs
+index 5c093d5..a9ce642 100644
+--- a/src/platform_impl/macos/event_loop.rs
++++ b/src/platform_impl/macos/event_loop.rs
+@@ -16,9 +16,11 @@ use core_foundation::runloop::{
+ };
+ use objc2::rc::{autoreleasepool, Retained};
+ use objc2::runtime::ProtocolObject;
+-use objc2::sel;
++use objc2::{class, msg_send, msg_send_id, sel};
+ use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSWindow};
+-use objc2_foundation::{MainThreadMarker, NSObjectProtocol};
++use objc2_foundation::{
++    ns_string, MainThreadMarker, NSMutableDictionary, NSObject, NSObjectProtocol, NSString,
++};
+ 
+ use super::app::override_send_event;
+ use super::app_state::{ApplicationDelegate, HandlePendingUserEvents};
+@@ -213,6 +215,24 @@ impl Default for PlatformSpecificEventLoopAttributes {
+     }
+ }
+ 
++/// Writes `LSUIElement` into the information of the bundle, which is in the memory only. The
++/// application then registers itself without an icon in the Dock.
++fn stay_out_of_the_dock() {
++    let info: Option<Retained<NSObject>> = unsafe {
++        let bundle: Retained<NSObject> = msg_send_id![class!(NSBundle), mainBundle];
++        msg_send_id![&bundle, infoDictionary]
++    };
++    let Some(info) = info.filter(|info| info.is_kind_of::<NSMutableDictionary>()) else {
++        return;
++    };
++    let info: *const NSObject = &*info;
++    let info: *const NSMutableDictionary<NSString, NSString> = info.cast();
++    // SAFETY: The object is a mutable dictionary, and only this thread uses it now.
++    unsafe {
++        let _: () = msg_send![info, setObject: ns_string!("1"), forKey: ns_string!("LSUIElement")];
++    }
++}
++
+ impl<T> EventLoop<T> {
+     pub(crate) fn new(
+         attributes: &PlatformSpecificEventLoopAttributes,
+@@ -220,6 +240,15 @@ impl<T> EventLoop<T> {
+         let mtm = MainThreadMarker::new()
+             .expect("on macOS, `EventLoop` must be created on the main thread!");
+ 
++        // The first call of `sharedApplication` registers the application, and the Dock then shows its
++        // icon. The activation policy comes later, and the Dock can keep the icon.
++        if matches!(
++            attributes.activation_policy,
++            Some(ActivationPolicy::Accessory | ActivationPolicy::Prohibited)
++        ) {
++            stay_out_of_the_dock();
++        }
++
+         // Initialize the application (if it has not already been).
+         let app = NSApplication::sharedApplication(mtm);
+ 
+@@ -521,3 +550,19 @@ impl<T> EventLoopProxy<T> {
+         Ok(())
+     }
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn the_information_of_the_bundle_keeps_an_accessory_out_of_the_dock() {
++        stay_out_of_the_dock();
++
++        let value: Option<Retained<NSString>> = unsafe {
++            let bundle: Retained<NSObject> = msg_send_id![class!(NSBundle), mainBundle];
++            msg_send_id![&bundle, objectForInfoDictionaryKey: ns_string!("LSUIElement")]
++        };
++        assert_eq!(value.map(|value| value.to_string()).as_deref(), Some("1"));
++    }
++}

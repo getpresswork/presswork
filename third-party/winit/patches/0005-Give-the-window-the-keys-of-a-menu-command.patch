@@ -1,0 +1,123 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: The Presswork Authors <presswork@localhost>
+Date: Thu, 31 Dec 2026 04:33:51 +0000
+Subject: [PATCH] Give the window the keys of a menu command
+
+
+diff --git a/src/changelog/unreleased.md b/src/changelog/unreleased.md
+index 805eeb3..f877cb2 100644
+--- a/src/changelog/unreleased.md
++++ b/src/changelog/unreleased.md
+@@ -44,6 +44,7 @@ changelog entry.
+ 
+ - On macOS, add `set_open_handler` and `Opened` for the files and the links that the system gives to the application.
+ - On macOS, send the keyboard events of Cmd+Z, Cmd+Shift+Z, Cmd+X, Cmd+C, Cmd+V, and Cmd+A for the items of an Edit menu.
++- On macOS, add `give_menu_keys_to_window` for the keys of a menu command.
+ 
+ ### Fixed
+ 
+diff --git a/src/platform/macos.rs b/src/platform/macos.rs
+index bd72ca7..7018649 100644
+--- a/src/platform/macos.rs
++++ b/src/platform/macos.rs
+@@ -423,6 +423,18 @@ pub fn set_open_handler(handler: impl Fn(Vec<Opened>) + Send + Sync + 'static) -
+     crate::platform_impl::opened::set_handler(Box::new(handler))
+ }
+ 
++/// Gives the keys of the current menu command to the window that has the focus.
++///
++/// The system sends the keys of a menu command to the menu and not to the window. Call this
++/// function in the action of the command, on the main thread. If a person chose the command with
++/// its keys, the window gets them as a usual [`WindowEvent::KeyboardInput`], and the result is
++/// `true`. If a person chose the command with the pointer, the result is `false`.
++///
++/// [`WindowEvent::KeyboardInput`]: crate::event::WindowEvent::KeyboardInput
++pub fn give_menu_keys_to_window() -> bool {
++    crate::platform_impl::menu::give_keys_to_window()
++}
++
+ pub trait EventLoopBuilderExtMacOS {
+     /// Sets the activation policy for the application. If used, this will override
+     /// any relevant settings provided in the package manifest.
+diff --git a/src/platform_impl/macos/menu.rs b/src/platform_impl/macos/menu.rs
+index cdebea0..ad76c1f 100644
+--- a/src/platform_impl/macos/menu.rs
++++ b/src/platform_impl/macos/menu.rs
+@@ -1,14 +1,32 @@
+ use objc2::rc::Retained;
+ use objc2::runtime::Sel;
+ use objc2::sel;
+-use objc2_app_kit::{NSApplication, NSEventModifierFlags, NSMenu, NSMenuItem};
+-use objc2_foundation::{ns_string, MainThreadMarker, NSProcessInfo, NSString};
++use objc2_app_kit::{NSApplication, NSEventModifierFlags, NSEventType, NSMenu, NSMenuItem};
++use objc2_foundation::{ns_string, MainThreadMarker, NSObjectProtocol, NSProcessInfo, NSString};
++
++use super::view::WinitView;
+ 
+ struct KeyEquivalent<'a> {
+     key: &'a NSString,
+     masks: Option<NSEventModifierFlags>,
+ }
+ 
++pub(crate) fn give_keys_to_window() -> bool {
++    let Some(mtm) = MainThreadMarker::new() else {
++        return false;
++    };
++    let app = NSApplication::sharedApplication(mtm);
++    let key = app.currentEvent().filter(|event| unsafe { event.r#type() } == NSEventType::KeyDown);
++    let view = app.keyWindow().and_then(|window| window.contentView());
++    let (Some(key), Some(view)) = (key, view.filter(|view| view.is_kind_of::<WinitView>())) else {
++        return false;
++    };
++    // SAFETY: The filter above accepts only this class.
++    let view: Retained<WinitView> = unsafe { Retained::cast(view) };
++    view.key_of_menu(&key);
++    true
++}
++
+ pub fn initialize(app: &NSApplication) {
+     let mtm = MainThreadMarker::from(app);
+     let menubar = NSMenu::new(mtm);
+@@ -105,3 +123,13 @@ fn menu_item(
+ 
+     item
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn a_window_gets_no_keys_without_a_key_event() {
++        assert!(!give_keys_to_window());
++    }
++}
+diff --git a/src/platform_impl/macos/mod.rs b/src/platform_impl/macos/mod.rs
+index 08004fd..7a699e6 100644
+--- a/src/platform_impl/macos/mod.rs
++++ b/src/platform_impl/macos/mod.rs
+@@ -8,7 +8,7 @@ mod event;
+ mod event_handler;
+ mod event_loop;
+ mod ffi;
+-mod menu;
++pub(crate) mod menu;
+ mod monitor;
+ mod observer;
+ pub(crate) mod opened;
+diff --git a/src/platform_impl/macos/view.rs b/src/platform_impl/macos/view.rs
+index 3ed8ce1..b4435a6 100644
+--- a/src/platform_impl/macos/view.rs
++++ b/src/platform_impl/macos/view.rs
+@@ -875,6 +875,11 @@ impl WinitView {
+         self.ivars()._ns_window.load().expect("view to have a window")
+     }
+ 
++    /// Gets the keys of a menu command as if there was no menu.
++    pub(super) fn key_of_menu(&self, event: &NSEvent) {
++        let _: () = unsafe { objc2::msg_send![self, keyDown: event] };
++    }
++
+     fn edit(&self, command: EditCommand) {
+         for event in command.events(self.ivars().modifiers.get()) {
+             self.queue_event(event);

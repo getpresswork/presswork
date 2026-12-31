@@ -1,0 +1,45 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: The Presswork Authors <presswork@localhost>
+Date: Thu, 31 Dec 2026 04:27:50 +0000
+Subject: [PATCH] Put a new window beside the window in front on macOS
+
+
+diff --git a/src/changelog/unreleased.md b/src/changelog/unreleased.md
+index 0eebc2d..805eeb3 100644
+--- a/src/changelog/unreleased.md
++++ b/src/changelog/unreleased.md
+@@ -48,3 +48,4 @@ changelog entry.
+ ### Fixed
+ 
+ - On macOS, keep an application with `ActivationPolicy::Accessory` or `ActivationPolicy::Prohibited` out of the Dock while it starts.
++- On macOS, put a new window without a position beside the window in front, if both have the same size.
+diff --git a/src/platform_impl/macos/window_delegate.rs b/src/platform_impl/macos/window_delegate.rs
+index e293505..92bc8cf 100644
+--- a/src/platform_impl/macos/window_delegate.rs
++++ b/src/platform_impl/macos/window_delegate.rs
+@@ -628,6 +628,12 @@ fn new_window(
+         }
+         if attrs.position.is_none() {
+             window.center();
++            // In the center, a window of the same size would hide the window that is in front.
++            let front = unsafe { NSApplication::sharedApplication(mtm).mainWindow() };
++            if let Some(front) = front.filter(|front| front.frame().size == window.frame().size) {
++                let place = unsafe { front.cascadeTopLeftFromPoint(NSPoint::ZERO) };
++                unsafe { window.cascadeTopLeftFromPoint(place) };
++            }
+         }
+ 
+         let view = WinitView::new(
+diff --git a/src/window.rs b/src/window.rs
+index e0158ef..5d04701 100644
+--- a/src/window.rs
++++ b/src/window.rs
+@@ -234,6 +234,8 @@ impl WindowAttributes {
+     ///
+     /// ## Platform-specific
+     ///
++    /// - **macOS:** If this is not set, the window is in the center of the screen. If the window in
++    ///   front has the same size, the new window is a short distance to the right of it and below it.
+     /// - **macOS:** The top left corner position of the window content, the window's "inner"
+     ///   position. The window title bar will be placed above it. The window will be positioned such
+     ///   that it fits on screen, maintaining set `inner_size` if any. If you need to precisely

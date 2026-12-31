@@ -305,6 +305,33 @@ bash "${script}" open rappct "${work}/fifth-again"
 [[ "$(tail -n 1 "${work}/fifth-again/tests/one.rs")" == "changed" ]] || fail "a clone has the changed tests"
 bash "${script}" check > /dev/null || fail "a repository with one crate agrees with its patch"
 
+# The sixth project is also one crate, and a build script is a part of its source code.
+winit="${work}/winit"
+mkdir -p "${winit}/src" "${winit}/examples"
+git init --quiet "${winit}"
+printf 'one\ntwo\n' > "${winit}/src/lib.rs"
+echo 'test' | tee "${winit}/examples/one.rs" "${winit}/LICENSE" > "${winit}/build.rs"
+echo '[package]' > "${winit}/Cargo.toml"
+git -C "${winit}" add --all
+git -C "${winit}" commit --quiet --message "Version 1.0.0"
+git -C "${winit}" tag v1.0.0
+git -C "${winit}" archive --prefix winit-1.0.0/ --output "${work}/files/winit-1.0.0.tar.gz" HEAD
+mv "${work}/files/winit-1.0.0.tar.gz" "${work}/files/winit-1.0.0.crate"
+export GIT_CONFIG_COUNT=6
+export GIT_CONFIG_KEY_5="url.file://${winit}.insteadOf"
+export GIT_CONFIG_VALUE_5="https://github.com/rust-windowing/winit"
+sixth="${root}/third-party/winit"
+mkdir -p "${sixth}/patches"
+echo "winit 1.0.0 $(sha256sum "${work}/files/winit-1.0.0.crate" | cut -d ' ' -f 1)" > "${sixth}/crates.txt"
+echo "| Change the source | The effect. |" > "${sixth}/README.md"
+bash "${script}" open winit "${work}/sixth"
+echo 'changed' >> "${work}/sixth/src/lib.rs"
+git -C "${work}/sixth" commit --quiet --all --message "Change the source"
+bash "${script}" save winit "${work}/sixth"
+[[ "$(find "${sixth}/winit" -type f -printf '%P\n' | sort | paste -sd ' ')" == "Cargo.toml build.rs src/lib.rs" ]] \
+  || fail "the build script of winit is in the repository"
+bash "${script}" check > /dev/null || fail "the crate winit agrees with its patch"
+
 if bash "${script}" 2> /dev/null; then fail "the script needs a command"; fi
 if bash "${script}" open typst 2> /dev/null; then fail "the command needs a folder"; fi
 if bash "${script}" open other "${work}/other" 2> /dev/null; then fail "a project that is not known is an error"; fi
