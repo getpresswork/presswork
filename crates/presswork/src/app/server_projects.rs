@@ -155,7 +155,7 @@ impl App {
         self.server_folder.clone()
     }
 
-    pub(super) fn connection(&self) -> Option<Connection> {
+    pub(crate) fn connection(&self) -> Option<Connection> {
         self.live.as_ref().map(|live| live.connection().clone())
     }
 

@@ -372,13 +372,17 @@ impl Windows {
         let key = self.next;
         self.next += 1;
         let app = (self.make)(self.store.clone());
+        let signed_in = self.slots.iter().find_map(|slot| slot.app.connection());
         self.slots.push(Slot { key, app });
         let opened = before.map_or_else(Task::none, |window| {
             self.call(key, |app| app.reopen(window))
         });
+        let connected = signed_in.map_or_else(Task::none, |connection| {
+            self.call(key, |app| app.use_connection(connection))
+        });
         let started = self.call(key, App::start_window);
         let shown = self.open_main_window(key);
-        Task::batch([opened, started, shown])
+        Task::batch([opened, connected, started, shown])
     }
 
     fn close(&mut self, key: u32) -> Task<Message> {
@@ -429,6 +433,7 @@ mod tests {
     use crate::appearance::Brightness;
     use crate::chrome;
     use crate::menu::Item;
+    use crate::saved_session::SavedSession;
 
     fn test_app(store: LogStore) -> App {
         App::with_toolchains(store, None)
@@ -462,6 +467,24 @@ mod tests {
         send(&mut windows, 1, app::Message::MenuItem(Item::NewWindow));
 
         assert_eq!(windows.keys(), [0, 1, 2]);
+    }
+
+    #[test]
+    fn a_new_window_uses_the_sign_in_of_the_open_one() {
+        let mut windows = windows();
+        send(&mut windows, 0, app::Message::MenuItem(Item::NewWindow));
+        assert!(windows.app(1).connection().is_none());
+        let kept = SavedSession {
+            server: "http://127.0.0.1:9".to_owned(),
+            token: "pws_ann".to_owned(),
+            user_name: "Ann".to_owned(),
+        };
+        send(&mut windows, 0, app::Message::SessionLoaded(Some(kept)));
+
+        send(&mut windows, 0, app::Message::MenuItem(Item::NewWindow));
+
+        let connection = windows.app(2).connection().unwrap();
+        assert_eq!(connection.user_name, "Ann");
     }
 
     #[test]

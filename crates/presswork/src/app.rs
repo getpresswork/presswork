@@ -4296,6 +4296,13 @@ impl App {
             token: saved.token,
             user_name: saved.user_name,
         };
+        self.use_connection(connection)
+    }
+
+    pub(crate) fn use_connection(
+        &mut self,
+        connection: server_dialog::Connection,
+    ) -> Task<Message> {
         self.live = Some(LiveSession::new(connection.clone()));
         self.apply_suggesting();
         self.server_dialog.resume(connection).map(Message::Server)
