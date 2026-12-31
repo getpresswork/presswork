@@ -21,10 +21,11 @@ use crate::http::{Caller, HttpError};
 use crate::library::Library;
 use crate::packages::{self, internal};
 use crate::routes::{AppState, authorize};
-use crate::{links, project_files, proofs};
+use crate::{drafts, links, project_files, proofs};
 
 /// The server looks for old items at its start and then each day.
 const CHECK_EVERY: Duration = Duration::from_hours(24);
+const OTHER_DRAFT: &str = "The package has a different draft now. Delete that draft first.";
 
 pub(crate) fn routes() -> Router<AppState> {
     Router::new()
@@ -95,7 +96,8 @@ pub(crate) async fn list_removed(
     responses(
         (status = 204, description = "The project has the state. The server keeps a deleted project for one year."),
         (status = 403, description = "Only administrators archive, delete, and restore projects.", body = ApiError),
-        (status = 404, description = "The project does not exist for this user.", body = ApiError)
+        (status = 404, description = "The project does not exist for this user.", body = ApiError),
+        (status = 409, description = "The project is a draft, and its package has a different draft now.", body = ApiError)
     )
 )]
 pub(crate) async fn set_project_state(
@@ -104,14 +106,23 @@ pub(crate) async fn set_project_state(
     Path(id): Path<Uuid>,
     Json(change): Json<ItemStateChange>,
 ) -> Result<StatusCode, HttpError> {
-    let found: Option<(Uuid, String)> =
-        sqlx::query_as("SELECT organization_id, name FROM all_projects WHERE id = $1")
+    let found: Option<(Uuid, String, Option<String>)> =
+        sqlx::query_as("SELECT organization_id, name, package FROM all_projects WHERE id = $1")
             .bind(id)
             .fetch_optional(&state.database)
             .await
             .map_err(internal)?;
-    let (organization, name) = found.ok_or(HttpError::NotFound)?;
+    let (organization, name, package) = found.ok_or(HttpError::NotFound)?;
     authorize(&state, organization, signed.user_id, Action::ManageProjects).await?;
+    if change.state == ItemState::Active
+        && let Some(package) = &package
+        && drafts::find(&state.database, organization, package)
+            .await
+            .map_err(internal)?
+            .is_some_and(|draft| draft.id != id)
+    {
+        return Err(HttpError::Conflict(OTHER_DRAFT.to_owned()));
+    }
     let mut transaction = state.database.begin().await.map_err(internal)?;
     let is_new = change_project(&mut transaction, id, change.state, signed.user_id)
         .await
@@ -191,6 +202,7 @@ pub(crate) async fn set_package_state(
     transaction.commit().await.map_err(internal)?;
     tracing::info!(user = %signed.user_id, package = name, versions = numbers, state = change.state.as_str(), "Package state changed");
     packages::tell(&state, organization).await;
+    tell_projects(&state, organization).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -214,6 +226,7 @@ async fn change_project(
 }
 
 /// Gives the versions that changed. Without a list of versions, a deleted version stays deleted.
+/// The draft of the package leaves with the last version, and comes back with it.
 pub(crate) async fn change_package(
     connection: &mut PgConnection,
     organization: Uuid,
@@ -221,7 +234,10 @@ pub(crate) async fn change_package(
     change: &ItemStateChange,
     user: Uuid,
 ) -> Result<Vec<String>, sqlx::Error> {
-    sqlx::query_scalar(
+    if change.state == ItemState::Active {
+        restore_draft(connection, organization, name, &change.versions, user).await?;
+    }
+    let versions: Vec<String> = sqlx::query_scalar(
         "UPDATE packages SET state = $3, state_at = now(), state_by = $4 \
          WHERE organization_id = $1 AND name = $2 AND state <> $3 AND has_files \
          AND CASE WHEN cardinality($5::text[]) = 0 THEN state <> 'deleted' \
@@ -233,8 +249,49 @@ pub(crate) async fn change_package(
     .bind(change.state.as_str())
     .bind(user)
     .bind(&change.versions)
-    .fetch_all(connection)
-    .await
+    .fetch_all(&mut *connection)
+    .await?;
+    if change.state != ItemState::Active {
+        sqlx::query(
+            "UPDATE all_projects SET state = $3, state_at = now(), state_by = $4 \
+             WHERE organization_id = $1 AND package = $2 AND state NOT IN ('deleted', $3) \
+             AND NOT EXISTS (SELECT 1 FROM packages \
+              WHERE organization_id = $1 AND name = $2 AND state = 'active')",
+        )
+        .bind(organization)
+        .bind(name)
+        .bind(change.state.as_str())
+        .bind(user)
+        .execute(connection)
+        .await?;
+    }
+    Ok(versions)
+}
+
+/// Restores the draft that left the lists at the same moment as one of the versions.
+async fn restore_draft(
+    connection: &mut PgConnection,
+    organization: Uuid,
+    name: &str,
+    versions: &[String],
+    user: Uuid,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE all_projects SET state = 'active', state_at = now(), state_by = $4 \
+         WHERE organization_id = $1 AND package = $2 AND state <> 'active' \
+         AND (state, state_at) IN (SELECT state, state_at FROM packages \
+          WHERE organization_id = $1 AND name = $2 \
+          AND (version = ANY($3) OR cardinality($3::text[]) = 0)) \
+         AND NOT EXISTS (SELECT 1 FROM projects \
+          WHERE organization_id = $1 AND package = $2 AND state = 'active')",
+    )
+    .bind(organization)
+    .bind(name)
+    .bind(versions)
+    .bind(user)
+    .execute(connection)
+    .await?;
+    Ok(())
 }
 
 #[derive(sqlx::FromRow)]
@@ -261,6 +318,7 @@ impl From<RemovalRow> for Removal {
 struct ProjectRow {
     id: Uuid,
     name: String,
+    is_draft: bool,
     #[sqlx(flatten)]
     removal: RemovalRow,
 }
@@ -275,10 +333,16 @@ struct PackageRow {
 
 async fn removed(pool: &PgPool, organization: Uuid) -> Result<RemovedItems, sqlx::Error> {
     let projects: Vec<ProjectRow> = sqlx::query_as(
-        "SELECT all_projects.id, all_projects.name, all_projects.state, all_projects.state_at, \
+        // A draft that left with its package comes back with it, so it is not an item of its own.
+        "SELECT all_projects.id, all_projects.name, all_projects.package IS NOT NULL AS is_draft, \
+         all_projects.state, all_projects.state_at, \
          users.name AS by_name, all_projects.state_at + interval '1 year' AS until \
          FROM all_projects LEFT JOIN users ON users.id = all_projects.state_by \
          WHERE all_projects.organization_id = $1 AND all_projects.state <> 'active' \
+         AND NOT EXISTS (SELECT 1 FROM packages \
+          WHERE packages.organization_id = all_projects.organization_id \
+          AND packages.name = all_projects.package AND packages.state = all_projects.state \
+          AND packages.state_at = all_projects.state_at) \
          ORDER BY all_projects.state_at DESC, all_projects.name, all_projects.id",
     )
     .bind(organization)
@@ -303,6 +367,7 @@ async fn removed(pool: &PgPool, organization: Uuid) -> Result<RemovedItems, sqlx
             .map(|row| RemovedProject {
                 id: row.id,
                 name: row.name,
+                is_draft: row.is_draft,
                 removal: row.removal.into(),
             })
             .collect(),

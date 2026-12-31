@@ -5,7 +5,7 @@ use std::{fs, io};
 
 use futures::StreamExt;
 use iced::Task;
-use presswork_api::{Document, NewTask, ProjectFile};
+use presswork_api::{Document, NewTask, ProjectFile, is_text_file};
 use presswork_project::{MANIFEST, Project, ProjectError, default_manifest};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -17,9 +17,6 @@ use crate::server_dialog::{Connection, Problem, Shelf, problem};
 const FOLDER: &str = "server-projects";
 pub(crate) const INDEX: &str = ".presswork/server.json";
 const MAIN_FILE: &str = "main.typ";
-const TEXT_FILES: [&str; 13] = [
-    "bib", "csv", "html", "json", "md", "py", "tex", "toml", "txt", "typ", "xml", "yaml", "yml",
-];
 const DOWNLOADS: usize = 4;
 
 #[derive(Debug, Clone)]
@@ -97,12 +94,6 @@ pub(crate) enum OnServer {
 pub(crate) fn projects_folder() -> Option<PathBuf> {
     directories::ProjectDirs::from("io.github", "getpresswork", "Presswork")
         .map(|folders| folders.data_local_dir().join(FOLDER))
-}
-
-pub(crate) fn is_text(path: &Path) -> bool {
-    path.extension()
-        .map(|extension| extension.to_string_lossy().to_lowercase())
-        .is_some_and(|extension| TEXT_FILES.contains(&extension.as_str()))
 }
 
 impl ServerProject {
@@ -262,7 +253,8 @@ impl ServerProject {
         changes
     }
 
-    fn current(&self) -> BTreeSet<PathBuf> {
+    /// The files that the project has on the server.
+    pub(crate) fn current(&self) -> BTreeSet<PathBuf> {
         self.documents
             .keys()
             .chain(self.files.keys())
@@ -506,7 +498,7 @@ fn read_source(source: Source) -> io::Result<Vec<(PathBuf, Content)>> {
         .iter()
         .map(|path| {
             let full = root.join(path);
-            let text = is_text(path)
+            let text = is_text_file(path)
                 .then(|| files::read_text(&full).ok())
                 .flatten();
             (
@@ -911,10 +903,10 @@ mod tests {
     #[test]
     fn text_files_become_documents_and_the_others_stay_files() {
         for name in ["main.typ", "works.BIB", "presswork.toml", "data/table.csv"] {
-            assert!(is_text(Path::new(name)), "{name}");
+            assert!(is_text_file(Path::new(name)), "{name}");
         }
         for name in ["press.png", "cover.svg", "Garamond.otf", "README"] {
-            assert!(!is_text(Path::new(name)), "{name}");
+            assert!(!is_text_file(Path::new(name)), "{name}");
         }
     }
 
@@ -926,6 +918,7 @@ mod tests {
             id: project,
             organization_id: press,
             name: "Atlas".to_owned(),
+            draft: None,
         };
         let main = Document {
             id: Uuid::from_u128(20),

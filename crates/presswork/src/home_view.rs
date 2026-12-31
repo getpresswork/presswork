@@ -829,6 +829,7 @@ mod tests {
                     .unwrap()
                     .id,
                 name: name.to_owned(),
+                draft: None,
             },
             documents: vec![Document {
                 id: Uuid::from_u128(4),

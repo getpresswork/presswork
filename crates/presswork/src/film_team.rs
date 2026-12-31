@@ -173,6 +173,7 @@ fn book_with(id: u128, name: &str, stage: WorkStage, due: Date) -> (Project, Pro
         id,
         organization_id: TEAM,
         name: name.to_owned(),
+        draft: None,
     };
     let stage = ProjectStage {
         project_id: id,

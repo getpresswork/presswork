@@ -219,6 +219,7 @@ fn sign_in(app: &mut App, documents: Vec<Document>) {
                 id: BOOK,
                 organization_id: TEAM,
                 name: BOOK_NAME.to_owned(),
+                draft: None,
             },
             documents,
         }],

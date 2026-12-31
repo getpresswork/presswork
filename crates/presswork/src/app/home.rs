@@ -221,6 +221,7 @@ mod tests {
                 id: NOTES,
                 organization_id: Uuid::from_u128(1),
                 name: "Field Notes".to_owned(),
+                draft: None,
             },
             documents: Vec::new(),
         };

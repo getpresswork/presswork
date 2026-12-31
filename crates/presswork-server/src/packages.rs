@@ -1,7 +1,7 @@
 //! The Typst packages that an organization keeps on its server.
 
 use axum::body::Bytes;
-use axum::extract::{DefaultBodyLimit, Path, State};
+use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::{StatusCode, header};
 use axum::response::IntoResponse;
 use axum::routing::get;
@@ -13,16 +13,17 @@ use presswork_api::live::{PACKAGE_PROTOCOL, ServerMessage};
 use presswork_api::{ApiError, AuditAction, ItemState, ItemStateChange, TeamPackage};
 use presswork_domain::Action;
 use presswork_package::{MAX_ARCHIVE_BYTES, Manifest};
+use serde::Deserialize;
 use sha2::{Digest as _, Sha256};
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::audit;
 use crate::http::{Caller, HttpError};
 use crate::library::Library;
 use crate::project_files::hex;
-use crate::removed::change_package;
+use crate::removed::{change_package, tell_projects};
 use crate::routes::{AppState, authorize};
+use crate::{audit, drafts};
 
 const COLUMNS: &str = "packages.id, packages.organization_id, packages.name, packages.version, \
      packages.description, packages.authors, packages.license, packages.repository, \
@@ -70,6 +71,11 @@ impl From<Row> for TeamPackage {
     }
 }
 
+#[derive(Debug, Deserialize)]
+pub(crate) struct Origin {
+    draft: Option<Uuid>,
+}
+
 pub(crate) fn routes() -> Router<AppState> {
     Router::new()
         .route(
@@ -93,7 +99,7 @@ pub(crate) async fn tell(state: &AppState, organization: Uuid) {
 }
 
 /// The package, if the user can do this with the packages of its organization.
-async fn package_for(
+pub(crate) async fn package_for(
     state: &AppState,
     id: Uuid,
     user: Uuid,
@@ -129,7 +135,10 @@ pub(crate) async fn list_packages(
     path = "/api/v1/organizations/{id}/packages",
     tag = "packages",
     security(("bearer" = [])),
-    params(("id" = Uuid, Path, description = "The ID of the organization.")),
+    params(
+        ("id" = Uuid, Path, description = "The ID of the organization."),
+        ("draft" = Option<Uuid>, Query, description = "The ID of the draft that becomes this version.")
+    ),
     request_body(
         description = "The archive of the package, a tar file with gzip compression. Its file typst.toml gives the name and the version. The limit is 64 MiB.",
         content(("application/gzip"))
@@ -147,11 +156,21 @@ pub(crate) async fn publish_package(
     State(state): State<AppState>,
     Caller(signed): Caller,
     Path(id): Path<Uuid>,
+    Query(origin): Query<Origin>,
     archive: Bytes,
 ) -> Result<(StatusCode, Json<TeamPackage>), HttpError> {
     authorize(&state, id, signed.user_id, Action::ManagePackages).await?;
     let package = publish(&state.database, &state.library, id, signed.user_id, archive).await?;
     tracing::info!(user = %signed.user_id, package = %package.id, "Package published");
+    if let Some(draft) = origin.draft {
+        let (name, version) = (&package.name, &package.version);
+        let is_draft = drafts::published(&state.database, id, draft, name, version)
+            .await
+            .map_err(internal)?;
+        if is_draft {
+            tell_projects(&state, id).await;
+        }
+    }
     tell(&state, id).await;
     Ok((StatusCode::CREATED, Json(package)))
 }
@@ -238,7 +257,10 @@ fn blob_path(package: Uuid) -> BlobPath {
     BlobPath::from(format!("package/{package}"))
 }
 
-async fn content(library: &Library, package: Uuid) -> Result<Bytes, object_store::Error> {
+pub(crate) async fn content(
+    library: &Library,
+    package: Uuid,
+) -> Result<Bytes, object_store::Error> {
     library
         .blobs()
         .get(&blob_path(package))
@@ -370,10 +392,19 @@ async fn insert(
     .bind(user)
     .execute(pool)
     .await?;
-    // A new version takes the package out of the archive.
+    // A new version takes the package and its draft out of the archive.
     sqlx::query(
         "UPDATE packages SET state = 'active', state_at = now(), state_by = $3 \
          WHERE organization_id = $1 AND name = $2 AND state = 'archived'",
+    )
+    .bind(organization)
+    .bind(&manifest.name)
+    .bind(user)
+    .execute(pool)
+    .await?;
+    sqlx::query(
+        "UPDATE all_projects SET state = 'active', state_at = now(), state_by = $3 \
+         WHERE organization_id = $1 AND package = $2 AND state = 'archived'",
     )
     .bind(organization)
     .bind(&manifest.name)

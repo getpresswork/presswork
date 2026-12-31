@@ -527,13 +527,22 @@ impl Api {
         answer(self.http.get(self.url(&path)).bearer_auth(token)).await
     }
 
+    /// The draft of the next version of a package. An administrator makes it with the first call.
+    pub async fn open_draft(&self, token: &str, package: Uuid) -> Result<Project, ClientError> {
+        let address = self.url(&format!("/api/v1/packages/{package}/draft"));
+        answer(self.http.post(address).bearer_auth(token)).await
+    }
+
+    /// Publishes an archive. If it comes from a draft, the server notes its version there.
     pub async fn publish_package(
         &self,
         token: &str,
         organization: Uuid,
         archive: Vec<u8>,
+        draft: Option<Uuid>,
     ) -> Result<TeamPackage, ClientError> {
-        let path = format!("/api/v1/organizations/{organization}/packages");
+        let from = draft.map_or_else(String::new, |draft| format!("?draft={draft}"));
+        let path = format!("/api/v1/organizations/{organization}/packages{from}");
         let request = self
             .uploads
             .post(self.url(&path))
@@ -1850,6 +1859,15 @@ mod tests {
         ))
     }
 
+    fn notes(organization_id: Uuid, name: &str) -> Project {
+        Project {
+            id: NOTES,
+            organization_id,
+            name: name.to_owned(),
+            draft: None,
+        }
+    }
+
     fn press() -> Router {
         Router::new()
             .route("/api/v1/sessions", post(fake_sign_in))
@@ -1872,25 +1890,14 @@ mod tests {
                     if !signed_in(&headers) {
                         return Err(refused());
                     }
-                    Ok(Json(vec![Project {
-                        id: NOTES,
-                        organization_id: id,
-                        name: "Field Notes".to_owned(),
-                    }]))
+                    Ok(Json(vec![notes(id, "Field Notes")]))
                 })
                 .post(
                     |headers: HeaderMap, Path(id): Path<Uuid>, Json(new): Json<NewProject>| async move {
                         if !signed_in(&headers) {
                             return Err(refused());
                         }
-                        Ok((
-                            StatusCode::CREATED,
-                            Json(Project {
-                                id: NOTES,
-                                organization_id: id,
-                                name: new.name,
-                            }),
-                        ))
+                        Ok((StatusCode::CREATED, Json(notes(id, &new.name))))
                     },
                 ),
             )
@@ -4089,7 +4096,8 @@ mod tests {
             .route(
                 "/api/v1/organizations/{id}/packages",
                 get(|| async { Json([letterhead()]) }).post(
-                    |headers: HeaderMap, archive: Bytes| async move {
+                    |headers: HeaderMap, uri: axum::http::Uri, archive: Bytes| async move {
+                        assert_eq!(uri.query(), Some(format!("draft={NOTES}").as_str()));
                         assert_eq!(headers["content-type"], "application/gzip");
                         assert_eq!(archive.as_ref(), b"archive");
                         Json(letterhead())
@@ -4099,12 +4107,17 @@ mod tests {
             .route(
                 "/api/v1/packages/{id}",
                 get(|| async { "archive" }).delete(|| async { StatusCode::NO_CONTENT }),
+            )
+            .route(
+                "/api/v1/packages/{id}/draft",
+                post(|| async { Json(notes(PRESS, "letterhead")) }),
             );
         let api = Api::new(&serve(packages).await).unwrap();
         let token = "pws_ann";
 
+        let draft = api.open_draft(token, NOTES).await.unwrap();
         let sent = api
-            .publish_package(token, PRESS, b"archive".to_vec())
+            .publish_package(token, PRESS, b"archive".to_vec(), Some(draft.id))
             .await
             .unwrap();
 

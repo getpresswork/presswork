@@ -224,7 +224,7 @@ impl App {
             let (_, archive) = packed?;
             let package = connection
                 .api
-                .publish_package(&connection.token, organization, archive)
+                .publish_package(&connection.token, organization, archive, None)
                 .await?;
             Ok(package)
         };

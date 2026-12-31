@@ -273,6 +273,7 @@ fn the_archive_of_a_large_press_is_fast() {
                 id: uuid::Uuid::from_u128(100 + number),
                 name: format!("Book {number}"),
                 removal: removal.clone(),
+                is_draft: false,
             })
             .collect(),
         packages: Vec::new(),

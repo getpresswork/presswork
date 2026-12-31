@@ -66,6 +66,7 @@ The API has these operations for accounts:
 | `POST /api/v1/organizations/{id}/packages` | Publish a package. The body is a `.tar.gz` archive. | Administrator |
 | `GET /api/v1/packages/{id}` | The archive of a package. | Member |
 | `DELETE /api/v1/packages/{id}` | Delete a version of a package. Its number stays used, and the server keeps its files for one year (D509). | Administrator |
+| `POST /api/v1/packages/{id}/draft` | Open the draft of the next version of this package. If the package has no draft, make one (D510). | Member. Administrator for a new draft |
 | `PUT /api/v1/organizations/{id}/packages/{name}/state` | Archive, delete, or restore a package, or some of its versions (D509). | Administrator |
 | `PUT /api/v1/projects/{id}/state` | Archive, delete, or restore a project (D509). | Administrator |
 | `GET /api/v1/organizations/{id}/removed` | The archived projects and packages. An administrator also gets the deleted ones. | Member |

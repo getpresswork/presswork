@@ -102,7 +102,8 @@ impl Books {
         let Connection { api, token, .. } = connection.clone();
         Task::perform(
             async move {
-                let projects = api.projects(&token, organization).await?;
+                let mut projects = api.projects(&token, organization).await?;
+                projects.retain(|project| project.draft.is_none());
                 let stages = api.stages(&token, organization).await?;
                 Ok((projects, stages))
             },
@@ -362,6 +363,7 @@ mod tests {
             id,
             organization_id: PRESS,
             name: name.to_owned(),
+            draft: None,
         }
     }
 

@@ -52,6 +52,9 @@ pub struct RemovedItems {
 pub struct RemovedProject {
     pub id: Uuid,
     pub name: String,
+    /// The project is the draft of a package.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_draft: bool,
     pub removal: Removal,
 }
 

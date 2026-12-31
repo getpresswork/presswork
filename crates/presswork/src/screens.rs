@@ -2539,6 +2539,7 @@ fn render_archive(app: &mut App) {
         id: Uuid::from_u128(number),
         name: name.to_owned(),
         removal,
+        is_draft: false,
     };
     let (archived, deleted) = (ItemState::Archived, ItemState::Deleted);
     let (at, until) = ("2026-11-09T12:00:00Z", "2027-11-09T12:00:00Z");
@@ -2599,6 +2600,7 @@ fn render_server(app: &mut App) {
             id: Uuid::from_u128(project),
             organization_id: Uuid::from_u128(1),
             name: name.to_owned(),
+            draft: None,
         },
         documents: paths
             .iter()

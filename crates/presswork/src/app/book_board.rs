@@ -97,6 +97,7 @@ mod tests {
                         id: atlas,
                         organization_id: Uuid::from_u128(1),
                         name: "Atlas".to_owned(),
+                        draft: None,
                     }],
                     vec![ProjectStage {
                         project_id: atlas,

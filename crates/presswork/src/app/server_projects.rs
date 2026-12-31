@@ -2,7 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use iced::Task;
-use presswork_api::{Document, HouseStyleText};
+use presswork_api::{Document, HouseStyleText, is_text_file};
 use presswork_editor::{Action, Editor};
 use presswork_project::write_whole;
 use presswork_project::{MANIFEST, Project, template_files};
@@ -21,7 +21,7 @@ use crate::new_project::{self, NewProject};
 use crate::proofs_view::ProofsView;
 use crate::recovery::Recovery;
 use crate::server_dialog::{Connection, Problem, main_document, problem_text};
-use crate::server_project::{self, Listing, OnServer, Put, ServerProject, Source, is_text};
+use crate::server_project::{self, Listing, OnServer, Put, ServerProject, Source};
 use crate::task_list::TaskList;
 use crate::ticket_panel::TicketPanel;
 use crate::workspace::Workspace;
@@ -812,7 +812,7 @@ impl App {
         let Some(server) = &self.server_project else {
             return Task::none();
         };
-        let text = is_text(path)
+        let text = is_text_file(path)
             .then(|| files::read_text(&root.join(path)).ok())
             .flatten();
         let Some(text) = text else {
@@ -958,6 +958,7 @@ pub(super) mod tests {
                 id: PROJECT,
                 organization_id: PRESS,
                 name: "Field Notes".to_owned(),
+                draft: None,
             },
             documents: documents(),
         };
@@ -1581,6 +1582,7 @@ pub(super) mod tests {
                     id: ATLAS,
                     organization_id: PRESS,
                     name: "Atlas".to_owned(),
+                    draft: None,
                 },
                 documents: vec![
                     document(ATLAS_MAIN, "main.typ"),

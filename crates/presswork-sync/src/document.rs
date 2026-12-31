@@ -61,6 +61,21 @@ fn locked<T>(value: &Mutex<T>) -> MutexGuard<'_, T> {
     value.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// The update that makes an empty document into this text. An empty text needs no update.
+pub fn first_update(text: &str) -> Result<Vec<u8>, SyncError> {
+    if text.is_empty() {
+        return Ok(Vec::new());
+    }
+    let document = TextDocument::new();
+    let start = document.doc.oplog_vv();
+    document
+        .text
+        .insert_utf8(0, text)
+        .map_err(SyncError::Edit)?;
+    document.doc.commit();
+    document.export_since(&start)
+}
+
 impl TextDocument {
     #[must_use]
     pub fn new() -> Self {

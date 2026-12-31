@@ -64,7 +64,7 @@ use crate::proof_routes;
 use crate::quotations;
 use crate::tickets::TicketError;
 use crate::{
-    access_tokens, accounts, admin, audit, chat, chat_files, database, documents, links,
+    access_tokens, accounts, admin, audit, chat, chat_files, database, documents, drafts, links,
     notifications, references, revisions, server_admin, sessions, task_comments, tickets,
     two_factor, work,
 };
@@ -163,6 +163,7 @@ const MAX_READ: usize = 200;
         packages::publish_package,
         packages::download_package,
         packages::delete_package,
+        drafts::open_draft,
         list_revisions,
         create_revision,
         revision_text,
@@ -480,6 +481,7 @@ fn library_routes() -> Router<AppState> {
         .merge(quotations::routes())
         .merge(annotations::routes())
         .merge(packages::routes())
+        .merge(drafts::routes())
 }
 
 fn task_routes() -> Router<AppState> {
@@ -6407,6 +6409,16 @@ mod tests {
         assert_eq!((status, bytes), (StatusCode::OK, archive.clone()));
         let (status, _, _) = open_page(app(), get(&team.outsider)).await;
         assert_eq!(status, StatusCode::NOT_FOUND);
+
+        let draft = format!("{one}/draft");
+        let (status, _) = send(app(), "POST", &draft, Some(&team.member), None).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        let (status, made) = send(app(), "POST", &draft, Some(&team.administrator), None).await;
+        assert_eq!(status, StatusCode::CREATED, "{made}");
+        let (status, _) = send(app(), "POST", &draft, Some(&team.outsider), None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        let (status, opened) = send(app(), "POST", &draft, Some(&team.member), None).await;
+        assert_eq!((status, opened), (StatusCode::OK, made));
 
         let (status, _) = send(app(), "DELETE", &one, Some(&team.member), None).await;
         assert_eq!(status, StatusCode::FORBIDDEN);

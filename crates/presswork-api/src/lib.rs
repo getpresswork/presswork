@@ -32,7 +32,7 @@ pub use claude::{
     LiftState, LiftedTable, MAX_MONTHLY_LIMIT, MAX_PICTURE_BYTES, MAX_TABLE_TEXT_CHARACTERS,
     MergedCell, SecondReader, TableContent, TablePicture, TableReader,
 };
-pub use document::{Document, NewDocument, PathChange, ProjectFile};
+pub use document::{Document, NewDocument, PathChange, ProjectFile, is_text_file};
 pub use error::{ApiError, IDEMPOTENCY_KEY, IN_PROGRESS};
 pub use health::{Health, Status};
 pub use house_style::{HouseStyleChange, HouseStyleText, MAX_HOUSE_STYLE_BYTES};
@@ -49,7 +49,7 @@ pub use organization::{
     AcceptInvite, CreatedInvite, Joined, NewInvite, NewPassword, OrganizationMember,
     OrganizationOverview, PendingInvite, ResetRequest, Role, RoleChange,
 };
-pub use package::TeamPackage;
+pub use package::{PackageDraft, TeamPackage};
 pub use permission::{
     MAX_REASON_CHARACTERS, NewPermissionRequest, Permission, PermissionAnswer, PermissionDecision,
     PermissionState,

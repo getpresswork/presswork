@@ -5,7 +5,7 @@ use object_store::path::Path as BlobPath;
 use object_store::{ObjectStoreExt, PutPayload};
 use presswork_api::ProjectFile;
 use sha2::{Digest as _, Sha256};
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 use crate::documents::{DocumentError, parse_path, path_is_free};
@@ -106,41 +106,55 @@ pub(crate) async fn put(
     if !path_is_free(pool, project, path, replaced).await? {
         return Err(DocumentError::PathTaken.into());
     }
-    let file = ProjectFile {
-        id: Uuid::now_v7(),
+    let file = put_blob(library, path.to_owned(), content).await?;
+    if let Err(error) = store(pool, replaced, project, &file, created_by).await {
+        delete_blob(library, file.id).await;
+        return Err(DocumentError::from_insert(error).into());
+    }
+    if let Some(old) = replaced {
+        delete_blob(library, old).await;
+    }
+    Ok(ProjectFile {
+        id: file.id,
         project_id: project,
-        path: path.to_owned(),
+        path: file.path,
+        size: file.size,
+        sha256: hex(&file.sha256),
+    })
+}
+
+/// A file whose content is in the file store. It has no entry in the database yet.
+pub(crate) struct StoredFile {
+    pub(crate) id: Uuid,
+    path: String,
+    size: u64,
+    sha256: Vec<u8>,
+}
+
+pub(crate) async fn put_blob(
+    library: &Library,
+    path: String,
+    content: Bytes,
+) -> Result<StoredFile, object_store::Error> {
+    let file = StoredFile {
+        id: Uuid::now_v7(),
+        path,
         size: u64::try_from(content.len()).unwrap_or(u64::MAX),
-        sha256: String::new(),
+        sha256: Sha256::digest(&content).to_vec(),
     };
-    let digest = Sha256::digest(&content);
     library
         .blobs()
         .put(&blob_path(file.id), PutPayload::from(content))
         .await?;
-    match store(pool, replaced, &file, created_by, &digest).await {
-        Ok(()) => {
-            if let Some(old) = replaced {
-                delete_blob(library, old).await;
-            }
-        }
-        Err(error) => {
-            delete_blob(library, file.id).await;
-            return Err(DocumentError::from_insert(error).into());
-        }
-    }
-    Ok(ProjectFile {
-        sha256: hex(&digest),
-        ..file
-    })
+    Ok(file)
 }
 
 async fn store(
     pool: &PgPool,
     replaced: Option<Uuid>,
-    file: &ProjectFile,
+    project: Uuid,
+    file: &StoredFile,
     created_by: Uuid,
-    digest: &[u8],
 ) -> Result<(), sqlx::Error> {
     let mut change = pool.begin().await?;
     if let Some(old) = replaced {
@@ -149,22 +163,32 @@ async fn store(
             .execute(&mut *change)
             .await?;
     }
+    insert(&mut change, project, file, created_by).await?;
+    change.commit().await
+}
+
+pub(crate) async fn insert(
+    connection: &mut PgConnection,
+    project: Uuid,
+    file: &StoredFile,
+    created_by: Uuid,
+) -> Result<(), sqlx::Error> {
     sqlx::query(
         "INSERT INTO project_files (id, project_id, path, size, sha256, created_by) \
          VALUES ($1, $2, $3, $4, $5, $6)",
     )
     .bind(file.id)
-    .bind(file.project_id)
+    .bind(project)
     .bind(&file.path)
     .bind(i64::try_from(file.size).unwrap_or(i64::MAX))
-    .bind(digest)
+    .bind(&file.sha256)
     .bind(created_by)
-    .execute(&mut *change)
+    .execute(connection)
     .await?;
-    change.commit().await
+    Ok(())
 }
 
-async fn delete_blob(library: &Library, file: Uuid) {
+pub(crate) async fn delete_blob(library: &Library, file: Uuid) {
     if let Err(error) = library.blobs().delete(&blob_path(file)).await {
         tracing::warn!(%error, "A project file without an entry was not deleted");
     }

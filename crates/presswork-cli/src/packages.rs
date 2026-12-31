@@ -109,7 +109,7 @@ fn publish_to(
     })?;
     let id = organization.organization_id;
     asked(
-        access.api.publish_package(&access.token, id, archive),
+        access.api.publish_package(&access.token, id, archive, None),
         console,
     )?;
     let mut args = FluentArgs::new();

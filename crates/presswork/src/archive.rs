@@ -453,6 +453,7 @@ mod tests {
                 id: ATLAS,
                 name: "Atlas".to_owned(),
                 removal: removal(ItemState::Archived),
+                is_draft: false,
             }],
             packages: vec![RemovedPackage {
                 name: "letterhead".to_owned(),

@@ -1,7 +1,7 @@
 use jiff_sqlx::{Date as SqlDate, Timestamp as SqlTimestamp, ToSqlx};
 use presswork_api::{
-    AssignedTask, ChecklistItem, Member, Membership, NewTask, Patch, Project, ProjectStage, Role,
-    Stage, StageChange, Task, TaskChange, TaskState,
+    AssignedTask, ChecklistItem, Member, Membership, NewTask, PackageDraft, Patch, Project,
+    ProjectStage, Role, Stage, StageChange, Task, TaskChange, TaskState,
 };
 use sqlx::types::Json as SqlJson;
 use sqlx::{FromRow as _, PgConnection, PgPool, Row as _};
@@ -193,6 +193,29 @@ pub async fn members(pool: &PgPool, organization_id: Uuid) -> Result<Vec<Member>
         .collect())
 }
 
+#[derive(sqlx::FromRow)]
+struct ProjectRow {
+    id: Uuid,
+    organization_id: Uuid,
+    name: String,
+    package: Option<String>,
+    package_base: Option<String>,
+}
+
+impl From<ProjectRow> for Project {
+    fn from(row: ProjectRow) -> Self {
+        Self {
+            id: row.id,
+            organization_id: row.organization_id,
+            name: row.name,
+            draft: row
+                .package
+                .zip(row.package_base)
+                .map(|(package, base)| PackageDraft { package, base }),
+        }
+    }
+}
+
 pub async fn create_project(
     pool: &PgPool,
     organization_id: Uuid,
@@ -202,6 +225,7 @@ pub async fn create_project(
         id: Uuid::now_v7(),
         organization_id,
         name: parse_project_name(name)?.to_owned(),
+        draft: None,
     };
     sqlx::query("INSERT INTO projects (id, organization_id, name) VALUES ($1, $2, $3)")
         .bind(project.id)
@@ -217,37 +241,26 @@ pub async fn rename_project(
     project_id: Uuid,
     name: &str,
 ) -> Result<Project, WorkError> {
-    let name = parse_project_name(name)?;
-    let organization_id: Option<Uuid> =
-        sqlx::query_scalar("UPDATE projects SET name = $2 WHERE id = $1 RETURNING organization_id")
-            .bind(project_id)
-            .bind(name)
-            .fetch_optional(pool)
-            .await?;
-    let organization_id = organization_id.ok_or(WorkError::NotFound)?;
-    Ok(Project {
-        id: project_id,
-        organization_id,
-        name: name.to_owned(),
-    })
+    let renamed: Option<ProjectRow> = sqlx::query_as(
+        "UPDATE projects SET name = $2 WHERE id = $1 \
+         RETURNING id, organization_id, name, package, package_base",
+    )
+    .bind(project_id)
+    .bind(parse_project_name(name)?)
+    .fetch_optional(pool)
+    .await?;
+    renamed.map(Project::from).ok_or(WorkError::NotFound)
 }
 
 pub async fn projects(pool: &PgPool, organization_id: Uuid) -> Result<Vec<Project>, WorkError> {
-    let rows: Vec<(Uuid, String)> = sqlx::query_as(
-        "SELECT id, name FROM projects WHERE organization_id = $1 AND state = 'active' \
-         ORDER BY name, id",
+    let rows: Vec<ProjectRow> = sqlx::query_as(
+        "SELECT id, organization_id, name, package, package_base FROM projects \
+         WHERE organization_id = $1 AND state = 'active' ORDER BY name, id",
     )
     .bind(organization_id)
     .fetch_all(pool)
     .await?;
-    Ok(rows
-        .into_iter()
-        .map(|(id, name)| Project {
-            id,
-            organization_id,
-            name,
-        })
-        .collect())
+    Ok(rows.into_iter().map(Project::from).collect())
 }
 
 pub async fn stages(pool: &PgPool, organization_id: Uuid) -> Result<Vec<ProjectStage>, WorkError> {

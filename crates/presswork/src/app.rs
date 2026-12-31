@@ -2219,7 +2219,7 @@ impl App {
                 }
                 Err(files::ReadError::NotText) => {
                     self.file_panel.select(path.to_path_buf());
-                    if server_project::is_text(path) {
+                    if presswork_api::is_text_file(path) {
                         let mut args = FluentArgs::new();
                         args.set("file", files::display_path(path));
                         self.notice = Some(self.localizer.format("files-not-text", &args));
@@ -15354,6 +15354,7 @@ mod tests {
                 id: project,
                 organization_id: PRESS_ORGANIZATION,
                 name: "Field Notes".to_owned(),
+                draft: None,
             },
             documents: vec![document.clone()],
         };

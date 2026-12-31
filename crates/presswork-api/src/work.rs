@@ -4,7 +4,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use crate::Role;
+use crate::{PackageDraft, Role};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -47,6 +47,9 @@ pub struct Project {
     pub id: Uuid,
     pub organization_id: Uuid,
     pub name: String,
+    /// Only for a project that is the draft of a package.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub draft: Option<PackageDraft>,
 }
 
 #[derive(

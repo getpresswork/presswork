@@ -314,6 +314,7 @@ mod tests {
                 id: ATLAS,
                 organization_id: PRESS,
                 name: "Atlas".to_owned(),
+                draft: None,
             },
             documents: Vec::new(),
         }

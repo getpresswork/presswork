@@ -1342,6 +1342,7 @@ mod tests {
             id,
             organization_id: PRESS,
             name: name.to_owned(),
+            draft: None,
         };
         vec![
             Shelf {

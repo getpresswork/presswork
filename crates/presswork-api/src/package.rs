@@ -27,3 +27,12 @@ pub struct TeamPackage {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub is_archived: bool,
 }
+
+/// A project in which a team writes the next version of a package.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct PackageDraft {
+    /// The name of the package.
+    pub package: String,
+    /// The newest version whose changes the draft contains.
+    pub base: String,
+}

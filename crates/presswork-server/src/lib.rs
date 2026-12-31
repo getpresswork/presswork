@@ -15,6 +15,7 @@ mod config;
 mod crowd;
 mod database;
 pub mod documents;
+mod drafts;
 mod house_styles;
 mod http;
 mod hub;
