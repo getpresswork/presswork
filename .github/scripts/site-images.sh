@@ -95,10 +95,11 @@ while read -r picture screen part; do
 done <<<"${pictures}"
 draw project-dark write-dark -resize 1600x1000
 
-# A picture that is not in the list stays old. `crates/presswork/splash/draw.py` draws news.png.
+# A picture that is not in the list stays old. `crates/presswork/splash/draw.py` draws news.png, and
+# the pictures of macOS come from a Mac.
 for file in "${images}"/*.png; do
   name="$(basename "${file}" .png)"
-  if [[ "${name}" == news ]]; then
+  if [[ "${name}" == news || "${name}" == macos-* ]]; then
     continue
   elif ! grep -q "^${name%-dark} " <<<"${pictures}"; then
     echo "The picture ${name}.png is not in the list of site-images.sh." >&2
