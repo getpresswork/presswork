@@ -2,10 +2,12 @@
 //! crate before it stores it, and the application checks it again before it writes a file.
 
 mod archive;
+mod draft;
 mod manifest;
 
-pub use archive::{pack, read, unpack};
-pub use manifest::Manifest;
+pub use archive::{pack, pack_files, read, unpack};
+pub use draft::{Draft, draft, import_versions, is_source, version_range};
+pub use manifest::{Manifest, version_numbers};
 
 use std::io;
 use std::path::PathBuf;

@@ -8,13 +8,24 @@ use flate2::write::GzEncoder;
 use ignore::WalkBuilder;
 use ignore::overrides::OverrideBuilder;
 
+use crate::draft::PROJECT;
 use crate::manifest::Manifest;
 use crate::{MANIFEST, MAX_FILES, MAX_MANIFEST_BYTES, MAX_PACKAGE_BYTES, PackageError};
 
 /// The facts of the package in a folder, and its archive. The archive has no hidden files, no
-/// files that a `.gitignore` file names, and no files of the `exclude` list in `typst.toml`.
+/// files that a `.gitignore` file names, no files of the `exclude` list in `typst.toml`, and
+/// not the project file of Presswork.
 /// The same files always give the same archive.
 pub fn pack(folder: &Path) -> Result<(Manifest, Vec<u8>), PackageError> {
+    pack_files(folder, |_| true)
+}
+
+/// As [`pack`], but only with the files that `belongs` accepts. Its argument is the path in the
+/// folder.
+pub fn pack_files(
+    folder: &Path,
+    belongs: impl Fn(&Path) -> bool,
+) -> Result<(Manifest, Vec<u8>), PackageError> {
     let manifest = match fs::read_to_string(folder.join(MANIFEST)) {
         Ok(text) => Manifest::parse(&text)?,
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
@@ -22,7 +33,8 @@ pub fn pack(folder: &Path) -> Result<(Manifest, Vec<u8>), PackageError> {
         }
         Err(source) => return Err(io_error(&folder.join(MANIFEST))(source)),
     };
-    let files = files_of(folder, &manifest)?;
+    let mut files = files_of(folder, &manifest)?;
+    files.retain(|path| belongs(path));
     if !files.contains(&PathBuf::from(&manifest.entrypoint)) {
         return Err(PackageError::NoEntrypoint(manifest.entrypoint));
     }
@@ -76,6 +88,9 @@ fn files_of(folder: &Path, manifest: &Manifest) -> Result<Vec<PathBuf>, PackageE
         let Some(path) = entry.path().strip_prefix(folder).ok().filter(|_| is_file) else {
             continue;
         };
+        if path == Path::new(PROJECT) {
+            continue;
+        }
         if files.len() == MAX_FILES {
             return Err(PackageError::too_large());
         }
@@ -127,7 +142,7 @@ pub fn unpack(archive: impl Read, folder: &Path) -> Result<(), PackageError> {
 
 /// Only regular files with a path inside the package are possible. The sum of the bytes is the
 /// real one, and not the one that the archive names.
-fn for_each_file(
+pub(crate) fn for_each_file(
     archive: impl Read,
     mut read: impl FnMut(&Path, &mut dyn Read) -> Result<(), PackageError>,
 ) -> Result<(), PackageError> {
@@ -272,6 +287,16 @@ mod tests {
             names(&bytes),
             ["docs/manual.typ", "src/lib.typ", "typst.toml"]
         );
+    }
+
+    #[test]
+    fn a_file_that_does_not_belong_to_the_package_stays_out() {
+        let folder = package("", &["src/lib.typ", "example.pdf"]);
+        let export = Path::new("example.pdf");
+
+        let (_, archive) = pack_files(folder.path(), |path| path != export).unwrap();
+
+        assert_eq!(names(&archive), ["src/lib.typ", "typst.toml"]);
     }
 
     #[test]

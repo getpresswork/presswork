@@ -39,7 +39,7 @@ struct Package {
 }
 
 impl Manifest {
-    pub(crate) fn parse(text: &str) -> Result<Self, PackageError> {
+    pub fn parse(text: &str) -> Result<Self, PackageError> {
         let File { package } = toml::from_str(text)
             .map_err(|error| PackageError::InvalidManifest(error.message().to_owned()))?;
         if !is_name(&package.name) {
@@ -72,15 +72,23 @@ fn is_name(name: &str) -> bool {
             .all(|one| one.is_ascii_lowercase() || one.is_ascii_digit() || matches!(one, '-' | '_'))
 }
 
-/// Typst reads each of the three numbers as a `u32`.
 fn is_version(version: &str) -> bool {
-    semver::Version::parse(version).is_ok_and(|parsed| {
-        parsed.pre.is_empty()
-            && parsed.build.is_empty()
-            && [parsed.major, parsed.minor, parsed.patch]
-                .iter()
-                .all(|number| u32::try_from(*number).is_ok())
-    })
+    version_numbers(version).is_some()
+}
+
+/// The three numbers of a version. Typst reads each of them as a `u32`.
+#[must_use]
+pub fn version_numbers(version: &str) -> Option<[u32; 3]> {
+    let parsed = semver::Version::parse(version).ok()?;
+    if !parsed.pre.is_empty() || !parsed.build.is_empty() {
+        return None;
+    }
+    let number = |number| u32::try_from(number).ok();
+    Some([
+        number(parsed.major)?,
+        number(parsed.minor)?,
+        number(parsed.patch)?,
+    ])
 }
 
 #[cfg(test)]
