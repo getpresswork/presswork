@@ -241,7 +241,7 @@ A notice, for example about a new release or a crash, shows in a small card at t
 
 A notice also shows when other programs keep the computer busy (D457).
 
-Each notice also goes to the top of the **Notifications** tool window, with the time. While this tool window is open, a notice shows only there. The tool window keeps the last 100 notices until Presswork closes. **Clear** (the trash icon in the header) removes them.
+Each notice also goes to the top of the **Notifications** tool window, with the time. While this tool window is open, a notice without a button shows only there. A notice with a button also keeps its card, because the list has no buttons. The tool window keeps the last 100 notices until Presswork closes. **Clear** (the trash icon in the header) removes them.
 - If the window is narrower than 1000 pixels, the right pane or the side panels show next to the editor, but not both (D284). The side panels hide first. Click an icon on the left strip to see them, and click an icon on the right strip to see the right pane again. In a wider window, all of them show again.
 - Drag the edge between two panes to change their sizes. Double-click it to get the usual sizes (D455).
 

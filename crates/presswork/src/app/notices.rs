@@ -120,6 +120,7 @@ impl Offer {
 
 impl App {
     pub(super) fn offer(&mut self, text: String, action: NoticeAction) {
+        self.list_offer(&text);
         self.offers.retain(|offer| {
             std::mem::discriminant(&offer.action) != std::mem::discriminant(&action)
         });
@@ -137,6 +138,13 @@ impl App {
 
     pub(super) fn end_offer(&mut self, is_over: impl Fn(&NoticeAction) -> bool) {
         self.offers.retain(|offer| !is_over(&offer.action));
+    }
+
+    fn list_offer(&mut self, text: &str) {
+        if self.offers.iter().all(|offer| offer.text != text) {
+            self.notifications
+                .record_offer(text, || notifications::clock(&self.localizer));
+        }
     }
 
     /// Reports about the packages that do not come without the person.
@@ -167,8 +175,10 @@ impl App {
         let closed = self.beside.busy_closed;
         let rests = closed.is_some_and(|closed| now.saturating_duration_since(closed) < BUSY_REST);
         if is_busy && !rests && self.appearance.busy_notice() {
+            let text = self.localizer.text("busy-computer");
+            self.list_offer(&text);
             let offer = Offer {
-                text: self.localizer.text("busy-computer"),
+                text,
                 action: NoticeAction::HideBusy,
             };
             self.offers.insert(0, offer);
@@ -290,6 +300,7 @@ impl App {
         let Some(action) = self.offers.last().map(|offer| offer.action.clone()) else {
             return Task::none();
         };
+        self.notifications.mark_read();
         match action {
             NoticeAction::UseSaved => {
                 self.ask_about_recovered_text();
@@ -466,6 +477,39 @@ mod tests {
 
         assert_eq!(app.notice, None);
         assert!(shows(&app, "The file did not open."));
+    }
+
+    #[test]
+    fn the_list_has_each_offer_once_and_the_card_stays() {
+        let mut app = app();
+        for _ in 0..2 {
+            app.offer(
+                "A release is available.".to_owned(),
+                NoticeAction::OpenPage(String::new()),
+            );
+        }
+        assert_eq!(app.notifications.unread(), 1);
+        send(
+            &mut app,
+            Message::Notifications(notifications::Message::Toggle),
+        );
+
+        assert!(!shows(&app, "No notifications yet."));
+        assert!(shows(&app, PAGE));
+
+        send(&mut app, Message::DismissNotice);
+        assert!(!shows(&app, PAGE));
+        assert!(shows(&app, "A release is available."));
+    }
+
+    #[test]
+    fn a_click_on_the_button_of_an_offer_reads_it() {
+        let mut app = app();
+        app.offer("Stopped.".to_owned(), NoticeAction::SupportBundle);
+
+        send(&mut app, Message::NoticeAction);
+
+        assert_eq!(app.notifications.unread(), 0);
     }
 
     #[test]
