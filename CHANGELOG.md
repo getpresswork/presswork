@@ -1,4 +1,76 @@
 # Changelog
+## 1.0.0-alpha.6 (2026-12-31)
+
+### New functions
+- **app:** put the work first and the books below it on Home
+- **app:** write dates and times in the form of the country
+- **server:** write the dates of a proof as the reader does
+- **ocr:** give the words of an area of a page
+- **typst:** keep the lines and all header rows of a table
+- **ai:** read a table with Claude and check each cell
+- **server:** let selected persons use Claude within a limit
+- **app:** lift a table out of a book with Claude
+- install Presswork on Windows with Scoop
+- **site:** show the font Goussier on the front page
+- archive projects and packages, and restore a deletion for a year
+- **package:** make the draft of the next version of a package
+- **typst:** try a package before it has its version
+- **server:** keep one draft for each package
+- **app:** edit a package of the server and publish its next version
+- **app:** add the menu bar, file types, and links of macOS
+- show the app and the Applications folder in the DMG window
+- zoom pages with a pinch or the wheel, Control+click on macOS
+
+
+### Corrections
+- **server:** keep claude off until an administrator sets a limit
+- **lift:** put merged heads in the middle and at the bottom
+- **app:** remove a corrected word from the missing words
+- put the C library into the programs for Windows
+- **app:** give buttons next to each other one height
+- **app:** use the sign-in of an open window in a new one
+- **app:** patch winit for the Dock, files, links, and menus of macOS
+- **app:** follow a change to dark mode on macOS
+- **app:** close the About window on macOS with Cmd+W
+- move a new window aside on a small Mac screen
+- keep the place of the window after focus mode on macOS
+- **app:** open each window at its own place
+- **app:** center the top bar and remove its menu on macOS
+- **app:** give the traffic lights the distance of a tall title bar
+- **app:** keep the traffic lights in place on resize and full screen
+
+
+### Documentation
+- add the decision D503
+- add the decision D504
+- renew the pictures with dates
+- **site:** show the new heads in the picture of a lifted table
+- **guide:** explain how to change a package on the server
+- **guide:** show how to approve the first start on macOS
+- **site:** renew the pictures for the next release
+- **app:** add the news of 1.0.0-alpha.6
+
+
+### Tests
+- **app:** check the notice for a faulty project file at the start
+- **app:** make no menu bar in the tests on macOS
+- **app:** end the title bar test of winit after its last step
+- **app:** expect the centered top bar on macOS
+
+
+### Build and CI
+- name only the Scoop steps that ran
+- drive the app on a Mac and take pictures
+- push keys with a modifier in the old Bash of macOS
+- say why the Mac app needs folders, and use less power
+
+
+### Other changes
+- **toolchain:** update the results of the package tests
+- **toolchain:** update the results of the package tests
+- **toolchain:** update the results of the package tests
+- **toolchain:** update the results of the package tests
+
 ## 1.0.0-alpha.5 (2026-12-30)
 
 ### New functions
@@ -39,6 +111,10 @@
 - release the server first and the packages for macOS last
 - refresh the package list before the check of the server service
 - give the nightly build the order of a release
+
+
+### Other changes
+- **release:** 1.0.0-alpha.5
 
 ## 1.0.0-alpha.4 (2026-12-30)
 
