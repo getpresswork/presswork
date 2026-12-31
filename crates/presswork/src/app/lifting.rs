@@ -12,7 +12,7 @@ use uuid::Uuid;
 
 use super::reader_window::Reader;
 use super::{App, EDITOR, Message};
-use crate::library_view::{self, LibraryView};
+use crate::library_view::LibraryView;
 use crate::lift_dialog::{self, LiftDialog, Place};
 use crate::live_session::LiveSession;
 use crate::pdf_frame::Cutout;
@@ -57,21 +57,7 @@ impl App {
     }
 
     fn toggle_frame(&mut self, reader: Reader) -> Task<Message> {
-        match reader {
-            Reader::Project => match &mut self.beside.source {
-                Some(source) => source.update(pdf_view::Message::Lift).map(Message::Source),
-                None => Task::none(),
-            },
-            Reader::Library => {
-                let edition = self.library.as_ref().and_then(LibraryView::reading_place);
-                edition.map_or_else(Task::none, |(edition, _)| {
-                    self.update_library(library_view::Message::Reader(
-                        edition,
-                        pdf_view::Message::Lift,
-                    ))
-                })
-            }
-        }
+        self.tell_reader(reader, pdf_view::Message::Lift)
     }
 
     fn is_framing(&self, reader: Reader) -> bool {

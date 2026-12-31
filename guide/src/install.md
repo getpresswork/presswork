@@ -46,6 +46,8 @@ Presswork needs macOS 13 or later.
 3. Start Presswork. macOS stops the first start, because the app has no notarization yet.
 4. Open **System Settings** > **Privacy & Security**. Find the message about Presswork, and select **Open Anyway**.
 
+You can open a `.typ` file from the Finder. To open a project, right-click its folder, and select **Open With** > **Presswork**.
+
 ## Linux
 
 The Linux packages need glibc 2.28 or later, for example Ubuntu 20.04, Debian 11, or AlmaLinux 8. Fedora, AlmaLinux, Ubuntu, and Linux Mint have a repository, so each new release comes with the updates of the system. [Homebrew](#homebrew) also works on Linux.

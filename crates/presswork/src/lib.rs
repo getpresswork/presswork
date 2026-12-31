@@ -81,11 +81,15 @@ mod local_bibliography;
 mod lock_dialog;
 mod log_panel;
 mod logging;
+#[cfg(target_os = "macos")]
+mod macos;
 mod markdown;
 mod math_builder;
 mod measured_page;
 mod mentions;
 mod menu;
+#[cfg(any(target_os = "macos", test))]
+mod menu_bar;
 mod new_project;
 mod newest;
 mod news;
@@ -271,6 +275,8 @@ pub fn run() -> iced::Result {
             .map_or_else(iced::Task::none, |requests| {
                 iced::Task::run(requests, windows::Message::Instance)
             });
+        #[cfg(target_os = "macos")]
+        let others = iced::Task::batch([others, macos::requests(), macos::commands()]);
         let first = iced::Task::batch([theme, dictionaries, update, session, linked]);
         let tasks = iced::Task::batch([opened, window, Windows::wrap(0, first), others]);
         windows.tell_splash();

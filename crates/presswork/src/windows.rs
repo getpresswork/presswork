@@ -9,6 +9,10 @@ use crate::app::{self, App};
 use crate::files;
 use crate::i18n::Localizer;
 use crate::instance;
+#[cfg(any(target_os = "macos", test))]
+use crate::menu::Item;
+#[cfg(target_os = "macos")]
+use crate::menu_bar::MenuBar;
 use crate::open_windows::{OpenWindow, OpenWindows, Shown};
 use crate::splash::Splash;
 use crate::start::{self, Start};
@@ -47,6 +51,8 @@ pub(crate) enum Message {
     App(u32, Box<app::Message>),
     Focused(window::Id),
     Instance(instance::Request),
+    #[cfg(any(target_os = "macos", test))]
+    Menu(Item),
     KeepOpen,
     Drawn,
 }
@@ -64,6 +70,8 @@ pub(crate) struct Windows {
     make: fn(LogStore) -> App,
     open: OpenWindows,
     splash: Option<Splash>,
+    #[cfg(target_os = "macos")]
+    menu_bar: MenuBar,
 }
 
 impl Windows {
@@ -76,6 +84,8 @@ impl Windows {
             make,
             open: OpenWindows::default(),
             splash: None,
+            #[cfg(target_os = "macos")]
+            menu_bar: MenuBar::default(),
         }
     }
 
@@ -156,7 +166,39 @@ impl Windows {
 
     pub(crate) fn update(&mut self, message: Message) -> Task<Message> {
         let task = self.handle(message);
+        #[cfg(target_os = "macos")]
+        self.show_menu_bar();
         Task::batch([task, self.keep_open_later()])
+    }
+
+    /// The menu bar has the commands of the window with the focus.
+    #[cfg(target_os = "macos")]
+    fn show_menu_bar(&mut self) {
+        let active = self.active();
+        let Some(slot) = self.slots.iter().find(|slot| Some(slot.key) == active) else {
+            return;
+        };
+        let app = &slot.app;
+        self.menu_bar
+            .show(&app.localizer(), app.server_items(), |item| {
+                app.offers(item)
+            });
+    }
+
+    #[cfg(any(target_os = "macos", test))]
+    fn menu_command(&mut self, item: Item) -> Task<Message> {
+        let Some(key) = self.active() else {
+            return Task::none();
+        };
+        let beside = self.focused.filter(|id| {
+            self.owner(*id)
+                .is_some_and(|slot| slot.app.main_window() != *id)
+        });
+        let message = match (item, beside) {
+            (Item::Close, Some(id)) => app::Message::Window(id, crate::chrome::Action::Close),
+            _ => app::Message::MenuItem(item),
+        };
+        self.call(key, |app| app.update(message))
     }
 
     fn keep_open_later(&mut self) -> Task<Message> {
@@ -204,6 +246,8 @@ impl Windows {
                 Some(key) => self.call(key, |app| app.update(app::Message::Instance(request))),
                 None => Task::none(),
             },
+            #[cfg(any(target_os = "macos", test))]
+            Message::Menu(item) => self.menu_command(item),
         }
     }
 
@@ -465,7 +509,6 @@ mod tests {
     use super::*;
     use crate::appearance::Brightness;
     use crate::chrome;
-    use crate::menu::Item;
     use crate::saved_session::SavedSession;
 
     fn test_app(store: LogStore) -> App {
@@ -500,6 +543,32 @@ mod tests {
         send(&mut windows, 1, app::Message::MenuItem(Item::NewWindow));
 
         assert_eq!(windows.keys(), [0, 1, 2]);
+    }
+
+    #[test]
+    fn a_command_of_the_menu_bar_goes_to_the_window_with_the_focus() {
+        let mut windows = windows();
+        send(&mut windows, 0, app::Message::MenuItem(Item::NewWindow));
+        let first = windows.app(0).main_window();
+        let _ = windows.update(Message::Focused(first));
+
+        let _ = windows.update(Message::Menu(Item::Close));
+
+        assert_eq!(windows.keys(), [1]);
+    }
+
+    #[test]
+    fn close_in_the_menu_bar_keeps_the_project_of_a_preview_window() {
+        let mut windows = windows();
+        send(&mut windows, 0, app::Message::MenuItem(Item::NewWindow));
+        let detach = presswork_preview::Action::Detach;
+        send(&mut windows, 0, app::Message::Preview(detach));
+        let preview = windows.app(0).preview_window().unwrap();
+        let _ = windows.update(Message::Focused(preview));
+
+        let _ = windows.update(Message::Menu(Item::Close));
+
+        assert_eq!(windows.keys(), [0, 1]);
     }
 
     #[test]

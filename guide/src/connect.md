@@ -10,7 +10,7 @@ The invite link starts with `presswork://join`. Open the link, for example with 
 
 The link alone does not sign you in or make an account. If you are signed in to a server, the dialog asks you to sign out first. After you sign out, the form with the link data shows.
 
-The Windows installer, the Debian package (DEB), and the Red Hat package (RPM) register the link. On macOS and with the AppImage, the link does not open Presswork. Then use the steps below.
+The Windows installer, the macOS app, the Debian package (DEB), and the Red Hat package (RPM) register the link. With the AppImage, the link does not open Presswork. Then use the steps below.
 
 1. Select **Connect to a server…** in the Presswork menu or on the Home tab.
 2. Select **Use an invite**.

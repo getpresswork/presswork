@@ -34,6 +34,7 @@ pub(crate) enum Item {
     OpenFolder,
     NewWindow,
     Save,
+    Close,
     Share,
     Connect,
     Account,
@@ -71,6 +72,7 @@ pub(crate) enum Item {
     Size(u16),
     Logs,
     SupportBundle,
+    Find,
     Search,
     Quit,
 }
@@ -82,6 +84,7 @@ impl Item {
             Self::OpenFolder => "menu-open-folder",
             Self::NewWindow => "menu-new-window",
             Self::Save => "menu-save",
+            Self::Close => "menu-close",
             Self::Share => "menu-share",
             Self::Connect => "menu-connect",
             Self::Account => "menu-account",
@@ -126,6 +129,7 @@ impl Item {
             Self::Size(_) => "settings-scale",
             Self::Logs => "menu-logs",
             Self::SupportBundle => "menu-support-bundle",
+            Self::Find => "menu-find",
             Self::Search => "search-everywhere",
             Self::Quit => "menu-quit",
         }
@@ -137,6 +141,7 @@ impl Item {
             Self::OpenFolder => Icon::FolderOpen,
             Self::NewWindow => Icon::AppWindow,
             Self::Save | Self::Autosave => Icon::Save,
+            Self::Close => Icon::X,
             Self::Share => Icon::CloudUpload,
             Self::Connect => Icon::Server,
             Self::Account => Icon::CircleUserRound,
@@ -174,7 +179,7 @@ impl Item {
             Self::UsualSize | Self::Size(_) => Icon::Scaling,
             Self::Logs => Icon::ScrollText,
             Self::SupportBundle => Icon::LifeBuoy,
-            Self::Search => Icon::Search,
+            Self::Find | Self::Search => Icon::Search,
             Self::Quit => Icon::Power,
         }
     }
@@ -185,6 +190,8 @@ impl Item {
             Self::OpenFolder => key('O'),
             Self::NewWindow => Some(chrome::shift_shortcut(localizer, 'N')),
             Self::Save => key('S'),
+            Self::Close => key('W'),
+            Self::Find => key('F'),
             Self::Quit => key('Q'),
             Self::Bold => key('B'),
             Self::Italic => key('I'),

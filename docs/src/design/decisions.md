@@ -5235,3 +5235,27 @@ Do not change what an accepted decision says. You can correct its language. To c
   - CI runs the tests of winit on macOS when a patch changes.
 - **Reason:** winit 0.30 does not send the files and links of the Finder to an application, and its windows do not answer the commands of an Edit menu. An application can correct this only with unsafe code for the system, and the crates of Presswork contain none.
 - **Other options:** The prerelease of winit 0.31. iced does not support it.
+
+## D512. The menu bar of macOS
+
+- **Status:** Accepted, 2026-12-31. This adds to D118, and it changes the sentence of D120 about Cmd+Q. **Origin:** Project owner (Presswork is not good on a Mac). Default (the details).
+- **Decision:**
+  - On macOS, Presswork has the menus Presswork, File, Edit, Format, Book, View, Window, and Help in the menu bar. The library `muda` makes them. `menu_bar.rs` lists the commands, which are the same as in the Presswork menu and in Search everywhere.
+  - The menus belong to the window with the focus. A command that cannot operate now is gray. While a dialog is open, only Settings, the size of the interface, and Quit operate.
+  - If a person pushes the keys of a command, the window gets the keys as before. So Cmd+F finds words in the text, or in the source that has the focus.
+  - Cmd+Q and **Quit Presswork** ask about changes that are not saved, as on the other systems.
+  - Cmd+W closes the file if the project has more open files. If not, it closes the window.
+  - The Presswork menu in the window stays, because the guide describes one place for all systems.
+- **Reason:** A person who uses a Mac looks for each command in the menu bar. Before this decision, it had only the menu that winit makes, with the name of the program in lowercase letters. Copy and paste did not operate in the file dialogs, because they use the keys of the Edit menu.
+- **Not in this version:** **Quit** in the menu of the Dock, and a logout, close Presswork at once. The text comes back when the person opens the project again.
+- **Other options:** A menu bar in place of the Presswork menu. The window would then not show the connection to the server in the same place on all systems.
+
+## D513. Files, folders, and links that open Presswork on macOS
+
+- **Status:** Accepted, 2026-12-31. This adds to D219 and D220. **Origin:** Project owner (Presswork is not good on a Mac). Default (the details).
+- **Decision:**
+  - The Finder opens a `.typ` file in Presswork. For a folder and for a `.toml` file, Presswork is in the list **Open With**.
+  - A link that starts with `presswork://` opens Presswork, as on Windows and Linux.
+  - The file or the link takes the same way as a second start (D219).
+  - The app names English and Spanish as its languages. The file dialogs of the system then have the language of the person.
+- **Reason:** An invite link did nothing on a Mac, and a person had to copy the address and the token by hand.

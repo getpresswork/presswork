@@ -165,6 +165,7 @@ mod images;
 #[cfg(test)]
 mod keyboard_tests;
 mod lifting;
+mod menu_commands;
 mod notices;
 mod organizations;
 mod outside;
@@ -2832,12 +2833,15 @@ impl App {
                 return self.choose(menu::Item::UsualSize);
             }
             Some('s') => self.save(),
-            Some('w') if !modifiers.shift() && !modifiers.alt() => return self.close_tab(),
+            Some('w') if !modifiers.shift() && !modifiers.alt() => return self.close_key(),
             Some('o') => return self.open_folder(),
             Some('q') => return self.quit_all(),
             Some('n') if modifiers.shift() => return self.new_window(),
             Some('f') if modifiers.shift() => return self.open_project_search(),
-            Some('f') => return self.open_find(cfg!(target_os = "macos") && modifiers.alt()),
+            Some('f') if cfg!(target_os = "macos") && modifiers.alt() => {
+                return self.open_find(true);
+            }
+            Some('f') => return self.choose(menu::Item::Find),
             Some('h') if !cfg!(target_os = "macos") => return self.open_find(true),
             Some('m') if modifiers.alt() && self.tickets.document().is_some() => {
                 return self.start_ticket();
@@ -6456,7 +6460,7 @@ impl App {
         self.live.as_ref().is_some_and(|live| !live.is_signed_out())
     }
 
-    fn server_items(&self) -> Vec<menu::Item> {
+    pub(crate) fn server_items(&self) -> Vec<menu::Item> {
         if !self.is_signed_in() {
             return vec![menu::Item::Connect];
         }
@@ -6625,14 +6629,7 @@ impl App {
                 self.open_personal_words();
                 Task::none()
             }
-            menu::Item::Settings => {
-                self.settings.toggle();
-                if self.settings.is_open() {
-                    operation::focus(settings_dialog::SEARCH)
-                } else {
-                    Task::none()
-                }
-            }
+            menu::Item::Settings => self.toggle_settings(),
             menu::Item::Brightness(_)
             | menu::Item::Language(_)
             | menu::Item::Scheme(_)
@@ -6656,8 +6653,19 @@ impl App {
                 self.open_support();
                 Task::none()
             }
+            menu::Item::Find => self.find_here(),
+            menu::Item::Close => self.close_file_or_window(),
             menu::Item::Quit => self.quit_all(),
             menu::Item::NewWindow => self.new_window(),
+        }
+    }
+
+    fn toggle_settings(&mut self) -> Task<Message> {
+        self.settings.toggle();
+        if self.settings.is_open() {
+            operation::focus(settings_dialog::SEARCH)
+        } else {
+            Task::none()
         }
     }
 

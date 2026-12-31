@@ -132,7 +132,7 @@ If a file of the project has changes that are not saved, a dialog opens before P
 - **Do not save** closes Presswork. The changes are lost.
 - **Cancel** closes the dialog. Presswork stays open.
 
-Escape gives the same result as **Cancel**, and Enter gives the same result as **Save**. On macOS, Cmd+Q in the system menu closes Presswork at once in this release.
+Escape gives the same result as **Cancel**, and Enter gives the same result as **Save**. On macOS, **Quit** in the menu of the Dock and a logout close Presswork at once in this release.
 
 The same dialog opens before Presswork opens a different project, a new project, or a server document (D205). **Save** and **Do not save** then open it, and **Cancel** keeps the open project.
 
@@ -551,7 +551,7 @@ The installers offer Presswork for Typst files and project folders (D220):
 
 - On Windows, Presswork is in the **Open with** list of `.typ` files. It does not replace the default program of `.typ` files. The context menu of a folder, and of the empty area in a folder, has **Open with Presswork**.
 - On Linux, the Debian package (DEB) and Red Hat package (RPM)s add the media type `text/vnd.typst` for `.typ` files and `application/x-presswork-project` for `presswork.toml` files. Presswork can open the two types.
-- On macOS, the file associations come later. A macOS application gets the files to open from an Apple Event. It does not get them from the command line.
+- On macOS, the Finder opens `.typ` files in Presswork. Presswork is in the **Open With** list of folders and `.toml` files. macOS sends the files and the `presswork://` links to the Presswork that runs. They are not on the command line (D513).
 - A `.typ` file outside a project opens with a note only (D218).
 
 ## Splash screen
@@ -570,5 +570,6 @@ The background is in `crates/presswork/splash`. `uv run draw.py` in this folder 
 ## Platform conventions
 
 - On macOS, shortcuts use Cmd. On Windows and Linux, shortcuts use Ctrl.
-- In milestone 1, the Presswork menu is in the top bar on all platforms. A later release adds the global menu bar of macOS.
+- The Presswork menu is in the top bar on all platforms. On macOS, the menu bar at the top of the screen also has all commands (D512).
+- On macOS, Cmd+W closes the file, and then the window. A new window has a place beside the window before it.
 - Presswork uses the native file dialogs of each platform. On Linux and Windows, a dialog belongs to the window that opens it, so it cannot go behind this window. The dialog for a project folder starts beside the open or the newest project (D443).

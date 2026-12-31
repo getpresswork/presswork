@@ -23,6 +23,7 @@ use super::tests::{
 };
 use super::*;
 use crate::archive::Message as ArchiveMessage;
+use crate::menu_bar;
 use crate::pace::{self, ANSWER, FRAME};
 use crate::testing::{Hands, key_press};
 
@@ -111,6 +112,25 @@ impl Bench {
 }
 
 impl Bench {
+    /// The menu bar of macOS asks for the state of all its commands after each action.
+    fn compares_the_menu_bar(&mut self) {
+        let limit = FRAME / 16;
+        let started = Instant::now();
+        for _ in 0..TIMES {
+            let server = self.hands.app.server_items();
+            let offered = menu_bar::items(&server)
+                .into_iter()
+                .filter(|item| self.hands.app.offers(*item));
+            assert!(offered.count() > 20);
+        }
+        let time = started.elapsed() / u32::try_from(TIMES).unwrap();
+        eprintln!("compare the menu bar: {time:?} (limit {limit:?})");
+        if time > limit {
+            self.slow
+                .push(format!("compare the menu bar took {time:?}"));
+        }
+    }
+
     fn opens_and_closes(&mut self) {
         for button in [
             Message::ToggleMenu,
@@ -125,6 +145,7 @@ impl Bench {
         for dialog in [
             Message::DoubleShift,
             Message::MenuItem(menu::Item::Settings),
+            Message::MenuItem(menu::Item::Find),
         ] {
             let name = format!("open and close: {}", pace::name(&dialog));
             self.act(&name, ANSWER, |hands, index| {
@@ -250,6 +271,7 @@ fn each_action_in_a_book_of_three_hundred_pages_is_fast() {
         hands.does(Message::ShowSource(chapter(index)));
     });
     bench.opens_and_closes();
+    bench.compares_the_menu_bar();
 
     assert!(bench.slow.is_empty(), "{}", bench.slow.join("\n"));
 }
