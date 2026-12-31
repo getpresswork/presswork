@@ -174,6 +174,10 @@ impl Windows {
     /// The menu bar has the commands of the window with the focus.
     #[cfg(target_os = "macos")]
     fn show_menu_bar(&mut self) {
+        // macOS permits a menu only on the main thread, and a test runs on a different one.
+        if cfg!(test) {
+            return;
+        }
         let active = self.active();
         let Some(slot) = self.slots.iter().find(|slot| Some(slot.key) == active) else {
             return;
