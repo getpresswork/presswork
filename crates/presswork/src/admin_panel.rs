@@ -618,7 +618,7 @@ impl AdminPanel {
         row![
             self.sidebar(localizer),
             rule::vertical(1).style(style::hairline),
-            scrollable(container(content).padding(gap::L))
+            scrollable(container(content).padding(gap::M))
                 .width(Fill)
                 .height(Fill),
         ]
@@ -1028,6 +1028,7 @@ pub(crate) fn choose<'a, T: Clone + PartialEq + 'a, M: Clone + 'a>(
 
 #[cfg(test)]
 mod tests {
+    use iced_test::selector::Candidate;
     use iced_test::simulator;
     use jiff::Timestamp;
     use presswork_client::Api;
@@ -1284,6 +1285,28 @@ mod tests {
             Timestamp::now(),
             &zone,
         )
+    }
+
+    #[test]
+    fn the_titles_of_the_sections_are_at_the_height_of_the_first_title() {
+        let localizer = Localizer::english();
+        let mut dialog = loaded("http://127.0.0.1:1");
+        let _ = dialog.update(Message::Show(Section::Members));
+        let mut ui = simulator(dialog.view(&localizer));
+
+        let first = ui.find("Administration").unwrap().bounds();
+        let section = ui
+            .find(|candidate: Candidate<'_>| match candidate {
+                Candidate::Text {
+                    content, bounds, ..
+                } if content == "Members" && bounds.x > SIDEBAR_WIDTH => Some(bounds),
+                _ => None,
+            })
+            .unwrap();
+
+        assert!((first.y - section.y).abs() < 0.01, "{first:?} {section:?}");
+        let edge = SIDEBAR_WIDTH + 1.0 + gap::M;
+        assert!((section.x - edge).abs() < 0.01, "{section:?}");
     }
 
     #[test]
