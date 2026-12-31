@@ -38,6 +38,18 @@ impl Deref for Localizer {
 mod tests {
     use super::*;
 
+    /// A time in Spanish can end with a period, for example "2:50 p. m.".
+    #[test]
+    fn no_spanish_sentence_ends_with_a_time() {
+        let faults: Vec<&str> = TEXTS
+            .spanish
+            .lines()
+            .filter(|line| line.contains("{ $time }."))
+            .collect();
+
+        assert!(faults.is_empty(), "{faults:?}");
+    }
+
     #[test]
     fn text_gives_the_english_message() {
         assert_eq!(Localizer::english().text("app-title"), "Presswork");
