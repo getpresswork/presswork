@@ -5176,3 +5176,10 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** A new release needs no change in a second repository and no key for it. The person needs one command and no Git, because only a bucket needs Git.
 - **Not in this version:** `typst-pw`, because there is no build of it for Windows yet. The official buckets of Scoop, and `scoop search`, which finds only programs in a bucket.
 - **Other options:** A bucket in a repository of its own, as for Homebrew. It needs two commands and a workflow that copies each release. A bucket in the repository of Presswork. Scoop then clones the complete repository.
+
+## D507. The programs for Windows contain the C library
+
+- **Status:** Accepted, 2026-12-31. **Origin:** Default.
+- **Decision:** The programs for Windows contain the C library of Visual C++. The file `.cargo/config.toml` sets this for each build. The check of the MSI file fails if `presswork.exe` needs `VCRUNTIME140.dll`.
+- **Reason:** A new Windows does not have this library. The builds before did not contain it, so Presswork could not start on such a computer. The computers of GitHub have Visual C++, so no check found the fault.
+- **Other options:** The redistributable package of Microsoft in the MSI file. It needs the permission of an administrator, and the ZIP file and Scoop do not have it.

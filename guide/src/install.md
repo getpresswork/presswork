@@ -23,6 +23,8 @@ To use Presswork without an installation, download the `.zip` file, extract it, 
 
 To remove Presswork, go to **Settings** > **Apps** > **Installed apps**, and remove Presswork.
 
+> **Note:** Presswork up to 1.0.0-alpha.5 needs the libraries of Visual C++. A new Windows does not have them. If Windows cannot find `VCRUNTIME140.dll`, install the [Visual C++ Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) of Microsoft, and start Presswork again.
+
 ### Scoop
 
 [Scoop](https://scoop.sh) installs programs from the command line and keeps them up to date. It installs Presswork only for you, so it does not need the password of an administrator:

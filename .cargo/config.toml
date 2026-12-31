@@ -1,0 +1,3 @@
+# A new Windows does not have the libraries of Visual C++, so the programs contain them.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]

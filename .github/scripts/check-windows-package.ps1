@@ -49,6 +49,13 @@ foreach ($file in $program, (Join-Path $folder 'LICENSE.txt'), (Join-Path $folde
     if (-not (Test-Path $file)) { Fail "the installer does not install $file" }
 }
 if ($Signed) { Test-Signature $program }
+# A new Windows does not have the libraries of Visual C++, so the program must contain them.
+$content = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($program))
+foreach ($library in 'VCRUNTIME140', 'MSVCP140') {
+    if ($content.IndexOf($library, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
+        Fail "the program needs $library.dll, which a new Windows does not have"
+    }
+}
 $entry = Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' |
     Where-Object { $_.DisplayName -eq 'Presswork' }
 if ($entry.DisplayVersion -ne $number) {
