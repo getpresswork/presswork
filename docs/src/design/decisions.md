@@ -5165,3 +5165,14 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** The project owner has a small budget for each month and needs correct tables. A token of the strong model costs 40 times more. A small model can read a wrong number, and a person does not see it easily. The comparison with the page finds such a number.
 - **Not in this version:** A table on two or more pages, vertical lines, charts, and equations. The general AI policy, the removal of personal data, and local models of D68 and D71.
 - **Other options:** The strong model for each table. An automatic second request if a cell is in doubt. In a scan with weak recognized text, that is most tables, so the costs are not predictable. A table only from the positions of the text. It fails for merged cells and for most scans.
+
+## D506. Scoop installs Presswork from a manifest on the website
+
+- **Status:** Accepted, 2026-12-31. **Origin:** Project owner (a package for Scoop). Default (the details).
+- **Decision:**
+  - The website has a manifest for Scoop. One command installs Presswork from its address, and `scoop update presswork` installs a new release from the same address.
+  - The Pages workflow writes the manifest again after each release. As for the repositories, it has the prereleases only before 1.0.0.
+  - Scoop installs the ZIP file for one person, without the permission of an administrator. The manifest adds the same entries as the MSI file: the Start menu, the **Open with** list, the context menu of folders, and the `presswork://` links. The removal takes them away.
+- **Reason:** A new release needs no change in a second repository and no key for it. The person needs one command and no Git, because only a bucket needs Git.
+- **Not in this version:** `typst-pw`, because there is no build of it for Windows yet. The official buckets of Scoop, and `scoop search`, which finds only programs in a bucket.
+- **Other options:** A bucket in a repository of its own, as for Homebrew. It needs two commands and a workflow that copies each release. A bucket in the repository of Presswork. Scoop then clones the complete repository.

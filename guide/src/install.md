@@ -23,6 +23,18 @@ To use Presswork without an installation, download the `.zip` file, extract it, 
 
 To remove Presswork, go to **Settings** > **Apps** > **Installed apps**, and remove Presswork.
 
+### Scoop
+
+[Scoop](https://scoop.sh) installs programs from the command line and keeps them up to date. It installs Presswork only for you, so it does not need the password of an administrator:
+
+```powershell
+scoop install https://getpresswork.github.io/presswork/scoop/presswork.json
+```
+
+Scoop adds Presswork to the Start menu. It also adds the same entries as the installer to the **Open with** list and to the context menu of folders.
+
+To install a new release, close Presswork, and run `scoop update presswork`. To remove Presswork, run `scoop uninstall presswork`. Before 1.0, Scoop also installs the prereleases.
+
 ## macOS
 
 Presswork needs macOS 13 or later.
@@ -133,6 +145,6 @@ Refer to [Export and preflight](export.md#the-command-line-tool).
 
 At each start, Presswork asks GitHub for the newest release. If a newer release is available, a note shows its version. Select **Open the release page** to open the release in your browser.
 
-Presswork does not update itself yet. To install a new release, download and install its package. With a repository, it comes with the updates of the system: `sudo dnf upgrade` on Fedora and AlmaLinux, `rpm-ostree upgrade` on an atomic desktop, the Software Updater on Ubuntu, the Update Manager on Linux Mint, and `brew upgrade` with Homebrew. Your projects, settings, and dictionaries stay.
+Presswork does not update itself yet. To install a new release, download and install its package. With a repository, it comes with the updates of the system: `sudo dnf upgrade` on Fedora and AlmaLinux, `rpm-ostree upgrade` on an atomic desktop, the Software Updater on Ubuntu, the Update Manager on Linux Mint, and `brew upgrade` with Homebrew. With Scoop on Windows, run `scoop update presswork`. Your projects, settings, and dictionaries stay.
 
 To stop the check, set the environment variable `PRESSWORK_UPDATE_CHECK=off`.

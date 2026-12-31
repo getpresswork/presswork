@@ -6,8 +6,10 @@ on:
     paths:
       - docs/**
       - guide/**
+      - packaging/windows/scoop-*.ps1
       - site/**
       - .github/scripts/build-site.sh
+      - .github/scripts/scoop-manifest.py
       - .github/scripts/site-repositories.sh
       - .github/workflows/pages.yml
   workflow_dispatch:
@@ -76,3 +78,23 @@ jobs:
           else
             echo "The website has no ${KIND} repository."
           fi
+
+  check-scoop:
+    name: Check the Scoop manifest (${{ matrix.os }})
+    needs: deploy
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ScoopInstaller/Scoop
+          ref: e6aa3b366bdee8ed138c1e0f7b85192ebdd35d0f # v0.6.0
+          path: scoop
+          persist-credentials: false
+      - shell: powershell
+        run: ./.github/scripts/check-scoop.ps1 -Scoop scoop -Manifest https://getpresswork.github.io/presswork/scoop/presswork.json

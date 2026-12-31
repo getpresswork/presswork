@@ -66,6 +66,14 @@ The repository [`getpresswork/homebrew-tap`](https://github.com/getpresswork/hom
 - The workflow **Test** then installs, starts, and removes `typst-pw`, and installs and removes Presswork. It does this on macOS and Linux, for the two architectures.
 - The release workflow does not write to the tap, so Presswork needs no key for a different repository.
 
+## Scoop manifest
+
+`https://getpresswork.github.io/presswork/scoop/presswork.json` is a manifest for Scoop on Windows (D506). It has the addresses and the digests of the two ZIP files of the release.
+
+- `scoop-manifest.py` writes the manifest from the `SHA256SUMS` file of a release. `site-repositories.sh` starts it, so the manifest has the same release as the repositories for Linux.
+- `scoop-install.ps1` and `scoop-uninstall.ps1` in `packaging/windows` add and remove the same entries in the registry as the MSI file. They are a part of the manifest.
+- In each build, also in the nightly build, `check-scoop.ps1` installs an older version, updates it, starts Presswork, and removes it. It does this on `x86_64` and on Arm. After each release, the Pages workflow does the check with the manifest on the website.
+
 ## Key of the repositories
 
 The two repositories have one key, which signs only them. To make it, run `packaging/linux/make-rpm-key.sh` one time on your computer. It needs `gpg` and `gh`. The private key stays in a file on your computer, and it goes to the secret `RPM_SIGNING_KEY` of the repository on GitHub. Without the secret, a release has no repositories.

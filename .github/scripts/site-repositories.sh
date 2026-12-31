@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Puts the RPM repository and the APT repository of the newest release into the folders rpm and apt
-# of the website. After version 1.0.0, a prerelease does not go into the repositories. They have
-# only the data about the packages, and the packages are at the release on GitHub.
+# Puts the RPM repository, the APT repository, and the Scoop manifest of the newest release into the
+# folders rpm, apt, and scoop of the website. After version 1.0.0, a prerelease does not go there.
+# They have only the data about the packages, and the packages are at the release on GitHub.
 
 if [[ $# -ne 1 ]]; then
   echo "Usage: site-repositories.sh SITE" >&2
@@ -38,3 +38,11 @@ for kind in rpm apt; do
   curl -fsSL --retry 4 "${url}" | tar -xz -C "${site}/${kind}"
   echo "The ${kind} repository of ${tag} is in ${site}/${kind}."
 done
+
+release="https://github.com/${repository}/releases/download/${tag}"
+digests="$(mktemp)"
+trap 'rm -f "${digests}"' EXIT
+curl -fsSL --retry 4 --output "${digests}" "${release}/SHA256SUMS"
+mkdir -p "${site}/scoop"
+python3 "$(dirname "$0")/scoop-manifest.py" "${tag#v}" "${tag}" "${release}" "${digests}" > "${site}/scoop/presswork.json"
+echo "The Scoop manifest of ${tag} is in ${site}/scoop."

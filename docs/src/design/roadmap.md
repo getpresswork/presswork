@@ -189,7 +189,7 @@ These parts have no version yet. The needs of the users set their sequence.
 - Plugins with WebAssembly, and webhooks.
 - Encryption at rest and encrypted projects. An external security audit examines them before their release.
 - Team font libraries.
-- Flatpak, Homebrew, and winget packages.
+- Flatpak and winget packages.
 - Sign-in through OpenID Connect.
 - Enterprise deployment, retention rules, audit log export, and IP allow lists.
 - OpenTelemetry export.
