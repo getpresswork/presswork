@@ -126,6 +126,8 @@ pub(crate) struct State {
     frame_before_fullscreen: Cell<Option<NSRect>>,
     /// The title bar after `set_titlebar_height`.
     titlebar: Cell<Option<Titlebar>>,
+    /// Whether `center_window_buttons` is in the queue of the run loop.
+    centers_later: Cell<bool>,
     is_simple_fullscreen: Cell<bool>,
     saved_style: Cell<Option<NSWindowStyleMask>>,
     is_borderless_game: Cell<bool>,
@@ -171,6 +173,7 @@ declare_class!(
             trace_scope!("windowDidResize:");
             // NOTE: WindowEvent::Resized is reported in frameDidChange.
             self.emit_move_event();
+            self.center_window_buttons();
         }
 
         #[method(windowWillStartLiveResize:)]
@@ -313,8 +316,8 @@ declare_class!(
             trace_scope!("windowDidExitFullScreen:");
 
             self.restore_state_from_fullscreen();
-            self.center_window_buttons();
             self.ivars().in_fullscreen_transition.set(false);
+            self.center_window_buttons();
             if let Some(target_fullscreen) = self.ivars().target_fullscreen.take() {
                 self.set_fullscreen(target_fullscreen);
             }
@@ -445,7 +448,7 @@ declare_class!(
         #[method(titlebarFrameDidChange:)]
         fn titlebar_frame_did_change(&self, _: Option<&AnyObject>) {
             trace_scope!("titlebarFrameDidChange:");
-            self.center_window_buttons();
+            self.center_window_buttons_later();
         }
     }
 
@@ -820,6 +823,21 @@ impl WindowDelegate {
         }
     }
 
+    /// Corrects the title bar after AppKit is done.
+    ///
+    /// AppKit sends the notification while it still moves the views. A correction at that time
+    /// starts the next move, and in full screen this does not end.
+    fn center_window_buttons_later(&self) {
+        if self.ivars().centers_later.replace(true) {
+            return;
+        }
+        let this = self.retain();
+        RunLoop::main(MainThreadMarker::from(self)).queue_closure(move || {
+            this.ivars().centers_later.set(false);
+            this.center_window_buttons();
+        });
+    }
+
     fn center_window_buttons(&self) -> bool {
         let Some(wanted) = self.ivars().titlebar.get() else {
             return false;
@@ -829,12 +847,13 @@ impl WindowDelegate {
             return false;
         };
         // In full screen, the title bar is in a window of the system.
-        let is_here = titlebar.window().is_some_and(|it| ptr::eq(&*it, window));
-        let Some(all) = unsafe { titlebar.superview() }.filter(|_| is_here) else {
+        let is_fullscreen = self.ivars().in_fullscreen_transition.get()
+            || window.styleMask().contains(NSWindowStyleMask::FullScreen);
+        let Some(all) = unsafe { titlebar.superview() }.filter(|_| !is_fullscreen) else {
             return true;
         };
 
-        // A change of a frame calls this function again, so a correct frame stays as it is.
+        // A change of a frame starts the next correction, so a correct frame stays as it is.
         let place = titlebar_place(titlebar.frame(), all.frame().size, wanted.height);
         if titlebar.frame() != place {
             unsafe { titlebar.setFrame(place) };
@@ -909,6 +928,7 @@ impl WindowDelegate {
             standard_frame: Cell::new(None),
             frame_before_fullscreen: Cell::new(None),
             titlebar: Cell::new(None),
+            centers_later: Cell::new(false),
             is_simple_fullscreen: Cell::new(false),
             saved_style: Cell::new(None),
             is_borderless_game: Cell::new(attrs.platform_specific.borderless_game),

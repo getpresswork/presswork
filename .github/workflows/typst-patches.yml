@@ -116,7 +116,7 @@ jobs:
       - run: rustup toolchain install
       # In the folder of Presswork, Cargo takes winit for a part of the workspace.
       - run: bash .github/scripts/typst-patches.sh open winit ../winit
-      - run: cargo test --lib
+      - run: cargo test --lib --test titlebar_macos
         working-directory: ../winit
         env:
           RUSTUP_TOOLCHAIN: "1.101.0"

@@ -5,6 +5,21 @@ Subject: [PATCH] Put the window buttons at the center of a higher title bar on
  macOS
 
 
+diff --git a/Cargo.toml b/Cargo.toml
+index 71f7c58..7f7628d 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -98,6 +98,10 @@ serde = { workspace = true, optional = true }
+ smol_str = "0.2.0"
+ tracing = { version = "0.1.40", default-features = false }
+ 
++[[test]]
++harness = false
++name = "titlebar_macos"
++
+ [dev-dependencies]
+ image = { version = "0.25.0", default-features = false, features = ["png"] }
+ tracing = { version = "0.1.40", default-features = false, features = ["log"] }
 diff --git a/src/changelog/unreleased.md b/src/changelog/unreleased.md
 index bb56a37..261c6de 100644
 --- a/src/changelog/unreleased.md
@@ -73,7 +88,7 @@ index 7a699e6..6a5efad 100644
  use crate::event::DeviceId as RootDeviceId;
  
 diff --git a/src/platform_impl/macos/window_delegate.rs b/src/platform_impl/macos/window_delegate.rs
-index 2897bd5..f41a1f4 100644
+index 2897bd5..d66d215 100644
 --- a/src/platform_impl/macos/window_delegate.rs
 +++ b/src/platform_impl/macos/window_delegate.rs
 @@ -14,15 +14,16 @@ use objc2_app_kit::{
@@ -99,24 +114,34 @@ index 2897bd5..f41a1f4 100644
  };
  use tracing::{trace, warn};
  
-@@ -122,6 +123,8 @@ pub(crate) struct State {
+@@ -122,6 +123,10 @@ pub(crate) struct State {
      standard_frame: Cell<Option<NSRect>>,
      /// The place of the window before full screen. Empty for a maximized window.
      frame_before_fullscreen: Cell<Option<NSRect>>,
 +    /// The title bar after `set_titlebar_height`.
 +    titlebar: Cell<Option<Titlebar>>,
++    /// Whether `center_window_buttons` is in the queue of the run loop.
++    centers_later: Cell<bool>,
      is_simple_fullscreen: Cell<bool>,
      saved_style: Cell<Option<NSWindowStyleMask>>,
      is_borderless_game: Cell<bool>,
-@@ -309,6 +312,7 @@ declare_class!(
-             trace_scope!("windowDidExitFullScreen:");
+@@ -167,6 +172,7 @@ declare_class!(
+             trace_scope!("windowDidResize:");
+             // NOTE: WindowEvent::Resized is reported in frameDidChange.
+             self.emit_move_event();
++            self.center_window_buttons();
+         }
+ 
+         #[method(windowWillStartLiveResize:)]
+@@ -310,6 +316,7 @@ declare_class!(
  
              self.restore_state_from_fullscreen();
-+            self.center_window_buttons();
              self.ivars().in_fullscreen_transition.set(false);
++            self.center_window_buttons();
              if let Some(target_fullscreen) = self.ivars().target_fullscreen.take() {
                  self.set_fullscreen(target_fullscreen);
-@@ -435,6 +439,15 @@ declare_class!(
+             }
+@@ -435,6 +442,15 @@ declare_class!(
          }
      }
  
@@ -125,14 +150,14 @@ index 2897bd5..f41a1f4 100644
 +        #[method(titlebarFrameDidChange:)]
 +        fn titlebar_frame_did_change(&self, _: Option<&AnyObject>) {
 +            trace_scope!("titlebarFrameDidChange:");
-+            self.center_window_buttons();
++            self.center_window_buttons_later();
 +        }
 +    }
 +
      // Key-Value Observing
      unsafe impl WindowDelegate {
          #[method(observeValueForKeyPath:ofObject:change:context:)]
-@@ -696,7 +709,144 @@ fn new_window(
+@@ -696,7 +712,160 @@ fn new_window(
      })
  }
  
@@ -246,6 +271,21 @@ index 2897bd5..f41a1f4 100644
 +        }
 +    }
 +
++    /// Corrects the title bar after AppKit is done.
++    ///
++    /// AppKit sends the notification while it still moves the views. A correction at that time
++    /// starts the next move, and in full screen this does not end.
++    fn center_window_buttons_later(&self) {
++        if self.ivars().centers_later.replace(true) {
++            return;
++        }
++        let this = self.retain();
++        RunLoop::main(MainThreadMarker::from(self)).queue_closure(move || {
++            this.ivars().centers_later.set(false);
++            this.center_window_buttons();
++        });
++    }
++
 +    fn center_window_buttons(&self) -> bool {
 +        let Some(wanted) = self.ivars().titlebar.get() else {
 +            return false;
@@ -255,12 +295,13 @@ index 2897bd5..f41a1f4 100644
 +            return false;
 +        };
 +        // In full screen, the title bar is in a window of the system.
-+        let is_here = titlebar.window().is_some_and(|it| ptr::eq(&*it, window));
-+        let Some(all) = unsafe { titlebar.superview() }.filter(|_| is_here) else {
++        let is_fullscreen = self.ivars().in_fullscreen_transition.get()
++            || window.styleMask().contains(NSWindowStyleMask::FullScreen);
++        let Some(all) = unsafe { titlebar.superview() }.filter(|_| !is_fullscreen) else {
 +            return true;
 +        };
 +
-+        // A change of a frame calls this function again, so a correct frame stays as it is.
++        // A change of a frame starts the next correction, so a correct frame stays as it is.
 +        let place = titlebar_place(titlebar.frame(), all.frame().size, wanted.height);
 +        if titlebar.frame() != place {
 +            unsafe { titlebar.setFrame(place) };
@@ -277,15 +318,16 @@ index 2897bd5..f41a1f4 100644
      pub(super) fn new(
          app_delegate: &ApplicationDelegate,
          attrs: WindowAttributes,
-@@ -757,6 +907,7 @@ impl WindowDelegate {
+@@ -757,6 +926,8 @@ impl WindowDelegate {
              in_fullscreen_transition: Cell::new(false),
              standard_frame: Cell::new(None),
              frame_before_fullscreen: Cell::new(None),
 +            titlebar: Cell::new(None),
++            centers_later: Cell::new(false),
              is_simple_fullscreen: Cell::new(false),
              saved_style: Cell::new(None),
              is_borderless_game: Cell::new(attrs.platform_specific.borderless_game),
-@@ -1984,6 +2135,34 @@ mod tests {
+@@ -1984,6 +2155,34 @@ mod tests {
          assert_eq!(place(640.0, 70.0, 800.0, 600.0), (0.0, 270.0));
      }
  
@@ -320,3 +362,149 @@ index 2897bd5..f41a1f4 100644
      #[test]
      fn a_window_goes_back_only_to_a_place_on_the_screen() {
          let size = NSSize::new(800.0, 600.0);
+diff --git a/tests/titlebar_macos.rs b/tests/titlebar_macos.rs
+new file mode 100644
+index 0000000..4cd79db
+--- /dev/null
++++ b/tests/titlebar_macos.rs
+@@ -0,0 +1,140 @@
++//! Opens a window on macOS, and measures the window buttons after each change that makes AppKit
++//! put the title bar back.
++//!
++//! AppKit needs the main thread, so this test does not use the test harness.
++
++#[cfg(target_os = "macos")]
++fn main() {
++    macos::run();
++}
++
++#[cfg(not(target_os = "macos"))]
++fn main() {}
++
++#[cfg(target_os = "macos")]
++mod macos {
++    use std::time::{Duration, Instant};
++    use std::{process, thread};
++
++    use objc2::rc::Retained;
++    use objc2_app_kit::{NSView, NSWindowButton};
++    use winit::application::ApplicationHandler;
++    use winit::dpi::LogicalSize;
++    use winit::event::{StartCause, WindowEvent};
++    use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
++    use winit::platform::macos::{set_titlebar_height, WindowAttributesExtMacOS};
++    use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
++    use winit::window::{Fullscreen, Theme, Window, WindowId};
++
++    const HEIGHT: f64 = 38.0;
++
++    /// A name, the change, and the milliseconds until AppKit is done.
++    type Step = (&'static str, fn(&Window), u64);
++
++    const STEPS: [Step; 7] = [
++        ("a new window", |_| (), 500),
++        ("a smaller window", |window| resize(window, 700.0, 450.0), 700),
++        ("a larger window", |window| resize(window, 900.0, 600.0), 700),
++        ("a dark window", |window| window.set_theme(Some(Theme::Dark)), 700),
++        ("a light window", |window| window.set_theme(Some(Theme::Light)), 700),
++        ("full screen", |window| window.set_fullscreen(Some(Fullscreen::Borderless(None))), 3000),
++        ("after full screen", |window| window.set_fullscreen(None), 3000),
++    ];
++
++    fn resize(window: &Window, width: f64, height: f64) {
++        let _ = window.request_inner_size(LogicalSize::new(width, height));
++    }
++
++    pub fn run() {
++        // A correction that starts the next one does not end, and then the window does not answer.
++        thread::spawn(|| {
++            thread::sleep(Duration::from_secs(60));
++            eprintln!("the window does not answer");
++            process::exit(1);
++        });
++        let mut test = Test::default();
++        EventLoop::new().unwrap().run_app(&mut test).unwrap();
++        assert_eq!(test.step, STEPS.len(), "the window closed too early");
++        assert!(test.faults.is_empty(), "{}", test.faults.join("\n"));
++    }
++
++    #[derive(Default)]
++    struct Test {
++        window: Option<Window>,
++        step: usize,
++        faults: Vec<String>,
++    }
++
++    impl Test {
++        fn start_step(&self, event_loop: &ActiveEventLoop) {
++            let (_, change, wait) = STEPS[self.step];
++            change(self.window.as_ref().unwrap());
++            let end = Instant::now() + Duration::from_millis(wait);
++            event_loop.set_control_flow(ControlFlow::WaitUntil(end));
++        }
++
++        fn measure(&mut self) {
++            let (name, ..) = STEPS[self.step];
++            let window = self.window.as_ref().unwrap();
++            // In full screen, macOS shows the title bar in its own window.
++            if window.fullscreen().is_some() {
++                return;
++            }
++            let centers = button_centers(window);
++            println!("{name}: {centers:?}");
++            if centers.iter().any(|center| (center - HEIGHT / 2.0).abs() > 0.5) {
++                self.faults.push(format!("{name}: the centers of the buttons are at {centers:?}"));
++            }
++        }
++    }
++
++    impl ApplicationHandler for Test {
++        fn resumed(&mut self, event_loop: &ActiveEventLoop) {
++            let attributes = Window::default_attributes()
++                .with_inner_size(LogicalSize::new(800.0, 500.0))
++                .with_title_hidden(true)
++                .with_titlebar_transparent(true)
++                .with_fullsize_content_view(true);
++            let window = event_loop.create_window(attributes).unwrap();
++            assert!(set_titlebar_height(window.window_handle().unwrap(), HEIGHT));
++            self.window = Some(window);
++            self.start_step(event_loop);
++        }
++
++        fn new_events(&mut self, event_loop: &ActiveEventLoop, cause: StartCause) {
++            if !matches!(cause, StartCause::ResumeTimeReached { .. }) {
++                return;
++            }
++            self.measure();
++            self.step += 1;
++            if self.step == STEPS.len() {
++                event_loop.exit();
++            } else {
++                self.start_step(event_loop);
++            }
++        }
++
++        fn window_event(&mut self, _: &ActiveEventLoop, _: WindowId, _: WindowEvent) {}
++    }
++
++    /// The distance of the center of each window button from the top edge of the window.
++    fn button_centers(window: &Window) -> [f64; 3] {
++        let RawWindowHandle::AppKit(handle) = window.window_handle().unwrap().as_raw() else {
++            panic!("the window is not a window of AppKit");
++        };
++        // SAFETY: The window is open, so its view exists.
++        let view: Retained<NSView> =
++            unsafe { Retained::retain(handle.ns_view.as_ptr().cast()) }.unwrap();
++        let window = view.window().unwrap();
++        [
++            NSWindowButton::NSWindowCloseButton,
++            NSWindowButton::NSWindowMiniaturizeButton,
++            NSWindowButton::NSWindowZoomButton,
++        ]
++        .map(|button| {
++            let button = window.standardWindowButton(button).unwrap();
++            let place = button.convertRect_toView(button.bounds(), None);
++            window.frame().size.height - place.origin.y - place.size.height / 2.0
++        })
++    }
++}
