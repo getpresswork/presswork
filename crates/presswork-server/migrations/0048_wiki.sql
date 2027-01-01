@@ -30,6 +30,15 @@ CREATE TABLE wiki_pages (
 CREATE INDEX wiki_pages_parent ON wiki_pages (parent_id);
 CREATE INDEX wiki_pages_number ON wiki_pages (number);
 
+ALTER TABLE audit_events DROP CONSTRAINT audit_events_action_check;
+ALTER TABLE audit_events ADD CONSTRAINT audit_events_action_check
+    CHECK (action IN ('invite_made', 'invite_revoked', 'invite_accepted', 'role_changed',
+        'member_removed', 'permission_requested', 'permission_allowed', 'permission_refused',
+        'project_archived', 'project_deleted', 'project_restored',
+        'package_archived', 'package_deleted', 'package_restored',
+        'role_made', 'role_edited', 'role_deleted', 'project_assigned', 'project_unassigned',
+        'wiki_page_deleted', 'wiki_page_restored'));
+
 -- The places that name a number, as ticket_mentions does for the tickets. A text from before
 -- this migration cannot name a page, so it needs no row.
 CREATE TABLE page_mentions (

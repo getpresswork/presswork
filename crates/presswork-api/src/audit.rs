@@ -25,10 +25,12 @@ pub enum AuditAction {
     RoleDeleted,
     ProjectAssigned,
     ProjectUnassigned,
+    WikiPageDeleted,
+    WikiPageRestored,
 }
 
 impl AuditAction {
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 21] = [
         Self::InviteMade,
         Self::InviteRevoked,
         Self::InviteAccepted,
@@ -48,6 +50,8 @@ impl AuditAction {
         Self::RoleDeleted,
         Self::ProjectAssigned,
         Self::ProjectUnassigned,
+        Self::WikiPageDeleted,
+        Self::WikiPageRestored,
     ];
 
     #[must_use]
@@ -72,6 +76,8 @@ impl AuditAction {
             Self::RoleDeleted => "role_deleted",
             Self::ProjectAssigned => "project_assigned",
             Self::ProjectUnassigned => "project_unassigned",
+            Self::WikiPageDeleted => "wiki_page_deleted",
+            Self::WikiPageRestored => "wiki_page_restored",
         }
     }
 
@@ -114,6 +120,12 @@ impl AuditAction {
                 | Self::ProjectAssigned
                 | Self::ProjectUnassigned
         )
+    }
+
+    /// A release without the wiki refuses a list with one of these events.
+    #[must_use]
+    pub fn is_about_wiki(self) -> bool {
+        matches!(self, Self::WikiPageDeleted | Self::WikiPageRestored)
     }
 }
 

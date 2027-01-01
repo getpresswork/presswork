@@ -1150,7 +1150,7 @@ impl Api {
         organization: Uuid,
     ) -> Result<Vec<AuditEvent>, ClientError> {
         let path = format!(
-            "/api/v1/organizations/{organization}/audit?permissions=true&items=true&roles=true"
+            "/api/v1/organizations/{organization}/audit?permissions=true&items=true&roles=true&wiki=true"
         );
         answer(self.http.get(self.url(&path)).bearer_auth(token)).await
     }

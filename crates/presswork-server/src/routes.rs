@@ -2408,6 +2408,10 @@ async fn organization_overview(
     Ok(Json(admin::overview(&state.database, id).await?))
 }
 
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each field is a parameter of the address"
+)]
 #[derive(Debug, Clone, Copy, Default, Deserialize)]
 struct AuditQuery {
     #[serde(default)]
@@ -2416,6 +2420,8 @@ struct AuditQuery {
     items: bool,
     #[serde(default)]
     roles: bool,
+    #[serde(default)]
+    wiki: bool,
 }
 
 #[utoipa::path(
@@ -2426,7 +2432,8 @@ struct AuditQuery {
         ("id" = Uuid, Path, description = "The ID of the organization."),
         ("permissions" = Option<bool>, Query, description = "With true, the list also has the requests for a permission and their answers. Older clients do not know them."),
         ("items" = Option<bool>, Query, description = "With true, the list also has the archived, deleted, and restored projects and packages. Older clients do not know them."),
-        ("roles" = Option<bool>, Query, description = "With true, the list also has the changes of roles and of assigned projects. Older clients do not know them.")
+        ("roles" = Option<bool>, Query, description = "With true, the list also has the changes of roles and of assigned projects. Older clients do not know them."),
+        ("wiki" = Option<bool>, Query, description = "With true, the list also has the deleted and the restored pages of the wiki. Older clients do not know them.")
     ),
     responses(
         (status = 200, description = "The last 200 administration events of the organization, newest first.", body = [AuditEvent]),
@@ -2447,6 +2454,7 @@ async fn list_audit(
         (query.permissions || !event.action.is_about_permission())
             && (query.items || !event.action.is_about_item())
             && (query.roles || !event.action.is_about_role())
+            && (query.wiki || !event.action.is_about_wiki())
     });
     Ok(Json(events))
 }

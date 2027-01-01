@@ -623,3 +623,26 @@ async fn the_search_finds_the_pages_with_all_the_words() {
     let status = press.status(&press.bob, "GET", &path, None).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
 }
+
+#[tokio::test]
+async fn the_activity_list_has_the_deleted_and_the_restored_pages() {
+    let Some(press) = Press::new().await else {
+        return;
+    };
+    let style = press.page(&press.cat, "House style", None).await;
+    for state in ["deleted", "deleted", "active"] {
+        press.set(&press.cat, &style, state).await;
+    }
+    let audit = format!("/organizations/{}/audit", press.organization);
+
+    let with_wiki = format!("{audit}?wiki=true");
+    let events = press.done(&press.ann, "GET", &with_wiki, None).await;
+    let older = press.names(&press.ann, &audit, "action").await;
+
+    let event = |index: usize| {
+        ["action", "subject", "actor_name"].map(|field| events[index][field].as_str().unwrap())
+    };
+    assert_eq!(event(0), ["wiki_page_restored", "House style", "Cat"]);
+    assert_eq!(event(1), ["wiki_page_deleted", "House style", "Cat"]);
+    assert!(!older.iter().any(|action| action.starts_with("wiki")));
+}

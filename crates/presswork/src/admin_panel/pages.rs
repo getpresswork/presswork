@@ -435,6 +435,8 @@ fn event_text(event: &AuditEvent, localizer: &Localizer) -> String {
         AuditAction::RoleDeleted => "audit-role-deleted",
         AuditAction::ProjectAssigned => "audit-project-assigned",
         AuditAction::ProjectUnassigned => "audit-project-unassigned",
+        AuditAction::WikiPageDeleted => "audit-wiki-page-deleted",
+        AuditAction::WikiPageRestored => "audit-wiki-page-restored",
     };
     localizer.format(id, &args)
 }

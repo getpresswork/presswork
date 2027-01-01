@@ -10,8 +10,8 @@ use jiff::Timestamp;
 use jiff_sqlx::Timestamp as SqlTimestamp;
 use presswork_api::live::{ServerMessage, WIKI_PROTOCOL};
 use presswork_api::{
-    ApiError, ItemState, ItemStateChange, MAX_PAGE_TITLE_CHARACTERS, NewWikiPage, Patch,
-    Permission, Removal, RemovedWikiPage, Rights, WikiMatch, WikiPage, WikiPageChange,
+    ApiError, AuditAction, ItemState, ItemStateChange, MAX_PAGE_TITLE_CHARACTERS, NewWikiPage,
+    Patch, Permission, Removal, RemovedWikiPage, Rights, WikiMatch, WikiPage, WikiPageChange,
 };
 use presswork_domain::{Action, allowed};
 use serde::Deserialize;
@@ -22,7 +22,7 @@ use crate::access::{self, authorize, internal};
 use crate::http::{Caller, HttpError};
 use crate::references;
 use crate::routes::AppState;
-use crate::wiki_words;
+use crate::{audit, wiki_words};
 
 const NO_PARENT: &str = "The page above does not exist.";
 const LOOP: &str = "A page cannot be below itself.";
@@ -485,24 +485,42 @@ async fn set_deleted(
     user: Uuid,
 ) -> Result<bool, sqlx::Error> {
     let mut transaction = pool.begin().await?;
-    let changed = sqlx::query(
+    let organization: Option<Uuid> = sqlx::query_scalar(
         "UPDATE documents SET deleted_at = CASE WHEN $2 THEN now() END \
-         WHERE id = $1 AND (deleted_at IS NULL) = $2",
+         WHERE id = $1 AND (deleted_at IS NULL) = $2 RETURNING organization_id",
     )
     .bind(page)
     .bind(deletes)
-    .execute(&mut *transaction)
+    .fetch_optional(&mut *transaction)
     .await?;
-    if changed.rows_affected() > 0 {
-        sqlx::query("UPDATE wiki_pages SET deleted_by = CASE WHEN $2 THEN $3 END WHERE id = $1")
-            .bind(page)
-            .bind(deletes)
-            .bind(user)
-            .execute(&mut *transaction)
-            .await?;
-    }
+    let Some(organization) = organization else {
+        return Ok(false);
+    };
+    let title: String = sqlx::query_scalar(
+        "UPDATE wiki_pages SET deleted_by = CASE WHEN $2 THEN $3 END WHERE id = $1 \
+         RETURNING title",
+    )
+    .bind(page)
+    .bind(deletes)
+    .bind(user)
+    .fetch_one(&mut *transaction)
+    .await?;
+    let action = if deletes {
+        AuditAction::WikiPageDeleted
+    } else {
+        AuditAction::WikiPageRestored
+    };
+    audit::record(
+        &mut *transaction,
+        organization,
+        Some(user),
+        action,
+        &title,
+        "",
+    )
+    .await?;
     transaction.commit().await?;
-    Ok(changed.rows_affected() > 0)
+    Ok(true)
 }
 
 #[derive(sqlx::FromRow)]

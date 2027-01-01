@@ -25,7 +25,7 @@ use crate::server_dialog::{self, Connection, Problem};
 use crate::server_panel::{self, Page, ServerPanel};
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 52] = [
+pub(crate) const TEXT_IDS: [&str; 54] = [
     "menu-admin",
     "admin-title",
     "admin-close",
@@ -78,6 +78,8 @@ pub(crate) const TEXT_IDS: [&str; 52] = [
     "audit-package-archived",
     "audit-package-deleted",
     "audit-package-restored",
+    "audit-wiki-page-deleted",
+    "audit-wiki-page-restored",
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
