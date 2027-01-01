@@ -345,11 +345,11 @@ impl NewProject {
         // The field stays in its place without tasks, so the buttons below do not move.
         let region = localizer.region();
         let mut field = widget::field(&dates::form(localizer), &self.publication.text(region))
-            .on_submit(Message::Make)
-            .style(style::field_or_error(self.publication().is_ok()));
+            .on_submit(Message::Make);
         if self.plan.is_some() {
             field = field.on_input(move |text| Message::Publication(DateText::typed(region, text)));
         }
+        let field = form::checked(field, self.publication().is_ok());
         let publication = form::stacked(localizer.text("templates-publication"), field);
         let publication = container(publication).width(PUBLICATION_WIDTH);
         row![plan, publication].spacing(gap::M).into()

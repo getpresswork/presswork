@@ -83,8 +83,7 @@ impl LockDialog {
             .id(PAGES_INPUT)
             .on_input(Message::Pages)
             .on_submit_maybe(valid.then_some(Message::Lock))
-            .font(font::MONO)
-            .style(style::field_or_error(valid));
+            .font(font::MONO);
         let ready = |message| valid.then_some(message);
         let choose = row![
             field,

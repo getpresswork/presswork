@@ -12,7 +12,7 @@ use presswork_ui::skeleton::skeleton;
 use presswork_ui::status::status;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{checkbox, note, small_button, text, text_input};
-use presswork_ui::{font_size, space as gap};
+use presswork_ui::{font_size, form, space as gap};
 use uuid::Uuid;
 
 use crate::i18n::{FluentArgs, Localizer};
@@ -201,12 +201,14 @@ impl ClaudePanel {
             row![label("claude-spent"), text(dollars(spent))],
             row![
                 label("claude-limit"),
-                text_input("", &shown)
-                    .on_input(Message::Limit)
-                    .on_submit(Message::SaveLimit)
-                    .width(AMOUNT_WIDTH)
-                    .padding([gap::XS, gap::S])
-                    .style(style::field_or_error(is_correct)),
+                form::checked(
+                    text_input("", &shown)
+                        .on_input(Message::Limit)
+                        .on_submit(Message::SaveLimit)
+                        .width(AMOUNT_WIDTH)
+                        .padding([gap::XS, gap::S]),
+                    is_correct,
+                ),
                 space().width(gap::S),
                 small_button(localizer.text("claude-save"), style::secondary)
                     .on_press_maybe(can_save.then_some(Message::SaveLimit))

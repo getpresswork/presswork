@@ -4,7 +4,7 @@ use iced::Element;
 use presswork_typst::is_label_name;
 use presswork_ui::dialog::{Dialog, Width};
 use presswork_ui::widget::field;
-use presswork_ui::{font, form, style};
+use presswork_ui::{font, form};
 
 use crate::i18n::{FluentArgs, Localizer};
 
@@ -110,8 +110,7 @@ impl RenameDialog {
             .id(NAME_INPUT)
             .on_input(Message::Name)
             .on_submit(Message::Save)
-            .font(font::MONO)
-            .style(style::field_or_error(wrong.is_none()));
+            .font(font::MONO);
         Dialog::new(localizer.format("rename-title", &args), Width::Question)
             .push(form::with_note(input, Some(places), wrong))
             .leave(localizer.text("rename-cancel"), Message::Cancel)

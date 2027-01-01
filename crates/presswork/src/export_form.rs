@@ -9,7 +9,7 @@ use presswork_project::{
 use presswork_ui::control::WithKeys as _;
 use presswork_ui::dialog::{self, Dialog, Width};
 use presswork_ui::status::status;
-use presswork_ui::style::{self, Tone};
+use presswork_ui::style::Tone;
 use presswork_ui::widget::{self, checkbox, note, problem};
 use presswork_ui::{form, space as gap};
 
@@ -411,7 +411,7 @@ impl ExportForm {
             output: None,
             ..profile
         };
-        let output = column![lines.input(
+        let output = column![input(
             Field::Output,
             &shown_path(&by_default.template(&self.main)),
             &self.output
@@ -430,7 +430,7 @@ impl ExportForm {
             lines.line(
                 Field::Name,
                 Some("export-form-name-hint"),
-                lines.input(Field::Name, "", &self.name),
+                input(Field::Name, "", &self.name),
             ),
             lines.line(
                 Field::Format,
@@ -440,7 +440,7 @@ impl ExportForm {
             lines.line(
                 Field::Main,
                 Some("export-form-main-hint"),
-                lines.input(Field::Main, &shown_path(&self.main), &self.document),
+                input(Field::Main, &shown_path(&self.main), &self.document),
             ),
             lines.line(Field::Output, Some(output_hint), output.into()),
         ]);
@@ -458,7 +458,7 @@ impl ExportForm {
                 content = content.push(lines.line(
                     Field::Ppi,
                     Some("export-form-ppi-hint"),
-                    lines.input(Field::Ppi, "144", &self.ppi),
+                    input(Field::Ppi, "144", &self.ppi),
                 ));
             }
             ExportFormat::Svg => {}
@@ -467,7 +467,7 @@ impl ExportForm {
                     .push(lines.line(
                         Field::Cover,
                         Some("export-form-cover-hint"),
-                        lines.input(Field::Cover, "cover.png", &self.cover),
+                        input(Field::Cover, "cover.png", &self.cover),
                     ))
                     .into();
             }
@@ -489,7 +489,7 @@ impl ExportForm {
         let icc = lines.line(
             Field::Icc,
             Some("export-form-icc-hint"),
-            lines.input(Field::Icc, "print/PSOcoated_v3.icc", &self.icc),
+            input(Field::Icc, "print/PSOcoated_v3.icc", &self.icc),
         );
         vec![switch, icc]
     }
@@ -550,27 +550,27 @@ impl ExportForm {
             lines.line(
                 Field::PageSize,
                 Some("export-form-page-size-hint"),
-                lines.input(Field::PageSize, "148mm x 210mm", &self.page_size),
+                input(Field::PageSize, "148mm x 210mm", &self.page_size),
             ),
             lines.line(
                 Field::Bleed,
                 Some("export-form-bleed-hint"),
-                lines.input(Field::Bleed, "3mm", &self.bleed),
+                input(Field::Bleed, "3mm", &self.bleed),
             ),
             lines.line(
                 Field::SafeMargin,
                 Some("export-form-safe-margin-hint"),
-                lines.input(Field::SafeMargin, "10mm", &self.safe_margin),
+                input(Field::SafeMargin, "10mm", &self.safe_margin),
             ),
             lines.line(
                 Field::Ink,
                 Some("export-form-ink-hint"),
-                lines.input(Field::Ink, "240", &self.ink),
+                input(Field::Ink, "240", &self.ink),
             ),
             lines.line(
                 Field::ImagePpi,
                 Some("export-form-image-ppi-hint"),
-                lines.input(Field::ImagePpi, "300", &self.image_ppi),
+                input(Field::ImagePpi, "300", &self.image_ppi),
             ),
             lines.line(Field::Colors, None, pick(Field::Colors, colors, selected)),
         ])
@@ -603,17 +603,6 @@ impl Lines<'_> {
             .iter()
             .find(|(place, _)| *place == field)
             .map(|(_, id)| *id)
-    }
-
-    fn input<'a>(&self, field: Field, placeholder: &str, value: &str) -> Element<'a, Message> {
-        let input = widget::field(placeholder, value)
-            .on_input(move |text| Message::Set(field, text))
-            .on_submit(Message::Save)
-            .style(style::field_or_error(self.trouble(field).is_none()));
-        if field == Field::Name {
-            return input.id(NAME_INPUT).into();
-        }
-        input.into()
     }
 
     fn switch<'a>(
@@ -651,6 +640,16 @@ impl Lines<'_> {
             form::with_note(control, hint, trouble),
         )
     }
+}
+
+fn input<'a>(field: Field, placeholder: &str, value: &str) -> Element<'a, Message> {
+    let input = widget::field(placeholder, value)
+        .on_input(move |text| Message::Set(field, text))
+        .on_submit(Message::Save);
+    if field == Field::Name {
+        return input.id(NAME_INPUT).into();
+    }
+    input.into()
 }
 
 fn choice(value: &'static str, name: String) -> Choice<&'static str> {

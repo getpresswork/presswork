@@ -304,7 +304,7 @@ impl CoverDialog {
                 .on_action(Message::Blurb)
                 .height(BLURB_HEIGHT)
                 .padding(gap::S)
-                .style(style::area_or_error(!problems.contains(&CoverField::Blurb))),
+                .style(style::area_or_error(true)),
             &self.blurb,
         );
         let wrong = problems
@@ -343,8 +343,7 @@ impl CoverDialog {
         let (label, placeholder, value, problem) = self.field(field);
         let input = widget::field(placeholder, value)
             .on_input(move |text| Message::Set(field, text))
-            .on_submit(Message::Save)
-            .style(style::field_or_error(!is_wrong));
+            .on_submit(Message::Save);
         let input = if field == CoverField::Title {
             input.id(TITLE_INPUT)
         } else {
@@ -668,11 +667,11 @@ mod tests {
 
         let title = width("Paper and Ink");
 
-        assert!(title > form::SHORT);
+        assert!(title > f32::from(form::SHORT));
         for value in ["A Small Handbook", "Ann Field"] {
             assert!((width(value) - title).abs() < 0.1, "{value}");
         }
-        assert!((width("150mm") - form::SHORT).abs() < 0.1);
+        assert!((width("150mm") - f32::from(form::SHORT)).abs() < 0.1);
     }
 
     #[test]

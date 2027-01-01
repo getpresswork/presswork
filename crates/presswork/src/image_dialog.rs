@@ -6,7 +6,7 @@ use presswork_typst::PlacedImage;
 use presswork_ui::control::WithKeys as _;
 use presswork_ui::dialog::{self, Dialog};
 use presswork_ui::widget::{field, problem, tab, text};
-use presswork_ui::{font, font_size, form, space as gap, style};
+use presswork_ui::{font, font_size, form, space as gap};
 use rfd::AsyncFileDialog;
 
 use crate::clipboard_image::Pasted;
@@ -164,19 +164,16 @@ impl ImageDialog {
     pub(crate) fn view(&self, localizer: &Localizer) -> Element<'_, Message> {
         let name = self.name();
         let is_ready = self.is_ready();
-        let input = |value: &str, is_right: bool, change: fn(String) -> Message| {
-            field("", value)
-                .on_input(change)
-                .on_submit(Message::Insert)
-                .style(style::field_or_error(is_right))
+        let input = |value: &str, change: fn(String) -> Message| {
+            field("", value).on_input(change).on_submit(Message::Insert)
         };
         let caption = form::with_note(
-            input(&self.caption, is_ready, Message::Caption).id(CAPTION_INPUT),
+            input(&self.caption, Message::Caption).id(CAPTION_INPUT),
             Some(localizer.text("image-caption-hint")),
             (!is_ready).then(|| localizer.text("image-caption-problem")),
         );
         let alt = form::with_note(
-            input(&self.alt, true, Message::Alt),
+            input(&self.alt, Message::Alt),
             Some(localizer.text("image-alt-hint")),
             None,
         );

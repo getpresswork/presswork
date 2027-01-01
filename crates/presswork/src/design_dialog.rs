@@ -5,8 +5,8 @@ use iced::{Element, Fill};
 use presswork_typst::{DesignField, DesignValue, RUNNING_HEADS, page_design, with_page_design};
 use presswork_ui::control::WithKeys as _;
 use presswork_ui::dialog::{self, Dialog, Width};
+use presswork_ui::form;
 use presswork_ui::widget::{self, checkbox, note};
-use presswork_ui::{form, style};
 
 use crate::i18n::Localizer;
 
@@ -187,7 +187,6 @@ fn input(entry: &Entry) -> Element<'_, Message> {
         .id(field_id(field))
         .on_input(move |text| Message::Set(field, text))
         .on_submit(Message::Save)
-        .style(style::field_or_error(entry.is_correct()))
         .into()
 }
 

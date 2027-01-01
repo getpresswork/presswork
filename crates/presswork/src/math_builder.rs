@@ -10,7 +10,7 @@ use presswork_ui::control::WithKeys as _;
 use presswork_ui::dialog::{Dialog, Width};
 use presswork_ui::status::trouble;
 use presswork_ui::widget::{checkbox, note, scrollable, tab, text};
-use presswork_ui::{font, font_size, space as gap, style};
+use presswork_ui::{font, font_size, form, space as gap, style};
 
 use crate::chrome;
 use crate::examples::{Examples, Rendered};
@@ -332,7 +332,7 @@ impl MathBuilder {
                 .font(font::MONO)
                 .height(FIELD_HEIGHT)
                 .padding(gap::S)
-                .style(style::area_or_error(correct || self.content.is_empty())),
+                .style(style::area_or_error(true)),
             &self.content,
         );
         let block = checkbox(self.block)
@@ -345,7 +345,7 @@ impl MathBuilder {
             .then(|| trouble(localizer.text("math-changed")));
         Dialog::new(localizer.text(title), Width::Wide)
             .about(localizer.text("math-hint"))
-            .push(field)
+            .push(form::checked(field, correct || self.content.is_empty()))
             .push(self.palette(localizer))
             .push(self.preview(localizer))
             .above_the_buttons(changed)

@@ -13,7 +13,7 @@ use presswork_ui::focus::{Step, focused, step};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::status::trouble;
 use presswork_ui::widget::{checkbox, scrollable, scrollbar, small_button, text, text_input};
-use presswork_ui::{font, font_size, size, space as gap, style};
+use presswork_ui::{font, font_size, form, size, space as gap, style};
 
 use crate::chrome;
 use crate::i18n::Localizer;
@@ -310,12 +310,14 @@ impl TableBuilder {
         let removable = self.table.columns().len() > 1;
         tools
             .push(chrome::tip(
-                text_input("auto", settings.width.as_deref().unwrap_or_default())
-                    .id(field_id(0, column))
-                    .on_input(move |width| Message::Width(column, width))
-                    .size(font_size::SMALL)
-                    .padding([gap::XXS, gap::XS])
-                    .style(style::field_or_error(settings.has_correct_width())),
+                form::checked(
+                    text_input("auto", settings.width.as_deref().unwrap_or_default())
+                        .id(field_id(0, column))
+                        .on_input(move |width| Message::Width(column, width))
+                        .size(font_size::SMALL)
+                        .padding([gap::XXS, gap::XS]),
+                    settings.has_correct_width(),
+                ),
                 localizer.text("table-width"),
                 tooltip::Position::Top,
             ))

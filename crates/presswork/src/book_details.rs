@@ -212,8 +212,7 @@ fn line<'a>(
     };
     let input = widget::field(placeholder, value)
         .on_input(move |text| Message::Set(field, text))
-        .on_submit(Message::Save)
-        .style(style::field_or_error(wrong.is_none()));
+        .on_submit(Message::Save);
     let input = if field == Field::Publisher {
         input.id(PUBLISHER_INPUT)
     } else {
