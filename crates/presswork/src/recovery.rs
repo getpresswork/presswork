@@ -1,9 +1,7 @@
 use std::fs;
 use std::io;
 use std::path::{Component, Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::thread;
+use std::sync::Arc;
 use std::time::Duration;
 
 use presswork_editor::Editor;
@@ -11,6 +9,7 @@ use presswork_project::{read_kept_list, write_kept};
 use presswork_text::Suggestion;
 use serde::{Deserialize, Serialize};
 
+use crate::disk::{self, Disk};
 use crate::sidecar::Sidecar;
 
 const FILE: &str = ".presswork/recovery.json";
@@ -21,33 +20,23 @@ pub(crate) struct Recovery {
     kept: Vec<(PathBuf, u64, u64)>,
     problem: Option<io::ErrorKind>,
     edit: (u64, u64),
-    disk: Arc<Disk>,
-}
-
-/// The recovery file, for the window and for the thread that writes after an edit.
-///
-/// Each copy of the texts has a number. A copy goes to the disk only while its number is the
-/// newest one, so an old copy cannot replace a new one or come back after a save.
-#[derive(Debug, Default)]
-struct Disk {
-    newest: AtomicU64,
-    /// The number of the copy that is in the file. The lock lets only one copy go to the disk
-    /// at a time.
-    written: Mutex<u64>,
-    waits: Mutex<Waits>,
-}
-
-#[derive(Debug, Default)]
-struct Waits {
-    copy: Option<Copy>,
-    has_writer: bool,
+    disk: Arc<Disk<Copy>>,
 }
 
 #[derive(Debug)]
 struct Copy {
-    number: u64,
     root: PathBuf,
     files: Vec<Unsaved>,
+}
+
+impl disk::Kept for Copy {
+    fn write(&self) -> io::Result<()> {
+        if self.files.is_empty() {
+            remove(&self.root)
+        } else {
+            write(&self.root, &self.files)
+        }
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -81,7 +70,6 @@ impl Recovery {
         Disk::write_soon(
             &self.disk,
             Copy {
-                number: self.disk.next(),
                 root: root.to_path_buf(),
                 files: unsaved(files),
             },
@@ -95,11 +83,10 @@ impl Recovery {
             return true;
         }
         self.kept = marks;
-        let copy = Copy {
-            number: self.disk.next(),
+        let copy = self.disk.number(Copy {
             root: root.to_path_buf(),
             files: unsaved(files),
-        };
+        });
         let written = self.disk.write(&copy);
         self.problem = written.err().map(|error| error.kind());
         self.problem.is_none()
@@ -118,71 +105,8 @@ impl Recovery {
 impl Recovery {
     /// Waits for the thread that writes.
     pub(crate) fn settle(&self) {
-        while lock(&self.disk.waits).has_writer {
-            thread::sleep(Duration::from_millis(1));
-        }
+        self.disk.settle();
     }
-}
-
-impl Disk {
-    fn next(&self) -> u64 {
-        self.newest.fetch_add(1, Ordering::SeqCst) + 1
-    }
-
-    fn is_written(&self) -> bool {
-        *lock(&self.written) == self.newest.load(Ordering::SeqCst)
-    }
-
-    fn write(&self, copy: &Copy) -> io::Result<()> {
-        let mut written = lock(&self.written);
-        if copy.number != self.newest.load(Ordering::SeqCst) {
-            return Ok(());
-        }
-        let result = if copy.files.is_empty() {
-            remove(&copy.root)
-        } else {
-            write(&copy.root, &copy.files)
-        };
-        match &result {
-            Ok(()) => *written = copy.number,
-            Err(error) => {
-                tracing::warn!(%error, "The unsaved text was not kept for a recovery");
-            }
-        }
-        result
-    }
-
-    fn write_soon(disk: &Arc<Self>, copy: Copy) {
-        let mut waits = lock(&disk.waits);
-        waits.copy = Some(copy);
-        if waits.has_writer {
-            return;
-        }
-        let writer = Arc::clone(disk);
-        let started = thread::Builder::new()
-            .name("recovery".to_owned())
-            .spawn(move || {
-                while let Some(copy) = writer.next_copy() {
-                    // The next tick of the window writes the text again after an error.
-                    let _ = writer.write(&copy);
-                }
-            });
-        match started {
-            Ok(_) => waits.has_writer = true,
-            Err(error) => tracing::error!(%error, "The thread for the recovery did not start"),
-        }
-    }
-
-    fn next_copy(&self) -> Option<Copy> {
-        let mut waits = lock(&self.waits);
-        let copy = waits.copy.take();
-        waits.has_writer = copy.is_some();
-        copy
-    }
-}
-
-fn lock<T>(value: &Mutex<T>) -> MutexGuard<'_, T> {
-    value.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn marks(files: &[(&Path, &Editor)]) -> Vec<(PathBuf, u64, u64)> {
@@ -328,11 +252,10 @@ mod tests {
         let editor = Editor::new("= Book");
         let files = [(Path::new("main.typ"), &editor)];
         let mut recovery = Recovery::default();
-        let late = Copy {
-            number: recovery.disk.next(),
+        let late = recovery.disk.number(Copy {
             root: folder.path().to_path_buf(),
             files: super::unsaved(&files),
-        };
+        });
         recovery.forget(folder.path());
 
         recovery.disk.write(&late).unwrap();

@@ -29,6 +29,7 @@ mod data_file;
 mod date_field;
 mod design_dialog;
 mod dictionary_list;
+mod disk;
 mod docs_view;
 mod double_shift;
 mod draft_view;
