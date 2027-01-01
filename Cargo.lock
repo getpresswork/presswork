@@ -6296,6 +6296,7 @@ version = "1.0.0-alpha.6"
 name = "presswork-project"
 version = "1.0.0-alpha.6"
 dependencies = [
+ "jiff",
  "presswork-data",
  "presswork-git",
  "serde",
