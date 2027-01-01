@@ -143,7 +143,7 @@ impl Reading {
 }
 
 fn drawn(text: &str, look: &NoteLook) -> Drawn {
-    let Note { strips } = render_note(&FONTS, text, look)?;
+    let Note { strips, .. } = render_note(&FONTS, text, &[], look)?;
     let strips = strips.into_iter().map(|strip| Strip {
         image: image::Handle::from_rgba(strip.image.width, strip.image.height, strip.image.rgba),
         width: strip.width,

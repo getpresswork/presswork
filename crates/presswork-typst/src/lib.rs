@@ -89,7 +89,9 @@ pub use layout::{
     LineSetting, PageMargin, Part, Place, Run, SpaceCause,
 };
 pub use lint::{SourceCheck, SourceProblem};
-pub use note::{Note, NoteLook, NoteProblem, NoteStrip, render_note};
+pub use note::{
+    Note, NoteLink, NoteLook, NoteProblem, NoteReference, NoteStrip, NoteTarget, render_note,
+};
 pub use outline::{Figure, Heading, LabelKind, LabelTarget, SourceRange};
 pub use package::{
     DownloadError, Downloader, LOCAL_NAMESPACE, OwnPackage, PackageName, find_package,
