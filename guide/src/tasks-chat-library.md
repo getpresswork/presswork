@@ -75,6 +75,7 @@ Use comments to ask a question about a task or to report how the work goes.
 1. Click the task. The comments show below the due date, the oldest first.
 2. Type in **Write a comment.** and push Enter or click **Comment**.
 
+- To refer to a page of the [wiki](wiki.md), write `#` and the first letters of its title. Then select the page in the list. The description of a task has the same list.
 - To notify a member, write `@` and the name, for example `@Ann Lee`. After `@`, the members show below the field. Click a member to complete the name.
 - The person who made the task, the assignee, and the other persons who wrote a comment get a notification in the inbox.
 - A task with comments shows their number, for example **2 comments**. Click it to open the task.
@@ -121,7 +122,7 @@ When you are signed in to a server, the **Chat** icon at the right edge of the w
 - To answer one message, click **Reply** below it. The thread of the message opens in place of the channel. It shows the message and all its replies. Type your reply and click **Send**. Click **Back to the channel** (the arrow icon) in the header to go back. A message with replies shows the number of replies, for example **2 replies**. Click it to open the thread. Replies do not show in the channel.
 - To send a file, click **Attach a file** (the paper clip next to the text field) and select the file. The file goes to the channel at once, or to the thread when a thread is open. A file can have 64 MB or less. The message shows the name and the size of the file. To keep a copy, click **Save…** and select a folder.
 
-A number such as `#12` in a message is a link to that ticket or task. A web address that starts with `https://` or `http://` is also a link, and it opens in your browser.
+A number such as `#12` in a message is a link to that ticket, task, or page of the [wiki](wiki.md). To refer to a page, write `#` and the first letters of its title. Then select the page in the list, or push Enter. A web address that starts with `https://` or `http://` is also a link, and it opens in your browser.
 
 ## Library
 

@@ -155,7 +155,7 @@ If you are an administrator of an organization or of the server, select **Admini
 - **Invites**: type the email address, select the role, and select **Make invite**. If the server can send email, it sends the token to the person. If not, select **Copy invite message**, and send the message to the person, for example in a chat app. The message has the steps, the invite link, the server address, the token, and the end date. **Copy** copies only the token. The token shows only one time. The list below shows the invites that are not used. **Revoke** makes an invite not valid.
 - **House style** has the rules that all projects of the organization use. Refer to [The rules of an organization](spelling.md#the-rules-of-an-organization).
 - **Claude** has the limit for the costs of each month in US dollars, and the costs of this month. Select the persons who can use Claude. An administrator can always use it. For each person, the list shows the number of tables and their cost in this month. A limit of zero turns Claude off. Refer to [Lift a table](tasks-chat-library.md#lift-a-table).
-- **Activity** lists the last 200 changes: invites, revokes, accepted invites, role changes, removals, archived, deleted, and restored projects and packages, and requests for a permission with their answers. Each change has the person and the time.
+- **Activity** lists the last 200 changes: invites, revokes, accepted invites, role changes, removals, archived, deleted, and restored projects and packages, deleted and restored pages of the wiki, and requests for a permission with their answers. Each change has the person and the time.
 
 If you administer more organizations, select the organization in the list at the top of the panel.
 

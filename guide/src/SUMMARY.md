@@ -31,6 +31,7 @@
 - [Tickets and the inbox](tickets.md)
 - [Revisions and history](history.md)
 - [Tasks, chat, and the library](tasks-chat-library.md)
+- [The wiki of a team](wiki.md)
 - [Send a proof](proofs.md)
 - [Run a server](server.md)
 

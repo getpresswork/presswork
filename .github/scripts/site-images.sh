@@ -63,6 +63,8 @@ tickets tickets
 toolchains toolchains
 typeset typeset-qa
 versions version-changes
+wiki wiki-page
+wiki-link wiki-link
 write project
 your-tasks your-tasks
 detail-breaks typeset-qa 1500x930+812+180
