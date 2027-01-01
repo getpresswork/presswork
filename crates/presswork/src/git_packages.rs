@@ -12,8 +12,9 @@ use presswork_typst::{OwnPackage, PackageName};
 use presswork_ui::confirm::confirms;
 use presswork_ui::context_menu::context_menu;
 use presswork_ui::icon::Icon;
+use presswork_ui::status::status;
 use presswork_ui::style::Tone;
-use presswork_ui::widget::{dialog_button, page_title, pick_list, text, text_input};
+use presswork_ui::widget::{dialog_button, note, page_title, pick_list, text, text_input};
 use presswork_ui::{font_size, space as gap, style};
 
 use crate::i18n::{FluentArgs, Localizer};
@@ -390,17 +391,12 @@ impl Repositories {
     }
 
     fn state<'a>(&self, localizer: &Localizer) -> Option<Element<'a, Message>> {
-        let (words, tone) = match &self.work {
+        let state = match &self.work {
             Work::None => return None,
-            Work::Runs => (localizer.text("packages-git-runs"), Tone::Neutral),
-            Work::Failed(problem) => (problem.text(localizer), Tone::Danger),
+            Work::Runs => note(localizer.text("packages-git-runs")).into(),
+            Work::Failed(problem) => status(Tone::Danger, problem.text(localizer)),
         };
-        Some(
-            text(words)
-                .size(font_size::SMALL)
-                .style(style::tone(tone))
-                .into(),
-        )
+        Some(state)
     }
 }
 

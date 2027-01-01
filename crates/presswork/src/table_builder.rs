@@ -11,9 +11,8 @@ use presswork_ui::control::WithKeys as _;
 use presswork_ui::dialog::{Dialog, Width};
 use presswork_ui::focus::{Step, focused, step};
 use presswork_ui::icon::{Icon, icon};
-use presswork_ui::widget::{
-    checkbox, problem, scrollable, scrollbar, small_button, text, text_input,
-};
+use presswork_ui::status::trouble;
+use presswork_ui::widget::{checkbox, scrollable, scrollbar, small_button, text, text_input};
 use presswork_ui::{font, font_size, size, space as gap, style};
 
 use crate::chrome;
@@ -243,7 +242,7 @@ impl TableBuilder {
         };
         let changed = self
             .changed
-            .then(|| problem(localizer.text("table-changed")));
+            .then(|| trouble(localizer.text("table-changed")));
         Dialog::new(localizer.text(title), Width::Wide)
             .about(localizer.text(hint))
             .push(container(self.grid(localizer)).max_height(GRID_HEIGHT))

@@ -15,6 +15,7 @@ use presswork_typst::PackageName;
 use presswork_ui::confirm::confirms;
 use presswork_ui::context_menu::{Entry, context_menu};
 use presswork_ui::icon::Icon;
+use presswork_ui::status::status;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{dialog_button, page_title, pick_list, small_button, text};
 use presswork_ui::{font_size, space as gap};
@@ -613,9 +614,10 @@ impl Teams {
             .manages
             .then(|| self.delete_row(package, localizer));
         let problem = self.problem.as_ref().map(|problem| {
-            text(server_dialog::problem_text(problem, localizer))
-                .size(font_size::SMALL)
-                .style(style::tone(Tone::Danger))
+            status(
+                Tone::Danger,
+                server_dialog::problem_text(problem, localizer),
+            )
         });
         let content = content
             .push(actions.wrap().vertical_spacing(gap::S))
@@ -707,11 +709,7 @@ impl Teams {
         }
         let problem = here
             .and_then(|publishing| publishing.problem.as_ref())
-            .map(|problem| {
-                text(problem.text(localizer))
-                    .size(font_size::SMALL)
-                    .style(style::tone(Tone::Danger))
-            });
+            .map(|problem| status(Tone::Danger, problem.text(localizer)));
         Some(
             Column::with_children(rows)
                 .push(problem)

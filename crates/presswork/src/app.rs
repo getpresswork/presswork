@@ -40,6 +40,7 @@ use presswork_ui::icon::{Icon, icon};
 use presswork_ui::island::{self, island};
 use presswork_ui::line::width_of;
 use presswork_ui::page::Page;
+use presswork_ui::status::mark;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::theme::{self as ui_theme, Mode};
 use presswork_ui::widget::{dialog_button, text};
@@ -4942,7 +4943,8 @@ impl App {
         let yours = self.shows_your_tasks();
         let (before, list, beside) = if self.shows_books() {
             let books = self.books.view(&self.localizer).map(Message::Books);
-            (None, books, None)
+            let details = self.books.details(&self.localizer);
+            (None, books, details.map(|panel| panel.map(Message::Books)))
         } else if yours {
             let tasks = self.your_tasks.view(&self.localizer);
             (None, tasks.map(Message::YourTasks), None)
@@ -8062,13 +8064,7 @@ fn notice_bar(notice: &str, tone: Tone, action: Option<String>) -> Element<'_, M
     let words = text(notice).size(font_size::SMALL);
     let card = container(
         row![
-            icon(if tone == Tone::Warning {
-                Icon::CircleAlert
-            } else {
-                Icon::Info
-            })
-            .size(size::ICON_SMALL)
-            .style(style::tone(tone)),
+            mark(tone.symbol(), tone),
             column![words].push(action).spacing(gap::S).width(Fill),
         ]
         .push(

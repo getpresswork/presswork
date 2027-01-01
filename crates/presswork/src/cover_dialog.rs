@@ -10,6 +10,7 @@ use presswork_project::Length;
 use presswork_typst::{Cover, CoverField, PageImage, cover_picture};
 use presswork_ui::control::WithKeys as _;
 use presswork_ui::dialog::{self, Dialog, Width};
+use presswork_ui::status::trouble;
 use presswork_ui::widget::{self, note, scrollable, text};
 use presswork_ui::{form, space as gap, style};
 
@@ -436,7 +437,7 @@ impl CoverDialog {
         let mut facts =
             column![container(picture).max_height(PICTURE_HEIGHT).center_x(Fill)].spacing(gap::S);
         if self.failed {
-            facts = facts.push(widget::problem(localizer.text("cover-problem-file")));
+            facts = facts.push(trouble(localizer.text("cover-problem-file")));
         }
         if let Some(width) = self.cover.spine_millimeters() {
             let mut args = FluentArgs::new();

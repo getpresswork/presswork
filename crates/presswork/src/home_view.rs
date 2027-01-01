@@ -15,6 +15,7 @@ use presswork_ui::icon::{Icon, icon};
 use presswork_ui::line::line;
 use presswork_ui::page::{rows, scrolls};
 use presswork_ui::skeleton::{self, Mark, skeleton};
+use presswork_ui::status::status;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{text, text_input, title};
 use presswork_ui::{font, font_size, size, space as gap};
@@ -319,7 +320,7 @@ fn in_place_of_books<'a>(
 }
 
 fn problem_note<'a>(localizer: &Localizer, problem: &Problem) -> Element<'a, Message> {
-    container(text(problem_text(problem, localizer)).style(style::tone(Tone::Danger)))
+    container(status(Tone::Danger, problem_text(problem, localizer)))
         .padding([gap::XS, gap::S])
         .into()
 }

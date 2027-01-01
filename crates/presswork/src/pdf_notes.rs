@@ -13,6 +13,7 @@ use presswork_ui::context_menu::Entry;
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::reveal::reveal;
 use presswork_ui::skeleton::skeleton;
+use presswork_ui::status::status;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{checkbox, scrollable, small_button, text, text_input};
 use presswork_ui::{font_size, size, space as gap};
@@ -474,11 +475,7 @@ impl Notes {
         }
         let mut content = column![].spacing(gap::XS);
         if let Some(problem) = &self.problem {
-            content = content.push(
-                text(problem_text(problem, localizer))
-                    .size(font_size::SMALL)
-                    .style(style::tone(Tone::Danger)),
-            );
+            content = content.push(status(Tone::Danger, problem_text(problem, localizer)));
         }
         if self.list.is_empty() {
             content = content.push(muted(localizer.text("notes-empty")));

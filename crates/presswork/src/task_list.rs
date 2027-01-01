@@ -1,26 +1,26 @@
 use iced::alignment::Vertical;
 use iced::widget::{Button, button, column, container, row, space};
-use iced::{Element, Fill, Point, Task, Theme, padding};
-use jiff::ToSpan;
+use iced::{Element, Fill, Task, Theme};
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use presswork_api::{
     Comment, Member, NewTask, Patch, Task as ProjectTask, TaskChange, TaskState, Ticket,
 };
-use presswork_i18n::dates;
 use presswork_ui::avatar::avatar;
 use presswork_ui::context_menu::context_menu;
 use presswork_ui::icon::Icon;
 use presswork_ui::page::{Page, Section, rows};
 use presswork_ui::skeleton::{Mark, skeleton};
+use presswork_ui::status::trouble;
 use presswork_ui::style;
-use presswork_ui::widget::{self, dialog_button, scrollable, small_button, text, text_input};
+use presswork_ui::widget::{self, dialog_button, small_button, text, text_input};
 use presswork_ui::{font, font_size, size, space as gap};
 use uuid::Uuid;
 
 use crate::admin_panel::{Choice, choose};
 use crate::author::author;
-use crate::date_field::{DateText, with_example};
+use crate::board::{self, Hold};
+use crate::date_field::{DateText, DueField};
 use crate::i18n::{FluentArgs, Localizer};
 use crate::linked_text::{TextLink, linked_text};
 use crate::mentions;
@@ -29,25 +29,21 @@ use crate::offline_queue::{self, Change, Sent, Unsent};
 use crate::right_click;
 use crate::server_dialog::{Account, Connection, Problem, problem, problem_text};
 use crate::task_row::{self, Owner, TaskRow};
-use crate::tool_header;
 use crate::your_tasks::due_text;
 
-mod board;
 mod checklist;
+mod task_board;
 mod templates;
 mod text_form;
 mod tickets;
 
-pub(crate) use board::{Layout, Place};
 use checklist::Checklist;
+pub(crate) use task_board::{Layout, Place};
 use templates::Templates;
 #[cfg(test)]
 pub(crate) use templates::{Message as TemplatesMessage, Selected};
 use text_form::TextForm;
 
-const DATE_WIDTH: f32 = 120.0;
-const DETAILS_WIDTH: f32 = 340.0;
-const LABEL_WIDTH: f32 = 88.0;
 /// The name of the panel with the open task.
 const DETAILS: &str = "task";
 
@@ -151,12 +147,7 @@ pub(crate) enum Message {
     Link(TextLink),
     Show(Layout),
     Month(Option<i8>),
-    Grab(Uuid),
-    Move(Point),
-    Over(Place),
-    Drop(Place),
-    Release,
-    LetGo,
+    Hold(Hold<Place>),
     ChangeText(Uuid),
     /// Opens the task with its form for the text.
     OpenText(Uuid),
@@ -204,7 +195,7 @@ pub(crate) struct TaskList {
     comment_draft: String,
     zone: TimeZone,
     today: Date,
-    board: board::Board,
+    board: task_board::Board,
     account: Account,
     text_form: Option<TextForm>,
     checklist: Checklist,
@@ -239,7 +230,7 @@ impl TaskList {
             comment_draft: String::new(),
             zone: TimeZone::system(),
             today: jiff::ZonedDateTime::now().date(),
-            board: board::Board::default(),
+            board: task_board::Board::default(),
             account: Account::default(),
             text_form: None,
             checklist: Checklist::default(),
@@ -382,14 +373,9 @@ impl TaskList {
             Message::Mention(person) => self.mention(person),
             Message::SendComment => return self.send_comment(connection),
             Message::EnterComment => return self.enter_comment(connection),
-            Message::Show(_)
-            | Message::Month(_)
-            | Message::Grab(_)
-            | Message::Move(_)
-            | Message::Over(_)
-            | Message::Drop(_)
-            | Message::Release
-            | Message::LetGo => return self.board_message(&message, connection),
+            Message::Show(_) | Message::Month(_) | Message::Hold(_) => {
+                return self.board_message(&message, connection);
+            }
             Message::Commented(id, Ok(comment)) => self.comment_sent(id, comment),
         }
         Task::none()
@@ -755,10 +741,10 @@ impl TaskList {
         ]
         .spacing(gap::S)
         .align_y(Vertical::Center);
-        let trouble = self
+        let wrong = self
             .problem
             .as_ref()
-            .map(|problem| widget::problem(problem_text(problem, localizer)));
+            .map(|problem| trouble(problem_text(problem, localizer)));
         let mut page = Page::of_book(&self.name);
         if let Some(templates) = self.templates_button("tasks-templates", style::link, localizer) {
             page = page.control(templates);
@@ -766,7 +752,7 @@ impl TaskList {
         let page = page
             .control(self.layouts(localizer))
             .above(add)
-            .above_maybe(trouble);
+            .above_maybe(wrong);
         let Some(tasks) = &self.tasks else {
             let waits = self.problem.is_none();
             return page.push_maybe(waits.then(waiting)).view();
@@ -911,22 +897,9 @@ impl TaskList {
         } else {
             String::new()
         };
-        let header = tool_header::view(
-            localizer,
-            DETAILS,
-            title,
-            Vec::new(),
-            Message::Edit(task.id),
-        );
-        let header = container(header)
-            .padding(padding::horizontal(gap::M))
-            .center_y(size::HEADER)
-            .width(Fill);
-        let details = container(self.details(task, localizer))
-            .padding(padding::all(gap::M).top(gap::XS))
-            .width(Fill);
-        let panel = column![header, scrollable(details).height(Fill)].width(DETAILS_WIDTH);
-        Some(panel.into())
+        let content = self.details(task, localizer);
+        let close = Message::Edit(task.id);
+        Some(board::details(localizer, DETAILS, title, content, close))
     }
 
     fn details<'a>(&'a self, task: &'a ProjectTask, localizer: &Localizer) -> Element<'a, Message> {
@@ -965,16 +938,21 @@ impl TaskList {
         let state = choose(states, state, move |choice| {
             Message::SetState(id, choice.value)
         });
-        let invalid = self
-            .due_invalid
-            .then(|| widget::problem(with_example(localizer, "tasks-due-invalid")));
-        let due = column![self.due_field(localizer)]
-            .push(invalid)
-            .spacing(gap::XS);
+        let due = DueField {
+            text: &self.due_draft,
+            is_wrong: self.due_invalid,
+            today: self.today,
+        };
+        let due = due.view(
+            localizer,
+            Message::DueDraft,
+            Message::SetDue,
+            Message::SetDueTo,
+        );
         let fields = column![
-            field(localizer.text("tasks-assign"), assignee.into()),
-            field(localizer.text("tasks-state"), state),
-            field(localizer.text("tasks-due"), due.into()),
+            board::field(localizer.text("tasks-assign"), assignee.into()),
+            board::field(localizer.text("tasks-state"), state),
+            board::field(localizer.text("tasks-due"), due),
         ]
         .spacing(gap::S);
         column![
@@ -1022,40 +1000,6 @@ impl TaskList {
             )
         };
         words.push(buttons.spacing(gap::S)).into()
-    }
-
-    fn due_field<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
-        let region = localizer.region();
-        let typed = row![
-            text_input(&dates::form(localizer), &self.due_draft.text(region))
-                .on_input(move |text| Message::DueDraft(DateText::typed(region, text)))
-                .on_submit(Message::SetDue)
-                .size(font_size::SMALL)
-                .width(DATE_WIDTH)
-                .padding([gap::XS, gap::S])
-                .style(style::field),
-            small_button(localizer.text("tasks-due-set"), style::secondary)
-                .on_press(Message::SetDue),
-        ]
-        .spacing(gap::S)
-        .align_y(Vertical::Center);
-        let after = |days: i64| self.today.checked_add(days.days()).ok();
-        let shortcuts = [
-            ("tasks-due-today", Some(self.today)),
-            ("tasks-due-tomorrow", after(1)),
-            ("tasks-due-week", after(7)),
-            ("tasks-due-remove", None),
-        ]
-        .map(|(label, date)| {
-            button(text(localizer.text(label)).size(font_size::SMALL))
-                .padding([gap::XXS, gap::XS])
-                .style(style::link)
-                .on_press(Message::SetDueTo(date))
-                .into()
-        });
-        // The first word is below the text of the field.
-        let shortcuts = container(row(shortcuts)).padding(padding::left(gap::XS));
-        column![typed, shortcuts].spacing(gap::XXS).into()
     }
 
     fn discussion<'a>(&'a self, task: &ProjectTask, localizer: &Localizer) -> Element<'a, Message> {
@@ -1142,7 +1086,7 @@ fn waiting_comment<'a>() -> Element<'a, Message> {
 fn waiting<'a>() -> Element<'a, Message> {
     skeleton(6)
         .mark(Mark::CheckBox)
-        .padding([gap::XS + gap::XXS, 0.0])
+        .padding([gap::XS + gap::XXS, gap::S])
         .gap(0.0)
         .view()
 }
@@ -1154,32 +1098,27 @@ fn muted<'a>(words: String) -> Element<'a, Message> {
         .into()
 }
 
-/// A narrow panel has less room for the labels than a dialog.
-fn field(label: String, control: Element<'_, Message>) -> Element<'_, Message> {
-    let label = container(text(label).style(style::muted)).padding(padding::top(gap::XS));
-    row![label.width(LABEL_WIDTH), container(control).width(Fill)]
-        .align_y(Vertical::Top)
-        .into()
-}
-
 #[cfg(test)]
 mod tests {
-    use iced::Size;
     use iced::widget::text_editor;
+    use iced::{Point, Settings, Size};
     use iced_test::selector::id;
     use iced_test::simulator;
+    use iced_test::simulator::Simulator;
     use jiff::Timestamp;
     use jiff::civil::{Weekday, date};
     use presswork_api::{Task as ProjectTask, TaskState};
     use presswork_client::Api;
     use uuid::Uuid;
 
+    use presswork_i18n::dates;
     use presswork_ui::line::width_of;
 
     use super::*;
     use crate::i18n::Localizer;
     use crate::server_dialog::{Connection, Problem};
     use crate::testing::{Route, right_click, run_task, serve, waits};
+    use crate::tool_header;
 
     const NOTES: Uuid = Uuid::from_u128(2);
     const COVER: Uuid = Uuid::from_u128(5);
@@ -2030,6 +1969,30 @@ mod tests {
     }
 
     #[test]
+    fn a_card_grows_with_a_long_date_and_keeps_the_mark_of_its_person() {
+        let mut list = with_members();
+        list.today = date(2028, 1, 1);
+        send_all(
+            &mut list,
+            vec![
+                Message::Assign(COVER, Some(BOB)),
+                Message::Show(Layout::Board),
+            ],
+        );
+        let localizer = Localizer::spanish();
+        let view = list.view(&localizer, Vec::new());
+        let mut ui = Simulator::with_size(Settings::default(), Size::new(540.0, 600.0), view);
+
+        let due = ui.find("Atrasada · 23 de noviembre de 2026").unwrap();
+        let (due, seen) = (due.bounds(), due.visible_bounds().unwrap());
+        let letter = ui.find("B").unwrap().bounds();
+
+        assert!(due.height > 20.0, "{due:?} is one line");
+        assert!((due.height - seen.height).abs() < 0.01);
+        assert!(due.x + due.width < letter.x);
+    }
+
+    #[test]
     fn a_task_goes_to_the_column_where_the_user_releases_it() {
         let mut list = loaded();
         let place = Place::State(TaskState::InProgress);
@@ -2037,9 +2000,9 @@ mod tests {
             &mut list,
             vec![
                 Message::Show(Layout::Board),
-                Message::Grab(COVER),
-                Message::Over(place),
-                Message::Drop(place),
+                Message::Hold(Hold::Grab(COVER)),
+                Message::Hold(Hold::Over(place)),
+                Message::Hold(Hold::Drop(place)),
             ],
         );
         assert_eq!(list.state_of(COVER), Some(TaskState::InProgress));
@@ -2048,7 +2011,11 @@ mod tests {
         let done = Place::State(TaskState::Done);
         send_all(
             &mut list,
-            vec![Message::Grab(COVER), Message::LetGo, Message::Drop(done)],
+            vec![
+                Message::Hold(Hold::Grab(COVER)),
+                Message::Hold(Hold::LetGo),
+                Message::Hold(Hold::Drop(done)),
+            ],
         );
         assert_eq!(list.state_of(COVER), Some(TaskState::InProgress));
     }
@@ -2062,10 +2029,10 @@ mod tests {
             vec![
                 Message::Show(Layout::Calendar),
                 Message::Month(Some(1)),
-                Message::Grab(COVER),
-                Message::Move(Point::new(100.0, 100.0)),
-                Message::Move(Point::new(200.0, 100.0)),
-                Message::Over(Place::Day(Some(day))),
+                Message::Hold(Hold::Grab(COVER)),
+                Message::Hold(Hold::Move(Point::new(100.0, 100.0))),
+                Message::Hold(Hold::Move(Point::new(200.0, 100.0))),
+                Message::Hold(Hold::Over(Place::Day(Some(day)))),
             ],
         );
         let localizer = Localizer::english();
@@ -2091,9 +2058,9 @@ mod tests {
             &mut list,
             vec![
                 Message::Show(Layout::Calendar),
-                Message::Grab(COVER),
-                Message::Release,
-                Message::Drop(Place::Day(None)),
+                Message::Hold(Hold::Grab(COVER)),
+                Message::Hold(Hold::Release),
+                Message::Hold(Hold::Drop(Place::Day(None))),
             ],
         );
 
@@ -2111,7 +2078,7 @@ mod tests {
         };
         let before = place(&list);
 
-        let _ = list.update(Message::Grab(COVER), &connection());
+        let _ = list.update(Message::Hold(Hold::Grab(COVER)), &connection());
 
         assert!((place(&list) - before).abs() < f32::EPSILON);
     }
@@ -2124,15 +2091,18 @@ mod tests {
             vec![
                 Message::Show(Layout::Calendar),
                 Message::Month(Some(1)),
-                Message::Grab(COVER),
-                Message::Move(Point::new(100.0, 100.0)),
+                Message::Hold(Hold::Grab(COVER)),
+                Message::Hold(Hold::Move(Point::new(100.0, 100.0))),
             ],
         );
         assert!(!shows(&list, "Proof the cover"));
 
         let mut places = Vec::new();
         for x in [150.0, 250.0] {
-            let _ = list.update(Message::Move(Point::new(x, 100.0)), &connection());
+            let _ = list.update(
+                Message::Hold(Hold::Move(Point::new(x, 100.0))),
+                &connection(),
+            );
             let localizer = Localizer::english();
             let mut ui = simulator(list.view(&localizer, Vec::new()));
             places.push(ui.find("Proof the cover").unwrap().bounds().x);
@@ -2149,9 +2119,9 @@ mod tests {
             vec![
                 Message::Show(Layout::Calendar),
                 Message::Month(Some(1)),
-                Message::Grab(COVER),
-                Message::Move(Point::new(100.0, 100.0)),
-                Message::Move(Point::new(102.0, 101.0)),
+                Message::Hold(Hold::Grab(COVER)),
+                Message::Hold(Hold::Move(Point::new(100.0, 100.0))),
+                Message::Hold(Hold::Move(Point::new(102.0, 101.0))),
             ],
         );
 
@@ -2167,10 +2137,10 @@ mod tests {
             vec![
                 Message::Show(Layout::Calendar),
                 Message::Month(Some(1)),
-                Message::Grab(COVER),
-                Message::Move(Point::new(100.0, 100.0)),
-                Message::Move(Point::new(200.0, 100.0)),
-                Message::Drop(day),
+                Message::Hold(Hold::Grab(COVER)),
+                Message::Hold(Hold::Move(Point::new(100.0, 100.0))),
+                Message::Hold(Hold::Move(Point::new(200.0, 100.0))),
+                Message::Hold(Hold::Drop(day)),
             ],
         );
 
@@ -2239,7 +2209,10 @@ mod tests {
         for due in [Some(date(2026, 11, 26)), None] {
             send_all(
                 &mut list,
-                vec![Message::Grab(COVER), Message::Drop(Place::Day(due))],
+                vec![
+                    Message::Hold(Hold::Grab(COVER)),
+                    Message::Hold(Hold::Drop(Place::Day(due))),
+                ],
             );
             assert_eq!(list.task(COVER).unwrap().due_date, due);
         }
@@ -2283,7 +2256,7 @@ mod tests {
             (date(2026, 11, 1), Weekday::Sunday, 5, date(2026, 11, 1)),
             (date(2026, 12, 1), Weekday::Sunday, 5, date(2026, 11, 29)),
         ] {
-            let weeks = board::weeks(month, first_weekday);
+            let weeks = task_board::weeks(month, first_weekday);
 
             assert_eq!(weeks.len(), count);
             assert_eq!(weeks[0][0], first);

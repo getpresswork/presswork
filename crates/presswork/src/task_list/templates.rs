@@ -13,6 +13,7 @@ use presswork_ui::icon::Icon;
 use presswork_ui::page::{Page, table};
 use presswork_ui::sidebar::{self, Sidebar};
 use presswork_ui::skeleton::skeleton;
+use presswork_ui::status::trouble;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{self, dialog_button, field, note, text};
 use presswork_ui::{form, space as gap};
@@ -639,6 +640,6 @@ impl Templates {
 
     fn trouble<'a>(&self, localizer: &Localizer) -> Option<Element<'a, Message>> {
         let problem = self.problem.as_ref()?;
-        Some(widget::problem(problem_text(problem, localizer)))
+        Some(trouble(problem_text(problem, localizer)))
     }
 }

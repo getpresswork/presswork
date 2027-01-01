@@ -12,6 +12,7 @@ use presswork_text::{ComparedLine, LineChange, SuggestionKind, compare_lines};
 use presswork_ui::avatar::large_avatar;
 use presswork_ui::color::{Colors, mix};
 use presswork_ui::skeleton::{Mark, skeleton};
+use presswork_ui::status::status;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{dialog_button, note, scrollable, small_button, tab, text, text_input};
 use presswork_ui::{font, font_size, space as gap};
@@ -372,11 +373,7 @@ impl HistoryView {
     ) -> Element<'a, Message> {
         let mut content = column![].spacing(gap::M);
         if let Some(problem) = &self.problem {
-            content = content.push(
-                text(problem_text(problem, localizer))
-                    .size(font_size::SMALL)
-                    .style(style::tone(Tone::Danger)),
-            );
+            content = content.push(status(Tone::Danger, problem_text(problem, localizer)));
         }
         let body = if let Some(compared) = &self.compared {
             self.comparison(compared, localizer, colors)

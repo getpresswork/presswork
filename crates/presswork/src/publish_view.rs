@@ -2,18 +2,19 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use iced::alignment::{Horizontal, Vertical};
-use iced::widget::{Text, button, column, container, row};
+use iced::widget::{button, column, container, row};
 use iced::{Element, Fill};
 use presswork_project::{
     ExportFormat, ExportProfile, ProfileChange, ProfileChangeError, Project, standard_label,
 };
 use presswork_typst::{PageNames, Problem};
-use presswork_ui::icon::{Icon, icon};
+use presswork_ui::icon::Icon;
 use presswork_ui::line::width_of;
 use presswork_ui::page::{Section, table};
+use presswork_ui::status::{status, with_symbol};
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{note, problem, small_button, text};
-use presswork_ui::{font, font_size, line_height, size, space as gap};
+use presswork_ui::{font, font_size, space as gap};
 
 use crate::compiler::{Export, ExportFailure};
 use crate::export_check::{self, CheckState};
@@ -502,27 +503,17 @@ impl PublishView {
         match self.states.get(&index) {
             None => {}
             Some(State::Running(_)) => {
-                lines = lines.push(
-                    text(localizer.text("publish-exporting"))
-                        .size(font_size::SMALL)
-                        .style(style::muted),
-                );
+                let words = localizer.text("publish-exporting");
+                lines = lines.push(with_symbol(Icon::LoaderCircle, Tone::Neutral, words));
             }
             Some(State::Failed(failure)) => {
-                lines = lines.push(
-                    text(failure_text(failure, localizer))
-                        .size(font_size::SMALL)
-                        .style(style::tone(Tone::Danger)),
-                );
+                lines = lines.push(status(Tone::Danger, failure_text(failure, localizer)));
             }
             Some(State::Done(report)) => {
-                lines = lines.push(
-                    text(done_text(report, localizer))
-                        .size(font_size::SMALL)
-                        .style(style::tone(Tone::Success)),
-                );
-                lines = lines.push(file_buttons(index, report, localizer));
-                lines = lines.push(self.checks.get(&index).map(|(_, state)| {
+                let done = status(Tone::Success, done_text(report, localizer));
+                let buttons = file_buttons(index, report, localizer);
+                lines = lines.push(export_check::with_buttons(done, buttons));
+                let check = self.checks.get(&index).map(|(_, state)| {
                     let start = (!self.is_downloading()).then_some(Message::Check(index));
                     export_check::view(
                         state,
@@ -531,54 +522,50 @@ impl PublishView {
                         start,
                         localizer,
                     )
-                }));
+                });
                 if !report.problems.is_empty() && self.is_above(&profile.name, &report.problems) {
                     let mut args = FluentArgs::new();
                     args.set("count", report.problems.len());
+                    let words = localizer.format("publish-problems-above", &args);
                     return lines
                         .push(
-                            small_button(
-                                localizer.format("publish-problems-above", &args),
-                                style::link,
-                            )
-                            .on_press(Message::ShowList),
+                            button(status(Tone::Warning, words))
+                                .padding([gap::XXS, 0.0])
+                                .style(style::list_item(false))
+                                .on_press(Message::ShowList),
                         )
+                        .push(check)
                         .width(Fill)
                         .into();
                 }
                 for (number, problem) in report.problems.iter().enumerate() {
-                    let words = text(problem_text(problem, localizer))
-                        .size(font_size::SMALL)
-                        .style(style::tone(Tone::Warning));
-                    lines = lines.push(
-                        button(problem_line(words, problem.source.is_some()))
+                    let has_source = problem.source.is_some();
+                    let words = problem_line(problem_text(problem, localizer), has_source);
+                    let words: Element<'_, Message> = if has_source {
+                        button(words)
                             .padding([gap::XXS, 0.0])
-                            .style(style::ghost)
-                            .on_press_maybe(
-                                problem
-                                    .source
-                                    .is_some()
-                                    .then_some(Message::ShowProblem(index, number)),
-                            ),
-                    );
+                            .style(style::list_item(false))
+                            .on_press(Message::ShowProblem(index, number))
+                            .into()
+                    } else {
+                        container(words).padding([gap::XXS, 0.0]).into()
+                    };
+                    lines = lines.push(words);
                 }
+                lines = lines.push(check);
             }
         }
         lines.width(Fill).into()
     }
 }
 
-/// The mark at the start shows that a click goes to the source.
-pub(crate) fn problem_line<'a, M: 'a>(words: Text<'a>, has_source: bool) -> Element<'a, M> {
-    let mark = has_source.then(|| problem_mark(Icon::SquarePen, Tone::Accent));
-    row![].push(mark).push(words).spacing(gap::S).into()
-}
-
-/// The mark is in the middle of the first line, also if the words need more lines.
-pub(crate) fn problem_mark<'a, M: 'a>(symbol: Icon, tone: Tone) -> Element<'a, M> {
-    container(icon(symbol).size(size::ICON_SMALL).style(style::tone(tone)))
-        .center_y(line_height::BODY_PIXELS)
-        .into()
+/// The pen shows that a click goes to the source.
+pub(crate) fn problem_line<'a, M: 'a>(words: String, has_source: bool) -> Element<'a, M> {
+    if has_source {
+        with_symbol(Icon::SquarePen, Tone::Accent, words)
+    } else {
+        status(Tone::Warning, words)
+    }
 }
 
 /// This button covers the place of the Remove button. A double click then does not confirm.
@@ -794,27 +781,6 @@ mod tests {
     }
 
     #[test]
-    fn the_mark_of_a_problem_is_at_its_first_line() {
-        let words = text("The image is too small. ".repeat(4)).size(font_size::SMALL);
-        let line: Element<'_, Message> = problem_line(words, true);
-        let mut ui = simulator(container(line).width(200.0));
-
-        let mark = ui
-            .find(Icon::SquarePen.unicode().to_string())
-            .unwrap()
-            .bounds();
-        let words = ui
-            .find("The image is too small. ".repeat(4))
-            .unwrap()
-            .bounds();
-
-        assert!(words.height > 2.0 * line_height::BODY_PIXELS, "{words:?}");
-        let middle = words.y + line_height::BODY_PIXELS / 2.0;
-        assert!((mark.center_y() - middle).abs() < 0.01, "{mark:?}");
-        assert!((words.x - mark.x - mark.width - gap::S).abs() < 0.01);
-    }
-
-    #[test]
     fn a_running_export_does_not_start_again() {
         let mut view = PublishView::default();
 
@@ -862,6 +828,26 @@ mod tests {
             ui.find("Page 3: The image has 120 ppi. The profile needs 300 ppi.")
                 .is_ok()
         );
+    }
+
+    #[test]
+    fn the_buttons_of_a_finished_export_are_at_the_right_end() {
+        let mut view = exported_view(1);
+        view.set_check(0, CheckState::Running(Checker::VeraPdf));
+        let localizer = Localizer::english();
+        let mut ui =
+            simulator(view.view(&localizer, &[print()], Path::new("main.typ"), true, None));
+        let mut place = |words: &str| ui.find(words).unwrap().bounds();
+
+        let done =
+            place("Presswork wrote out/book.pdf and the build report out/print.report.json.");
+        let problem = place("Page 3: The image has 120 ppi. The profile needs 300 ppi.");
+        let folder = place("Show in folder");
+        let export = place("Export");
+
+        assert!((done.x - problem.x).abs() < 0.5, "{done:?} {problem:?}");
+        assert!(folder.y < problem.y);
+        assert!(export.x + export.width - folder.x - folder.width < 1.0);
     }
 
     #[test]

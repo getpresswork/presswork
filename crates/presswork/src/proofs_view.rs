@@ -14,9 +14,10 @@ use presswork_ui::confirm::confirms;
 use presswork_ui::page::{Section, rows};
 use presswork_ui::reveal::reveal;
 use presswork_ui::skeleton::skeleton;
+use presswork_ui::status::trouble;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{dialog_button, note, small_button, text, text_input};
-use presswork_ui::{font, font_size, space as gap, widget};
+use presswork_ui::{font, font_size, space as gap};
 use uuid::Uuid;
 
 use crate::admin_panel::{Choice, choose};
@@ -315,7 +316,7 @@ impl ProofsView {
             .push_maybe(
                 self.trouble
                     .as_ref()
-                    .map(|trouble| widget::problem(trouble_text(trouble, localizer))),
+                    .map(|wrong| trouble(trouble_text(wrong, localizer))),
             )
             .push_maybe(
                 self.link

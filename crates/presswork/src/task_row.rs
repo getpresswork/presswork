@@ -1,18 +1,22 @@
 //! The columns that all lists of tasks and tickets share.
 
 use iced::alignment::{Horizontal, Vertical};
-use iced::widget::{button, column, container, row};
-use iced::{Element, Fill};
+use iced::widget::{button, column, container, row, stack};
+use iced::{Element, Fill, padding};
 use presswork_ui::avatar::{avatar, book};
 use presswork_ui::cells::Cells;
+use presswork_ui::icon::Icon;
 use presswork_ui::line::{line, width_of};
+use presswork_ui::status::with_symbol;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{checkbox, note, text};
 use presswork_ui::{font, font_size, size, space as gap};
 use uuid::Uuid;
 
+/// The left padding of a row with a check box.
+pub(crate) const CHECK_PLACE: f32 = gap::S + size::CHECK_BOX + gap::S;
 const FACTS: f32 = 150.0;
-const STATE: f32 = 80.0;
+const STATE: f32 = 96.0;
 const NUMBER: f32 = 40.0;
 const OWNER: f32 = 160.0;
 /// The widest usual date in English. The dates of some languages are wider.
@@ -87,7 +91,7 @@ impl<'a> TaskRow<'a> {
         let facts = (!self.facts.is_empty()).then(|| note(self.facts.join("  ")));
         let state = self
             .state
-            .map(|words| note(words).style(style::tone(Tone::Info)));
+            .map(|words| with_symbol(Icon::CircleDot, Tone::Info, words));
         let number = (self.number > 0).then(|| note(format!("#{}", self.number)));
         let last = self.last.map(|(words, tone)| {
             line(words)
@@ -102,18 +106,29 @@ impl<'a> TaskRow<'a> {
             .cell(NUMBER, 2, column![].push(number))
             .cell(OWNER, 3, column![].push(self.owner.map(Owner::view)))
             .cell(last_width, 4, at_the_end(column![].push(last)));
-        row![
-            container(checkbox(self.is_done).on_toggle(move |_| toggle.clone()))
-                .id(done_id(self.id)),
-            button(container(cells).center_y(size::AVATAR))
-                .padding([gap::XS, gap::S])
-                .width(Fill)
-                .style(style::list_item(self.is_selected))
-                .on_press(open),
-        ]
-        .spacing(gap::XS)
-        .align_y(Vertical::Center)
-        .padding(iced::padding::left(gap::S))
-        .into()
+        let row = button(container(cells).center_y(size::AVATAR))
+            .padding(padding::all(gap::XS).left(CHECK_PLACE).right(gap::S))
+            .width(Fill)
+            .style(style::list_item(self.is_selected))
+            .on_press(open);
+        with_check(row, done_id(self.id), self.is_done, toggle)
     }
+}
+
+/// Puts a check box on a row that leaves [`CHECK_PLACE`] free for it. The highlight of the row
+/// then covers the check box too.
+pub(crate) fn with_check<'a, M: Clone + 'a>(
+    row: impl Into<Element<'a, M>>,
+    id: String,
+    is_done: bool,
+    toggle: M,
+) -> Element<'a, M> {
+    let mark = container(checkbox(is_done).on_toggle(move |_| toggle.clone())).id(id);
+    stack![
+        row.into(),
+        container(mark)
+            .padding(padding::left(gap::S))
+            .center_y(Fill)
+    ]
+    .into()
 }

@@ -15,6 +15,7 @@ use presswork_ui::context_menu::context_menu;
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::line::line;
 use presswork_ui::skeleton::skeleton;
+use presswork_ui::status::status;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{checkbox, scrollable, small_button, text};
 use presswork_ui::{font_size, size, space as gap};
@@ -732,10 +733,7 @@ impl TestPanel {
         } else {
             "tests-error"
         };
-        let words = text(localizer.text(id))
-            .size(font_size::SMALL)
-            .style(style::tone(Tone::Danger))
-            .width(Fill);
+        let words = status(Tone::Danger, localizer.text(id));
         let reason = reason(&problem.reason, None).width(Fill);
         Some(column![words, reason].spacing(gap::XXS).into())
     }

@@ -5,13 +5,14 @@ use iced::alignment::Vertical;
 use iced::widget::{Column, button, container, row};
 use iced::{Element, Fill};
 use presswork_api::TeamPackage;
+use presswork_ui::avatar;
 use presswork_ui::dialog::{Dialog, Width};
-use presswork_ui::icon::{Icon, icon};
 use presswork_ui::line::line;
 use presswork_ui::page::Section;
+use presswork_ui::status::status;
 use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::{dialog_button, text, text_input};
-use presswork_ui::{font, font_size, size, space as gap};
+use presswork_ui::widget::{dialog_button, note, text, text_input};
+use presswork_ui::{font, font_size, space as gap};
 
 use crate::i18n::{FluentArgs, Localizer};
 use crate::open_windows::Shown;
@@ -105,20 +106,21 @@ impl DraftView {
             content = content.push(self.publish_row(&facts.next, localizer));
         }
         if let Some(trouble) = &self.trouble {
-            content = content.push(note(trouble.text(localizer), Tone::Danger));
+            content = content.push(status(Tone::Danger, trouble.text(localizer)));
         }
         if let Some(newer) = &facts.newer {
             args.set("version", newer.clone());
-            content = content.push(note(localizer.format("draft-newer", &args), Tone::Warning));
+            content = content.push(status(
+                Tone::Warning,
+                localizer.format("draft-newer", &args),
+            ));
         }
         let about = if facts.administers {
             "draft-about"
         } else {
             "draft-about-member"
         };
-        content
-            .push(note(localizer.format(about, &args), Tone::Neutral))
-            .into()
+        content.push(note(localizer.format(about, &args))).into()
     }
 
     fn publish_row<'a>(&self, next: &str, localizer: &Localizer) -> Element<'a, Message> {
@@ -176,7 +178,7 @@ fn book_row<'a>(book: Book, localizer: &Localizer) -> Element<'a, Message> {
         .unwrap_or_else(|| localizer.text("draft-books-here"));
     button(
         row![
-            icon(Icon::BookOpen).size(size::ICON).style(style::muted),
+            avatar::book(&book.name),
             line(book.name).font(font::UI_SEMIBOLD).width(Fill),
             line(place).size(font_size::SMALL).style(style::muted),
         ]
@@ -188,13 +190,6 @@ fn book_row<'a>(book: Book, localizer: &Localizer) -> Element<'a, Message> {
     .style(style::list_item(false))
     .on_press(Message::Try(book.shown))
     .into()
-}
-
-fn note<'a>(words: String, tone: Tone) -> Element<'a, Message> {
-    text(words)
-        .size(font_size::SMALL)
-        .style(style::tone(tone))
-        .into()
 }
 
 #[cfg(test)]

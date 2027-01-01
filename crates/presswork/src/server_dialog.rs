@@ -6,8 +6,9 @@ use presswork_api::{Document, IN_PROGRESS, Me, Membership, PackageDraft, Project
 use presswork_client::{Api, ClientError};
 use presswork_ui::control::WithKeys as _;
 use presswork_ui::dialog::{Dialog, Width};
+use presswork_ui::status::{status, trouble};
 use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::{self, dialog_button, field, text};
+use presswork_ui::widget::{dialog_button, field, text};
 use presswork_ui::{font_size, form, space as gap};
 use uuid::Uuid;
 
@@ -901,7 +902,7 @@ impl ServerDialog {
     fn problem_view<'a>(&self, localizer: &Localizer) -> Option<Element<'a, Message>> {
         self.problem
             .as_ref()
-            .map(|problem| widget::problem(problem_text(problem, localizer)))
+            .map(|problem| trouble(problem_text(problem, localizer)))
     }
 }
 
@@ -958,10 +959,7 @@ fn note_view<'a>(note: Note, localizer: &Localizer) -> Element<'a, Message> {
         Note::PasswordChanged => "server-password-changed",
         Note::ResetSent => "server-reset-sent",
     };
-    text(localizer.text(id))
-        .size(font_size::SMALL)
-        .style(style::tone(Tone::Success))
-        .into()
+    status(Tone::Success, localizer.text(id))
 }
 
 pub(crate) fn problem(error: ClientError) -> Problem {

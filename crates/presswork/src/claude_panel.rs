@@ -9,8 +9,9 @@ use presswork_ui::avatar::avatar;
 use presswork_ui::control::WithKeys as _;
 use presswork_ui::page::{Section, table};
 use presswork_ui::skeleton::skeleton;
+use presswork_ui::status::status;
 use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::{checkbox, small_button, text, text_input};
+use presswork_ui::widget::{checkbox, note, small_button, text, text_input};
 use presswork_ui::{font_size, space as gap};
 use uuid::Uuid;
 
@@ -149,16 +150,16 @@ impl ClaudePanel {
                 Problem::Status(404) => localizer.text("claude-old-server"),
                 problem => problem_text(problem, localizer),
             };
-            small(words, Tone::Danger)
+            status(Tone::Danger, words)
         });
         let Some(account) = &self.account else {
             return trouble.unwrap_or_else(|| skeleton(4).view());
         };
         let mut content = column![].push(trouble);
         if !self.has_key {
-            content = content.push(small(localizer.text("claude-no-key"), Tone::Warning));
+            content = content.push(status(Tone::Warning, localizer.text("claude-no-key")));
         } else if account.monthly_limit == 0 {
-            content = content.push(small(localizer.text("claude-off"), Tone::Warning));
+            content = content.push(status(Tone::Warning, localizer.text("claude-off")));
         }
         content
             .push(self.money(account, localizer))
@@ -212,7 +213,7 @@ impl ClaudePanel {
                     .with_keys(),
             ]
             .align_y(Vertical::Center),
-            small(localizer.text("claude-limit-hint"), Tone::Neutral),
+            note(localizer.text("claude-limit-hint")),
         ]
         .spacing(gap::S)
         .into()
@@ -252,13 +253,6 @@ fn row_of<'a>(person: &ClaudePerson, localizer: &Localizer) -> Element<'a, Messa
     .spacing(gap::S)
     .align_y(Vertical::Center)
     .into()
-}
-
-fn small<'a>(words: String, tone: Tone) -> Element<'a, Message> {
-    text(words)
-        .size(font_size::SMALL)
-        .style(style::tone(tone))
-        .into()
 }
 
 /// Reads an amount in dollars, and gives it in cents.

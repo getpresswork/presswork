@@ -8,9 +8,10 @@ use presswork_project::{
 };
 use presswork_ui::control::WithKeys as _;
 use presswork_ui::dialog::{self, Dialog, Width};
+use presswork_ui::status::status;
 use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::{self, checkbox, note, problem, text};
-use presswork_ui::{font_size, form, space as gap};
+use presswork_ui::widget::{self, checkbox, note, problem};
+use presswork_ui::{form, space as gap};
 
 use crate::admin_panel::Choice;
 use crate::i18n::{FluentArgs, Localizer};
@@ -404,9 +405,7 @@ impl ExportForm {
                 let mut args = FluentArgs::new();
                 args.set("profile", other.name.clone());
                 let words = localizer.format("export-form-output-shared", &args);
-                text(words)
-                    .size(font_size::SMALL)
-                    .style(style::tone(Tone::Warning))
+                status(Tone::Warning, words)
             });
         let by_default = ExportProfile {
             output: None,

@@ -7,6 +7,7 @@ use presswork_i18n::dates;
 use presswork_ui::avatar::large_avatar;
 use presswork_ui::icon::Icon;
 use presswork_ui::skeleton::{Mark, skeleton};
+use presswork_ui::status::status;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{scrollable, small_button, text};
 use presswork_ui::{font, font_size, line_height, size, space as gap};
@@ -264,11 +265,7 @@ impl InboxPanel {
         );
         let mut content = column![header].spacing(gap::S);
         if let Some(problem) = &self.problem {
-            content = content.push(
-                text(problem_text(problem, localizer))
-                    .size(font_size::SMALL)
-                    .style(style::tone(Tone::Danger)),
-            );
+            content = content.push(status(Tone::Danger, problem_text(problem, localizer)));
         }
         let body: Element<'_, Message> = match &self.notifications {
             None if self.problem.is_some() => column![].into(),

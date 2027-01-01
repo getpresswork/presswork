@@ -5,8 +5,8 @@ use iced::{ContentFit, Element, Fill, Task};
 use presswork_typst::draw_picture;
 use presswork_ui::skeleton::skeleton;
 use presswork_ui::space as gap;
-use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::text;
+use presswork_ui::status::status;
+use presswork_ui::style::Tone;
 
 use crate::compiler::fonts;
 use crate::i18n::Localizer;
@@ -63,9 +63,7 @@ impl PictureView {
     pub(crate) fn view<'a, M: 'a>(&self, localizer: &Localizer) -> Element<'a, M> {
         let content: Element<'a, M> = match &self.state {
             State::Loading => skeleton(12).view(),
-            State::Failed => text(localizer.text("picture-not-read"))
-                .style(style::tone(Tone::Danger))
-                .into(),
+            State::Failed => status(Tone::Danger, localizer.text("picture-not-read")),
             State::Shown(picture) => image(picture.clone())
                 .content_fit(ContentFit::ScaleDown)
                 .into(),

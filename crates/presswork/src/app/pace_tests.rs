@@ -24,6 +24,7 @@ use super::tests::{
 };
 use super::*;
 use crate::archive::Message as ArchiveMessage;
+use crate::books::Message as BooksMessage;
 use crate::menu_bar;
 use crate::pace::{self, ANSWER, FRAME};
 use crate::testing::{Hands, key_press};
@@ -337,6 +338,66 @@ fn the_archive_of_a_large_press_is_fast() {
     bench.act("scroll the archive", FRAME, |hands, index| {
         hands.frame(vec![wheel(if index % 20 < 10 { -3.0 } else { 3.0 })]);
     });
+
+    assert!(bench.slow.is_empty(), "{}", bench.slow.join("\n"));
+}
+
+#[test]
+#[ignore = "a performance limit, which the CI job Performance checks in a release build"]
+fn the_board_of_a_large_press_is_fast() {
+    let today = jiff::civil::date(2026, 11, 23);
+    let book = |number: usize| {
+        let id = uuid::Uuid::from_u128(100 + u128::try_from(number).unwrap());
+        let project = presswork_api::Project {
+            id,
+            organization_id: uuid::Uuid::from_u128(1),
+            name: format!("Book {number}"),
+            draft: None,
+        };
+        let stage = presswork_api::ProjectStage {
+            project_id: id,
+            stage: presswork_api::Stage::ALL[number % 6],
+            due_date: Some(today),
+            updated_at: jiff::Timestamp::UNIX_EPOCH,
+        };
+        (project, stage)
+    };
+    let mut app = app();
+    signed_in_at(&mut app, "https://press.example.com");
+    send(&mut app, Message::SelectWorkspace(Workspace::Plan));
+    send(&mut app, Message::ShowPlan(PlanList::Books));
+    let mut bench = Bench {
+        hands: Hands::on(app),
+        slow: Vec::new(),
+    };
+    bench.hands.redraw();
+
+    let loaded = (0..300).map(book).unzip();
+    let loaded = BooksMessage::Loaded(uuid::Uuid::from_u128(1), today, Ok(loaded));
+    bench.act("show 300 books on the board", ANSWER, |hands, _| {
+        hands.does(Message::Books(loaded.clone()));
+    });
+    let first = uuid::Uuid::from_u128(100);
+    bench.act(
+        "open and close the details of a book",
+        ANSWER,
+        |hands, _| {
+            hands.does(Message::Books(BooksMessage::Edit(first)));
+        },
+    );
+    let card = (150..400)
+        .map(|y| Point::new(100.0, pixels(y)))
+        .find(|place| {
+            bench.hands.moves_to(*place);
+            bench.hands.pointer() == mouse::Interaction::Grab
+        })
+        .unwrap();
+    bench.hands.frame(vec![press()]);
+    bench.act("drag a book over the board", FRAME, |hands, index| {
+        hands.moves_to(card + iced::Vector::new(pixels(index) * 20.0, 10.0));
+    });
+    assert_eq!(bench.hands.pointer(), mouse::Interaction::Grabbing);
+    bench.hands.frame(vec![release()]);
 
     assert!(bench.slow.is_empty(), "{}", bench.slow.join("\n"));
 }

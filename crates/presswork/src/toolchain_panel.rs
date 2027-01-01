@@ -15,6 +15,7 @@ use presswork_toolchain::{
 use presswork_typst::PageLayout;
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::skeleton::skeleton;
+use presswork_ui::status::status;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::scrollable;
 use presswork_ui::widget::text;
@@ -436,11 +437,7 @@ impl ToolchainPanel {
         .spacing(gap::L);
         let mut content = column![header, project].spacing(gap::S);
         if let Some(problem) = &self.problem {
-            content = content.push(
-                text(problem_text(localizer, problem))
-                    .size(font_size::SMALL)
-                    .style(style::tone(Tone::Danger)),
-            );
+            content = content.push(status(Tone::Danger, problem_text(localizer, problem)));
         }
         let lists = container(lists).padding(padding::right(gap::M - gap::XS));
         container(column![tool_header::inset(content), lists].spacing(gap::S))
@@ -562,9 +559,10 @@ impl ToolchainPanel {
                 let mut args = FluentArgs::new();
                 args.set("error", sentence(error));
                 column![
-                    text(localizer.format("toolchains-load-error", &args))
-                        .size(font_size::SMALL)
-                        .style(style::tone(Tone::Danger)),
+                    status(
+                        Tone::Danger,
+                        localizer.format("toolchains-load-error", &args)
+                    ),
                     action(
                         Icon::RefreshCw,
                         localizer.text("toolchains-retry"),

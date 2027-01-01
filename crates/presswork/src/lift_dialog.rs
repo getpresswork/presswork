@@ -17,10 +17,9 @@ use presswork_ui::control::WithKeys as _;
 use presswork_ui::dialog::{Dialog, Width};
 use presswork_ui::icon::Icon;
 use presswork_ui::skeleton::skeleton;
+use presswork_ui::status::{status, trouble};
 use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::{
-    checkbox, dialog_button, field, problem, scrollable, small_field, text,
-};
+use presswork_ui::widget::{checkbox, dialog_button, field, note, scrollable, small_field, text};
 use presswork_ui::{font_size, space as gap};
 use uuid::Uuid;
 
@@ -397,7 +396,7 @@ impl LiftDialog {
                 ]
                 .spacing(gap::M)
                 .height(PANE_HEIGHT);
-                let wrong = self.insert_problem.map(|id| problem(localizer.text(id)));
+                let wrong = self.insert_problem.map(|id| trouble(localizer.text(id)));
                 let dialog = Dialog::new(words, Width::Full)
                     .push(panes)
                     .above_the_buttons(Some(self.choices(localizer)))
@@ -419,7 +418,7 @@ impl LiftDialog {
             Some(Ok(ClaudeAccess::LimitReached)) => "lift-over-limit",
             Some(Err(Problem::Status(404))) => "lift-old-server",
             Some(Err(problem)) => {
-                return small(problem_text(problem, localizer), Tone::Danger);
+                return status(Tone::Danger, problem_text(problem, localizer));
             }
             Some(Ok(ClaudeAccess::NotPermitted)) if self.asked => "lift-asked",
             Some(Ok(ClaudeAccess::NotPermitted)) if self.place.project.is_some() => {
@@ -448,7 +447,7 @@ impl LiftDialog {
             .push(
                 self.ask_problem
                     .as_ref()
-                    .map(|problem| small(problem_text(problem, localizer), Tone::Danger)),
+                    .map(|problem| status(Tone::Danger, problem_text(problem, localizer))),
             )
             .spacing(gap::M)
             .into()
@@ -456,11 +455,8 @@ impl LiftDialog {
 
     fn result(&self, localizer: &Localizer) -> Element<'_, Message> {
         let title = localizer.text("lift-result");
-        let message = |words: String, tone: Tone| -> Element<'_, Message> {
-            container(text(words).style(style::tone(tone)))
-                .padding(gap::L)
-                .center(Fill)
-                .into()
+        let message = |words: Element<'static, Message>| -> Element<'_, Message> {
+            container(words).padding(gap::L).center(Fill).into()
         };
         match &self.step {
             Step::Before => {
@@ -468,7 +464,10 @@ impl LiftDialog {
                     Some(cutout) if !cutout.text.is_empty() => "lift-before-text",
                     _ => "lift-before",
                 };
-                pane(title, message(localizer.text(id), Tone::Neutral))
+                pane(
+                    title,
+                    message(text(localizer.text(id)).style(style::muted).into()),
+                )
             }
             Step::Reads => pane(
                 localizer.text("lift-reads"),
@@ -476,7 +475,7 @@ impl LiftDialog {
             ),
             Step::Failed(failure) => pane(
                 title,
-                message(failure_text(failure, localizer), Tone::Danger),
+                message(status(Tone::Danger, failure_text(failure, localizer))),
             ),
             Step::Done(table) => column![
                 pane(title, self.preview(table, localizer)),
@@ -490,7 +489,7 @@ impl LiftDialog {
 
     fn preview<'a>(&'a self, table: &Table, localizer: &Localizer) -> Element<'a, Message> {
         if table.no_preview {
-            return container(small(localizer.text("lift-no-preview"), Tone::Neutral))
+            return container(note(localizer.text("lift-no-preview")))
                 .center(Fill)
                 .into();
         }
@@ -558,7 +557,7 @@ impl LiftDialog {
                         .with_keys()
                 }))
                 .push(space::horizontal())
-                .push(small(localizer.format("lift-cost", &args), Tone::Neutral));
+                .push(note(localizer.format("lift-cost", &args)));
         }
         container(choices)
             .height(font_size::LARGE + gap::XS)
@@ -571,27 +570,27 @@ impl LiftDialog {
 /// What a person must compare with the original.
 fn doubts<'a>(table: &'a Table, localizer: &Localizer) -> Element<'a, Message> {
     let Some(check) = &table.check else {
-        return small(localizer.text("lift-no-words"), Tone::Warning);
+        return status(Tone::Warning, localizer.text("lift-no-words"));
     };
     if check.is_correct() {
-        return small(localizer.text("lift-correct"), Tone::Success);
+        return status(Tone::Success, localizer.text("lift-correct"));
     }
     let mut list = column![].spacing(gap::XS);
     if !check.caption || !check.notes {
-        list = list.push(small(localizer.text("lift-caption"), Tone::Warning));
+        list = list.push(status(Tone::Warning, localizer.text("lift-caption")));
     }
     if !check.missing.is_empty() {
         let shown = &check.missing[..check.missing.len().min(MOST_MISSING)];
         let mut args = FluentArgs::new();
         args.set("words", localizer.list(shown));
         args.set("more", check.missing.len() - shown.len());
-        list = list.push(small(
-            localizer.format("lift-missing", &args),
+        list = list.push(status(
             Tone::Warning,
+            localizer.format("lift-missing", &args),
         ));
     }
     if !check.cells.is_empty() {
-        list = list.push(small(localizer.text("lift-doubts"), Tone::Neutral));
+        list = list.push(note(localizer.text("lift-doubts")));
     }
     for &(row, column) in &check.cells {
         let Some(words) = table.content.rows.get(row).and_then(|row| row.get(column)) else {
@@ -638,13 +637,6 @@ fn pane(title: String, content: Element<'_, Message>) -> Element<'_, Message> {
     .spacing(gap::XS)
     .width(FillPortion(1))
     .into()
-}
-
-fn small<'a>(words: String, tone: Tone) -> Element<'a, Message> {
-    text(words)
-        .size(font_size::SMALL)
-        .style(style::tone(tone))
-        .into()
 }
 
 fn doubtful<'a>(

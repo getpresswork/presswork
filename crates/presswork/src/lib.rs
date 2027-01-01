@@ -7,6 +7,7 @@ mod assist;
 mod author;
 mod autosave;
 mod background;
+mod board;
 mod book_details;
 mod book_rows;
 mod books;

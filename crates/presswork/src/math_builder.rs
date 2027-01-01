@@ -8,7 +8,8 @@ use iced::{Element, Fill, Font, Task};
 use presswork_typst::{DocExample, MATH_FAMILY, equation, equation_at, is_code, is_math};
 use presswork_ui::control::WithKeys as _;
 use presswork_ui::dialog::{Dialog, Width};
-use presswork_ui::widget::{checkbox, note, problem, scrollable, tab, text};
+use presswork_ui::status::trouble;
+use presswork_ui::widget::{checkbox, note, scrollable, tab, text};
 use presswork_ui::{font, font_size, space as gap, style};
 
 use crate::chrome;
@@ -341,7 +342,7 @@ impl MathBuilder {
             .with_keys();
         let changed = self
             .changed
-            .then(|| problem(localizer.text("math-changed")));
+            .then(|| trouble(localizer.text("math-changed")));
         Dialog::new(localizer.text(title), Width::Wide)
             .about(localizer.text("math-hint"))
             .push(field)

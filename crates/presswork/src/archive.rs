@@ -9,12 +9,14 @@ use jiff::tz::TimeZone;
 use jiff::{Timestamp, ToSpan as _};
 use presswork_api::{ItemState, ItemStateChange, Removal, RemovedItems};
 use presswork_i18n::dates;
+use presswork_ui::avatar;
 use presswork_ui::context_menu::Entry;
 use presswork_ui::dialog::{Dialog, Width};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::line::line;
 use presswork_ui::skeleton::skeleton;
-use presswork_ui::widget::{list_title, problem, small_button, text};
+use presswork_ui::status::trouble;
+use presswork_ui::widget::{list_title, small_button, text};
 use presswork_ui::{font, font_size, size, space as gap, style};
 use uuid::Uuid;
 
@@ -143,7 +145,7 @@ impl Archive {
                 .padding([gap::XS, gap::S])
                 .gap(gap::XXS)
                 .view(),
-            List::Failed(wrong) => container(problem(list_problem(wrong, localizer)))
+            List::Failed(wrong) => container(trouble(list_problem(wrong, localizer)))
                 .padding([0.0, gap::S])
                 .into(),
             List::Loaded(items) if items.projects.is_empty() && items.packages.is_empty() => {
@@ -156,7 +158,7 @@ impl Archive {
         let wrong = self
             .problem
             .as_ref()
-            .map(|wrong| problem(problem_text(wrong, localizer)));
+            .map(|wrong| trouble(problem_text(wrong, localizer)));
         Dialog::new(localizer.format("archive-title", &args), Width::Form)
             .rows(container(list).width(Fill).height(HEIGHT), HEIGHT)
             .above_the_buttons(wrong)
@@ -180,11 +182,7 @@ impl Archive {
                 .iter()
                 .filter(|project| project.removal.state == state)
                 .map(|project| Shown {
-                    icon: if project.is_draft {
-                        Icon::Package
-                    } else {
-                        Icon::BookOpen
-                    },
+                    is_book: !project.is_draft,
                     name: &project.name,
                     about: project.is_draft.then(|| localizer.text("archive-draft")),
                     removal: &project.removal,
@@ -195,7 +193,7 @@ impl Archive {
                 .iter()
                 .filter(|package| package.removal.state == state)
                 .map(|package| Shown {
-                    icon: Icon::Package,
+                    is_book: false,
                     name: &package.name,
                     about: Some(localizer.list(&package.versions)),
                     removal: &package.removal,
@@ -230,14 +228,18 @@ impl Archive {
                 Message::Set(organization, shown.item.clone(), ItemState::Active),
             )
         });
+        let mark = if shown.is_book {
+            avatar::book(shown.name)
+        } else {
+            container(icon(Icon::Package).size(size::ICON).style(style::muted))
+                .center_x(size::AVATAR)
+                .into()
+        };
         let row = container(
-            row![
-                icon(shown.icon).size(size::ICON).style(style::muted),
-                column![name, about].spacing(gap::XXS).width(Fill)
-            ]
-            .push(restore)
-            .spacing(gap::M)
-            .align_y(Vertical::Center),
+            row![mark, column![name, about].spacing(gap::XXS).width(Fill)]
+                .push(restore)
+                .spacing(gap::M)
+                .align_y(Vertical::Center),
         )
         .height(ROW_HEIGHT)
         .padding([gap::XS, gap::S])
@@ -259,7 +261,7 @@ impl Archive {
 }
 
 struct Shown<'a> {
-    icon: Icon,
+    is_book: bool,
     name: &'a str,
     /// The versions of a package, or the word for a draft.
     about: Option<String>,

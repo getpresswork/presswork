@@ -7,12 +7,14 @@ use iced::alignment::Vertical;
 use iced::widget::{button, column, container, image, row, space, stack};
 use iced::{Color, Element, Fill, Padding, border};
 use jiff::civil::Date;
+use presswork_api::TaskState;
 use presswork_api::{AssignedTask, AssignedTicket};
 use presswork_i18n::dates;
 use presswork_ui::control::WithKeys;
 use presswork_ui::dialog::{Dialog, Width};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::line::{line, width_of};
+use presswork_ui::skeleton::Mark;
 use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{scrollable, text};
@@ -24,6 +26,7 @@ use crate::i18n::{FluentArgs, Localizer};
 use crate::inbox_panel;
 use crate::news::Release;
 use crate::release_name;
+use crate::task_row::{done_id, with_check};
 use crate::your_tasks::{self, Assigned, due_text, first_words};
 
 /// The two cards have the same height, with this number of rows in each.
@@ -62,7 +65,8 @@ pub(crate) fn waiting<'a>(localizer: &Localizer, work: &Waiting<'a>) -> Element<
     let list: Element<'a, Message> = match work.assigned {
         _ if work.failed => note(localizer.text("home-waiting-problem")),
         None => skeleton(ROWS)
-            .padding([(ROW_HEIGHT - line_height::BODY_PIXELS) / 2.0, gap::S])
+            .mark(Mark::CheckBox)
+            .padding([(ROW_HEIGHT - size::CHECK_BOX) / 2.0, gap::S])
             .gap(0.0)
             .view(),
         Some(assigned) => {
@@ -133,20 +137,19 @@ struct Details<'a> {
     due_width: f32,
 }
 
-/// One line: what waits, its book, and its date.
+/// One line: what waits, its book, and its date. Without an icon, a check box takes its place.
 fn entry<'a>(
-    shape: Icon,
+    shape: Option<Icon>,
     words: Element<'a, Message>,
     details: Option<Details<'a>>,
     message: Message,
 ) -> Element<'a, Message> {
-    let mut content = row![
-        icon(shape).size(size::ICON).style(style::muted),
-        container(words).width(FillPortion(5))
-    ]
-    .height(Fill)
-    .spacing(gap::S)
-    .align_y(Vertical::Center);
+    let shape = shape.map(|shape| icon(shape).size(size::ICON).style(style::muted));
+    let shape = container(row![].push(shape)).center_x(size::CHECK_BOX);
+    let mut content = row![shape, container(words).width(FillPortion(5))]
+        .height(Fill)
+        .spacing(gap::S)
+        .align_y(Vertical::Center);
     if let Some(details) = details {
         let book = row![
             avatar::book(details.book),
@@ -174,7 +177,7 @@ fn unread_row<'a>(localizer: &Localizer, unread: usize) -> Element<'a, Message> 
     let mut args = FluentArgs::new();
     args.set("count", unread);
     entry(
-        Icon::Inbox,
+        Some(Icon::Inbox),
         text(localizer.format("home-unread", &args)).into(),
         None,
         Message::Inbox(inbox_panel::Message::Toggle),
@@ -191,11 +194,20 @@ fn task_row(
         due,
         due_width,
     };
-    entry(
-        Icon::Circle,
-        line(&assigned.task.title).into(),
-        Some(details),
-        Message::YourTasks(your_tasks::Message::Open(assigned.task.id)),
+    let task = &assigned.task;
+    let is_done = task.state == TaskState::Done;
+    let title = line(&task.title);
+    let title = if is_done {
+        title.style(style::muted)
+    } else {
+        title
+    };
+    let open = Message::YourTasks(your_tasks::Message::Open(task.id));
+    with_check(
+        entry(None, title.into(), Some(details), open),
+        done_id(task.id),
+        is_done,
+        Message::YourTasks(your_tasks::Message::Toggle(task.id)),
     )
 }
 
@@ -217,7 +229,7 @@ fn ticket_row(assigned: &AssignedTicket, due_width: f32) -> Element<'_, Message>
         due_width,
     };
     entry(
-        Icon::MessageSquareText,
+        Some(Icon::MessageSquareText),
         line(first_words(&assigned.ticket)).into(),
         Some(details),
         Message::YourTasks(your_tasks::Message::OpenTicket(assigned.ticket.id)),

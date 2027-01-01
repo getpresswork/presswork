@@ -9,6 +9,7 @@ use iced::widget::{button, column, container, progress_bar, row};
 use iced::{Element, Fill, Task};
 use presswork_toolchain::{Client, Dictionaries, DictionarySource};
 use presswork_ui::icon::{Icon, icon};
+use presswork_ui::status::status;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::scrollable;
 use presswork_ui::widget::text;
@@ -166,11 +167,7 @@ impl DictionaryList {
         ]
         .spacing(gap::S);
         if let Some(problem) = &self.problem {
-            content = content.push(
-                text(problem_text(localizer, problem))
-                    .size(font_size::SMALL)
-                    .style(style::tone(Tone::Danger)),
-            );
+            content = content.push(status(Tone::Danger, problem_text(localizer, problem)));
         }
         content
             .push(scrollable(column(rows).spacing(gap::XS)).height(Fill))

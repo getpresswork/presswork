@@ -11,6 +11,7 @@ use presswork_project::Publication;
 use presswork_ui::control::WithKeys as _;
 use presswork_ui::page::{Section, table};
 use presswork_ui::skeleton::skeleton;
+use presswork_ui::status::status;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{pick_list, problem, small_button, text, text_input};
 use presswork_ui::{font, font_size, space as gap};
@@ -200,7 +201,7 @@ impl PriceView {
         let body: Element<'a, Message> = match self.access(project) {
             None | Some(Access::Loading) => skeleton(2).view(),
             Some(Access::OldServer) => muted(localizer.text("price-old-server")),
-            Some(Access::Failed(problem)) => small(problem_text(problem, localizer), Tone::Danger),
+            Some(Access::Failed(problem)) => status(Tone::Danger, problem_text(problem, localizer)),
             Some(Access::Known(state)) if state.requested => muted(localizer.text("price-asked")),
             Some(Access::Known(_)) => column![
                 muted(localizer.text("price-locked")),
@@ -335,10 +336,6 @@ fn muted<'a>(words: String) -> Element<'a, Message> {
         .size(font_size::SMALL)
         .style(style::muted)
         .into()
-}
-
-fn small<'a>(words: String, tone: Tone) -> Element<'a, Message> {
-    container(text(words).size(font_size::SMALL).style(style::tone(tone))).into()
 }
 
 fn binding_id(binding: Binding) -> &'static str {

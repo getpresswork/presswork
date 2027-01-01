@@ -7,9 +7,10 @@ use iced::{Element, Task};
 use presswork_editor::{Action, LineNote};
 use presswork_python::{Event, Test, examples, has_own_programs, has_tests};
 use presswork_text::{Position, line_replacements};
+use presswork_ui::space as gap;
+use presswork_ui::status::status;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{small_button, text};
-use presswork_ui::{font_size, space as gap};
 
 use super::python_files::is_python;
 use super::{App, EDITOR, Message, Pane};
@@ -361,9 +362,8 @@ impl App {
             ),
         ]
         .spacing(gap::S);
-        let words = text(words).size(font_size::BODY);
         Some(
-            column![words.style(style::tone(Tone::Warning)), buttons]
+            column![status(Tone::Warning, words), buttons]
                 .spacing(gap::S)
                 .into(),
         )

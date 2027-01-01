@@ -17,6 +17,7 @@ use presswork_ui::island::{island, panel};
 use presswork_ui::line::line;
 use presswork_ui::page::Page;
 use presswork_ui::skeleton::skeleton;
+use presswork_ui::status::status;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{small_button, small_field, text};
 use presswork_ui::{font, font_size, size, space as gap};
@@ -1521,14 +1522,9 @@ impl LibraryView {
         if lines.is_empty() {
             return None;
         }
-        let words = column(lines.into_iter().map(|(words, tone)| {
-            text(words)
-                .size(font_size::SMALL)
-                .style(style::tone(tone))
-                .into()
-        }))
-        .spacing(gap::XXS)
-        .width(Fill);
+        let words = column(lines.into_iter().map(|(words, tone)| status(tone, words)))
+            .spacing(gap::XXS)
+            .width(Fill);
         let dismiss = icon_button(
             Icon::X,
             "library-dismiss",

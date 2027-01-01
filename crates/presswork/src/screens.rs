@@ -45,6 +45,7 @@ use crate::admin_panel::{Message as AdminMessage, Section, Team};
 use crate::app::{App, Message, Pane, PlanList, resize, send};
 use crate::archive::{Message as ArchiveMessage, Question};
 use crate::book_details::{Field as DetailsField, Message as DetailsMessage};
+use crate::books::Message as BooksMessage;
 use crate::button_sizes::uneven_neighbors;
 use crate::chat_panel::Message as ChatPanelMessage;
 use crate::claude_panel::Message as ClaudeMessage;
@@ -3378,6 +3379,7 @@ fn render_tasks(app: &mut App) {
     send(app, Message::Tasks(TaskListMessage::Show(TaskLayout::List)));
     render_task_templates(app);
     render_your_tasks(app);
+    render_books(app);
 }
 
 fn cover_checklist() -> Vec<presswork_api::ChecklistItem> {
@@ -3565,6 +3567,51 @@ fn fill_server_home(app: &mut App) {
     };
     let loaded = crate::your_tasks::Message::Loaded(today, Ok(assigned));
     send(app, Message::YourTasks(loaded));
+}
+
+/// The board of the books of the press, with the details of one book.
+fn render_books(app: &mut App) {
+    let books = [
+        ("Field Notes", Stage::Typesetting, Some(date(2026, 11, 20))),
+        ("Spring List", Stage::Manuscript, Some(date(2026, 12, 4))),
+        ("Press History", Stage::Proofs, Some(date(2026, 11, 23))),
+        ("Letters from the Coast", Stage::Editing, None),
+        (
+            "A Dictionary of Printing Terms",
+            Stage::Editing,
+            Some(date(2027, 2, 1)),
+        ),
+        ("Candle Making", Stage::Published, Some(date(2026, 9, 1))),
+    ];
+    let id = |index: usize| Uuid::from_u128(70 + u128::try_from(index).unwrap_or(0));
+    let loaded = books
+        .into_iter()
+        .enumerate()
+        .map(|(index, (name, stage, due))| {
+            let project = presswork_api::Project {
+                id: id(index),
+                organization_id: Uuid::from_u128(1),
+                name: name.to_owned(),
+                draft: None,
+            };
+            let stage = presswork_api::ProjectStage {
+                project_id: id(index),
+                stage,
+                due_date: due,
+                updated_at: Timestamp::UNIX_EPOCH,
+            };
+            (project, stage)
+        });
+    let loaded = Ok(loaded.unzip());
+    send(app, Message::ShowPlan(PlanList::Books));
+    for message in [
+        BooksMessage::Loaded(Uuid::from_u128(1), date(2026, 11, 23), loaded),
+        BooksMessage::Edit(id(0)),
+    ] {
+        send(app, Message::Books(message));
+    }
+    render(app, "books");
+    send(app, Message::ShowPlan(PlanList::Project));
 }
 
 fn render_your_tasks(app: &mut App) {

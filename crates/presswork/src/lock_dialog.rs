@@ -4,9 +4,10 @@ use iced::widget::{button, column, row};
 use presswork_typst::PageNames;
 use presswork_ui::control::WithKeys as _;
 use presswork_ui::dialog::{Dialog, Width};
+use presswork_ui::status::status;
 use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::{dialog_button, field, small_button, text};
-use presswork_ui::{font, font_size, form, space as gap};
+use presswork_ui::widget::{dialog_button, field, note, small_button, text};
+use presswork_ui::{font, form, space as gap};
 
 use crate::i18n::{FluentArgs, Localizer};
 use crate::page_lock::PageLocks;
@@ -179,9 +180,12 @@ fn pages_line<'a>(
     names: &PageNames,
     localizer: &Localizer,
 ) -> Element<'a, Message> {
-    let words = text(pages_text(id, pages, names, localizer))
-        .size(font_size::SMALL)
-        .style(style::tone(tone));
+    let words = pages_text(id, pages, names, localizer);
+    let words: Element<'_, Message> = if tone == Tone::Neutral {
+        note(words).into()
+    } else {
+        status(tone, words)
+    };
     button(words)
         .padding(0)
         .style(style::ghost)

@@ -1,21 +1,20 @@
 use iced::alignment::Vertical;
-use iced::widget::{
-    column, container, mouse_area, pin, responsive, row, rule, space, stack, tooltip,
-};
-use iced::{Element, Fill, Length, Point, Shrink, Size, Task, Theme, mouse};
+use iced::widget::{column, container, responsive, row, rule, space, tooltip};
+use iced::{Element, Fill, Length, Shrink, Task, Theme};
 use jiff::ToSpan;
 use jiff::civil::{Date, Weekday};
 use presswork_api::{Patch, Task as ProjectTask, TaskChange, TaskState};
-use presswork_i18n::{dates, numbers};
+use presswork_i18n::dates;
 use presswork_ui::avatar::{avatar, tint};
 use presswork_ui::line::line;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::theme::colors;
-use presswork_ui::widget::{group_title, note, scrollable, small_button, text, title};
+use presswork_ui::widget::{note, scrollable, small_button, text, title};
 use presswork_ui::{font, font_size, line_height, size, space as gap, widget};
 use uuid::Uuid;
 
 use super::{Message, TaskList};
+use crate::board::{Drag, card, cards};
 use crate::chrome;
 use crate::date_field::DateText;
 use crate::i18n::{FluentArgs, Localizer};
@@ -25,11 +24,6 @@ use crate::your_tasks::due_text;
 const NO_DATE_HEIGHT: f32 = 72.0;
 const DAY_LINE: f32 = font_size::SMALL * 1.3;
 const DAY_ITEM: f32 = DAY_LINE + 2.0 * gap::XXS;
-const COPY_WIDTH: f32 = 200.0;
-const COPY_HEIGHT: f32 = 24.0;
-const COPY_FROM_POINTER: f32 = 12.0;
-/// A hand that clicks also moves the pointer a little.
-const DRAG_START: f32 = 4.0;
 const DAYS_IN_A_WEEK: usize = 7;
 const DAYS_IN_VIEW: usize = 42;
 
@@ -47,73 +41,11 @@ pub(crate) enum Place {
     Day(Option<Date>),
 }
 
-#[derive(Debug, Clone, Copy)]
-pub(super) struct Grabbed {
-    task: Uuid,
-    from: Option<Point>,
-    pub(super) at: Option<Point>,
-}
-
-impl Grabbed {
-    fn new(task: Uuid) -> Self {
-        Self {
-            task,
-            from: None,
-            at: None,
-        }
-    }
-
-    fn move_to(&mut self, point: Point) {
-        let from = *self.from.get_or_insert(point);
-        if self.at.is_some() || from.distance(point) >= DRAG_START {
-            self.at = Some(point);
-        }
-    }
-}
-
 #[derive(Debug, Default)]
 pub(super) struct Board {
     pub(super) layout: Layout,
     pub(super) month: Option<Date>,
-    pub(super) grabbed: Option<Grabbed>,
-    pub(super) over: Option<Place>,
-}
-
-impl Board {
-    /// The task that moves with the pointer, and the position of the pointer.
-    fn dragged(&self) -> Option<(Uuid, Point)> {
-        let grabbed = self.grabbed?;
-        Some((grabbed.task, grabbed.at?))
-    }
-
-    fn drags(&self, task: Uuid) -> bool {
-        self.dragged().is_some_and(|(dragged, _)| dragged == task)
-    }
-
-    fn hand(&self) -> mouse::Interaction {
-        if self.dragged().is_some() {
-            mouse::Interaction::Grabbing
-        } else {
-            mouse::Interaction::Grab
-        }
-    }
-}
-
-fn copy_position(pointer: Point, view: Size) -> Point {
-    let inside =
-        |at: f32, length: f32, limit: f32| (at + COPY_FROM_POINTER).min(limit - length).max(0.0);
-    Point::new(
-        inside(pointer.x, COPY_WIDTH, view.width),
-        inside(pointer.y, COPY_HEIGHT, view.height),
-    )
-}
-
-/// The place below the pointer during a drag.
-fn landing(theme: &Theme) -> container::Style {
-    container::Style {
-        background: Some(colors(theme).accent_soft.into()),
-        ..container::Style::default()
-    }
+    drag: Drag<Place>,
 }
 
 /// A day of a different month.
@@ -166,33 +98,17 @@ impl TaskList {
                 self.board.month =
                     step.and_then(|step| self.month().checked_add(step.months()).ok());
             }
-            Message::Grab(id) => self.board.grabbed = Some(Grabbed::new(*id)),
-            Message::Move(point) => {
-                if let Some(grabbed) = &mut self.board.grabbed {
-                    grabbed.move_to(*point);
+            Message::Hold(hold) => {
+                if let Some((task, place)) = self.board.drag.update(*hold) {
+                    return self.drop_on(task, place, connection);
                 }
             }
-            Message::Over(place) => self.board.over = Some(*place),
-            Message::LetGo => {
-                self.board.grabbed = None;
-                self.board.over = None;
-            }
-            Message::Drop(place) => return self.drop_on(*place, connection),
-            // The pointer can be between two places, but the mark shows only one.
-            Message::Release => match self.board.over {
-                Some(place) => return self.drop_on(place, connection),
-                None => self.board.grabbed = None,
-            },
             _ => {}
         }
         Task::none()
     }
 
-    fn drop_on(&mut self, place: Place, connection: &Connection) -> Task<Message> {
-        self.board.over = None;
-        let Some(id) = self.board.grabbed.take().map(|grabbed| grabbed.task) else {
-            return Task::none();
-        };
+    fn drop_on(&mut self, id: Uuid, place: Place, connection: &Connection) -> Task<Message> {
         let Some((state, due)) = self.task(id).map(|task| (task.state, task.due_date)) else {
             return Task::none();
         };
@@ -239,13 +155,8 @@ impl TaskList {
         .map(|(state, name)| {
             let found: Vec<&ProjectTask> =
                 tasks.iter().filter(|task| task.state == state).collect();
-            let count = text(numbers::grouped(localizer, found.len()));
-            let title =
-                row![group_title(localizer.text(name)), count.style(style::muted)].spacing(gap::S);
-            let items =
-                column(found.into_iter().map(|task| self.item(task, localizer))).spacing(gap::S);
-            let content = column![title, scrollable(items).height(Fill)].spacing(gap::M);
-            let content = container(content).padding(gap::S).width(Fill).into();
+            let items = found.into_iter().map(|task| self.item(task, localizer));
+            let content = cards(localizer.text(name), items.collect(), localizer);
             self.target(Place::State(state), content, Fill, style::area)
         });
         self.with_copy(row(columns).spacing(gap::M).height(Fill).into())
@@ -377,70 +288,54 @@ impl TaskList {
     ) -> Element<'a, Message> {
         let done = task.state == TaskState::Done;
         let title = line(task.title.as_str()).size(font_size::SMALL);
-        let title = if done || self.board.drags(task.id) {
+        let title = if done || self.board.drag.drags(task.id) {
             title.style(style::muted)
         } else if task.due_date.is_some_and(|date| date < self.today) {
             title.style(style::tone(Tone::Danger))
         } else {
             title
         };
-        let item = mouse_area(
-            container(title)
-                .padding([gap::XXS, gap::XS])
-                .width(width)
-                .style(tint(task.assignee_id.map(|person| person.as_u128()))),
-        )
-        .on_press(Message::Grab(task.id))
-        .interaction(self.board.hand());
-        self.with_menu(item.into(), task, localizer)
+        let item = container(title)
+            .padding([gap::XXS, gap::XS])
+            .width(width)
+            .style(tint(task.assignee_id.map(|person| person.as_u128())));
+        let item = self.board.drag.item(task.id, item, Message::Hold);
+        self.with_menu(item, task, localizer)
     }
 
     fn item<'a>(&'a self, task: &'a ProjectTask, localizer: &Localizer) -> Element<'a, Message> {
         let number = (task.number > 0).then(|| note(format!("#{}", task.number)));
-        let due = due_text(task, self.today, localizer)
-            .map(|(words, tone)| note(words).style(style::tone(tone)));
-        let person = self.assignee(task).map(|person| {
-            let mark = avatar(&person.name, Some(person.id.as_u128()));
-            chrome::tip(mark, person.name.clone(), tooltip::Position::Bottom)
-        });
+        let due = due_text(task, self.today, localizer).map_or_else(
+            || space::horizontal().into(),
+            |(words, tone)| note(words).width(Fill).style(style::tone(tone)).into(),
+        );
+        let person = self.assignee(task).map_or_else(
+            || space().height(size::AVATAR).into(),
+            |person| {
+                let mark = avatar(&person.name, Some(person.id.as_u128()));
+                chrome::tip(mark, person.name.clone(), tooltip::Position::Bottom)
+            },
+        );
+        let due: Element<'_, Message> = due;
+        // A long date has more lines, and the card grows.
         let line = row![]
             .push(number)
             .push(due)
-            .push(space::horizontal())
             .push(person)
             .spacing(gap::S)
-            .height(size::AVATAR)
             .align_y(Vertical::Center);
         let title = text(task.title.as_str());
-        let title = if self.board.drags(task.id) {
+        let title = if self.board.drag.drags(task.id) {
             title.style(style::muted)
         } else {
             title
         };
-        let item = mouse_area(
-            container(column![title, line].spacing(gap::XS))
-                .padding(gap::S)
-                .width(Fill)
-                .style(style::card),
-        )
-        .on_press(Message::Grab(task.id))
-        .interaction(self.board.hand());
-        self.with_menu(item.into(), task, localizer)
-    }
-
-    fn copy(&self) -> Option<Element<'_, Message>> {
-        let (id, pointer) = self.board.dragged()?;
-        let task = self.task(id)?;
-        Some(
-            responsive(move |view| {
-                let copy = container(line(task.title.as_str()))
-                    .padding([gap::XS, gap::S])
-                    .width(COPY_WIDTH)
-                    .style(style::popup);
-                pin(copy).position(copy_position(pointer, view)).into()
-            })
-            .into(),
-        )
+        let item = container(column![title, line].spacing(gap::XS))
+            .padding(gap::S)
+            .width(Fill)
+            .style(card(self.is_open(task.id)));
+        let item = self.board.drag.item(task.id, item, Message::Hold);
+        self.with_menu(item, task, localizer)
     }
 
     fn target<'a>(
@@ -450,27 +345,12 @@ impl TaskList {
         height: Length,
         look: fn(&Theme) -> container::Style,
     ) -> Element<'a, Message> {
-        let chosen = self.board.dragged().is_some() && self.board.over == Some(place);
-        mouse_area(
-            container(content)
-                .width(Fill)
-                .height(height)
-                .clip(true)
-                .style(if chosen { landing } else { look }),
-        )
-        .on_enter(Message::Over(place))
-        .on_release(Message::Drop(place))
-        .into()
+        let drag = &self.board.drag;
+        drag.target(place, content, height, look, Message::Hold)
     }
 
-    /// The task below the pointer moves over the board or the calendar.
-    fn with_copy<'a>(&'a self, main: Element<'a, Message>) -> Element<'a, Message> {
-        let mut main = mouse_area(main).on_exit(Message::LetGo);
-        if self.board.grabbed.is_some() {
-            main = main.on_move(Message::Move).on_release(Message::Release);
-        }
-        // The stack is always here, because a different tree of widgets loses the
-        // position of the scrollable lists.
-        stack![main].push(self.copy()).into()
+    fn with_copy<'a>(&'a self, places: Element<'a, Message>) -> Element<'a, Message> {
+        let title = |task| Some(self.task(task)?.title.as_str());
+        self.board.drag.with_copy(places, title, Message::Hold)
     }
 }

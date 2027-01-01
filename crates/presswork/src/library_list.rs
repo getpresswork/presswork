@@ -9,6 +9,7 @@ use presswork_ui::context_menu::context_menu;
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::line::{Line, line};
 use presswork_ui::rows::Rows;
+use presswork_ui::status::status;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::text;
 use presswork_ui::widget::{scrollable, small_button};
@@ -286,8 +287,8 @@ fn file_sign<'a>(work: &Work, localizer: &Localizer) -> Option<Element<'a, Messa
     let file = readable(work)?.file.as_ref()?;
     let (symbol, tone, words) = match file.state {
         FileState::Ready => (Icon::FileText, Tone::Neutral, "library-has-file"),
-        FileState::Recognizing => (Icon::ScanText, Tone::Info, "library-recognizing"),
-        FileState::Reading => (Icon::LoaderCircle, Tone::Info, "library-reading"),
+        FileState::Recognizing => (Icon::ScanText, Tone::Neutral, "library-recognizing"),
+        FileState::Reading => (Icon::LoaderCircle, Tone::Neutral, "library-reading"),
         FileState::Failed => (Icon::TriangleAlert, Tone::Danger, "library-failed"),
     };
     let sign = icon(symbol).size(size::ICON_SMALL).style(style::tone(tone));
@@ -318,10 +319,15 @@ pub(crate) fn hint<M: 'static>(
     tone: Tone,
     action: Option<Element<'_, M>>,
 ) -> Element<'_, M> {
-    let words = text(words)
-        .style(style::tone(tone))
-        .width(HINT_WIDTH)
-        .align_x(Horizontal::Center);
+    let words: Element<'_, M> = if tone == Tone::Neutral {
+        text(words)
+            .style(style::muted)
+            .align_x(Horizontal::Center)
+            .into()
+    } else {
+        status(tone, words)
+    };
+    let words = container(words).max_width(HINT_WIDTH);
     let content = column![words]
         .push(action)
         .spacing(gap::M)

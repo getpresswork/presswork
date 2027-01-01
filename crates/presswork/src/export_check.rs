@@ -4,14 +4,17 @@ use futures::SinkExt;
 use futures::channel::mpsc;
 use iced::alignment::Vertical;
 use iced::futures::Stream;
-use iced::widget::{column, progress_bar, row};
-use iced::{Element, Fill};
+use iced::widget::{column, container, progress_bar, row};
+use iced::{Element, Fill, padding};
 use presswork_project::standard_label;
 use presswork_toolchain::{Checker, Checkers, Client, FileCheck, Finding, add_check};
 use presswork_typst::PageNames;
+use presswork_ui::icon::Icon;
+use presswork_ui::size;
+use presswork_ui::space as gap;
+use presswork_ui::status::{status, with_symbol};
 use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::{small_button, text};
-use presswork_ui::{font_size, space as gap};
+use presswork_ui::widget::{note, small_button};
 
 use crate::i18n::{FluentArgs, Localizer};
 use crate::toolchain_panel::{percent, sentence};
@@ -133,7 +136,10 @@ pub(crate) fn view<'a, M: Clone + 'a>(
             let mut args = program_args(*checker, standards, localizer);
             args.set("size", bytes.div_ceil(MEGABYTE));
             with_button(
-                line(localizer.format("publish-check-offer", &args), style::muted),
+                status(
+                    Tone::Neutral,
+                    localizer.format("publish-check-offer", &args),
+                ),
                 localizer.text("publish-check-download"),
                 start,
             )
@@ -142,9 +148,7 @@ pub(crate) fn view<'a, M: Clone + 'a>(
             let mut args = program_args(*checker, standards, localizer);
             args.set("percent", *percent);
             row![
-                text(localizer.format("publish-check-loading", &args))
-                    .size(font_size::SMALL)
-                    .style(style::muted),
+                works(localizer.format("publish-check-loading", &args)),
                 progress_bar(0.0..=100.0, f32::from(*percent))
                     .length(PROGRESS_LENGTH)
                     .girth(PROGRESS_GIRTH),
@@ -155,18 +159,15 @@ pub(crate) fn view<'a, M: Clone + 'a>(
         }
         CheckState::Running(checker) => {
             let args = program_args(*checker, standards, localizer);
-            line(
-                localizer.format("publish-check-running", &args),
-                style::muted,
-            )
+            works(localizer.format("publish-check-running", &args))
         }
         CheckState::Failed(checker, error) => {
             let mut args = program_args(*checker, standards, localizer);
             args.set("error", sentence(error));
             with_button(
-                line(
+                status(
+                    Tone::Danger,
                     localizer.format("publish-check-failed", &args),
-                    style::tone(Tone::Danger),
                 ),
                 localizer.text("publish-check-again"),
                 start,
@@ -190,13 +191,13 @@ fn result<'a, M: 'a>(
     } else {
         ("publish-check-faults", Tone::Danger)
     };
-    let mut lines = column![line(localizer.format(id, &args), style::tone(tone))].spacing(gap::XXS);
+    let mut lines = column![status(tone, localizer.format(id, &args))].spacing(gap::XXS);
     if !check.missing.is_empty() {
         let mut args = FluentArgs::new();
         args.set("standards", names(&check.missing, localizer));
-        lines = lines.push(line(
+        lines = lines.push(status(
+            Tone::Danger,
             localizer.format("publish-check-missing", &args),
-            style::tone(Tone::Danger),
         ));
     }
     let (warnings, errors): (Vec<_>, Vec<_>) = check
@@ -209,18 +210,14 @@ fn result<'a, M: 'a>(
         } else {
             Tone::Danger
         };
-        lines = lines.push(line(
-            finding_text(finding, page_names, localizer),
-            style::tone(tone),
-        ));
+        lines = lines.push(status(tone, finding_text(finding, page_names, localizer)));
     }
     if let Some(more) = check.findings.len().checked_sub(SHOWN_FINDINGS + 1) {
         let mut args = FluentArgs::new();
         args.set("count", more + 1);
-        lines = lines.push(line(
-            localizer.format("publish-check-more", &args),
-            style::muted,
-        ));
+        let more = note(localizer.format("publish-check-more", &args));
+        // In line with the words of the findings above.
+        lines = lines.push(container(more).padding(padding::left(size::ICON_SMALL + gap::S)));
     }
     lines.into()
 }
@@ -278,11 +275,8 @@ fn names(standards: &[String], localizer: &Localizer) -> String {
     localizer.list(&names)
 }
 
-fn line<'a, M: 'a>(
-    words: String,
-    style: impl Fn(&iced::Theme) -> iced::widget::text::Style + 'a,
-) -> Element<'a, M> {
-    text(words).size(font_size::SMALL).style(style).into()
+fn works<'a, M: 'a>(words: String) -> Element<'a, M> {
+    with_symbol(Icon::LoaderCircle, Tone::Neutral, words)
 }
 
 fn with_button<'a, M: Clone + 'a>(
@@ -290,13 +284,19 @@ fn with_button<'a, M: Clone + 'a>(
     label: String,
     message: Option<M>,
 ) -> Element<'a, M> {
-    row![
-        iced::widget::container(words).width(Fill),
-        small_button(label, style::secondary).on_press_maybe(message),
-    ]
-    .spacing(gap::M)
-    .align_y(Vertical::Center)
-    .into()
+    let button = small_button(label, style::secondary).on_press_maybe(message);
+    with_buttons(words, button.into())
+}
+
+/// A state, and the buttons for it at the right end.
+pub(crate) fn with_buttons<'a, M: 'a>(
+    state: Element<'a, M>,
+    buttons: Element<'a, M>,
+) -> Element<'a, M> {
+    row![container(state).width(Fill), buttons]
+        .spacing(gap::M)
+        .align_y(Vertical::Center)
+        .into()
 }
 
 #[cfg(test)]

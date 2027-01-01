@@ -13,6 +13,7 @@ use presswork_ui::columns::columns;
 use presswork_ui::confirm::confirms;
 use presswork_ui::page::{Section as Part, facts, table};
 use presswork_ui::skeleton::skeleton;
+use presswork_ui::status::status;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{dialog_button, field, note, small_button, text};
 use presswork_ui::{font, font_size, space as gap};
@@ -303,9 +304,7 @@ impl ServerPanel {
         let mut backups = column![].spacing(gap::XS);
         match &overview.backups {
             None => {
-                backups = backups.push(
-                    text(localizer.text("server-backups-off")).style(style::tone(Tone::Warning)),
-                );
+                backups = backups.push(status(Tone::Warning, localizer.text("server-backups-off")));
             }
             Some(state) => {
                 let mut args = FluentArgs::new();
@@ -363,10 +362,10 @@ impl ServerPanel {
         if let Some(error) = &offsite.error {
             let mut args = FluentArgs::new();
             args.set("error", error.clone());
-            backups = backups.push(
-                text(localizer.format("server-offsite-failed", &args))
-                    .style(style::tone(Tone::Warning)),
-            );
+            backups = backups.push(status(
+                Tone::Warning,
+                localizer.format("server-offsite-failed", &args),
+            ));
         }
         backups
     }
@@ -507,7 +506,7 @@ impl ServerPanel {
             args.set("time", self.time(job.updated_at, localizer));
             column![
                 text(localizer.format("server-job-line", &args)).font(font::UI_SEMIBOLD),
-                note(job.last_error.clone().unwrap_or_default()).style(style::tone(Tone::Danger)),
+                status(Tone::Danger, job.last_error.clone().unwrap_or_default()),
             ]
             .spacing(gap::XXS)
             .into()
@@ -544,10 +543,10 @@ fn token_view<'a>(words: String, token: &str, localizer: &Localizer) -> Element<
 }
 
 fn problem_text<'a>(problem: &Problem, localizer: &Localizer) -> Element<'a, Message> {
-    text(server_dialog::problem_text(problem, localizer))
-        .size(font_size::SMALL)
-        .style(style::tone(Tone::Danger))
-        .into()
+    status(
+        Tone::Danger,
+        server_dialog::problem_text(problem, localizer),
+    )
 }
 
 #[cfg(test)]

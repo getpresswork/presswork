@@ -6,7 +6,8 @@ use iced::widget::{column, container};
 use iced::{Element, Fill, Task, window};
 use presswork_i18n::numbers;
 use presswork_ui::dialog::{Dialog, Width};
-use presswork_ui::widget::{list_title, note, problem, scrollable, text};
+use presswork_ui::status::trouble;
+use presswork_ui::widget::{list_title, note, scrollable, text};
 use presswork_ui::{font, font_size, space as gap, style};
 use rfd::AsyncFileDialog;
 
@@ -297,7 +298,7 @@ impl SupportDialog {
             .style(style::card);
         let failed = self
             .problem
-            .then(|| problem(localizer.text("support-failed")));
+            .then(|| trouble(localizer.text("support-failed")));
         Dialog::new(localizer.text("support-title"), Width::Form)
             .about(localizer.text("support-intro"))
             .push(summary)

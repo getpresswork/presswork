@@ -11,9 +11,9 @@ use presswork_preview::{Action, PROBLEM_WAIT, Words};
 use presswork_project::WORD_LIST;
 use presswork_text::Position;
 use presswork_typst::{Analysis, Diagnostic, Output, Severity, SourceRange};
+use presswork_ui::space as gap;
+use presswork_ui::status::status;
 use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::text;
-use presswork_ui::{font_size, space as gap};
 
 use super::{App, FileSnapshot, Message, compiled, status_text};
 use crate::chrome;
@@ -157,9 +157,10 @@ impl App {
         });
         let mut args = FluentArgs::new();
         args.set("count", errors);
-        let words = text(self.localizer.format("status-not-compiled", &args))
-            .size(font_size::SMALL)
-            .style(style::tone(Tone::Danger));
+        let words = status(
+            Tone::Danger,
+            self.localizer.format("status-not-compiled", &args),
+        );
         let button = button(words)
             .padding([gap::XXS, gap::S])
             .style(style::ghost)
@@ -171,11 +172,10 @@ impl App {
         match self.compiler.progress() {
             Progress::Runs => Some(status_text(self.localizer.text("status-compile-runs"))),
             Progress::Slow => Some(chrome::tip(
-                container(
-                    text(self.localizer.text("status-compile-slow"))
-                        .size(font_size::SMALL)
-                        .style(style::tone(Tone::Warning)),
-                )
+                container(status(
+                    Tone::Warning,
+                    self.localizer.text("status-compile-slow"),
+                ))
                 .padding([0.0, gap::S]),
                 self.localizer.text("status-compile-slow-note"),
                 tooltip::Position::Top,

@@ -12,8 +12,9 @@ use presswork_ui::icon::Icon;
 use presswork_ui::page::{Page, Section, rows};
 use presswork_ui::skeleton::{Mark, skeleton};
 use presswork_ui::space as gap;
+use presswork_ui::status::{status, trouble};
 use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::{self, note, text};
+use presswork_ui::widget::text;
 use uuid::Uuid;
 
 use crate::i18n::{FluentArgs, Localizer};
@@ -260,8 +261,8 @@ impl YourTasks {
 
     pub(crate) fn view<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
         let mut page = Page::new(localizer.text("your-tasks-title"));
-        if let Some(trouble) = &self.problem {
-            page = page.above(widget::problem(match trouble {
+        if let Some(problem) = &self.problem {
+            page = page.above(trouble(match problem {
                 Problem::Status(404 | 405) => localizer.text("your-tasks-old-server"),
                 other => problem_text(other, localizer),
             }));
@@ -271,8 +272,8 @@ impl YourTasks {
             return page.push_maybe(waits.then(waiting)).view();
         };
         if assigned.lacks_tickets {
-            let words = note(localizer.text("your-tasks-no-ticket-list"));
-            page = page.above(words.style(style::tone(Tone::Warning)));
+            let words = localizer.text("your-tasks-no-ticket-list");
+            page = page.above(status(Tone::Warning, words));
         }
         let Assigned { tasks, tickets, .. } = assigned;
         if tasks.is_empty() && tickets.is_empty() {
@@ -341,7 +342,7 @@ impl YourTasks {
 fn waiting<'a>() -> Element<'a, Message> {
     skeleton(6)
         .mark(Mark::CheckBox)
-        .padding([gap::XS + gap::XXS, 0.0])
+        .padding([gap::XS + gap::XXS, gap::S])
         .gap(0.0)
         .view()
 }

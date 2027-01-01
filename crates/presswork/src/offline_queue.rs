@@ -11,6 +11,7 @@ use presswork_api::{
 use presswork_client::{Api, ClientError};
 use presswork_project::{read_kept_list, write_kept};
 use presswork_ui::icon::{Icon, icon};
+use presswork_ui::status::status;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::scrollable;
 use presswork_ui::widget::text;
@@ -422,10 +423,7 @@ impl OfflineQueue {
                 Some(reason) => {
                     let mut args = FluentArgs::new();
                     args.set("reason", reason.clone());
-                    text(localizer.format("offline-refused", &args))
-                        .size(font_size::SMALL)
-                        .style(style::tone(Tone::Danger))
-                        .into()
+                    status(Tone::Danger, localizer.format("offline-refused", &args))
                 }
             };
             row![

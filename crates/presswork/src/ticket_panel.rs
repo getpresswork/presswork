@@ -3,7 +3,7 @@ use std::fmt;
 
 use iced::alignment::Vertical;
 use iced::widget::{button, column, container, row, tooltip};
-use iced::{Element, Fill, Task};
+use iced::{Element, Fill, Task, padding};
 use jiff::tz::TimeZone;
 use presswork_api::{
     Anchor, Backlink, Comment, Member, NewTicket, Patch, Ticket, TicketChange, TicketState,
@@ -13,6 +13,7 @@ use presswork_ui::context_menu::context_menu;
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::line::line;
 use presswork_ui::skeleton::skeleton;
+use presswork_ui::status::status;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{checkbox, scrollable, small_button};
 use presswork_ui::widget::{pick_list, text, text_input};
@@ -535,11 +536,10 @@ impl TicketPanel {
             content = content.push(tool_header::inset(self.new_ticket(&new.anchor, localizer)));
         }
         if let Some(problem) = &self.problem {
-            content = content.push(tool_header::inset(
-                text(problem_text(problem, localizer))
-                    .size(font_size::SMALL)
-                    .style(style::tone(Tone::Danger)),
-            ));
+            content = content.push(tool_header::inset(status(
+                Tone::Danger,
+                problem_text(problem, localizer),
+            )));
         }
         let shown: Vec<&Ticket> = self
             .tickets()
@@ -702,6 +702,8 @@ impl TicketPanel {
                 .find(|choice| choice.id == Some(person.id))
                 .cloned()
         });
+        let mark = ticket.assignee.as_ref();
+        let mark = mark.map(|person| avatar(&person.name, Some(person.id.as_u128())));
         let id = ticket.id;
         let choice = pick_list(choices, current, move |choice: Choice| {
             Message::Assign(id, choice.id)
@@ -717,8 +719,9 @@ impl TicketPanel {
                 text(localizer.text("tickets-assign"))
                     .size(font_size::SMALL)
                     .style(style::muted),
-                choice,
             ]
+            .push(mark)
+            .push(choice)
             .spacing(gap::S)
             .align_y(Vertical::Center)
             .into(),
@@ -836,12 +839,18 @@ fn elsewhere_list<'a>(
                 text(path).size(font_size::SMALL).style(style::muted),
             ));
         }
-        let words = ticket.comments.first().map(|comment| short(&comment.text));
+        let words = ticket.comments.first().map(|comment| {
+            let author = comment.author_id.map(|id| id.as_u128());
+            let words = text(short(&comment.text)).size(font_size::SMALL);
+            // The first line is in the middle of the mark.
+            let words = container(words).padding(padding::top(gap::XXS)).width(Fill);
+            row![avatar(&comment.author_name, author), words].spacing(gap::S)
+        });
         list = list.push(
             button(
                 column![heading(ticket, false, signs(ticket, localizer), localizer)]
-                    .push(words.map(|words| text(words).size(font_size::SMALL)))
-                    .spacing(gap::XXS),
+                    .push(words)
+                    .spacing(gap::XS),
             )
             .padding(gap::S)
             .width(Fill)

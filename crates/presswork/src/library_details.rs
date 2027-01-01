@@ -5,6 +5,7 @@ use presswork_api::{Edition, FileState, LibraryFile, Work};
 use presswork_ui::confirm::confirms;
 use presswork_ui::icon::Icon;
 use presswork_ui::page::{Page, Section, table};
+use presswork_ui::status::status;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{dialog_button, note, small_button, text};
 use presswork_ui::{font, font_size, space as gap};
@@ -114,8 +115,7 @@ fn edition_view<'a>(
     let state = edition
         .file
         .as_ref()
-        .and_then(|file| state_of(file, localizer))
-        .map(|(tone, words)| text(words).size(font_size::SMALL).style(style::tone(tone)));
+        .and_then(|file| state_of(file, localizer));
     let about = column![name]
         .push(translators)
         .push(note(pages_of(edition.file.as_ref(), localizer)))
@@ -190,17 +190,15 @@ fn pages_of(file: Option<&LibraryFile>, localizer: &Localizer) -> String {
     localizer.format(words, &args)
 }
 
-fn state_of(file: &LibraryFile, localizer: &Localizer) -> Option<(Tone, String)> {
+fn state_of<'a>(file: &LibraryFile, localizer: &Localizer) -> Option<Element<'a, Message>> {
+    let problem = file.problem.clone();
     match file.state {
-        FileState::Ready => file.problem.clone().map(|problem| (Tone::Warning, problem)),
-        FileState::Recognizing => Some((Tone::Info, localizer.text("library-recognizing"))),
-        FileState::Reading => Some((Tone::Info, localizer.text("library-reading"))),
+        FileState::Ready => problem.map(|problem| status(Tone::Warning, problem)),
+        FileState::Recognizing => Some(note(localizer.text("library-recognizing")).into()),
+        FileState::Reading => Some(note(localizer.text("library-reading")).into()),
         FileState::Failed => {
-            let problem = file.problem.clone();
-            Some((
-                Tone::Danger,
-                problem.unwrap_or_else(|| localizer.text("library-failed")),
-            ))
+            let words = problem.unwrap_or_else(|| localizer.text("library-failed"));
+            Some(status(Tone::Danger, words))
         }
     }
 }

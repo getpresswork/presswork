@@ -16,8 +16,9 @@ use presswork_ui::island::{self, island};
 use presswork_ui::page::{Page, Section as Part, facts, table};
 use presswork_ui::sidebar::Sidebar;
 use presswork_ui::skeleton::skeleton;
+use presswork_ui::status::{status, trouble};
 use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::{dialog_button, field, list_title, note, problem, small_button, text};
+use presswork_ui::widget::{dialog_button, field, list_title, note, small_button, text};
 use presswork_ui::{columns, font, size, space as gap};
 
 use super::{AdminPanel, Choice, Message, Section, Team, choose};
@@ -40,7 +41,7 @@ impl AdminPanel {
             .push_maybe(
                 self.problem
                     .as_ref()
-                    .map(|trouble| problem(server_dialog::problem_text(trouble, localizer))),
+                    .map(|wrong| trouble(server_dialog::problem_text(wrong, localizer))),
             );
         row![island::panel(self.sidebar(localizer)), island(page.view())]
             .spacing(size::ISLAND_GAP)
@@ -375,9 +376,7 @@ fn files_note<'a>(
     (count > 0).then(|| {
         let mut args = FluentArgs::new();
         args.set("count", count);
-        note(localizer.format(id, &args))
-            .style(style::tone(tone))
-            .into()
+        status(tone, localizer.format(id, &args))
     })
 }
 

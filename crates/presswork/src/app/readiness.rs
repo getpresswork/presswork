@@ -6,6 +6,7 @@ use iced::{Element, Fill, Task};
 use presswork_typst::{COVER_FILE, Severity, SourceProblem, SourceRange};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::page::{Section, rows};
+use presswork_ui::status::mark;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{small_button, text};
 use presswork_ui::{font_size, size, space as gap};
@@ -245,9 +246,7 @@ impl App {
         let is_everywhere = group.places.len() == self.approved.locks.page_count();
         if let [index] = group.places[..] {
             let (profile, problem) = &found[index];
-            let words = text(profile_text(profile, problem, &self.localizer))
-                .size(font_size::SMALL)
-                .style(style::tone(Tone::Warning));
+            let words = profile_text(profile, problem, &self.localizer);
             let has_place = problem.source.is_some() || problem.page.is_some();
             return button(publish_view::problem_line(words, problem.source.is_some()))
                 .width(Fill)
@@ -354,11 +353,8 @@ fn found_button<'a>(
 ) -> Element<'a, Message> {
     button(
         row![
-            publish_view::problem_mark(symbol, tone),
-            text(words)
-                .size(font_size::SMALL)
-                .style(style::tone(Tone::Warning))
-                .width(Fill),
+            mark(symbol, tone),
+            text(words).size(font_size::SMALL).width(Fill),
             text(place).size(font_size::SMALL).style(style::muted),
         ]
         .spacing(gap::S),

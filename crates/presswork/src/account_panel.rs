@@ -11,6 +11,7 @@ use presswork_ui::confirm::confirms;
 use presswork_ui::dialog::Width;
 use presswork_ui::page::table;
 use presswork_ui::skeleton::skeleton;
+use presswork_ui::status::{status, trouble};
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{choice, dialog_button, field, note, problem, small_button, text};
 use presswork_ui::{font, form, space as gap};
@@ -568,11 +569,10 @@ impl AccountPanel {
             .on_press_maybe(self.password_ready().then_some(Message::Change));
         let is_different = !self.repeat.is_empty() && self.password != self.repeat;
         let result: Option<Element<'a, Message>> = match self.password_state {
-            Some(PasswordState::Changed) => Some(
-                note(localizer.text("account-password-changed"))
-                    .style(style::tone(Tone::Success))
-                    .into(),
-            ),
+            Some(PasswordState::Changed) => Some(status(
+                Tone::Success,
+                localizer.text("account-password-changed"),
+            )),
             Some(PasswordState::Wrong) => Some(problem(localizer.text("account-password-wrong"))),
             _ if is_different => Some(problem(localizer.text("account-password-different"))),
             Some(PasswordState::Changing) | None => None,
@@ -626,7 +626,7 @@ impl AccountPanel {
         if on {
             return page.push(
                 column![
-                    text(localizer.text("account-two-factor-on")).style(style::tone(Tone::Success)),
+                    status(Tone::Success, localizer.text("account-two-factor-on")),
                     note("account-two-factor-off-note"),
                     row![
                         code_field.on_submit(Message::TurnOffTwoFactor),
@@ -848,8 +848,8 @@ fn password_field<'a>(value: &str, on_input: fn(String) -> Message) -> Element<'
         .into()
 }
 
-fn problem_text<'a>(trouble: &Problem, localizer: &Localizer) -> Element<'a, Message> {
-    problem(server_dialog::problem_text(trouble, localizer))
+fn problem_text<'a>(problem: &Problem, localizer: &Localizer) -> Element<'a, Message> {
+    trouble(server_dialog::problem_text(problem, localizer))
 }
 
 fn sign_out_button<'a>(localizer: &Localizer) -> Element<'a, Message> {
