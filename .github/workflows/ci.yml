@@ -189,6 +189,7 @@ jobs:
       - run: bash .github/scripts/typst-patches.sh check
       - run: bash .github/scripts/package-tools-test.sh
       - run: bash .github/scripts/site-repositories-test.sh
+      - run: bash .github/scripts/site-videos-test.sh
       - run: bash .github/scripts/scoop-manifest-test.sh
       - run: bash .github/scripts/server-image-test.sh
 

@@ -1,0 +1,75 @@
+name: Training videos
+
+# The release workflow calls this one. By hand, it makes the videos of a branch again for a release.
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release that gets the videos
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: training-${{ inputs.tag }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  make:
+    name: Make the training videos
+    # This version of Ubuntu has the version of ffmpeg that the videos need.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends ffmpeg python3-venv
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Test the tools of the videos
+        run: bash film/training/make --test
+      - name: Make the videos
+        run: bash film/training/make
+      - name: Put the videos into one archive
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          mkdir dist
+          cd target/film/training
+          tar -cf "${GITHUB_WORKSPACE}/dist/presswork-${TAG}-training-videos.tar" -- *.mp4 *.jpg *.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: training-videos
+          path: dist
+          retention-days: 14
+          if-no-files-found: error
+
+  publish:
+    name: Add the videos to the release and the website
+    needs: make
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: training-videos
+          path: dist
+      - run: gh release upload "${TAG}" dist/* --repo "${GITHUB_REPOSITORY}" --clobber
+      - run: gh workflow run pages.yml --repo "${GITHUB_REPOSITORY}" --ref main

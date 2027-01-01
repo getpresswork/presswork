@@ -163,6 +163,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run pages.yml --repo "${GITHUB_REPOSITORY}" --ref main
 
+  videos:
+    name: Make the training videos
+    needs: publish
+    permissions:
+      contents: write
+      actions: write
+    uses: ./.github/workflows/training.yml
+    with:
+      tag: ${{ github.ref_name }}
+
   publish-macos:
     name: Add the packages for macOS
     needs: [macos, publish]
