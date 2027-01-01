@@ -22,7 +22,7 @@ from sound import FilmError
 
 HERE = Path(__file__).resolve().parent
 WORK = build.WORK / "training"
-RECORDER = "training::pictures"
+RECORDER = "training::record"
 QUALITY = 20
 LONGEST_REST = 5.0
 CALM = 300

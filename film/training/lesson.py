@@ -81,7 +81,8 @@ def view_for(plan, area):
     frame, window, camera = plan["frame"], plan["window"], plan["camera"]
     wide, high = frame[0] / window["shown"], plan["caption"]["floor"] / window["shown"]
     left, top, right, bottom = area
-    zooms = [wide / (right - left + 2 * camera["margin"]), camera["nearest"]]
+    inside = (left > 0) + (right < window["units"][0])
+    zooms = [wide / (right - left + inside * camera["margin"]), camera["nearest"]]
     complete = high / (bottom - top + 2 * camera["margin"])
     zoom = min(zooms) if complete < camera["near"] else min(*zooms, complete)
     shown = min(bottom - top, high / zoom - 2 * camera["margin"])

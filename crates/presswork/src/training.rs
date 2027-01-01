@@ -9,16 +9,26 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use iced::keyboard::{Key, Modifiers};
+use presswork_preview::Action as PreviewAction;
+use presswork_ui::split::{Change, Extent};
 use serde::Deserialize;
 
+use crate::app::{Message, send};
+use crate::file_panel::Message as FilesMessage;
 use crate::film::{
     PREVIEW_PAGES, Reel, Script, Sight, Stage, Target, Window, film_folder, pictures_in,
     record_scene, rehearse,
 };
 use crate::film_scenes::EDITOR;
 use crate::i18n::Localizer;
+use crate::panes::{Edge, Message as PanesMessage};
 
+mod book;
+mod design;
+mod pictures;
+mod sources;
 mod start;
+mod write;
 
 /// A free place on the pages.
 const BELOW_THE_TEXT: Target = Target::In {
@@ -26,6 +36,13 @@ const BELOW_THE_TEXT: Target = Target::In {
     x: 0.5,
     y: 0.75,
 };
+/// The pages get more space than the text, so the words on them are large.
+const PANES: [PanesMessage; 2] = [
+    PanesMessage(Edge::Side, Change::Drag(Extent::Pixels(200.0))),
+    PanesMessage(Edge::Preview, Change::Drag(Extent::Share(0.4))),
+];
+/// The page of a new book is a little larger with this size, and all of it shows.
+const LARGE: Message = Message::Preview(PreviewAction::ZoomTo(90));
 const START: Target = Target::Window { x: 0.5, y: 0.5 };
 /// The first caption has the name of the video. The work starts after this time.
 const OPENING: u64 = 1500;
@@ -88,7 +105,7 @@ macro_rules! lessons {
             )+
         }
 
-        mod pictures {
+        mod record {
             $(
                 #[test]
                 #[ignore = "writes the pictures of a training video"]
@@ -100,7 +117,7 @@ macro_rules! lessons {
     };
 }
 
-lessons!(start);
+lessons!(start, write, pictures, sources, design);
 
 impl Series {
     fn read() -> Self {
@@ -133,6 +150,14 @@ impl Lesson {
         LESSONS.iter().find(|lesson| lesson.name == name).unwrap()
     }
 
+    fn stage(&self) -> Stage {
+        let mut stage = (self.stage)();
+        for change in PANES {
+            send(&mut stage.app, Message::Panes(change));
+        }
+        stage
+    }
+
     /// The script with the exact length of a video.
     fn script(&self, series: &Series, folder: &Path) -> Script {
         let course = Course::new(&series.video(self.name).title);
@@ -142,13 +167,15 @@ impl Lesson {
 }
 
 fn do_without_pictures(name: &str) {
-    let (series, lesson, stage) = (Series::read(), Lesson::of(name), (Lesson::of(name).stage)());
+    let (series, lesson) = (Series::read(), Lesson::of(name));
+    let stage = lesson.stage();
     let script = lesson.script(&series, &folder_of(&stage));
     rehearse(name, stage, script, series.reel(series.rate));
 }
 
 fn take_pictures(name: &str) {
-    let (series, lesson, stage) = (Series::read(), Lesson::of(name), (Lesson::of(name).stage)());
+    let (series, lesson) = (Series::read(), Lesson::of(name));
+    let stage = lesson.stage();
     let script = lesson.script(&series, &folder_of(&stage));
     let rate = crate::film::rate().unwrap_or(series.rate);
     record_scene(name, stage, script, series.reel(rate));
@@ -232,9 +259,29 @@ impl Course {
         self.near([title, Target::Id(EDITOR)])
     }
 
+    /// The empty side of the pages stays outside, so the words are larger.
     fn near_text_and_pages(self) -> Self {
         let title = self.words("pane-preview");
-        self.near([title, Target::Id(EDITOR), Target::Id(PREVIEW_PAGES)])
+        let pages = Target::In {
+            id: PREVIEW_PAGES,
+            x: 0.89,
+            y: 0.0,
+        };
+        self.near([title, Target::Id(EDITOR), pages])
+    }
+
+    fn near_pages(self) -> Self {
+        let edge = Target::Window { x: 1.0, y: 0.5 };
+        self.near([Target::Id(PREVIEW_PAGES), edge])
+    }
+
+    fn starts_with(self, message: Message) -> Self {
+        self.with(|script| script.at(0).tell(message).wait(OPENING))
+    }
+
+    /// The pages of a file show from the start.
+    fn starts_in(self, file: &str) -> Self {
+        self.starts_with(Message::Files(FilesMessage::Open(file.into())))
     }
 
     fn far(self) -> Self {
@@ -250,6 +297,20 @@ impl Course {
         self.points_at(target).with(Script::click)
     }
 
+    fn right_clicks(self, target: Target) -> Self {
+        self.points_at(target).with(Script::right_click)
+    }
+
+    fn double_clicks(self, target: Target) -> Self {
+        self.points_at(target).with(Script::double_click)
+    }
+
+    /// Clicks a button that has only a picture. Its name shows first.
+    fn clicks_tool(self, id: &'static str) -> Self {
+        self.points_at(Target::Id(id))
+            .with(|script| script.shows_tip().wait(READ).click())
+    }
+
     /// The words of a message of the application.
     fn clicks_on(self, id: &str) -> Self {
         let words = self.words(id);
@@ -258,6 +319,11 @@ impl Course {
 
     fn words(&self, id: &str) -> Target {
         Target::Words(text(&self.localizer, id))
+    }
+
+    /// The control on the right of a label.
+    fn control(&self, label: &str) -> Target {
+        Target::Control(text(&self.localizer, label))
     }
 
     fn pushes(self, key: Key, held: Modifiers) -> Self {
@@ -274,7 +340,7 @@ impl Course {
 
     /// An answer from outside of the window, for example from a dialog of the system. The
     /// pointer was there too.
-    fn gets_from_outside(self, message: crate::app::Message) -> Self {
+    fn gets_from_outside(self, message: Message) -> Self {
         self.with(|script| {
             let script = script.leaves().tell(message);
             script.wait(RESULT).moves(START, 0)

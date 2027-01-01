@@ -5,7 +5,8 @@ use std::path::Path;
 use iced::keyboard::{Key, Modifiers};
 use presswork_log::LogStore;
 
-use super::{BELOW_THE_TEXT, Course};
+use super::book::TITLE;
+use super::{BELOW_THE_TEXT, Course, LARGE};
 use crate::app::{App, Message, send};
 use crate::chrome::shortcut;
 use crate::film::{Stage, Target};
@@ -17,7 +18,6 @@ use crate::workspace::Workspace;
 
 const CHAPTER: &str = "one.typ";
 const NEXT_CHAPTER: &str = "two.typ";
-const TITLE: &str = "A Candle: The Flame";
 const FIRST_WORDS: &str = "There is no better, there is no more open door by which you can enter \
                            into the study of natural philosophy, than by considering the physical \
                            phenomena of a candle.";
@@ -56,6 +56,7 @@ pub(super) fn course(course: Course, folder: &Path) -> Course {
         .clicks_on("new-project-folder")
         .waits(2500)
         .gets_from_outside(Message::NewProjectPicked(Some(folder.join(BOOK_NAME))))
+        .gets_from_outside(LARGE)
         .far()
         .sees(Target::Words(CHAPTER.to_owned()))
         .says("The text is in the middle, and its pages are on the right.")
@@ -75,8 +76,8 @@ pub(super) fn course(course: Course, folder: &Path) -> Course {
         .sees_on_the_pages(TITLE)
         .sees_on_the_pages("There is no better")
         .says("The page shows your words, and Presswork saves them.")
-        .points_at(BELOW_THE_TEXT)
-        .waits(1000)
+        .near_pages()
+        .points_at(Target::OnPages("There is no better".to_owned()))
         .says(&format!(
             "Click **{NEXT_CHAPTER}** to write the next chapter."
         ))

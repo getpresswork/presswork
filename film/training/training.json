@@ -15,9 +15,13 @@
     "key": "#ffffff",
     "floor": 960
   },
-  "camera": {"time": 1100, "margin": 36, "near": 1.45, "nearest": 2.0},
+  "camera": {"time": 1100, "margin": 16, "near": 1.45, "nearest": 2.2},
   "accent": "#2f5fd0",
   "videos": [
-    {"name": "start", "title": "Start a book", "guide": "first-steps.md#make-a-project"}
+    {"name": "start", "title": "Start a book", "guide": "first-steps.md#make-a-project"},
+    {"name": "write", "title": "Write and correct", "guide": "editor.md#bold-italic-lists-and-comments"},
+    {"name": "pictures", "title": "Pictures and tables", "guide": "editor.md#images"},
+    {"name": "sources", "title": "Sources and citations", "guide": "tasks-chat-library.md#add-a-source-by-its-number"},
+    {"name": "design", "title": "Design the pages", "guide": "editor.md#page-design"}
   ]
 }

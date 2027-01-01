@@ -1,0 +1,71 @@
+//! The book of the videos. A person started it from the template, and its text comes from the
+//! book of the film.
+
+use std::sync::Arc;
+
+use presswork_language::{Dictionaries, Dictionary};
+use presswork_log::LogStore;
+use presswork_preview::Action as PreviewAction;
+use presswork_project::{Template, template_files};
+
+use super::LARGE;
+use crate::app::{App, Message, send};
+use crate::film::Stage;
+use crate::film_scenes::FIRST_LECTURE;
+use crate::film_stages::{BOOK_NAME, book_text};
+use crate::{menu, proofreading};
+
+pub(super) const CHAPTER: &str = "chapters/one.typ";
+pub(super) const TITLE: &str = "A Candle: The Flame";
+
+/// The words of the first lecture from a phrase to the end of a different phrase.
+pub(super) fn lecture(from: &str, to: &str) -> String {
+    let text = book_text(FIRST_LECTURE);
+    let start = text.find(from).unwrap();
+    let end = start + text[start..].find(to).unwrap() + to.len();
+    text[start..end].to_owned()
+}
+
+/// The book is open with its main file. The first chapter has this text below its title.
+pub(super) fn started_book(text: &str) -> Stage {
+    let folder = tempfile::tempdir().unwrap();
+    let root = folder.path().join(BOOK_NAME);
+    for (path, text) in template_files(Template::Book, BOOK_NAME) {
+        let file = root.join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, text).unwrap();
+    }
+    std::fs::write(root.join(CHAPTER), format!("= {TITLE}\n\n{text}")).unwrap();
+    let mut app = App::with_toolchains(LogStore::with_capacity(100), None);
+    for message in [
+        Message::MenuItem(menu::Item::Autosave),
+        Message::FolderPicked(Some(root)),
+        Message::Preview(PreviewAction::ProblemMarks),
+        LARGE,
+    ] {
+        send(&mut app, message);
+    }
+    Stage {
+        app,
+        colleague: None,
+        folder: Some(folder),
+        cover_pages: 0,
+        pages: 0..0,
+    }
+}
+
+/// Gives the application a dictionary with the words of some texts.
+pub(super) fn learn_words(app: &mut App, texts: &[&str]) {
+    let letters = |word: &str| word.chars().all(char::is_alphabetic) && !word.is_empty();
+    let words: Vec<&str> = texts
+        .iter()
+        .flat_map(|text| text.split(|letter: char| !letter.is_alphabetic()))
+        .filter(|word| letters(word))
+        .collect();
+    let list = format!("{}\n{}\n", words.len(), words.join("\n"));
+    let mut dictionaries = Dictionaries::default();
+    let dictionary = Dictionary::new(b"SET UTF-8\nTRY esiarntolcdugmphbyfvkw\n", list.as_bytes());
+    dictionaries.insert("en-US", dictionary.unwrap());
+    let loaded = proofreading::Message::Loaded(Arc::new(dictionaries));
+    send(app, Message::Proofreading(loaded));
+}

@@ -62,17 +62,31 @@ The scripts are in `crates/presswork/src/training`, with one file for each video
 A script has these steps:
 
 - `says(caption)` starts a step. `{message-id}` stands for the words of the application, `**words**` is the name of a control, and `[Ctrl+A]` is a key.
-- `near(targets)` moves the camera to these things, and `far()` shows the complete window. `near_files_and_text()` and `near_text_and_pages()` are the two usual places. Without one of them, the camera stays. The camera goes as near as the things permit, and no edge of its picture cuts words.
-- `clicks(target)`, `clicks_on(message_id)`, `pushes(key, held)` and `writes(text)` are the work of the person.
+- `near(targets)` moves the camera to these things, and `far()` shows the complete window. `near_files_and_text()`, `near_text_and_pages()` and `near_pages()` are the usual places. Without one of them, the camera stays. The camera goes as near as the things permit, and no edge of its picture cuts words.
+- `clicks(target)`, `right_clicks(target)`, `double_clicks(target)`, `clicks_on(message_id)`, `clicks_tool(widget_id)`, `pushes(key, held)` and `writes(text)` are the work of the person. `clicks_tool` is for a button that has only a picture, so its name shows first.
 - `points_at(target)` moves the pointer without a click.
 - `gets_from_outside(message)` is an answer from outside of the window, for example the folder from the dialog of the system.
 - `sees(target)` and `sees_on_the_pages(words)` are the results that must show.
+- `with(|script| …)` adds a step of the recorder, for example `scrolls_to_page(page, ms)`.
 - `waits(ms)` adds time for a result that needs a longer look. The time that is left goes in equal parts to the rests before and after the work of each step, so each video has exactly 60 seconds.
+
+A target is one of these things:
+
+| Target | Place |
+| --- | --- |
+| `Id(widget_id)` | The widget with this id |
+| `Words(words)` | The text or the button with these words. `words(message_id)` takes them from the application |
+| `Control(label)` | The field on the right of a label. `control(message_id)` takes the label from the application |
+| `Choice(value)` | A row of the open list below the pointer |
+| `InText(words)`, `AfterText(words)` | Words in the editor, and the place after them |
+| `EmptyLine` | The empty line at the end of the text in the editor |
+| `OnPages(words)` | Words on the pages of the preview. The pointer stops below them |
 
 ## Rules
 
 - The first caption is the title of the video. The work starts after 1.5 seconds.
 - A caption is a complete sentence that says what to do or what shows. It has one line, and it stays long enough for a slow reader.
 - A video shows one task. It makes no claims about Presswork.
+- While the page shows a change, the words on it are easy to read. Use `near_text_and_pages()` or `near_pages()`.
 - The camera stands still before each click and before the first letter of a text.
 - The pictures contain no account, address, or folder of a person.
