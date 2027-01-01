@@ -29,6 +29,7 @@ use crate::books::Message as BooksMessage;
 use crate::corrections_panel;
 use crate::menu_bar;
 use crate::pace::{self, ANSWER, FRAME};
+use crate::search_everywhere;
 use crate::testing::{Hands, key_press};
 use crate::wiki::Message as WikiMessage;
 
@@ -446,22 +447,95 @@ fn the_board_of_a_large_press_is_fast() {
     assert!(bench.slow.is_empty(), "{}", bench.slow.join("\n"));
 }
 
-#[test]
-#[ignore = "a performance limit, which the CI job Performance checks in a release build"]
-fn the_wiki_of_a_large_press_is_fast() {
-    let id = |number: usize| uuid::Uuid::from_u128(1_000 + u128::try_from(number).unwrap());
+fn page_id(number: usize) -> uuid::Uuid {
+    uuid::Uuid::from_u128(1_000 + u128::try_from(number).unwrap())
+}
+
+/// The list of the pages `Page 0` to `Page 599`.
+fn wiki_pages() -> WikiMessage {
     let page = |number: usize| presswork_api::WikiPage {
-        id: id(number),
-        parent: (number % 20 != 0).then(|| id(number - number % 20)),
+        id: page_id(number),
+        parent: (number % 20 != 0).then(|| page_id(number - number % 20)),
         title: format!("Page {number}"),
         number: i64::try_from(number).unwrap() + 1,
         created_by: None,
         changed_at: jiff::Timestamp::UNIX_EPOCH,
         changed_by_name: Some("Ann Lee".to_owned()),
     };
+    let pages = (0..600).map(page).collect();
+    WikiMessage::Loaded(super::wiki::tests::PRESS, Ok(pages))
+}
+
+#[test]
+#[ignore = "a performance limit, which the CI job Performance checks in a release build"]
+fn the_links_to_the_pages_of_a_large_wiki_are_fast() {
+    let mut app = super::wiki::tests::app(true);
+    send(&mut app, Message::ShowPlan(PlanList::Wiki));
+    let mut bench = Bench {
+        hands: Hands::on(app),
+        slow: Vec::new(),
+    };
+    bench.hands.does(Message::Wiki(wiki_pages()));
+    bench
+        .hands
+        .does(Message::Wiki(WikiMessage::Open(page_id(1))));
+    let text = "See #40 and #80. ".repeat(900);
+    bench
+        .hands
+        .tell(Message::Live(subscribed_to(page_id(1), &text)));
+    let mention = |number| presswork_api::Mention {
+        place: presswork_api::MentionPlace::Task {
+            number,
+            title: "Order the paper".to_owned(),
+            project_name: "Field Notes".to_owned(),
+        },
+        excerpt: "See #2 first.".to_owned(),
+        author_name: None,
+        at: jiff::Timestamp::UNIX_EPOCH,
+    };
+    let mentions = WikiMessage::Mentions(page_id(1), Ok((700..800).map(mention).collect()));
+    bench.act("show 100 places that mention a page", ANSWER, |hands, _| {
+        hands.does(Message::Wiki(mentions.clone()));
+    });
+    bench.act("follow a link to a page", ANSWER, |hands, index| {
+        let number = i64::try_from(index).unwrap() + 40;
+        let reference = presswork_api::Reference {
+            number,
+            target: presswork_api::ReferenceTarget::Page {
+                page: page_id(index + 39),
+                title: format!("Page {}", index + 39),
+            },
+            backlinks: Vec::new(),
+            mentions: Vec::new(),
+        };
+        let press = super::wiki::tests::PRESS;
+        hands.does(Message::LinkFound(press, number, Ok(Some(reference))));
+    });
+    bench
+        .hands
+        .does(Message::Wiki(WikiMessage::Edit(page_id(1))));
+    bench.act("name a page in the editor", FRAME, |hands, _| {
+        for letter in ["\n", "#", "P", "a"] {
+            hands.types(letter);
+            hands.redraw();
+        }
+    });
+    bench.hands.press_letter("k", Modifiers::COMMAND);
+    bench.act("search for a page", FRAME, |hands, index| {
+        let words = search_everywhere::Message::Query(format!("page {index}"));
+        hands.does(Message::Search(words));
+        hands.redraw();
+    });
+
+    assert!(bench.slow.is_empty(), "{}", bench.slow.join("\n"));
+}
+
+#[test]
+#[ignore = "a performance limit, which the CI job Performance checks in a release build"]
+fn the_wiki_of_a_large_press_is_fast() {
+    let id = page_id;
     let wiki = Message::Wiki;
-    let pages: Vec<_> = (0..600).map(page).collect();
-    let loaded = WikiMessage::Loaded(super::wiki::tests::PRESS, Ok(pages));
+    let loaded = wiki_pages();
     // Without a connection, each change also goes to the disk.
     let folder = tempfile::tempdir().unwrap();
     let mut app = super::wiki::tests::app_in(Some(folder.path()), true);
