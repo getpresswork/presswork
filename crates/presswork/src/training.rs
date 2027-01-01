@@ -297,8 +297,9 @@ impl Course {
         self.points_at(target).with(Script::click)
     }
 
-    fn right_clicks(self, target: Target) -> Self {
-        self.points_at(target).with(Script::right_click)
+    /// The pointer is at its place already.
+    fn right_clicks(self) -> Self {
+        self.reads().with(Script::right_click)
     }
 
     fn double_clicks(self, target: Target) -> Self {

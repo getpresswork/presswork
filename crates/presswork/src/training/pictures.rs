@@ -12,7 +12,7 @@ const PICTURE: &str = "book/figures/fig-06.png";
 const CAPTION: &str = "The shapes of a large flame";
 const DESCRIPTION: &str = "Four flames, one after the other";
 /// Tab goes to the next cell.
-const CELLS: &str = "Candle\tMaterial\tComes from\tDip\ttallow\tthe ox\tSperm\toil\tthe whale";
+const CELLS: &str = "Candle\tMaterial\tComes from\tDip\ttallow\tthe ox\tWax\tbeeswax\tthe bee";
 
 pub(super) fn stage() -> Stage {
     let text = lecture(
@@ -53,7 +53,7 @@ pub(super) fn course(course: Course, _: &Path) -> Course {
         .says("Click **{table-insert}**.")
         .clicks_on("table-insert")
         .waits(RESULT)
-        .near([CAPTION, "the whale"].map(|words| Target::OnPages(words.to_owned())))
+        .near([CAPTION, "the bee"].map(|words| Target::OnPages(words.to_owned())))
         .says("The page shows the table below the picture.")
         .points_at(Target::OnPages("tallow".to_owned()))
 }

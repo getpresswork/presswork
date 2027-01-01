@@ -8,7 +8,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 import look
-from check import cut_sides
+from check import cut_sides, side_of
 from moves import WIDE, camera_at, eased
 from plan import time_of
 from window import Window
@@ -23,6 +23,7 @@ KEY_TEXT = 0.85
 NEARER = 0.97
 LINES = 1
 CLEAR = 8
+ROOM = 20
 LARGE = 0.88
 CUT = 10
 SHIFTS = range(-48, 49, 8)
@@ -87,6 +88,16 @@ def view_for(plan, area):
     zoom = min(zooms) if complete < camera["near"] else min(*zooms, complete)
     shown = min(bottom - top, high / zoom - 2 * camera["margin"])
     return in_window(plan, ((left + right) / 2, top + shown / 2, max(1.0, zoom)))
+
+
+def with_clicks(plan, view, area, clicks):
+    """Makes the area larger if its view has the place of a click at an edge."""
+    edges = edges_of(plan, view)
+    for x, y in clicks if area else ():
+        if side_of(edges, (x, y)):
+            first = [min(area[0], x - ROOM), min(area[1], y - ROOM)]
+            area = first + [max(area[2], x + ROOM), max(area[3], y + ROOM)]
+    return area
 
 
 def in_window(plan, view):

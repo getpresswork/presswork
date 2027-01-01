@@ -5,6 +5,7 @@ use std::path::Path;
 use super::Course;
 use super::book::{CHAPTER, TITLE, learn_words, lecture, started_book};
 use crate::film::{Stage, Target};
+use crate::film_scenes::EDITOR;
 
 const WRITTEN: &str = "They are very small, and very curius.";
 const WRONG: &str = "curius";
@@ -30,7 +31,6 @@ pub(super) fn stage() -> Stage {
 }
 
 pub(super) fn course(course: Course, _: &Path) -> Course {
-    let word = || Target::InText(WRONG.to_owned());
     course
         .starts_in(CHAPTER)
         .says("Click the empty line below the text, and write.")
@@ -39,12 +39,14 @@ pub(super) fn course(course: Course, _: &Path) -> Course {
         .writes(WRITTEN)
         .sees_on_the_pages("They are very small")
         .says("After you download a dictionary, a red line marks a word with an error.")
-        .points_at(word())
+        .near([Target::Id(EDITOR)])
+        .points_at(Target::InText(WRONG.to_owned()))
         .says("Right-click the word, and select the correct one.")
-        .right_clicks(word())
+        .right_clicks()
         .clicks(Target::Words(CORRECT.to_owned()))
         .sees_on_the_pages(CORRECT)
         .says("Click a word two times to select it, and click **{menu-italic}**.")
+        .near_text_and_pages()
         .double_clicks(Target::InText(NAME.to_owned()))
         .clicks_tool("menu-italic")
         .sees(Target::InText(format!("_{NAME}_")))

@@ -15,7 +15,16 @@ from PIL import Image
 
 import build
 import check
-from lesson import LINES, Lesson, caption_of, edges_of, plain, view_for, without_cut_words
+from lesson import (
+    LINES,
+    Lesson,
+    caption_of,
+    edges_of,
+    plain,
+    view_for,
+    with_clicks,
+    without_cut_words,
+)
 from moves import camera_at
 from plan import picture_at, read_track, time_of
 from sound import FilmError
@@ -57,14 +66,18 @@ def choose(series, names):
 
 
 def views_of(plan, track, scenes):
-    """Gives the moves of the camera. Each view shows the things that the script names, and
-    its edges do not cut words."""
+    """Gives the moves of the camera. Each view shows the things that the script names and the
+    places of the clicks, and its edges do not cut words."""
     looks, moves = track.get("looks", []), []
     ends = [at for at, _ in looks[1:]] + [plan["length"]]
-    length = plan["camera"]["time"]
+    length, actions = plan["camera"]["time"], check.actions_in(track)
     for (at, area), end in zip(looks, ends):
         pictures = [light_of(plan, track, scenes, time) for time in rests_in(at + length, end)]
+        clicks = [place for time, _, place in actions if place and at <= time < end]
         view = without_cut_words(plan, view_for(plan, area), area, pictures)
+        larger = with_clicks(plan, view, area, clicks)
+        if larger != area:
+            view = without_cut_words(plan, view_for(plan, larger), larger, pictures)
         moves.append((at, length, view))
     return moves
 

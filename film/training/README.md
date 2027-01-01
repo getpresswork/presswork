@@ -63,7 +63,7 @@ A script has these steps:
 
 - `says(caption)` starts a step. `{message-id}` stands for the words of the application, `**words**` is the name of a control, and `[Ctrl+A]` is a key.
 - `near(targets)` moves the camera to these things, and `far()` shows the complete window. `near_files_and_text()`, `near_text_and_pages()` and `near_pages()` are the usual places. Without one of them, the camera stays. The camera goes as near as the things permit, and no edge of its picture cuts words.
-- `clicks(target)`, `right_clicks(target)`, `double_clicks(target)`, `clicks_on(message_id)`, `clicks_tool(widget_id)`, `pushes(key, held)` and `writes(text)` are the work of the person. `clicks_tool` is for a button that has only a picture, so its name shows first.
+- `clicks(target)`, `double_clicks(target)`, `right_clicks()`, `clicks_on(message_id)`, `clicks_tool(widget_id)`, `pushes(key, held)` and `writes(text)` are the work of the person. `clicks_tool` is for a button that has only a picture, so its name shows first.
 - `points_at(target)` moves the pointer without a click.
 - `gets_from_outside(message)` is an answer from outside of the window, for example the folder from the dialog of the system.
 - `sees(target)` and `sees_on_the_pages(words)` are the results that must show.

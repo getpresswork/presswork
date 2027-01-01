@@ -24,6 +24,12 @@ pub(super) fn stage() -> Stage {
 pub(super) fn course(course: Course, _: &Path) -> Course {
     let form = ["design-paper", "design-section-text"].map(|id| course.words(id));
     let [paper, head] = ["design-paper", "design-running-head"].map(|id| course.control(id));
+    let corner = Target::In {
+        id: PREVIEW_PAGES,
+        x: 1.0,
+        y: 0.15,
+    };
+    let result = [course.words("design-apply"), corner];
     course
         .starts_with(go_to(PAGE))
         .says(&format!(
@@ -46,13 +52,13 @@ pub(super) fn course(course: Course, _: &Path) -> Course {
         .clicks(head)
         .clicks(Target::Choice("chapter"))
         .says("Click **{design-apply}**. The pages change, and the form stays open.")
-        .far()
+        .near(result)
         .clicks_on("design-apply")
         .says("Click **{design-save}** to close the form.")
         .clicks_on("design-save")
+        .near_pages()
         .sees(Target::InText("uk-book-b".to_owned()))
         .says("Scroll to the top of the page. It shows the title of the chapter.")
-        .near_pages()
         .points_at(Target::Id(PREVIEW_PAGES))
         .with(|script| script.scrolls_to_page(PAGE, 1200))
         .waits(1000)

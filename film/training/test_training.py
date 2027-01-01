@@ -15,7 +15,9 @@ from lesson import (
     parts_in,
     plain,
     shown_part,
+    side_of,
     view_for,
+    with_clicks,
     without_cut_words,
 )
 from moves import WIDE
@@ -86,6 +88,17 @@ class CameraTest(unittest.TestCase):
 
         self.assertNotEqual(moved, view)
         self.assertEqual(shown_part(self.plan, moved, BUTTON), BUTTON)
+
+    def test_the_camera_shows_the_place_of_a_click(self):
+        below, view = (90, 480), view_for(self.plan, BUTTON)
+
+        area = with_clicks(self.plan, view, BUTTON, [below])
+
+        larger = edges_of(self.plan, view_for(self.plan, area))
+        self.assertTrue(side_of(edges_of(self.plan, view), below))
+        self.assertFalse(side_of(larger, below))
+        self.assertEqual(with_clicks(self.plan, view, BUTTON, [(90, 315)]), BUTTON)
+        self.assertIsNone(with_clicks(self.plan, WIDE, None, [below]))
 
     def test_of_a_high_part_the_camera_shows_the_top_with_large_text(self):
         high = [330, 50, 800, 580]
