@@ -75,14 +75,19 @@ fn persons<'a>(fragment: &str, members: &'a [Member]) -> Vec<Suggestion<'a>> {
         .collect()
 }
 
-/// A digit starts the number of a page, a task, or a ticket, so it gets no list.
+/// The titles that start with the words come first, and then the titles with a later word. A digit
+/// starts the number of a page, a task, or a ticket, so it gets no list.
 fn pages<'a>(fragment: &str, pages: &'a PageTitles) -> Vec<Suggestion<'a>> {
     if fragment.starts_with(|first: char| first.is_ascii_digit() || first.is_whitespace()) {
         return Vec::new();
     }
     let wanted = fold(fragment);
     let found = pages.iter().filter(|page| starts(&page.title, &wanted));
-    found
+    let (first, later): (Vec<_>, Vec<_>) =
+        found.partition(|page| fold(&page.title).starts_with(&wanted));
+    first
+        .into_iter()
+        .chain(later)
         .take(MAX_SUGGESTIONS)
         .map(|page| Suggestion {
             icon: Icon::NotebookText,
@@ -276,5 +281,20 @@ mod tests {
         assert_eq!(names("#house r"), ["House rules"]);
         assert_eq!(names("#pag"), ["Páginas"]);
         assert_eq!(names("#1"), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_title_that_starts_with_the_words_comes_first() {
+        let pages = titles(&[(23, "20 November"), (18, "Numbers"), (19, "Series names")]);
+        let names = |typed: &str| -> Vec<String> {
+            let names = Names {
+                members: &[],
+                pages: &pages,
+            };
+            let found = suggestions(typed, names).into_iter();
+            found.map(|found| found.name.to_owned()).collect()
+        };
+
+        assert_eq!(names("#n"), ["Numbers", "20 November", "Series names"]);
     }
 }
