@@ -827,7 +827,6 @@
 "latexlike-report": ["1.0.0", "fails"],
 "latexy-book": ["0.0.4", "works"],
 "laurea-report-unofficial": ["0.1.0", "works"],
-"laurea-thesis-unofficial": ["0.1.0", "works"],
 "lavandula": ["0.1.1", "works"],
 "layout-ltd": ["0.1.0", "works"],
 "ledger-rail": ["0.1.0", "works"],
