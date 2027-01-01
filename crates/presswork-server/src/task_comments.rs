@@ -3,6 +3,7 @@ use presswork_api::Comment;
 use sqlx::PgPool;
 use uuid::Uuid;
 
+use crate::mentions::{self, Text};
 use crate::tickets::{TicketError, parse_text};
 
 const COMMENT_SELECT: &str = "SELECT task_comments.id, task_comments.author_id, \
@@ -56,6 +57,7 @@ pub async fn add(
         .bind(text)
         .execute(&mut *transaction)
         .await?;
+    mentions::record(&mut transaction, Text::TaskComment, id, text).await?;
     let row: CommentRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{COMMENT_SELECT} WHERE task_comments.id = $1"
     )))

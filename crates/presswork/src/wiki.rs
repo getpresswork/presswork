@@ -805,6 +805,7 @@ mod tests {
             id: Uuid::from_u128(id),
             parent: parent.map(Uuid::from_u128),
             title: title.to_owned(),
+            number: i64::try_from(id).unwrap(),
             created_by: Some(ANN),
             changed_at: jiff::Timestamp::UNIX_EPOCH,
             changed_by_name: Some("Ann Lee".to_owned()),

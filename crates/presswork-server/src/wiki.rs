@@ -19,6 +19,7 @@ use uuid::Uuid;
 
 use crate::access::{self, authorize, internal};
 use crate::http::{Caller, HttpError};
+use crate::references;
 use crate::routes::AppState;
 
 const NO_PARENT: &str = "The page above does not exist.";
@@ -272,6 +273,7 @@ struct PageRow {
     id: Uuid,
     parent_id: Option<Uuid>,
     title: String,
+    number: i64,
     is_deleted: bool,
     created_by: Option<Uuid>,
     changed_at: SqlTimestamp,
@@ -280,7 +282,7 @@ struct PageRow {
 
 async fn pages(pool: &PgPool, organization: Uuid) -> Result<Vec<WikiPage>, sqlx::Error> {
     let rows: Vec<PageRow> = sqlx::query_as(
-        "SELECT wiki_pages.id, wiki_pages.parent_id, wiki_pages.title, \
+        "SELECT wiki_pages.id, wiki_pages.parent_id, wiki_pages.title, wiki_pages.number, \
          documents.deleted_at IS NOT NULL AS is_deleted, documents.created_by, \
          COALESCE(latest.created_at, documents.created_at) AS changed_at, \
          users.name AS changed_by_name \
@@ -305,6 +307,7 @@ async fn pages(pool: &PgPool, organization: Uuid) -> Result<Vec<WikiPage>, sqlx:
             id: row.id,
             parent: shown_parent(row.parent_id, &places),
             title: row.title,
+            number: row.number,
             created_by: row.created_by,
             changed_at: row.changed_at.to_jiff(),
             changed_by_name: row.changed_by_name,
@@ -330,6 +333,24 @@ async fn find(pool: &PgPool, organization: Uuid, page: Uuid) -> Result<WikiPage,
     page.ok_or(HttpError::NotFound)
 }
 
+/// The page with this number and its title. The caller checks that the person reads the wiki.
+pub(crate) async fn page_by_number(
+    pool: &PgPool,
+    organization: Uuid,
+    number: i64,
+) -> Result<Option<(Uuid, String)>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT wiki_pages.id, wiki_pages.title FROM wiki_pages \
+         JOIN documents ON documents.id = wiki_pages.id \
+         WHERE documents.organization_id = $1 AND wiki_pages.number = $2 \
+         AND documents.deleted_at IS NULL",
+    )
+    .bind(organization)
+    .bind(number)
+    .fetch_optional(pool)
+    .await
+}
+
 async fn insert(
     connection: &mut PgConnection,
     organization: Uuid,
@@ -344,10 +365,12 @@ async fn insert(
         .bind(user)
         .execute(&mut *connection)
         .await?;
-    sqlx::query("INSERT INTO wiki_pages (id, parent_id, title) VALUES ($1, $2, $3)")
+    let number = references::allocate(&mut *connection, organization).await?;
+    sqlx::query("INSERT INTO wiki_pages (id, parent_id, title, number) VALUES ($1, $2, $3, $4)")
         .bind(page)
         .bind(parent)
         .bind(title)
+        .bind(number)
         .execute(connection)
         .await?;
     Ok(page)

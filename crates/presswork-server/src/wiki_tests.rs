@@ -6,6 +6,7 @@ use presswork_api::live::{ClientMessage, ServerMessage};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use crate::chat;
 use crate::links::create_organization;
 use crate::role_tests::{Person, Press, Wire, administer, code, id, running};
 use crate::routes::tests::{app, send};
@@ -127,7 +128,7 @@ async fn a_page_cannot_go_below_itself_or_into_a_different_wiki() {
         .execute(pool)
         .await
         .unwrap();
-    sqlx::query("INSERT INTO wiki_pages (id, title) VALUES ($1, 'Glue')")
+    sqlx::query("INSERT INTO wiki_pages (id, title, number) VALUES ($1, 'Glue', 1)")
         .bind(foreign)
         .execute(pool)
         .await
@@ -387,4 +388,196 @@ async fn a_change_of_the_tree_is_reported_only_to_those_who_see_the_wiki() {
     assert_eq!(cat.next().await, told);
     // The next message is the answer to the own change, so the change of the wiki did not come.
     assert!(matches!(bob.write("one ").await, ServerMessage::Ack { .. }));
+}
+
+impl Press {
+    fn number_path(&self, number: i64) -> String {
+        format!("/organizations/{}/numbers/{number}", self.organization)
+    }
+
+    async fn number(&self, person: &Person, number: i64) -> Value {
+        let path = format!("{}?pages=true", self.number_path(number));
+        self.done(person, "GET", &path, None).await
+    }
+
+    /// The places that name the number: the kind, the name, and the line.
+    async fn mentions(&self, person: &Person, number: i64) -> Vec<String> {
+        let reference = self.number(person, number).await;
+        let mentions = reference["mentions"].as_array().cloned();
+        let text = |mention: &Value| {
+            let (kind, place) = mention["place"].as_object().unwrap().iter().next().unwrap();
+            let name = ["title", "quote", "channel_name"]
+                .iter()
+                .find_map(|field| place[field].as_str());
+            let excerpt = mention["excerpt"].as_str().unwrap();
+            format!("{kind} {}: {excerpt}", name.unwrap())
+        };
+        mentions.unwrap_or_default().iter().map(text).collect()
+    }
+
+    /// Writes the words at the start of a page.
+    async fn write(&self, page: &str, words: &str) {
+        let (server, _) = running(self).await;
+        let mut wire = Wire::open(&server, &self.cat, page).await;
+        let answer = wire.write(words).await;
+        assert!(matches!(answer, ServerMessage::Ack { .. }), "{answer:?}");
+    }
+
+    /// A public channel, or a private one of the person.
+    async fn channel(&self, person: &Person, name: &str, private: bool) -> String {
+        let path = format!("/organizations/{}/channels", self.organization);
+        let new = json!({ "name": name, "private": private });
+        id(&self.done(person, "POST", &path, Some(new)).await)
+    }
+
+    async fn say(&self, person: &Person, channel: &str, words: &str) {
+        let channel = channel.parse().unwrap();
+        chat::post(&self.database.pool, channel, person.id, words, None)
+            .await
+            .unwrap();
+    }
+}
+
+#[tokio::test]
+async fn pages_and_tasks_have_one_sequence_of_numbers() {
+    let Some(press) = Press::new().await else {
+        return;
+    };
+    let notes = press.project("Field Notes").await;
+    let tasks = format!("/projects/{notes}/tasks");
+    let style = press.page(&press.cat, "House style", None).await;
+    let task = json!({ "title": "Proof the cover" });
+    let task = press.done(&press.cat, "POST", &tasks, Some(task)).await;
+    press.page(&press.cat, "Printers", None).await;
+
+    let pages = press.done(&press.cat, "GET", &press.wiki(), None).await;
+
+    assert_eq!(task["number"], 2);
+    assert_eq!([&pages[0]["number"], &pages[1]["number"]], [1, 3]);
+    press
+        .change(&style, json!({ "title": "House rules" }))
+        .await;
+    let found = press.number(&press.cat, 1).await;
+    assert_eq!(
+        found["target"]["page"],
+        json!({ "page": style, "title": "House rules" })
+    );
+}
+
+#[tokio::test]
+async fn a_page_names_each_place_that_mentions_it() {
+    let Some(press) = Press::new().await else {
+        return;
+    };
+    let notes = press.project("Field Notes").await;
+    let style = press.page(&press.ann, "House style", None).await;
+    let paper = press.page(&press.ann, "Paper", None).await;
+    press.write(&paper, "= Paper\nAsk #1 and #2.\n").await;
+    press.write(&style, "Not #1 itself.").await;
+    let task = json!({ "title": "Proof the cover", "description": "As in #1." });
+    let tasks = format!("/projects/{notes}/tasks");
+    let task = press.done(&press.ann, "POST", &tasks, Some(task)).await;
+    let other = json!({ "title": "Order the paper" });
+    let other = press.done(&press.ann, "POST", &tasks, Some(other)).await;
+    let comments = format!("/tasks/{}/comments", id(&other));
+    let comment = Some(json!({ "text": "See #1, please." }));
+    press.done(&press.ann, "POST", &comments, comment).await;
+    let tickets = format!("/documents/{}/tickets", press.document(&notes).await);
+    let ticket = json!({
+        "anchor": { "start": [1], "end": [2], "quote": "fine paper" }, "text": "Is it #1?"
+    });
+    press.done(&press.ann, "POST", &tickets, Some(ticket)).await;
+    let covers = press.channel(&press.ann, "covers", false).await;
+    press
+        .say(&press.ann, &covers, "Read #1 first.\nThen #12.")
+        .await;
+
+    let found = press.mentions(&press.cat, 1).await;
+
+    assert_eq!(
+        found,
+        [
+            "page Paper: Ask #1 and #2.",
+            "task Order the paper: See #1, please.",
+            "task Proof the cover: As in #1.",
+            "ticket fine paper: Is it #1?",
+            "message covers: Read #1 first.",
+        ]
+    );
+    let change = Some(json!({ "description": "As before." }));
+    let path = format!("/tasks/{}", id(&task));
+    press.done(&press.ann, "PATCH", &path, change).await;
+    assert!(
+        !press
+            .mentions(&press.cat, 1)
+            .await
+            .contains(&"task Proof the cover: As in #1.".to_owned())
+    );
+}
+
+#[tokio::test]
+async fn a_task_names_the_pages_that_mention_it() {
+    let Some(press) = Press::new().await else {
+        return;
+    };
+    let notes = press.project("Field Notes").await;
+    let task = Some(json!({ "title": "Proof the cover" }));
+    let tasks = format!("/projects/{notes}/tasks");
+    press.done(&press.ann, "POST", &tasks, task).await;
+    let paper = press.page(&press.ann, "Paper", None).await;
+    press.write(&paper, "Needed for #1.").await;
+    let assignment = format!("/projects/{notes}/members/{}", press.bob.id);
+    press.done(&press.ann, "PUT", &assignment, None).await;
+
+    assert_eq!(
+        press.mentions(&press.cat, 1).await,
+        ["page Paper: Needed for #1."]
+    );
+    // Bob sees the task, but not the wiki.
+    assert_eq!(press.mentions(&press.bob, 1).await, Vec::<String>::new());
+    press.set(&press.ann, &paper, "deleted").await;
+    assert_eq!(press.mentions(&press.cat, 1).await, Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn a_mention_does_not_show_a_place_that_the_reader_must_not_see() {
+    let Some(press) = Press::new().await else {
+        return;
+    };
+    press.page(&press.ann, "House style", None).await;
+    let secret = press.channel(&press.cat, "prices", true).await;
+    press.say(&press.cat, &secret, "As in #1.").await;
+    let old = press.project("Atlas").await;
+    let task = Some(json!({ "title": "Proof the maps", "description": "See #1." }));
+    let tasks = format!("/projects/{old}/tasks");
+    press.done(&press.ann, "POST", &tasks, task).await;
+    let state = format!("/projects/{old}/state");
+    let deleted = Some(json!({ "state": "deleted" }));
+    press.done(&press.ann, "PUT", &state, deleted).await;
+
+    assert_eq!(press.mentions(&press.ann, 1).await, Vec::<String>::new());
+    assert_eq!(
+        press.mentions(&press.cat, 1).await,
+        ["message prices: As in #1."]
+    );
+}
+
+#[tokio::test]
+async fn the_number_of_a_page_is_not_there_for_others_and_for_older_clients() {
+    let Some(press) = Press::new().await else {
+        return;
+    };
+    let style = press.page(&press.ann, "House style", None).await;
+    let path = press.number_path(1);
+    let with_pages = format!("{path}?pages=true");
+
+    for (person, path) in [(&press.cat, &path), (&press.bob, &with_pages)] {
+        let status = press.status(person, "GET", path, None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{path}");
+    }
+    let status = press.status(&press.cat, "GET", &with_pages, None).await;
+    assert_eq!(status, StatusCode::OK);
+    press.set(&press.ann, &style, "deleted").await;
+    let status = press.status(&press.cat, "GET", &with_pages, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
 }

@@ -68,6 +68,7 @@ fn pages() -> Vec<WikiPage> {
         id: Uuid::from_u128(id),
         parent: parent.map(Uuid::from_u128),
         title: title.to_owned(),
+        number: i64::try_from(id).unwrap() - 690,
         created_by: Some(person_id("Ann")),
         changed_at: "2026-11-20T15:12:00Z".parse().unwrap(),
         changed_by_name: Some("Ben Cole".to_owned()),

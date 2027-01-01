@@ -282,6 +282,7 @@ pub(super) mod tests {
             id: RULES,
             parent: None,
             title: "House rules".to_owned(),
+            number: 12,
             created_by: Some(ANN),
             changed_at: jiff::Timestamp::UNIX_EPOCH,
             changed_by_name: None,

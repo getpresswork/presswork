@@ -4,6 +4,8 @@ use presswork_api::{Channel, MAX_CHAT_CHARACTERS, Member};
 use sqlx::PgPool;
 use uuid::Uuid;
 
+use crate::mentions::{self, Text};
+
 pub(crate) const RECENT: i64 = 100;
 const MAX_REPLIES: i64 = 500;
 const MAX_NAME_CHARACTERS: usize = 80;
@@ -540,6 +542,7 @@ async fn insert(
             return Err(ChatError::InvalidReply);
         }
     }
+    let mut transaction = pool.begin().await?;
     let id: Option<Uuid> = sqlx::query_scalar(
         "INSERT INTO chat_messages (id, organization_id, channel_id, author_id, text, reply_to, \
          file_id, file_name, file_type, file_size) \
@@ -555,9 +558,13 @@ async fn insert(
     .bind(file.map(|file| file.name.as_str()))
     .bind(file.map(|file| file.media_type.as_str()))
     .bind(file.map(|file| i64::try_from(file.size).unwrap_or(i64::MAX)))
-    .fetch_optional(pool)
+    .fetch_optional(&mut *transaction)
     .await?;
     let id = id.ok_or(ChatError::NotFound)?;
+    if file.is_none() {
+        mentions::record(&mut transaction, Text::Message, id, text).await?;
+    }
+    transaction.commit().await?;
     let row: MessageRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {MESSAGE_COLUMNS} FROM chat_messages \
          LEFT JOIN users ON users.id = chat_messages.author_id WHERE chat_messages.id = $1"

@@ -454,6 +454,7 @@ fn the_wiki_of_a_large_press_is_fast() {
         id: id(number),
         parent: (number % 20 != 0).then(|| id(number - number % 20)),
         title: format!("Page {number}"),
+        number: i64::try_from(number).unwrap() + 1,
         created_by: None,
         changed_at: jiff::Timestamp::UNIX_EPOCH,
         changed_by_name: Some("Ann Lee".to_owned()),

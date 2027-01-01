@@ -37,14 +37,14 @@ use presswork_api::{
     ItemState, ItemStateChange, Quotation, QuotationCheck, QuotationState, Removal, RemovedItems,
     RemovedPackage, RemovedProject, RemovedWikiPage,
 };
-use presswork_api::{NewWikiPage, WikiPage, WikiPageChange};
+use presswork_api::{Mention, MentionPlace, NewWikiPage, WikiPage, WikiPageChange};
 use serde::Deserialize;
 use sqlx::PgPool;
 use utoipa::openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme};
 use utoipa::{Modify, OpenApi};
 use uuid::Uuid;
 
-use presswork_domain::Action;
+use presswork_domain::{Action, allowed};
 
 use crate::access::{self, authorize, authorize_project};
 use crate::accounts::{AccountError, User};
@@ -331,6 +331,8 @@ const MAX_READ: usize = 200;
         ChatFile,
         Reference,
         ReferenceTarget,
+        Mention,
+        MentionPlace,
         Backlink,
         Document,
         NewDocument,
@@ -1953,6 +1955,12 @@ async fn create_direct_channel(
     Ok((StatusCode::CREATED, Json(direct.channel)))
 }
 
+#[derive(Debug, Clone, Copy, Default, Deserialize)]
+struct NumberQuery {
+    #[serde(default)]
+    pages: bool,
+}
+
 #[utoipa::path(
     get,
     path = "/api/v1/organizations/{id}/numbers/{number}",
@@ -1960,10 +1968,11 @@ async fn create_direct_channel(
     security(("bearer" = [])),
     params(
         ("id" = Uuid, Path, description = "The ID of the organization."),
-        ("number" = i64, Path, description = "The number of a ticket or a task, for example 12 for #12.")
+        ("number" = i64, Path, description = "The number of a ticket, a task, or a page of the wiki, for example 12 for #12."),
+        ("pages" = Option<bool>, Query, description = "With true, the answer can be a page of the wiki, and it names the places that mention the number. Older clients do not know them.")
     ),
     responses(
-        (status = 200, description = "The ticket or the task with this number, and the ticket comments that mention it.", body = Reference),
+        (status = 200, description = "The ticket, the task, or the page with this number, and the places that mention it. The answer has only the places that the user sees.", body = Reference),
         (status = 404, description = "The organization or the number does not exist for this user.", body = ApiError)
     )
 )]
@@ -1971,9 +1980,14 @@ async fn find_number(
     State(state): State<AppState>,
     Caller(signed): Caller,
     Path((id, number)): Path<(Uuid, i64)>,
+    Query(query): Query<NumberQuery>,
 ) -> Result<Json<Reference>, HttpError> {
     authorize(&state, id, signed.user_id, Action::ReadProjects).await?;
-    references::find(&state.database, id, number, signed.user_id)
+    let rights = access::rights(&state.database, id, signed.user_id)
+        .await
+        .map_err(access::internal)?;
+    let pages = query.pages && rights.is_some_and(|rights| allowed(&rights, Action::ReadWiki));
+    references::find(&state.database, id, number, signed.user_id, pages)
         .await?
         .map(Json)
         .ok_or(HttpError::NotFound)

@@ -35,6 +35,8 @@ pub fn numbers_in(text: &str) -> Vec<(Range<usize>, i64)> {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ReferenceTarget {
+    /// A page of the wiki. The server gives it only to a client that asks for pages.
+    Page { page: Uuid, title: String },
     Ticket {
         ticket: Box<Ticket>,
         project_id: Uuid,
@@ -60,11 +62,54 @@ pub struct Backlink {
     pub created_at: Timestamp,
 }
 
+/// A place that names a number, such as a page of the wiki with `#12` in its text.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct Mention {
+    pub place: MentionPlace,
+    /// The line with the number.
+    pub excerpt: String,
+    /// The person who wrote it, if the place has one.
+    pub author_name: Option<String>,
+    #[schema(value_type = String, format = DateTime)]
+    pub at: Timestamp,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum MentionPlace {
+    Page {
+        page: Uuid,
+        title: String,
+    },
+    Task {
+        number: i64,
+        title: String,
+        project_name: String,
+    },
+    Ticket {
+        number: i64,
+        quote: String,
+        project_name: String,
+    },
+    Message {
+        channel: Uuid,
+        channel_name: String,
+        message: Uuid,
+        /// The message that started the thread, if this message is a reply.
+        thread: Option<Uuid>,
+    },
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct Reference {
     pub number: i64,
     pub target: ReferenceTarget,
+    /// The comments of tickets that name the number.
     pub backlinks: Vec<Backlink>,
+    /// The places that name a page of the wiki, and the pages that name a ticket or a task. The
+    /// reader sees all of them. Older servers do not send it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mentions: Vec<Mention>,
 }
 
 #[cfg(test)]
@@ -81,7 +126,7 @@ mod tests {
     }
 
     #[test]
-    fn a_reference_to_a_task_and_to_a_ticket_survives_json() {
+    fn a_reference_survives_json() {
         let task = Reference {
             number: 7,
             target: ReferenceTarget::Task {
@@ -112,6 +157,7 @@ mod tests {
                 excerpt: "Wait for #7.".to_owned(),
                 created_at: Timestamp::UNIX_EPOCH,
             }],
+            mentions: Vec::new(),
         };
         let ticket = Reference {
             number: 12,
@@ -136,9 +182,29 @@ mod tests {
                 path: "main.typ".to_owned(),
             },
             backlinks: Vec::new(),
+            mentions: Vec::new(),
+        };
+        let page = Reference {
+            number: 14,
+            target: ReferenceTarget::Page {
+                page: Uuid::from_u128(5),
+                title: "House rules".to_owned(),
+            },
+            backlinks: Vec::new(),
+            mentions: vec![Mention {
+                place: MentionPlace::Message {
+                    channel: Uuid::from_u128(6),
+                    channel_name: "general".to_owned(),
+                    message: Uuid::from_u128(7),
+                    thread: None,
+                },
+                excerpt: "Read #14.".to_owned(),
+                author_name: Some("Ann".to_owned()),
+                at: Timestamp::UNIX_EPOCH,
+            }],
         };
 
-        for reference in [task, ticket] {
+        for reference in [task, ticket, page] {
             let json = serde_json::to_string(&reference).unwrap();
             assert_eq!(serde_json::from_str::<Reference>(&json).unwrap(), reference);
         }

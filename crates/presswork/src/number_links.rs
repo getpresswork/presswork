@@ -161,6 +161,7 @@ pub(crate) fn card_text(number: i64, card: &Card, today: Date, localizer: &Local
     args.set("number", number);
     let mut lines = Vec::new();
     match &reference.target {
+        ReferenceTarget::Page { title, .. } => lines.push(title.clone()),
         ReferenceTarget::Ticket { ticket, path, .. } => {
             let state = match ticket.state {
                 TicketState::Open => "reference-open",
@@ -263,6 +264,7 @@ mod tests {
                 path: "chapters/one.typ".to_owned(),
             },
             backlinks,
+            mentions: Vec::new(),
         }
     }
 
@@ -359,6 +361,7 @@ mod tests {
                 project_name: "Field Notes".to_owned(),
             },
             backlinks: Vec::new(),
+            mentions: Vec::new(),
         }));
 
         assert_eq!(

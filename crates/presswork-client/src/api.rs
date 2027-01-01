@@ -2823,6 +2823,7 @@ mod tests {
                                 path: "main.typ".to_owned(),
                             },
                             backlinks: Vec::new(),
+                            mentions: Vec::new(),
                         }))
                     },
                 ),

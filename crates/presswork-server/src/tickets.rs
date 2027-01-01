@@ -7,6 +7,7 @@ use presswork_api::{
 use sqlx::{FromRow as _, PgPool, Row as _};
 use uuid::Uuid;
 
+use crate::mentions::{self, Text};
 use crate::{access, references};
 
 const MAX_TEXT_CHARACTERS: usize = 10_000;
@@ -169,7 +170,7 @@ async fn insert_comment(
     .bind(text)
     .execute(&mut **transaction)
     .await?;
-    references::record(transaction, id, text).await?;
+    mentions::record(&mut *transaction, Text::TicketComment, id, text).await?;
     Ok(())
 }
 

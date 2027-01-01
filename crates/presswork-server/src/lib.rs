@@ -27,6 +27,7 @@ mod limits;
 pub mod links;
 mod live;
 pub mod mail;
+mod mentions;
 pub mod notifications;
 pub mod offsite;
 mod packages;
@@ -56,6 +57,7 @@ pub mod two_factor;
 mod wiki;
 #[cfg(test)]
 mod wiki_tests;
+mod wiki_words;
 pub mod work;
 
 use std::net::SocketAddr;

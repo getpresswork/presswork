@@ -57,7 +57,7 @@ pub use permission::{
     PermissionState,
 };
 pub use proof::{CreatedProof, NewProof, PROOF_DAYS, Proof, ProofComment};
-pub use reference::{Backlink, Reference, ReferenceTarget, numbers_in};
+pub use reference::{Backlink, Mention, MentionPlace, Reference, ReferenceTarget, numbers_in};
 pub use revision::{EditStep, EditText, NewRevision, Revision, RevisionText};
 pub use role::{
     MAX_ROLE_NAME_CHARACTERS, NewRole, OrganizationRole, Permissions, Rights, RoleEdit,

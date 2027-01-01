@@ -7,6 +7,7 @@ use sqlx::types::Json as SqlJson;
 use sqlx::{FromRow as _, PgConnection, PgPool, Row as _};
 use uuid::Uuid;
 
+use crate::mentions::{self, Text};
 use crate::{access, checklists, references};
 
 const MAX_PROJECT_NAME_CHARACTERS: usize = 200;
@@ -432,6 +433,7 @@ pub async fn create_tasks(
         .execute(&mut *transaction)
         .await?;
         checklists::insert(&mut transaction, id, &items).await?;
+        mentions::record(&mut transaction, Text::Task, id, &new.description).await?;
         made.push(touched_task(&mut transaction, id).await?);
     }
     transaction.commit().await?;
@@ -552,6 +554,9 @@ pub async fn update_task(
     .bind(due_date)
     .fetch_optional(&mut *transaction)
     .await?;
+    if let (Some(_), Some(description)) = (&row, &change.description) {
+        mentions::replace(&mut transaction, Text::Task, task_id, description).await?;
+    }
     transaction.commit().await?;
     Ok(ChangedTask {
         task: row.map(task).ok_or(WorkError::NotFound)?,

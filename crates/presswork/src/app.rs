@@ -4117,6 +4117,8 @@ impl App {
             }
         };
         match target {
+            // The app does not ask the server for pages.
+            presswork_api::ReferenceTarget::Page { .. } => Task::none(),
             presswork_api::ReferenceTarget::Ticket {
                 ticket,
                 project_id,
@@ -14402,6 +14404,7 @@ mod tests {
                         path: "main.typ".to_owned(),
                     },
                     backlinks: Vec::new(),
+                    mentions: Vec::new(),
                 })),
             ),
         );
@@ -15300,6 +15303,7 @@ mod tests {
                         project_name: "Spring List".to_owned(),
                     },
                     backlinks: Vec::new(),
+                    mentions: Vec::new(),
                 })),
             ),
         );

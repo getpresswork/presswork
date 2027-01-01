@@ -1,11 +1,12 @@
 use jiff_sqlx::Timestamp as SqlTimestamp;
 use presswork_api::{Backlink, Reference, ReferenceTarget, numbers_in};
-use sqlx::{PgPool, Postgres, Transaction};
+use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
+use crate::mentions::{self, Wanted};
 use crate::notifications::excerpt;
 use crate::tickets::{self, TicketError};
-use crate::work;
+use crate::{wiki, wiki_words, work};
 
 const MAX_BACKLINKS: i64 = 100;
 
@@ -21,7 +22,7 @@ pub fn numbers(text: &str) -> Vec<i64> {
 }
 
 pub(crate) async fn allocate(
-    transaction: &mut Transaction<'_, Postgres>,
+    connection: &mut PgConnection,
     organization_id: Uuid,
 ) -> Result<i64, sqlx::Error> {
     sqlx::query_scalar(
@@ -29,7 +30,7 @@ pub(crate) async fn allocate(
          RETURNING next_number - 1",
     )
     .bind(organization_id)
-    .fetch_one(&mut **transaction)
+    .fetch_one(connection)
     .await
 }
 
@@ -46,21 +47,6 @@ pub(crate) async fn allocate_for_document(
     .bind(document_id)
     .fetch_optional(&mut **transaction)
     .await
-}
-
-pub(crate) async fn record(
-    transaction: &mut Transaction<'_, Postgres>,
-    comment_id: Uuid,
-    text: &str,
-) -> Result<(), sqlx::Error> {
-    for number in numbers(text) {
-        sqlx::query("INSERT INTO ticket_mentions (comment_id, number) VALUES ($1, $2)")
-            .bind(comment_id)
-            .bind(number)
-            .execute(&mut **transaction)
-            .await?;
-    }
-    Ok(())
 }
 
 type BacklinkRow = (Uuid, i64, Uuid, Uuid, String, String, String, SqlTimestamp);
@@ -111,13 +97,33 @@ pub async fn backlinks(
         .collect())
 }
 
-/// The ticket or the task with this number, if the person sees its project.
+/// The ticket or the task with this number, if the person sees its project, or the page. Without
+/// `pages`, the answer is the same as for an organization without a wiki.
 pub async fn find(
     pool: &PgPool,
     organization_id: Uuid,
     number: i64,
     user_id: Uuid,
+    pages: bool,
 ) -> Result<Option<Reference>, TicketError> {
+    let wanted = Wanted {
+        organization: organization_id,
+        number,
+        reader: user_id,
+    };
+    if pages {
+        wiki_words::refresh(pool, organization_id).await?;
+        if let Some((page, title)) = wiki::page_by_number(pool, organization_id, number).await? {
+            let mut mentions = mentions::in_pages(pool, wanted).await?;
+            mentions.extend(mentions::elsewhere(pool, wanted).await?);
+            return Ok(Some(Reference {
+                number,
+                target: ReferenceTarget::Page { page, title },
+                backlinks: Vec::new(),
+                mentions,
+            }));
+        }
+    }
     let target = if let Some((ticket, project_id, path)) =
         tickets::ticket_by_number(pool, organization_id, number, user_id).await?
     {
@@ -148,6 +154,11 @@ pub async fn find(
         number,
         target,
         backlinks: backlinks(pool, organization_id, number, user_id).await?,
+        mentions: if pages {
+            mentions::in_pages(pool, wanted).await?
+        } else {
+            Vec::new()
+        },
     }))
 }
 
@@ -239,7 +250,7 @@ mod tests {
             target: ReferenceTarget::Task { task, project_name },
             backlinks,
             ..
-        }) = find(pool, press.id, 1, ann.id).await.unwrap()
+        }) = find(pool, press.id, 1, ann.id, false).await.unwrap()
         else {
             panic!("#1 is the task");
         };
@@ -256,16 +267,16 @@ mod tests {
             target: ReferenceTarget::Ticket { ticket, path, .. },
             backlinks,
             ..
-        }) = find(pool, press.id, 2, ann.id).await.unwrap()
+        }) = find(pool, press.id, 2, ann.id, false).await.unwrap()
         else {
             panic!("#2 is the ticket");
         };
         assert_eq!(ticket.id, query.id);
         assert_eq!(path, "chapters/one.typ");
         assert_eq!(backlinks.len(), 1);
-        assert_eq!(find(pool, press.id, 9, ann.id).await.unwrap(), None);
+        assert_eq!(find(pool, press.id, 9, ann.id, false).await.unwrap(), None);
         assert_eq!(
-            find(pool, other.id, 1, bob.id)
+            find(pool, other.id, 1, bob.id, false)
                 .await
                 .unwrap()
                 .map(|found| found.number),

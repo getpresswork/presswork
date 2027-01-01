@@ -14,6 +14,9 @@ pub struct WikiPage {
     /// The page above. A deleted page is never here: the list names the next page above it.
     pub parent: Option<Uuid>,
     pub title: String,
+    /// The number for a link, for example 12 for `#12`. Pages, tasks, and tickets have one
+    /// sequence.
+    pub number: i64,
     pub created_by: Option<Uuid>,
     /// The time of the last change of the text. Before the first change, it is the time when
     /// the page started.
