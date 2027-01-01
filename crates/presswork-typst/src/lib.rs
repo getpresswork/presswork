@@ -9,6 +9,7 @@ mod cover;
 mod docs;
 mod epub;
 mod equation;
+mod errata;
 mod example;
 mod export;
 mod files;
@@ -72,6 +73,7 @@ pub use docs::{
     DOCS_LINK, DocExample, DocKind, DocPage, DocParam, ParamFlag, Reference, example_id, reference,
 };
 pub use equation::{Equation, equation, equation_at, is_math};
+pub use errata::{ErrataSheet, Erratum, plain_words};
 pub use example::render_example;
 pub use export::{ExportError, ExportSettings, Format, export, needs_structure};
 pub use fonts::{Fonts, MATH_FAMILY, math_font};
