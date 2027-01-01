@@ -110,6 +110,17 @@ class CameraTest(unittest.TestCase):
         self.assertEqual(part[:3], high[:3])
         self.assertLess(part[3], high[3])
 
+    def test_only_a_view_of_a_part_has_an_edge(self):
+        pointer = {"x": 1180, "y": 510, "held": True}
+        track = {"rate": 30, "pictures": [{"file": 1, "pointer": pointer}]}
+
+        faults = [
+            training.faults_at_the_actions(self.plan | {"moves": [[-9000, 0, view]]}, track)
+            for view in (WIDE, (670, 300, 1.2))
+        ]
+
+        self.assertEqual(faults, [[], ["the click at 0.0 s is at the edge"]])
+
 
 class SeriesTest(unittest.TestCase):
     def test_a_name_chooses_one_video(self):

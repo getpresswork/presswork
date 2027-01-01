@@ -25,7 +25,7 @@ from lesson import (
     with_clicks,
     without_cut_words,
 )
-from moves import camera_at
+from moves import WIDE, camera_at
 from plan import picture_at, read_track, time_of
 from sound import FilmError
 
@@ -127,16 +127,21 @@ def check_captions(plan, report):
     report.add("captions that are too wide", "; ".join(wide) or "none", not wide)
 
 
-def check_camera(plan, track, scenes, report):
-    """The camera stands still before each click and each first letter, the place of a click
-    is in the picture, and no edge cuts words."""
+def faults_at_the_actions(plan, track):
+    """The camera stands still before each click and each first letter, and the place of a click
+    is not at an edge. The view of the complete window has no edge."""
     faults = []
     for at, kind, place in check.actions_in(track):
         before, view = (camera_at(plan["moves"], moment) for moment in (at - CALM, at))
         if before != view:
             faults.append(f"the camera moves before the {kind} at {at / 1000:.1f} s")
-        if check.side_of(edges_of(plan, view), place):
+        if view != WIDE and check.side_of(edges_of(plan, view), place):
             faults.append(f"the {kind} at {at / 1000:.1f} s is at the edge")
+    return faults
+
+
+def check_camera(plan, track, scenes, report):
+    faults = faults_at_the_actions(plan, track)
     report.add("camera at the clicks and the letters", "; ".join(faults) or "still", not faults)
     cuts, ends = [], [at for at, _, _ in plan["moves"][1:]] + [plan["length"]]
     for (at, length, view), end in zip(plan["moves"], ends):
