@@ -572,9 +572,12 @@ impl Teams {
         let work = self
             .draft_of(package)
             .map(|_| note(localizer.text("packages-draft")));
+        let repository = (package.repository.as_ref()).map(|address| {
+            package_facts::repository(address, Message::Link(address.clone()), localizer)
+        });
         let content = column![title(team, package)]
             .push(package.description.as_deref().map(text))
-            .push(package_facts::view(facts(package, localizer)))
+            .push(package_facts::view(facts(package, localizer), repository))
             .push(work)
             .spacing(gap::S);
         let line = import_line(package);
@@ -601,12 +604,6 @@ impl Teams {
             actions = actions.push(
                 dialog_button(localizer.text("packages-edit"), style::secondary)
                     .on_press_maybe(edit),
-            );
-        }
-        if let Some(address) = &package.repository {
-            actions = actions.push(
-                dialog_button(localizer.text("packages-repository"), style::link)
-                    .on_press(Message::Link(address.clone())),
             );
         }
         let delete = team

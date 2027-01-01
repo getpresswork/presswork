@@ -1,7 +1,9 @@
 //! The facts about a package, the same for all kinds of packages.
 
 use iced::Element;
+use iced::widget::button;
 use presswork_ui::page::{about, fact};
+use presswork_ui::style;
 use presswork_ui::widget::text;
 
 use crate::i18n::{FluentArgs, Localizer};
@@ -10,12 +12,13 @@ use crate::i18n::{FluentArgs, Localizer};
 pub(crate) type Fact = (String, String);
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 5] = [
+pub(crate) const TEXT_IDS: [&str; 6] = [
     "packages-authors",
     "packages-license",
     "packages-compiler",
     "packages-compiler-version",
     "packages-versions",
+    "packages-repository",
 ];
 
 /// The persons, the license, and the oldest Typst that a package works with.
@@ -41,14 +44,41 @@ pub(crate) fn of_package(
     facts
 }
 
-pub(crate) fn view<'a, Message: 'a>(facts: Vec<Fact>) -> Option<Element<'a, Message>> {
-    if facts.is_empty() {
+/// The web page of a package. A click opens it.
+pub(crate) fn repository<'a, Message: Clone + 'a>(
+    address: &str,
+    open: Message,
+    localizer: &Localizer,
+) -> Element<'a, Message> {
+    let link = button(text(short(address)))
+        .padding(0)
+        .style(style::link)
+        .on_press(open);
+    fact(localizer.text("packages-repository"), link)
+}
+
+/// An address as a person reads it, such as `github.com/ann/sketch`.
+fn short(address: &str) -> String {
+    let address = address
+        .trim_start_matches("https://")
+        .trim_start_matches("http://")
+        .trim_start_matches("www.")
+        .trim_end_matches('/');
+    address.trim_end_matches(".git").to_owned()
+}
+
+/// The facts with their names. The last line can be the web page of the package.
+pub(crate) fn view<'a, Message: 'a>(
+    facts: Vec<Fact>,
+    repository: Option<Element<'a, Message>>,
+) -> Option<Element<'a, Message>> {
+    if facts.is_empty() && repository.is_none() {
         return None;
     }
     let facts = facts
         .into_iter()
         .map(|(name, value)| fact(name, text(value)));
-    Some(about(facts).into())
+    Some(about(facts.chain(repository)).into())
 }
 
 #[cfg(test)]
@@ -76,7 +106,34 @@ mod tests {
             ]
         );
         assert_eq!(none, []);
-        assert!(view::<()>(none).is_none());
+        assert!(view::<()>(none, None).is_none());
+    }
+
+    #[test]
+    fn an_address_shows_without_its_technical_parts() {
+        let shown = [
+            "https://github.com/ann/sketch.git",
+            "https://www.example.org/sketch/",
+            "http://example.org",
+        ]
+        .map(short);
+
+        assert_eq!(
+            shown,
+            ["github.com/ann/sketch", "example.org/sketch", "example.org"]
+        );
+    }
+
+    #[test]
+    fn a_click_on_the_repository_opens_its_page() {
+        let localizer = Localizer::english();
+        let page = repository("https://github.com/ann/sketch", "open", &localizer);
+        let mut ui = iced_test::simulator(view(Vec::new(), Some(page)).unwrap());
+
+        ui.click("github.com/ann/sketch").unwrap();
+
+        let messages: Vec<&str> = ui.into_messages().collect();
+        assert_eq!(messages, ["open"]);
     }
 
     #[test]

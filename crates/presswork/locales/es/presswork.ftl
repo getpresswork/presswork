@@ -1372,6 +1372,7 @@ packages-license = Licencia
 packages-compiler = Typst
 packages-compiler-version = { $version } o posterior
 packages-versions = Versiones
+packages-tested = Prueba
 packages-works = Funciona en Typst { $typst }
 packages-other-pages = Funciona en Typst { $typst }. Algunas páginas difieren de las del Typst oficial.
 packages-fails = No funciona en Typst { $typst }

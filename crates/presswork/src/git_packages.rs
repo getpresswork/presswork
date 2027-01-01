@@ -327,7 +327,7 @@ impl Repositories {
         let known = shown.map_or_else(Vec::new, |shown| facts(shown, localizer));
         let content = column![title(package)]
             .push(shown.and_then(|shown| shown.description.as_deref().map(text)))
-            .push(package_facts::view(known))
+            .push(package_facts::view(known, None))
             .spacing(gap::S);
         let get = |words: &str, look: fn(&iced::Theme, button::Status) -> button::Style| {
             dialog_button(localizer.text(words), look).on_press_maybe(

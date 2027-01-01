@@ -15,6 +15,7 @@ use presswork_ui::context_menu::context_menu;
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::line::line;
 use presswork_ui::skeleton::skeleton;
+use presswork_ui::status::status;
 use presswork_ui::style::Tone;
 use presswork_ui::widget::{dialog_button, page_title, scrollable, text, text_input};
 use presswork_ui::{font, font_size, size, space as gap, style};
@@ -725,10 +726,17 @@ fn details<'a>(entry: &'a PackageEntry, localizer: &Localizer) -> Element<'a, Me
         localizer.text("packages-versions"),
         entry.versions.join(", "),
     ));
-    content = content
-        .push(compatibility(entry.compatibility, localizer))
-        .push(package_facts::view(facts));
-    let mut actions = row![
+    let result = compatibility(entry.compatibility, localizer);
+    let fails = entry.compatibility == Some(Compatibility::Fails);
+    if fails {
+        content = content.push(status(Tone::Warning, result));
+    } else {
+        facts.push((localizer.text("packages-tested"), result));
+    }
+    let repository = (info.repository.as_ref().or(info.homepage.as_ref()))
+        .map(|url| package_facts::repository(url, Message::Link(url.clone()), localizer));
+    content = content.push(package_facts::view(facts, repository));
+    let actions = row![
         dialog_button(localizer.text("packages-insert"), style::primary)
             .on_press(Message::Insert(import_line(entry))),
         confirms(
@@ -737,12 +745,6 @@ fn details<'a>(entry: &'a PackageEntry, localizer: &Localizer) -> Element<'a, Me
         ),
     ]
     .spacing(gap::S);
-    if let Some(url) = info.repository.as_ref().or(info.homepage.as_ref()) {
-        actions = actions.push(
-            dialog_button(localizer.text("packages-repository"), style::link)
-                .on_press(Message::Link(url.clone())),
-        );
-    }
     content.push(actions.wrap().vertical_spacing(gap::S)).into()
 }
 
@@ -834,7 +836,8 @@ pub(crate) fn in_list<'a>(
         .style(style::list_item(selected))
 }
 
-fn compatibility<'a>(result: Option<Compatibility>, localizer: &Localizer) -> Element<'a, Message> {
+/// The result of our test with the patched Typst.
+fn compatibility(result: Option<Compatibility>, localizer: &Localizer) -> String {
     let mut args = FluentArgs::new();
     args.set(
         "typst",
@@ -846,15 +849,7 @@ fn compatibility<'a>(result: Option<Compatibility>, localizer: &Localizer) -> El
         Some(Compatibility::Fails) => "packages-fails",
         None => "packages-not-tested",
     };
-    let words = text(localizer.format(key, &args)).size(font_size::SMALL);
-    if result == Some(Compatibility::Fails) {
-        row![warning(), words]
-            .spacing(gap::XS)
-            .align_y(Vertical::Center)
-            .into()
-    } else {
-        words.style(style::muted).into()
-    }
+    localizer.format(key, &args)
 }
 
 pub(crate) fn warning<'a>() -> Element<'a, Message> {
@@ -1163,9 +1158,13 @@ mod tests {
         for words in ["MIT", "0.13.0 or later", "Repository"] {
             assert!(ui.find(words).is_ok(), "{words} is not in the view");
         }
-        drop(ui);
+        ui.click("example.com/greeting").unwrap();
+        let clicked: Vec<Message> = ui.into_messages().collect();
+        let [Message::Link(address)] = clicked.as_slice() else {
+            panic!("{clicked:?}");
+        };
         assert!(matches!(
-            view.update(Message::Link("https://example.com/greeting".to_owned()), None).1,
+            view.update(Message::Link(address.clone()), None).1,
             Some(Request::Open(url)) if url == "https://example.com/greeting"
         ));
     }

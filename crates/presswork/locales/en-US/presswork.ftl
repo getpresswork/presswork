@@ -1372,6 +1372,7 @@ packages-license = License
 packages-compiler = Typst
 packages-compiler-version = { $version } or later
 packages-versions = Versions
+packages-tested = Test
 packages-works = Works in Typst { $typst }
 packages-other-pages = Works in Typst { $typst }. Some pages are different from the official Typst.
 packages-fails = Does not work in Typst { $typst }

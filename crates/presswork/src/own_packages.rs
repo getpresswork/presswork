@@ -174,7 +174,7 @@ impl Own {
         };
         let content = column![title]
             .push(description)
-            .push(package_facts::view(known))
+            .push(package_facts::view(known, None))
             .spacing(gap::S);
         let place = button(text(files::folder_text(&self.folder)).size(font_size::SMALL))
             .padding(0)
