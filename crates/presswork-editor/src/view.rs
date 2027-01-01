@@ -30,6 +30,7 @@ use crate::fold;
 use crate::highlight::{Highlighter, Language};
 use crate::hint::{self, Hint};
 use crate::layout::{LINE_HEIGHT, Layout, TEXT_SIZE, row_height};
+use crate::offer::{self, Offer};
 use crate::scroll_bar::{self, Grip, ScrollBar};
 use crate::vim::{Vim, VimKey, VimMode};
 
@@ -101,6 +102,7 @@ pub struct EditorView<'a, Message> {
     on_complete: Option<Box<dyn Fn(CompletionEvent) -> Message + 'a>>,
     completions: Option<&'a CompletionList>,
     hint: Option<&'a Hint>,
+    offer: Option<Offer>,
     on_definition: Option<Box<dyn Fn(Position) -> Message + 'a>>,
     on_other_paste: Option<Box<dyn Fn() -> Message + 'a>>,
     on_menu: Option<Box<dyn Fn() -> Message + 'a>>,
@@ -165,6 +167,7 @@ pub fn view<'a, Message>(
         on_complete: None,
         completions: None,
         hint: None,
+        offer: None,
         on_definition: None,
         on_other_paste: None,
         on_menu: None,
@@ -237,6 +240,12 @@ impl<'a, Message> EditorView<'a, Message> {
     #[must_use]
     pub fn hint(mut self, hint: Option<&'a Hint>) -> Self {
         self.hint = hint;
+        self
+    }
+
+    #[must_use]
+    pub fn offer(mut self, offer: Option<Offer>) -> Self {
+        self.offer = offer;
         self
     }
 
@@ -645,9 +654,12 @@ impl<'a, Message> EditorView<'a, Message> {
                 self.editor.document().selection().primary().head,
             ));
             shell.capture_event();
-        } else if let Some(event) =
-            complete::completion_key(key, modifiers, open, self.hint.is_some())
-            && let Some(on_complete) = &self.on_complete
+        } else if let Some(event) = complete::completion_key(
+            key,
+            modifiers,
+            open,
+            self.hint.is_some() || self.offer.is_some(),
+        ) && let Some(on_complete) = &self.on_complete
         {
             shell.publish(on_complete(event));
             shell.capture_event();
@@ -1069,7 +1081,7 @@ impl<'a, Message> EditorView<'a, Message> {
         shell: &mut Shell<'_, Message>,
     ) -> bool {
         let Some((area, visible)) = self.list_area(state, bounds) else {
-            return false;
+            return self.take_offer(state, bounds, point, shell);
         };
         if !area.contains(point) {
             return false;
@@ -1304,10 +1316,17 @@ impl<'a, Message> EditorView<'a, Message> {
             state.gutter_hover = over_gutter;
             shell.request_redraw();
         }
+        let over_offer = point.is_some_and(|point| self.is_offer(state, bounds, point));
+        if over_offer != state.offer_hover {
+            state.offer_hover = over_offer;
+            shell.request_redraw();
+        }
         if self.on_hover.is_none() {
             return;
         }
-        let target = point.and_then(|point| self.text_at(state, bounds, point));
+        let target = point
+            .filter(|_| !over_offer)
+            .and_then(|point| self.text_at(state, bounds, point));
         if state.hover.map(|hover| hover.position) == target {
             return;
         }
@@ -1440,6 +1459,90 @@ impl<'a, Message> EditorView<'a, Message> {
                     ),
                     self.colors.ink,
                     bounds,
+                );
+            }
+        });
+    }
+
+    fn offer_area(&self, state: &State, bounds: Rectangle) -> Option<Rectangle> {
+        let offer = self.offer.as_ref()?;
+        let origin = state.origin(bounds);
+        let head = self.editor.document().selection().primary().head;
+        let caret = state.layout.caret(head);
+        let anchor = Rectangle::new(
+            Point::new(origin.x + caret.x, origin.y + caret.y),
+            Size::new(CARET_WIDTH, caret.height),
+        );
+        let width = words_width(&offer.words)
+            + offer::KEYS_GAP
+            + words_width(&offer.keys)
+            + 2.0 * offer::PADDING;
+        offer::place(anchor, width.ceil(), bounds)
+    }
+
+    fn is_offer(&self, state: &State, bounds: Rectangle, point: Point) -> bool {
+        self.offer_area(state, bounds)
+            .is_some_and(|area| area.contains(point))
+    }
+
+    fn take_offer(
+        &self,
+        state: &State,
+        bounds: Rectangle,
+        point: Point,
+        shell: &mut Shell<'_, Message>,
+    ) -> bool {
+        if !self.is_offer(state, bounds, point) {
+            return false;
+        }
+        if let Some(on_complete) = &self.on_complete {
+            shell.publish(on_complete(CompletionEvent::Correct));
+        }
+        shell.capture_event();
+        true
+    }
+
+    fn draw_offer(&self, state: &State, renderer: &mut Renderer, bounds: Rectangle) {
+        let (Some(offer), Some(area)) = (&self.offer, self.offer_area(state, bounds)) else {
+            return;
+        };
+        let colors = self.colors;
+        let top = area.y + (area.height - TOOLTIP_TEXT_SIZE * LINE_HEIGHT) / 2.0;
+        let keys_width = words_width(&offer.keys);
+        renderer.with_layer(bounds, |renderer| {
+            fill_box(renderer, area, colors);
+            if state.offer_hover {
+                renderer.fill_quad(
+                    Quad {
+                        bounds: area.shrink(1.0),
+                        border: Border {
+                            radius: 5.0.into(),
+                            ..Border::default()
+                        },
+                        ..Quad::default()
+                    },
+                    colors.hover,
+                );
+            }
+            let words = [
+                (&offer.words, area.x + offer::PADDING, colors.ink),
+                (
+                    &offer.keys,
+                    area.x + area.width - offer::PADDING - keys_width,
+                    colors.ink_muted,
+                ),
+            ];
+            for (words, x, color) in words {
+                renderer.fill_text(
+                    small_text(
+                        words.clone(),
+                        font::UI,
+                        Size::new(area.width, area.height),
+                        text::Wrapping::None,
+                    ),
+                    Point::new(x, top),
+                    color,
+                    area,
                 );
             }
         });
@@ -1897,6 +2000,7 @@ struct State {
     regions: OnceCell<Vec<fold::Region>>,
     regions_of: Option<(u64, u64)>,
     gutter_hover: bool,
+    offer_hover: bool,
     grip: Grip,
     reported_top: Option<usize>,
     scrolled: Option<u64>,
@@ -2201,6 +2305,16 @@ fn small_text<Content>(
     }
 }
 
+fn words_width(words: &str) -> f32 {
+    Paragraph::with_text(small_text(
+        words,
+        font::UI,
+        Size::INFINITE,
+        text::Wrapping::None,
+    ))
+    .min_width()
+}
+
 /// The places of the text that a name can use. All lengths start at the text.
 struct LabelSpace {
     visible: std::ops::Range<f32>,
@@ -2492,6 +2606,7 @@ impl<Message> Widget<Message, Theme, Renderer> for EditorView<'_, Message> {
         {
             self.draw_hint(state, renderer, bounds, hint);
         }
+        self.draw_offer(state, renderer, bounds);
         self.draw_completions(state, renderer, bounds);
     }
 
@@ -2617,7 +2732,13 @@ impl<Message> Widget<Message, Theme, Renderer> for EditorView<'_, Message> {
         if state.grip != Grip::Free {
             return mouse::Interaction::default();
         }
-        match cursor.position_in(layout.bounds()) {
+        let bounds = layout.bounds();
+        if let Some(point) = cursor.position_over(bounds)
+            && self.is_offer(state, bounds, point)
+        {
+            return mouse::Interaction::Pointer;
+        }
+        match cursor.position_in(bounds) {
             Some(point) if point.x >= state.gutter => mouse::Interaction::Text,
             _ => mouse::Interaction::default(),
         }
@@ -3768,6 +3889,66 @@ mod tests {
         point_at(ui, Point::new(point.x, 0.0));
         point_at(ui, point);
         wait(ui, time);
+    }
+
+    fn with_offer(editor: &Editor) -> EditorView<'_, Report> {
+        view(editor, &LIGHT, Report::Act)
+            .on_hover(Report::Hover)
+            .on_complete(Report::Complete)
+            .offer(Some(Offer {
+                words: "Join the lines".to_owned(),
+                keys: "Ctrl+.".to_owned(),
+            }))
+    }
+
+    /// A point in the button below the first line, for a cursor at the start of the text.
+    fn offer_point() -> Point {
+        Point::new(
+            80.0,
+            PADDING_TOP + row_height() + offer::HEIGHT / 2.0 + TOOLTIP_GAP,
+        )
+    }
+
+    #[test]
+    fn a_click_on_the_offer_takes_it_and_does_not_move_the_cursor() {
+        load_fonts();
+        let editor = Editor::new("One\nTwo\nThree\nFour");
+        let mut ui = simulator(with_offer(&editor));
+
+        ui.point_at(offer_point());
+        ui.simulate([Event::Mouse(mouse::Event::ButtonPressed(
+            mouse::Button::Left,
+        ))]);
+
+        assert_eq!(
+            ui.into_messages().collect::<Vec<_>>(),
+            [Report::Complete(CompletionEvent::Correct)]
+        );
+    }
+
+    #[test]
+    fn the_words_below_the_offer_show_no_help() {
+        load_fonts();
+        let editor = Editor::new("One\nTwo\nThree\nFour");
+        let mut ui = simulator(with_offer(&editor));
+
+        rest(&mut ui, offer_point(), REST);
+
+        assert_eq!(ui.into_messages().count(), 0);
+    }
+
+    #[test]
+    fn escape_closes_the_offer() {
+        load_fonts();
+        let editor = Editor::new("One");
+        let mut ui = simulator(with_offer(&editor).autofocus(true));
+
+        ui.tap_key(Named::Escape);
+
+        assert_eq!(
+            ui.into_messages().collect::<Vec<_>>(),
+            [Report::Complete(CompletionEvent::Close)]
+        );
     }
 
     const ALPHABET: &str = "abcdefghijklmnopqrstuvwxyz";
