@@ -178,6 +178,13 @@ impl App {
         self.packages_view.set_teams(organizations);
     }
 
+    /// The application of a test has no folder for its data.
+    #[cfg(test)]
+    pub(crate) fn keep_team_packages_in(&mut self, root: PathBuf) {
+        self.beside.team.root = Some(root);
+        self.use_teams();
+    }
+
     pub(super) fn load_team(&mut self, organization: Uuid) -> Task<Message> {
         let Some(connection) = self.connection() else {
             return Task::none();

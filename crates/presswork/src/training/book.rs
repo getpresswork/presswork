@@ -17,7 +17,7 @@ use crate::film_scenes::FIRST_LECTURE;
 use crate::film_stages::{BOOK_NAME, book_text, changed_stage};
 use crate::{menu, proofreading};
 
-const MAIN: &str = "main.typ";
+pub(super) const MAIN: &str = "main.typ";
 const LECTURES: [&str; 2] = [FIRST_LECTURE, "chapters/6-carbon.typ"];
 pub(super) const CHAPTER: &str = "chapters/one.typ";
 pub(super) const TITLE: &str = "A Candle: The Flame";
@@ -71,11 +71,21 @@ pub(super) fn first_lecture(text: &str) -> String {
 
 /// The book of the team is open with its first lecture. A second person has this file open too.
 pub(super) fn team_book(text: &str, suggestions: &[Suggestion]) -> Stage {
+    team_book_with(text, &[], suggestions)
+}
+
+/// The same with different texts in some other files.
+pub(super) fn team_book_with(
+    text: &str,
+    others: &[(&str, String)],
+    suggestions: &[Suggestion],
+) -> Stage {
     let later =
         |line: &&str| !line.contains("#include \"chapters/") || line.contains("1-the-flame");
     let main = book_text(MAIN);
     let main: Vec<&str> = main.lines().filter(later).collect();
-    let files = [(FIRST_LECTURE, text.to_owned()), (MAIN, main.join("\n"))];
+    let mut files = vec![(FIRST_LECTURE, text.to_owned()), (MAIN, main.join("\n"))];
+    files.extend_from_slice(others);
     let mut stage = changed_stage(&files, 0, suggestions);
     send(
         &mut stage.app,

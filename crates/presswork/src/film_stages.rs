@@ -34,7 +34,7 @@ pub(crate) const USER_NAME: &str = "Ann";
 const SUGGESTED_AT: i64 = 1_757_000_000;
 pub(crate) const EDITION: Uuid = Uuid::from_u128(20);
 const FIRST_DOCUMENT: u128 = 100;
-const SERVER: &str = "books.example";
+pub(crate) const SERVER: &str = "books.example";
 const TEXT_FILES: [&str; 3] = ["typ", "yml", "toml"];
 
 fn book() -> PathBuf {
@@ -45,8 +45,8 @@ pub(crate) fn book_text(file: &str) -> String {
     std::fs::read_to_string(book().join(file)).unwrap()
 }
 
-/// Copies the book and gives the paths of its text files.
-fn copy_folder(from: &Path, to: &Path, below: &Path, texts: &mut Vec<PathBuf>) {
+/// Copies a folder and gives the paths of its text files.
+pub(crate) fn copy_folder(from: &Path, to: &Path, below: &Path, texts: &mut Vec<PathBuf>) {
     std::fs::create_dir_all(to).unwrap();
     let mut entries: Vec<_> = std::fs::read_dir(from)
         .unwrap()

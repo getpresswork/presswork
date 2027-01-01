@@ -28,6 +28,7 @@ mod book;
 mod design;
 mod export;
 mod layout;
+mod packages;
 mod pictures;
 mod proof;
 mod sources;
@@ -126,7 +127,8 @@ macro_rules! lessons {
 }
 
 lessons!(
-    start, write, pictures, sources, design, layout, together, tasks, proof, versions, export
+    start, write, pictures, sources, design, layout, together, tasks, proof, versions, export,
+    packages
 );
 
 impl Series {

@@ -869,7 +869,7 @@ const PACKAGE_README: &str = "# Sketch\n\nSketch draws figures with Typst.\n\n\
                               - Points with `anchors`\n\n\
                               Read the [manual](https://example.com/sketch).\n";
 
-fn package(name: &str, version: &str, description: &str) -> PackageInfo {
+pub(crate) fn package(name: &str, version: &str, description: &str) -> PackageInfo {
     PackageInfo {
         name: name.to_owned(),
         version: version.to_owned(),

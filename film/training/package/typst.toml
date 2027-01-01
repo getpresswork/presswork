@@ -1,0 +1,7 @@
+[package]
+name = "series"
+version = "1.0.0"
+entrypoint = "lib.typ"
+authors = ["Ann"]
+license = "MIT"
+description = "The design of the books in our series."
