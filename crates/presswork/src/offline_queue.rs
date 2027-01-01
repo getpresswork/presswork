@@ -258,6 +258,7 @@ pub(crate) struct OfflineQueue {
     file: Option<PathBuf>,
     entries: Vec<Entry>,
     open: bool,
+    pub(crate) sending: bool,
 }
 
 impl OfflineQueue {
@@ -267,6 +268,7 @@ impl OfflineQueue {
             file,
             entries,
             open: false,
+            sending: false,
         }
     }
 

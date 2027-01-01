@@ -358,7 +358,6 @@ pub(crate) struct App {
     related: RelatedPanel,
     project_search: ProjectSearch,
     offline: OfflineQueue,
-    flushing: bool,
     tasks: Option<TaskList>,
     your_tasks: YourTasks,
     books: Books,
@@ -787,7 +786,6 @@ impl App {
             related: RelatedPanel::default(),
             project_search: ProjectSearch::default(),
             offline: OfflineQueue::default(),
-            flushing: false,
             tasks: None,
             your_tasks: YourTasks::default(),
             books: Books::default(),
@@ -4573,7 +4571,7 @@ impl App {
     }
 
     fn flush_queue(&mut self) -> Task<Message> {
-        if self.flushing {
+        if self.offline.sending {
             return Task::none();
         }
         let Some(live) = &self.live else {
@@ -4583,7 +4581,7 @@ impl App {
         let Some(entry) = self.offline.next_waiting(&connection).cloned() else {
             return Task::none();
         };
-        self.flushing = true;
+        self.offline.sending = true;
         let server_dialog::Connection { api, token, .. } = connection;
         Task::perform(
             async move {
@@ -4600,7 +4598,7 @@ impl App {
         id: u64,
         result: Result<offline_queue::Sent, server_dialog::Problem>,
     ) -> Task<Message> {
-        self.flushing = false;
+        self.offline.sending = false;
         match result {
             Ok(offline_queue::Sent::Ticket(ticket)) => {
                 self.offline.sent(id);
@@ -5126,7 +5124,7 @@ impl App {
             _ => Task::none(),
         };
         let flush = if matches!(event, live_session::Event::Connected(_)) {
-            self.flushing = false;
+            self.offline.sending = false;
             Task::batch([
                 self.flush_queue(),
                 self.catch_up(),
