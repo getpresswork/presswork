@@ -931,6 +931,10 @@ archive-trash-body = La carpeta { $folder } irá a la papelera del sistema con t
 archive-trash-confirm = Mover a la papelera
 archive-trash-error = No se pudo mover “{ $name }” a la papelera. La carpeta sigue en su lugar.
 archive-project-gone = El proyecto “{ $name }” ya no está en el servidor. Durante un año después de eliminarlo, un administrador puede restaurarlo.
+home-pages = { $count ->
+    [one] 1 página
+   *[other] { $pages } páginas
+}
 home-missing = La carpeta ya no está ahí.
 home-remove = Quitar de la lista
 home-opened-today = Abierto hoy

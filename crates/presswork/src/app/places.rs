@@ -2,8 +2,11 @@ use std::path::{Path, PathBuf};
 
 use iced::{Point, Task, window};
 
+use presswork_typst::Words;
+
 use super::{App, MAIN_WINDOW, Message};
 use crate::chrome::{self, Controls};
+use crate::recent::BookSize;
 
 impl App {
     pub(super) fn main_window_settings(&self, position: window::Position) -> window::Settings {
@@ -39,12 +42,25 @@ impl App {
 
     pub(crate) fn keep_place(&mut self) {
         self.beside.reading.save();
+        if let Some(root) = self.place_folder() {
+            self.recent.keep_size(&root);
+        }
         let place = self.places.current.place();
         if place.size.is_none() {
             return;
         }
         if let Some(root) = self.place_folder() {
             self.places.keep(&root, place);
+        }
+    }
+
+    /// Home shows the size of each book of this computer.
+    pub(super) fn note_size(&mut self) {
+        let words = self.beside.words.document().map(Words::total);
+        if let (Some(root), Some(pages), Some(words)) =
+            (self.place_folder(), self.page_count(), words)
+        {
+            self.recent.set_size(&root, BookSize { pages, words });
         }
     }
 
@@ -68,6 +84,7 @@ mod tests {
     use super::super::send;
     use super::*;
     use crate::menu::Item;
+    use crate::recent::RecentProjects;
     use crate::window_places::{Place, WindowPlaces};
 
     const KEPT: Place = Place {
@@ -106,6 +123,25 @@ mod tests {
         send(app, Message::WindowResized(main, size));
         send(app, Message::WindowMoved(main, position));
         send(app, Message::Maximized(main, maximized));
+    }
+
+    #[test]
+    fn home_shows_the_size_of_a_book_and_keeps_it_for_the_next_session() {
+        let data = tempfile::tempdir().unwrap();
+        let file = data.path().join("recent.json");
+        let folder = book();
+        let mut app = app(&data.path().join("places.json"));
+        app.recent = RecentProjects::load(Some(file.clone()));
+        let size = |recent: &RecentProjects| recent.projects()[0].size;
+        open(&mut app, &folder);
+        assert_eq!(size(&app.recent), None);
+
+        app.compile_now();
+        app.keep_place();
+
+        let book = Some(BookSize { pages: 1, words: 1 });
+        assert_eq!(size(&app.recent), book);
+        assert_eq!(size(&RecentProjects::load(Some(file))), book);
     }
 
     #[test]

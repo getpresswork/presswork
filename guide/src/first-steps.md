@@ -33,7 +33,7 @@ Presswork starts with the **Home** tab. It has:
 - With a server, **For you**: your unread messages, and the tasks and tickets that wait for you. Click one to open it.
 - The changes in this version. Click them to read more, and to see the changes in older versions.
 - With a server, a group for each of your organizations. Each book shows its stage, the finished tasks, the open tickets, the next date, and who changed it last. Click it to open the book.
-- **On this computer** shows the last 10 projects that you opened. Click a project to open it. To remove a project from the list, right-click it and select **Remove from the list**. The folder stays on the disk.
+- **On this computer** shows the last 10 projects that you opened, with their pages and words. Click a project to open it. To remove a project from the list, right-click it and select **Remove from the list**. The folder stays on the disk.
 
 ## The scratchpad
 

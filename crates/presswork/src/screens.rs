@@ -80,6 +80,7 @@ use crate::proofreading::Message as ProofreadingMessage;
 use crate::proofs_view::Message as ProofsMessage;
 use crate::publish_view::Message as PublishMessage;
 use crate::quotation_view::Message as QuotationMessage;
+use crate::recent::BookSize;
 use crate::server_dialog::{self, Connection, Listed, Message as ServerMessage, Shelf};
 use crate::server_panel::Message as ServerPanelMessage;
 use crate::settings_dialog::Message as SettingsMessage;
@@ -720,11 +721,11 @@ fn render_home() {
         .tempdir()
         .unwrap();
     let mut app = sample_app(None);
-    for (path, name) in [
-        ("spring-list", "Spring List"),
-        ("press-history", "Press History"),
-        ("atlas-of-presses", "Atlas of Presses"),
-        ("field-notes", "Field Notes"),
+    for (path, name, pages, words) in [
+        ("spring-list", "Spring List", 24, 5_120),
+        ("press-history", "Press History", 388, 121_400),
+        ("atlas-of-presses", "Atlas of Presses", 212, 48_210),
+        ("field-notes", "Field Notes", 96, 27_350),
     ] {
         let book = shelf.path().join(path);
         std::fs::create_dir(&book).unwrap();
@@ -733,7 +734,8 @@ fn render_home() {
         std::fs::write(book.join("main.typ"), BOOK).unwrap();
         open_folder(&mut app, &book);
     }
-    app.compile_now();
+        app.compile_now();
+        app.recent.set_size(&book, BookSize { pages, words });
     send(&mut app, Message::SelectWorkspace(Workspace::Home));
     render(&mut app, "home");
 

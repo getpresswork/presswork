@@ -9,7 +9,7 @@ use iced::{Element, Fill, Length};
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use presswork_api::{BookStatus, ItemState, Stage};
-use presswork_i18n::{dates, fold};
+use presswork_i18n::{dates, fold, numbers};
 use presswork_ui::avatar::{fill_of_book, large_book};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::line::line;
@@ -31,9 +31,10 @@ use crate::home_cards::{self, Waiting, due_style};
 use crate::i18n::{FluentArgs, Localizer};
 use crate::menu;
 use crate::news;
-use crate::recent::RecentProject;
+use crate::recent::{BookSize, RecentProject};
 use crate::right_click;
 use crate::server_dialog::{self, Organization, Problem, Shelf, Shelves, problem_text};
+use crate::word_count::word_text;
 use crate::your_tasks::due_date_text;
 
 /// From this width, the two cards at the top are side by side, and each book has all columns.
@@ -52,11 +53,17 @@ const FEW: usize = 4;
 const STAGE_WIDTH: f32 = 112.0;
 const WORK_WIDTH: f32 = 100.0;
 const NEXT_WIDTH: f32 = 174.0;
+/// The parts of the free width in a wide window.
+const NAME_SHARE: u16 = 23;
+const WORK_SHARE: u16 = 10;
+const NEXT_SHARE: u16 = 16;
+const CHANGE_SHARE: u16 = 16;
 const TRACK: f32 = 4.0;
 const TRACK_ROW: f32 = 16.0;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 14] = [
+pub(crate) const TEXT_IDS: [&str; 15] = [
+    "home-pages",
     "home-no-changes",
     "home-no-tasks",
     "home-open-folder",
@@ -183,8 +190,12 @@ fn projects<'a>(localizer: &'a Localizer, home: &Home<'a>, is_wide: bool) -> Ele
             recent.len()
         };
         let all = recent.len();
+        let columns = match (&home.server, is_wide) {
+            (Some(_), true) => Columns::OfServer,
+            _ => Columns::Own,
+        };
         for (index, project) in recent.into_iter().take(shown) {
-            entries.push(recent_row(localizer, index, project));
+            entries.push(recent_row(localizer, index, project, columns));
         }
         if shown < all {
             entries.push(show_all(localizer, all));
@@ -525,7 +536,7 @@ fn server_row<'a>(
         .align_y(Vertical::Center);
     let content = if is_wide {
         content
-            .push(container(name).width(FillPortion(23)))
+            .push(container(name).width(FillPortion(NAME_SHARE)))
             .extend(status_cells(
                 localizer,
                 &shelf.project.name,
@@ -533,7 +544,7 @@ fn server_row<'a>(
                 today,
                 is_wide,
             ))
-            .push(container(detail).width(FillPortion(16)))
+            .push(container(detail).width(FillPortion(CHANGE_SHARE)))
     } else {
         content
             .push(column![name, detail].spacing(gap::XXS).width(Fill))
@@ -564,7 +575,11 @@ fn status_cells<'a>(
     is_wide: bool,
 ) -> Vec<Element<'a, Message>> {
     let widths = if is_wide {
-        [Length::Fixed(STAGE_WIDTH), FillPortion(10), FillPortion(16)]
+        [
+            Length::Fixed(STAGE_WIDTH),
+            FillPortion(WORK_SHARE),
+            FillPortion(NEXT_SHARE),
+        ]
     } else {
         [STAGE_WIDTH, WORK_WIDTH, NEXT_WIDTH].map(Length::Fixed)
     };
@@ -670,16 +685,37 @@ fn changed_text(localizer: &Localizer, book: &BookStatus, is_wide: bool) -> Stri
     localizer.format("home-changed", &args)
 }
 
-/// The button that removes a project shows only when the folder is not there. For the other
-/// projects, the command is in the menu of the row.
-fn recent_row<'a>(
+/// The columns of a project on this computer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Columns {
+    Own,
+    /// The same places as in the rows of the server above.
+    OfServer,
+}
+
+/// The pages and the words of a book, as they were when it was open.
+fn size_cell<'a>(localizer: &Localizer, size: BookSize) -> Element<'a, Message> {
+    let mut args = FluentArgs::new();
+    args.set("count", size.pages);
+    args.set("pages", numbers::grouped(localizer, size.pages));
+    let words = text(word_text(size.words, localizer));
+    column![
+        text(localizer.format("home-pages", &args)),
+        words.size(font_size::SMALL).style(style::muted)
+    ]
+    .spacing(gap::XXS)
+    .into()
+}
+
+/// The name, the folder, and the facts of a project on this computer.
+fn recent_content<'a>(
     localizer: &Localizer,
-    index: usize,
     project: &'a RecentProject,
+    is_missing: bool,
+    columns: Columns,
 ) -> Element<'a, Message> {
     let small = |words: String| text(words).size(font_size::SMALL).wrapping(Wrapping::None);
-    let is_missing = !project.folder.is_dir();
-    let details = column![
+    let names = column![
         line(&project.name).font(font::UI_SEMIBOLD),
         line(folder_text(&project.folder))
             .size(font_size::SMALL)
@@ -690,20 +726,38 @@ fn recent_row<'a>(
         Some(small(localizer.text("home-missing")).style(style::tone(Tone::Danger)))
     } else {
         project.opened.map(|opened| {
-            small(opened_text(
-                localizer,
-                opened,
-                jiff::Timestamp::now(),
-                &TimeZone::system(),
-            ))
-            .style(style::muted)
+            let (now, zone) = (jiff::Timestamp::now(), TimeZone::system());
+            small(opened_text(localizer, opened, now, &zone)).style(style::muted)
         })
     };
-    let details = row![large_book(&project.name), details.width(Fill)]
-        .push(state)
+    let size = project.size.filter(|_| !is_missing);
+    let size = column![].push(size.map(|size| size_cell(localizer, size)));
+    let size = container(size).width(STAGE_WIDTH);
+    let mark = row![large_book(&project.name)]
         .spacing(gap::M)
         .align_y(Vertical::Center);
-    let open = button(details)
+    match columns {
+        Columns::Own => mark.push(names.width(Fill)).push(size).push(state),
+        Columns::OfServer => mark
+            .push(names.width(FillPortion(NAME_SHARE)))
+            .push(size)
+            .push(space().width(FillPortion(WORK_SHARE)))
+            .push(space().width(FillPortion(NEXT_SHARE)))
+            .push(container(column![].push(state)).align_right(FillPortion(CHANGE_SHARE))),
+    }
+    .into()
+}
+
+/// The button that removes a project shows only when the folder is not there. For the other
+/// projects, the command is in the menu of the row.
+fn recent_row<'a>(
+    localizer: &Localizer,
+    index: usize,
+    project: &'a RecentProject,
+    columns: Columns,
+) -> Element<'a, Message> {
+    let is_missing = !project.folder.is_dir();
+    let open = button(recent_content(localizer, project, is_missing, columns))
         .width(Fill)
         .height(ROW_HEIGHT)
         .padding([gap::XS, gap::S])
@@ -792,11 +846,13 @@ mod tests {
                 name: "Field Notes".to_owned(),
                 folder: PathBuf::from("books/notes"),
                 opened: None,
+                size: None,
             },
             RecentProject {
                 name: "The Press".to_owned(),
                 folder: PathBuf::from("books/press"),
                 opened: None,
+                size: None,
             },
         ]
     }
@@ -919,6 +975,47 @@ mod tests {
         assert_eq!(shown("2025-12-04T08:00:00Z"), "Opened December 4, 2025");
     }
 
+    fn notes_with_size(folder: PathBuf) -> RecentProject {
+        RecentProject {
+            name: "Field Notes".to_owned(),
+            folder,
+            opened: None,
+            size: Some(BookSize {
+                pages: 1_212,
+                words: 48_210,
+            }),
+        }
+    }
+
+    #[test]
+    fn a_project_of_the_computer_shows_its_pages_and_words() {
+        let folder = tempfile::tempdir().unwrap();
+        let there = [notes_with_size(folder.path().to_path_buf())];
+        let gone = [notes_with_size(PathBuf::from("books/notes"))];
+
+        for words in ["1,212 pages", "48,210 words"] {
+            assert!(simulator(local(&there, "")).find(words).is_ok());
+            assert!(simulator(local(&gone, "")).find(words).is_err());
+        }
+    }
+
+    #[test]
+    fn the_columns_of_the_computer_are_in_line_with_those_of_the_server() {
+        let folder = tempfile::tempdir().unwrap();
+        let project = notes_with_size(folder.path().to_path_buf());
+        let (shelves, book) = (shelves(), atlas());
+        let status = Status::Known(&book);
+        let mut above = simulator(server_row(english(), &shelves[1], &status, TODAY, true));
+        let columns = Columns::OfServer;
+        let mut below = simulator(recent_row(english(), 0, &project, columns));
+        let stage = english().text(stage_id(book.stage));
+
+        for (server, computer) in [("Atlas", "Field Notes"), (stage.as_str(), "1,212 pages")] {
+            let (above, below) = (place(&mut above, server), place(&mut below, computer));
+            assert!((above.x - below.x).abs() < 0.5, "{server}");
+        }
+    }
+
     #[test]
     fn a_click_on_a_recent_project_opens_it() {
         let projects = projects();
@@ -950,6 +1047,7 @@ mod tests {
             name: "The Press".to_owned(),
             folder: place.path().to_path_buf(),
             opened: None,
+            size: None,
         }];
         let mut ui = simulator(local(&projects, ""));
 
@@ -1059,6 +1157,7 @@ mod tests {
                 name: format!("Book {number}"),
                 folder: PathBuf::from(format!("books/{number}")),
                 opened: None,
+                size: None,
             })
             .collect();
         let shelves = shelves();
@@ -1298,6 +1397,7 @@ mod tests {
             name: "The Press".to_owned(),
             folder: folder.clone(),
             opened: None,
+            size: None,
         }];
 
         let ui = simulator(local(&projects, ""));
@@ -1329,6 +1429,7 @@ mod tests {
             name: "Field Notes".to_owned(),
             folder: folder.clone(),
             opened: None,
+            size: None,
         }];
         let mut ui = simulator(local(&projects, ""));
 
@@ -1405,6 +1506,7 @@ mod tests {
                 name: "The Press".to_owned(),
                 folder,
                 opened: None,
+                size: None,
             }];
             let mut ui = simulator(local(&projects, ""));
 

@@ -299,7 +299,7 @@ pub(crate) struct App {
     discard: files::Discard,
     opener: links::Opener,
     sessions: saved_session::Sessions,
-    recent: RecentProjects,
+    pub(crate) recent: RecentProjects,
     recovery: Recovery,
     search: Option<SearchEverywhere>,
     tabs: EditorTabs,
@@ -5557,6 +5557,7 @@ impl App {
         self.end_repair();
         self.quality = checks.quality;
         self.beside.words.set_document(checks.words);
+        self.note_size();
         self.preview.set_baseline_grid(checks.grid);
         self.shown_problem = None;
         let marks = self.problem_marks(&checks.preflight);

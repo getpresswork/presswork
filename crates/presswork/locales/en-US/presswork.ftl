@@ -931,6 +931,10 @@ archive-trash-body = The folder { $folder } goes to the trash of the system with
 archive-trash-confirm = Move to the trash
 archive-trash-error = Presswork cannot move “{ $name }” to the trash. The folder stays in its place.
 archive-project-gone = The project “{ $name }” is not on the server anymore. For one year after a deletion, an administrator can restore it.
+home-pages = { $count ->
+    [one] 1 page
+   *[other] { $pages } pages
+}
 home-missing = The folder is not there.
 home-remove = Remove from the list
 home-opened-today = Opened today

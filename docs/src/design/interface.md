@@ -465,7 +465,8 @@ In milestone 2, the home dashboard has these parts (D214):
 - A project that a different person makes, renames, archives, or deletes changes this list at once, with its stage and its tasks (D509). If the connection stopped, the list loads again when the connection is live.
 - **On this computer** is below the groups of the server. With a server, it shows the four newest projects and a row that shows all of them.
 - **On this computer** shows the last 10 local projects that you opened, the newest first, with the name and the folder. A click opens the project and asks about the changes that are not saved, as **Open folder…** does. If the folder is not there, the row says so, and a click gives a note. The menu of a row removes the project from the list. If the folder is not there, the row also has an **X** button for this. The folder stays on the disk.
-- Presswork keeps the list in the file `recent-projects.json` in the local data folder, because the paths belong to the computer.
+- The row of a local project also shows the pages and the words of the book, as they were at its last typesetting. With a server, these columns are in line with the columns of the server projects. A project without this information has an empty column.
+- Presswork keeps the list in the file `recent-projects.json` in the local data folder, because the paths belong to the computer. It writes the pages and the words to this file only when the project closes, so no keystroke waits for the disk.
 
 ## Operating system integration
 
