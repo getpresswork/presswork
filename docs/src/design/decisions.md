@@ -5322,3 +5322,21 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The traffic lights keep their size when the interface scale changes. The bar does not. So Presswork moves them after each change of the scale, and the tabs always start at the same distance from them.
 - **Reason:** A Mac shows the menus of an app at one place. A second menu with the same commands takes space and makes a person search in two places. The traffic lights were 2 pixels above the tabs on macOS 15, and the tabs were 3 pixels above the center of the bar.
 - **Other options:** An empty toolbar of AppKit, which makes the title bar higher. The title bar is then 40 pixels high on macOS 26 at each interface scale, and the toolbar covers the top of the window in full screen.
+
+## D520. The first part of the roles: switches, hidden projects, and live changes
+
+- **Status:** Accepted, 2027-01-01. This adds to D465 and D471. **Origin:** Project owner (the roles and the hidden projects). Default (the details).
+- **Decision:**
+  - Each organization starts with three roles. *Editor* edits the text, uses the library and the chat, and sees all projects. *Reviewer* is the same without the edits. *Freelancer* edits the text and uses the chat, but sees only the assigned projects.
+  - *Editor* is the standard role. Each person who was a member before this version has it, so nothing changes for a team that does not use roles. An administrator can change the switches of a standard role, but cannot delete it.
+  - The switches of this part are: edit the text, use the library, use the chat, see all projects, see the price, and use Claude. The switches for the files, the exports, and the sources of packages come with the part that makes them work.
+  - Only administrators assign projects. D471 also names the manager of a project, which Presswork does not have yet.
+  - The database keeps the rules in views, and each list and each request reads these views. So a list cannot show a project that a request refuses.
+  - For a person with assigned projects, the public channels of the chat do not show, because their names and messages can name other books. Direct conversations and private channels with this person show.
+  - After a change, the server examines the rights of each open connection of the person again. The connection leaves the texts and channels that the person lost. Messages that waited for the person are not sent.
+  - A client before live protocol 15 does not know this message. The server closes its connection, and the client connects again with the new rights.
+  - A role stays while a member or an open invite has it. Otherwise, the person would get the standard role, which can permit more.
+  - A change of a role names only the switches that change. An older version of Presswork then does not remove a switch that it does not know.
+- **Reason:** More than 100 requests name a project or show a list, and one request without the check shows a confidential title. A test sends each request of the interface description that names a project, as a person who must not see it. A new request is part of this test without more work.
+- **Not in this version:** A different standard role. More than one role for a person. Roles for teams in an organization.
+- **Other options:** A check in each request without the views. Each new list then needs the same condition again, and a test finds a missing one only for the lists that it knows.
