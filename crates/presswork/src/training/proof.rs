@@ -6,7 +6,7 @@ use presswork_api::{Notification, NotificationKind, Proof, ProofComment, ProofNo
 use uuid::Uuid;
 
 use super::Course;
-use super::book::{TITLE, lecture, team_book};
+use super::book::{first_lecture, lecture, team_book};
 use crate::app::{App, Message, send};
 use crate::film::{PREVIEW_PAGES, Script, Stage, Target};
 use crate::film_colleague::COLLEAGUE_NAME;
@@ -28,7 +28,7 @@ const REMARK: &str = "Please add the date of this lecture.";
 
 pub(super) fn stage() -> Stage {
     let text = lecture("I purpose, in return", "physical phenomena of a candle.");
-    let mut stage = team_book(&format!("= {TITLE}\n\n{text}\n"), &[]);
+    let mut stage = team_book(&first_lecture(&text), &[]);
     for message in [
         Message::Proofs(ProofsMessage::Loaded(Ok(Vec::new()))),
         Message::Inbox(InboxMessage::Loaded(Ok(Vec::new()))),

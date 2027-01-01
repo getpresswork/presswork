@@ -427,7 +427,7 @@ fn replies_script() -> Script {
     .colleague_does(drawing(&[QUESTION, "Yes, on the next page.", "Thank you."]))
 }
 
-fn revisions() -> Vec<Revision> {
+pub(crate) fn revisions() -> Vec<Revision> {
     [
         (60, "Second proof", "2025-09-05T15:20:00Z"),
         (61, "First proof", "2025-08-22T10:05:00Z"),
@@ -436,7 +436,7 @@ fn revisions() -> Vec<Revision> {
     .into()
 }
 
-fn revision(id: u128, author: &str, words: &str, time: &str) -> Revision {
+pub(crate) fn revision(id: u128, author: &str, words: &str, time: &str) -> Revision {
     Revision {
         id: Uuid::from_u128(id),
         project_id: BOOK,
@@ -463,42 +463,47 @@ fn revision_script() -> Script {
     .tell(Message::History(HistoryMessage::Saved(Ok(saved))))
 }
 
-/// The history of the edits is open. The steps are invented, and their last text is
-/// the chapter.
-fn edits_so_far() -> Script {
-    let step = |first: i64, last: i64, author: &str, time: &str| EditStep {
+pub(crate) fn edit_step(first: i64, last: i64, author: &str, time: &str) -> EditStep {
+    EditStep {
         first,
         last,
         created_by: None,
         author_name: author.to_owned(),
         started_at: at(time),
         ended_at: at(time),
-    };
+    }
+}
+
+/// The first lecture after an edit with this number.
+pub(crate) fn edit_text(sequence: i64, text: &str) -> Message {
+    Message::History(HistoryMessage::EditTextLoaded(Ok(EditText {
+        document_id: document_of(FIRST_LECTURE),
+        sequence,
+        text: text.to_owned(),
+    })))
+}
+
+/// The history of the edits is open. The steps are invented, and their last text is
+/// the chapter.
+fn edits_so_far() -> Script {
     let steps = vec![
-        step(1, 4, COLLEAGUE_NAME, "2025-09-04T09:10:00Z"),
-        step(5, 9, USER_NAME, "2025-09-04T14:35:00Z"),
-        step(10, 12, COLLEAGUE_NAME, "2025-09-05T11:20:00Z"),
-        step(13, 15, USER_NAME, "2025-09-08T08:12:00Z"),
+        edit_step(1, 4, COLLEAGUE_NAME, "2025-09-04T09:10:00Z"),
+        edit_step(5, 9, USER_NAME, "2025-09-04T14:35:00Z"),
+        edit_step(10, 12, COLLEAGUE_NAME, "2025-09-05T11:20:00Z"),
+        edit_step(13, 15, USER_NAME, "2025-09-08T08:12:00Z"),
     ];
     let now = book_text(FIRST_LECTURE);
     let third = now.replacen("quick and ready", "quick", 1);
     let second = third.replacen("a liquid or solid", "a solid", 1);
-    let text = |sequence, text: &str| {
-        Message::History(HistoryMessage::EditTextLoaded(Ok(EditText {
-            document_id: document_of(FIRST_LECTURE),
-            sequence,
-            text: text.to_owned(),
-        })))
-    };
     prepared([
         Message::Pane(Pane::History),
         Message::History(HistoryMessage::Loaded(Ok(revisions()))),
         Message::History(HistoryMessage::OpenEdits),
         Message::History(HistoryMessage::EditsLoaded(Ok(steps))),
-        text(15, &now),
-        text(12, &third),
-        text(9, &second),
-        text(4, &second.replacen("I am obliged to", "I must", 1)),
+        edit_text(15, &now),
+        edit_text(12, &third),
+        edit_text(9, &second),
+        edit_text(4, &second.replacen("I am obliged to", "I must", 1)),
     ])
 }
 

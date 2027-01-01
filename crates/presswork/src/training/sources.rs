@@ -7,7 +7,7 @@ use presswork_library::Identifier;
 use uuid::Uuid;
 
 use super::Course;
-use super::book::{TITLE, lecture, team_book};
+use super::book::{first_lecture, lecture, team_book};
 use crate::app::{App, Message, send};
 use crate::film::{Stage, Target};
 use crate::film_scenes::go_to;
@@ -36,7 +36,7 @@ pub(super) fn stage() -> Stage {
         "They have been replaced since then",
         "safety-lamps of various kinds.",
     );
-    let mut stage = team_book(&format!("= {TITLE}\n\n{miners} {lamps}\n"), &[]);
+    let mut stage = team_book(&first_lecture(&format!("{miners} {lamps}")), &[]);
     send(
         &mut stage.app,
         Message::Library(LibraryMessage::Loaded(Ok(Vec::new()))),

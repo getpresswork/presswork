@@ -6,7 +6,7 @@ use iced::keyboard::key::Named;
 use iced::keyboard::{Key, Modifiers};
 
 use super::Course;
-use super::book::{TITLE, lecture, team_book};
+use super::book::{first_lecture, lecture, team_book};
 use crate::app::{Message, send};
 use crate::film::{PREVIEW_PAGES, Stage, Target};
 use crate::film_colleague::{COLLEAGUE_NAME, Errand};
@@ -29,8 +29,7 @@ const ANSWER: &str = "Yes. The next sentence explains it.";
 pub(super) fn stage() -> Stage {
     let text = lecture("But we must speak of candles", WRITTEN_AFTER);
     let text = text.replacen(". In order that", ".\n\nIn order that", 1);
-    let text = format!("= {TITLE}\n\n{text}\n");
-    let (text, _, suggestions) = suggestions_for(&text, REPLACED, SUGGESTED);
+    let (text, _, suggestions) = suggestions_for(&first_lecture(&text), REPLACED, SUGGESTED);
     let mut stage = team_book(&text, &suggestions);
     let no_tickets = TicketMessage::Loaded(Ok(Vec::new()));
     send(&mut stage.app, Message::Tickets(no_tickets));

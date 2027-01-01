@@ -33,6 +33,7 @@ mod sources;
 mod start;
 mod tasks;
 mod together;
+mod versions;
 mod write;
 
 /// A free place on the pages.
@@ -124,7 +125,7 @@ macro_rules! lessons {
 }
 
 lessons!(
-    start, write, pictures, sources, design, layout, together, tasks, proof
+    start, write, pictures, sources, design, layout, together, tasks, proof, versions
 );
 
 impl Series {

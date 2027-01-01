@@ -8,7 +8,7 @@ use jiff::ToSpan;
 use presswork_api::{Task as ProjectTask, TaskState};
 
 use super::Course;
-use super::book::{TITLE, lecture, team_book};
+use super::book::{first_lecture, lecture, team_book};
 use crate::app::{App, Message, send};
 use crate::film::{Stage, Target};
 use crate::film_colleague::COLLEAGUE;
@@ -28,7 +28,7 @@ const LATER: i32 = 3;
 
 pub(super) fn stage() -> Stage {
     let text = lecture("I purpose, in return", "physical phenomena of a candle.");
-    let mut stage = team_book(&format!("= {TITLE}\n\n{text}\n"), &[]);
+    let mut stage = team_book(&first_lecture(&text), &[]);
     let tasks = (1..)
         .zip(TASKS)
         .map(|(id, (title, state, day))| task(id, title, state, day));

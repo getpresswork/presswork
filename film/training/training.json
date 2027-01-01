@@ -26,6 +26,7 @@
     {"name": "layout", "title": "Correct layout problems", "guide": "typesetting-qa.md#repair-a-paragraph"},
     {"name": "together", "title": "Write with other people", "guide": "edit-together.md#edit-together"},
     {"name": "tasks", "title": "Tasks and the calendar", "guide": "tasks-chat-library.md#board-and-calendar"},
-    {"name": "proof", "title": "Send a proof to readers", "guide": "proofs.md#make-a-link"}
+    {"name": "proof", "title": "Send a proof to readers", "guide": "proofs.md#make-a-link"},
+    {"name": "versions", "title": "Compare and restore versions", "guide": "history.md#compare-the-text"}
   ]
 }

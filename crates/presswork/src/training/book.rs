@@ -64,6 +64,11 @@ pub(super) fn started_book(text: &str) -> Stage {
     }
 }
 
+/// The first lecture of the book of the team.
+pub(super) fn first_lecture(text: &str) -> String {
+    format!("= {TITLE}\n\n{text}\n")
+}
+
 /// The book of the team is open with its first lecture. A second person has this file open too.
 pub(super) fn team_book(text: &str, suggestions: &[Suggestion]) -> Stage {
     let later =
