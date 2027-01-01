@@ -74,7 +74,7 @@ pub(super) fn course(course: Course, _: &Path) -> Course {
         .near_text_and_pages()
         .double_clicks(Target::InText(OLD.to_owned()))
         .writes(NEW)
-        .says("Click a suggestion of a different person, and push [Ctrl+.]")
+        .says("Click a suggestion of a different person, and push [Ctrl+.].")
         .clicks(Target::InText(SUGGESTED.to_owned()))
         .pushes(Key::Character(".".into()), Modifiers::COMMAND)
         .says("**{suggestion-accept}** is the first choice. Push [Enter].")
