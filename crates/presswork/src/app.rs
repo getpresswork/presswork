@@ -5493,10 +5493,9 @@ impl App {
     }
 
     #[cfg(test)]
-    pub(crate) fn text_is_correct(&self) -> bool {
-        self.compiled
-            .as_ref()
-            .is_some_and(|output| compiling::first_error(output).is_none())
+    pub(crate) fn text_error(&self) -> Option<&str> {
+        let output = self.compiled.as_ref()?;
+        compiling::first_error(output).map(|error| error.message.as_str())
     }
 
     #[cfg(test)]

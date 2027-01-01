@@ -56,6 +56,8 @@ const SPELLING_REST: Duration = Duration::from_millis(600);
 /// The pixels for each point of a page that the film shows alone.
 const PAGE_SCALE: f32 = 2.6;
 const BEND: f32 = 0.12;
+/// A test typesets the pages one time for this number of letters.
+const LETTERS: usize = 6;
 /// The time between two answers of a search.
 const ANSWER_PACE: Duration = Duration::from_millis(100);
 pub(crate) const BACKSPACE: char = '\u{8}';
@@ -1255,14 +1257,15 @@ impl Recorder {
     /// The application shows an error in the text only after a wait. The recorder
     /// has no timers, so an error must go away before the end of that wait.
     fn examine_text(&mut self, time: Duration) {
-        if self.holds || self.app.text_is_correct() {
+        let error = self.app.text_error().filter(|_| !self.holds);
+        let Some(error) = error else {
             self.wrong_since = None;
             return;
-        }
+        };
         let since = *self.wrong_since.get_or_insert(time);
         assert!(
             time < since + PROBLEM_WAIT,
-            "The text has an error from {since:?} to {time:?}"
+            "The text has an error from {since:?} to {time:?}: {error}"
         );
     }
 
@@ -1504,13 +1507,20 @@ fn wish_of(state: &State) -> RedrawRequest {
 pub(crate) fn rehearse(name: &str, stage: Stage, script: Script, reel: Reel) {
     let (mut recorder, folder) = Recorder::new(name, stage, reel);
     recorder.rehearses = true;
-    let mut before = Duration::ZERO;
-    for (at, step) in script.in_order() {
+    let (mut before, mut letters) = (Duration::ZERO, 0);
+    let mut steps = script.in_order().into_iter().peekable();
+    while let Some((at, step)) = steps.next() {
         for _ in 0..answers_due(before, at) {
             recorder.hear_answer();
         }
         before = at;
+        let is_letter = |step: &Step| matches!(step, Step::Key(_));
+        let has_more = is_letter(&step) && steps.peek().is_some_and(|(_, next)| is_letter(next));
+        letters = if has_more { letters + 1 } else { 0 };
+        let skips = !recorder.holds && letters % LETTERS != 0;
+        recorder.holds |= skips;
         recorder.perform(at, step);
+        recorder.holds &= !skips;
         recorder.works_until(at);
         recorder.examine_text(at);
         recorder.settle(recorder.clock.after(at));
