@@ -79,13 +79,13 @@ def scenes_for(plan, chosen):
     ]
 
 
-def record(plan, names, scenes):
+def record(plan, names, scenes, tests="record"):
     """Runs the recorder. The scenes come from the code, so no display is necessary."""
     values = {"PRESSWORK_FILM": str(scenes), "PRESSWORK_FILM_RATE": str(plan["rate"])}
     values |= {"ICED_TEST_BACKEND": "tiny-skia", "TZ": "UTC"}
     values |= {"CARGO_PROFILE_DEV_OPT_LEVEL": RECORDER_LEVEL}
     shutil.rmtree(scenes, ignore_errors=True)
-    command = [*RECORD, "--", "--ignored", *(f"record::{name}" for name in names)]
+    command = [*RECORD, "--", "--ignored", *(f"{tests}::{name}" for name in names)]
     subprocess.run(command, cwd=ROOT, env=os.environ | values, check=True)
     for name in names:
         if not (scenes / name / "track.json").is_file():
@@ -98,15 +98,15 @@ class Drawer:
     film = None
 
     @classmethod
-    def start(cls, plan, scenes):
-        cls.film = Film(plan, scenes)
+    def start(cls, kind, plan, scenes):
+        cls.film = kind(plan, scenes)
 
     @classmethod
     def draw(cls, number):
         return cls.film.frame(number).tobytes()
 
 
-def encoder(plan, sound, seconds, film):
+def encoder(plan, sound, seconds, film, quality=16, sound_rate="256k"):
     width, height = plan["frame"]
     rate = str(plan["rate"])
     size = "{}:{}".format(*plan["size"])
@@ -115,19 +115,19 @@ def encoder(plan, sound, seconds, film):
     command += ["-framerate", rate, "-i", "pipe:0", "-i", str(sound), "-map", "0:v", "-map", "1:a"]
     command += ["-vf", f"scale={size}:out_color_matrix=bt709:out_range=tv"]
     command += ["-sws_flags", "bicubic+accurate_rnd+full_chroma_int+bitexact"]
-    command += ["-c:v", "libx264", "-preset", "slow", "-crf", "16", "-profile:v", "high"]
+    command += ["-c:v", "libx264", "-preset", "slow", "-crf", str(quality), "-profile:v", "high"]
     command += ["-pix_fmt", "yuv420p", "-threads", str(ENCODER_THREADS)]
     command += ["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"]
-    command += ["-color_range", "tv", "-c:a", "aac", "-b:a", "256k"]
+    command += ["-color_range", "tv", "-c:a", "aac", "-b:a", sound_rate]
     command += ["-map_metadata", "-1", "-map_chapters", "-1", "-fflags", "+bitexact"]
     command += ["-flags:v", "+bitexact", "-flags:a", "+bitexact", "-movflags", "+faststart"]
     return [*command, "-t", f"{seconds:.6f}", str(film)]
 
 
-def draw(plan, numbers, scenes, command):
+def draw(plan, numbers, scenes, command, kind=Film):
     """Draws the pictures in their order and sends them to ffmpeg."""
     with (
-        Pool(initializer=Drawer.start, initargs=(plan, scenes)) as pool,
+        Pool(initializer=Drawer.start, initargs=(kind, plan, scenes)) as pool,
         subprocess.Popen(command, stdin=subprocess.PIPE) as process,
     ):
         try:

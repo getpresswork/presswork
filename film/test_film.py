@@ -12,11 +12,11 @@ from PIL import Image
 
 import build
 import check
-import draw
 import moves
 import pages
 import plan as plans
 import sound
+import window
 
 CLICK = 200
 
@@ -230,24 +230,24 @@ class SceneTest(Folder):
         track = {"rate": 10, "pictures": [{"file": 1, "pointer": pointer} for pointer in shown]}
         (self.folder / "track.json").write_text(json.dumps(track), encoding="utf-8")
 
-        scene = draw.Scene(self.folder, 3)
+        scene = window.Scene(self.folder, 3)
 
         found = [scene.pointer(100 * number) for number in range(len(shown))]
         soft = (5, 6, 0.5)
         self.assertEqual(found, [None, soft, (5, 6, 1), (5, 6, 1), soft, None, None])
 
     def test_the_pages_can_move_by_a_part_of_a_unit(self):
-        window = np.zeros((40, 40, 3), np.uint8)
-        window[20:], window[:, :10] = 200, 90
-        Image.fromarray(window).save(self.folder / "00001.png")
+        shown = np.zeros((40, 40, 3), np.uint8)
+        shown[20:], shown[:, :10] = 200, 90
+        Image.fromarray(shown).save(self.folder / "00001.png")
         pictures = [{"file": 1, "pointer": None, "rest": rest} for rest in (0, 1 / 3)]
         track = {"rate": 10, "area": [10.0, 5.0, 40.0, 35.0], "pictures": pictures}
         (self.folder / "track.json").write_text(json.dumps(track), encoding="utf-8")
-        scene = draw.Scene(self.folder, 3)
+        scene = window.Scene(self.folder, 3)
 
         still, moved = (np.asarray(scene.picture(time))[..., 0] for time in (0, 100))
 
-        self.assertTrue((still == window[..., 0]).all())
+        self.assertTrue((still == shown[..., 0]).all())
         self.assertEqual(moved[17:22, 30].tolist(), [0, 0, 200, 200, 200])
         self.assertTrue((moved[:, :10] == 90).all())
 

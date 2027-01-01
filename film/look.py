@@ -19,8 +19,10 @@ def font_of(file, size):
 
 
 def ground_of(plan):
-    """Gives the ground: paper in a soft light, with a large and soft engraving."""
+    """Gives the ground: one color, or paper in a soft light with a large and soft engraving."""
     look = plan["ground"]
+    if "engraving" not in look:
+        return Image.new("RGB", plan["frame"], look["color"])
     width, height = (round(side * look["size"]) for side in plan["frame"])
     with Image.open(FILM / look["engraving"]) as engraving:
         ink = ImageOps.invert(engraving.convert("L"))

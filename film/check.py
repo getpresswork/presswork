@@ -63,7 +63,7 @@ class Report:
 def check(plan, chosen, tracks, cuts, film):
     """Does all checks and gives the report. One shot has no complete music."""
     report = Report()
-    check_form(plan, chosen, film, report)
+    check_form(plan, starts_of(plan, chosen)[1], film, report)
     if len(chosen) > 1:
         check_level(plan, film, report)
         check_beats(plan, film, report)
@@ -91,14 +91,14 @@ def starts_of(plan, chosen):
     return starts, picture_at(plan, parts[-1][2]) - first
 
 
-def check_form(plan, chosen, film, report):
+def check_form(plan, expected, film, report):
     told = probe(film)
     kinds = [(stream["codec_type"], stream["codec_name"]) for stream in told["streams"]]
     report.add("streams", kinds, kinds == [("video", "h264"), ("audio", "aac")])
     if not report.good:
         return
     video, audio = told["streams"]
-    rate, expected = plan["rate"], starts_of(plan, chosen)[1]
+    rate = plan["rate"]
     size = [video["width"], video["height"]]
     report.add("size", size, size == plan["size"])
     report.add("colors", video["pix_fmt"], video["pix_fmt"] == "yuv420p")
@@ -318,27 +318,28 @@ def clip_rests(clip, length):
     return [min(at, length) // 2, min(at + long, length) + (length - min(at + long, length)) // 2]
 
 
-def cut_sides(plan, picture, edges):
-    """Gives the sides of a part of the window that go through words."""
+def cut_sides(plan, picture, edges, lines=EDGE_LINES):
+    """Gives the sides of a part of the window that go through words. With a small number of
+    `lines`, one line of text is sufficient."""
     fine = plan["window"]["scale"]
     high, wide = picture.shape
     left, top, right, bottom = (edge * fine for edge in edges)
     across = slice(round(max(0, left)), round(min(wide, right)))
     down = slice(round(max(0, top)), round(min(high, bottom)))
     cut = {
-        "left": left > 0 and words_at(picture[down].T, left),
-        "right": right < wide and words_at(picture[down].T, right),
-        "top": top > 0 and words_at(picture[:, across], top),
-        "bottom": bottom < high and words_at(picture[:, across], bottom),
+        "left": left > 0 and words_at(picture[down].T, left, lines),
+        "right": right < wide and words_at(picture[down].T, right, lines),
+        "top": top > 0 and words_at(picture[:, across], top, lines),
+        "bottom": bottom < high and words_at(picture[:, across], bottom, lines),
     }
     return [side for side, words in cut.items() if words]
 
 
-def words_at(lines, place):
+def words_at(pixels, place, lines=EDGE_LINES):
     """Returns `True` if words go through an edge: they are then on both sides of it. A frame that
     crosses the edge is not a word. Behind a dialog, an edge can cut words."""
     near = {
-        step: lines[min(len(lines) - 1, max(0, round(place + step)))]
+        step: pixels[min(len(pixels) - 1, max(0, round(place + step)))]
         for step in (*EDGE_STEPS, *(-step for step in EDGE_STEPS))
     }
     ink = {step: np.abs(np.diff(line)) > INK for step, line in near.items()}
@@ -348,7 +349,7 @@ def words_at(lines, place):
         bright = [ink[step] for step in steps if near[step].max() > BEHIND]
         return max((int((line & ~frames).sum()) for line in bright), default=0)
 
-    return min(most(EDGE_STEPS), most([-step for step in EDGE_STEPS])) > EDGE_LINES
+    return min(most(EDGE_STEPS), most([-step for step in EDGE_STEPS])) > lines
 
 
 def pictures(plan, film):
