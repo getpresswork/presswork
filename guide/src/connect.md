@@ -170,7 +170,7 @@ The panel of an administrator also has the group **Account**. Refer to [Your acc
 
 ## Work offline
 
-Your text changes stay in the document while you are offline, and go to the server when the connection is live again.
+Your text changes stay in the document while you are offline, and go to the server when the connection is live again. Presswork keeps them also when you close it. They go to the server after the next start, when you are signed in with the same account.
 
 Tickets, replies, tasks, and chat messages can also wait. If Presswork cannot reach the server when you send one, it keeps the change and empties the field. The status bar then shows **To send** with the number of waiting changes. Presswork keeps them also when you close it.
 

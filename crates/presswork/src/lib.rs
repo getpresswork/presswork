@@ -171,6 +171,7 @@ mod toolchain_panel;
 mod trusted;
 mod typeset_view;
 mod unsaved;
+mod unsent_texts;
 mod update_check;
 mod versions;
 mod wiki;

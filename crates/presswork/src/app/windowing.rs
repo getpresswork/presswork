@@ -180,6 +180,13 @@ impl App {
         self.offline.take_over(file, entries);
     }
 
+    /// Gets the texts that a closed window did not send.
+    pub(crate) fn take_unsent_texts(&mut self) {
+        if let Some(live) = &mut self.live {
+            live.take_unsent_texts();
+        }
+    }
+
     pub(crate) fn release_scratchpad(&mut self) -> Option<PathBuf> {
         if self.in_scratchpad() {
             self.scratchpad.keep(&self.editor);

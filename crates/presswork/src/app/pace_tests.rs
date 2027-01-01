@@ -461,7 +461,9 @@ fn the_wiki_of_a_large_press_is_fast() {
     let wiki = Message::Wiki;
     let pages: Vec<_> = (0..600).map(page).collect();
     let loaded = WikiMessage::Loaded(super::wiki::tests::PRESS, Ok(pages));
-    let mut app = super::wiki::tests::app(true);
+    // Without a connection, each change also goes to the disk.
+    let folder = tempfile::tempdir().unwrap();
+    let mut app = super::wiki::tests::app_in(Some(folder.path()), true);
     send(&mut app, Message::ShowPlan(PlanList::Wiki));
     let mut bench = Bench {
         hands: Hands::on(app),
@@ -489,6 +491,8 @@ fn the_wiki_of_a_large_press_is_fast() {
         },
     );
     bench.hands.does(wiki(WikiMessage::Edit(id(1))));
+    let words = presswork_editor::Action::Insert("A long time offline. ".repeat(900));
+    bench.hands.does(wiki(WikiMessage::Editor(words)));
     bench.act("write in a page of the wiki", FRAME, |hands, _| {
         hands.types("a");
         hands.redraw();

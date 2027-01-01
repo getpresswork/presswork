@@ -989,6 +989,40 @@ pub(super) mod tests {
         receiver
     }
 
+    /// The app of a person who opens the project. The folder keeps the unsent texts.
+    fn opened_in(folder: &Path) -> (App, mpsc::UnboundedReceiver<ClientMessage>) {
+        let mut app = signed_in();
+        app.beside.unsent_texts = Some(folder.to_path_buf());
+        app.start_live(app.connection().unwrap());
+        send(&mut app, project_listed());
+        send(
+            &mut app,
+            Message::Server(server_dialog::Message::OpenProject(PROJECT)),
+        );
+        let receiver = connected(&mut app);
+        (app, receiver)
+    }
+
+    #[test]
+    fn words_without_a_connection_are_in_the_book_after_a_close() {
+        let folder = tempfile::tempdir().unwrap();
+        let server = server_text("= Notes");
+        let (mut last, _receiver) = opened_in(folder.path());
+        arrives(&mut last, MAIN, &server);
+        send(&mut last, Message::Live(live_session::Event::Disconnected));
+        send(&mut last, insert("Late. "));
+        assert_eq!(text_of(&last), "Late. = Notes");
+        drop(last);
+
+        let (mut app, mut receiver) = opened_in(folder.path());
+        arrives(&mut app, MAIN, &server);
+
+        assert_eq!(text_of(&app), "Late. = Notes");
+        let messages = sent(&mut receiver);
+        let is_change = |message: &ClientMessage| matches!(message, ClientMessage::Updates { document, .. } if *document == MAIN);
+        assert!(messages.iter().any(is_change), "{messages:?}");
+    }
+
     #[test]
     fn after_a_sudden_stop_a_server_project_opens_again_with_its_cursor() {
         let (mut last, _receiver) = opened();

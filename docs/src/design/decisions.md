@@ -5402,6 +5402,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The wiki is the page **Wiki** in the workspace **Plan**, after **Books**. The model is the knowledge base of JetBrains YouTrack: the tree at the left, and the page at the right.
   - A page opens for reading. **Edit** or F4 starts the editor, and Escape or **Done** goes back. Typst draws the text for reading, in the colors of the interface and without the edges of paper.
   - The text of a page is a document of the live text engine. Live changes, cursors, the persons in the status bar, and the history of the edits are the same as for the texts of a book.
+  - Words that a person writes without a connection stay after a close of Presswork. The live session writes the changes that have no answer from the server into the folder `unsent-texts`, and the next session sends them. This is also new for the texts of a book.
   - This document has an organization and no project. The table `wiki_pages` adds the title, the page above, and the person who deleted the page.
   - The pages are in the order of their titles, as the files are. A person drags a page to a different page, or uses **Move** in its menu. A page cannot go below itself.
   - The wiki has three actions in the permissions: read, write, and delete. Read and write need the switch **See all projects**, because a page can name each book. For all other persons, the wiki is not there.

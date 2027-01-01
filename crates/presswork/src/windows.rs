@@ -488,8 +488,10 @@ impl Windows {
             slot.app.windows().into_iter().map(window::close).collect();
         let (file, entries) = slot.app.hand_over_queue();
         let scratchpad = slot.app.release_scratchpad();
+        drop(slot);
         if let Some(heir) = self.slots.first_mut() {
             heir.app.take_over_queue(file, entries);
+            heir.app.take_unsent_texts();
             if scratchpad.is_some() {
                 tasks.push(Self::wrap(heir.key, heir.app.take_scratchpad(scratchpad)));
             }

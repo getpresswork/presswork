@@ -136,6 +136,15 @@ Tickets and comments can attach to a text range or to an area of a page.
 - Tickets, tasks, and checklists also have a local copy. Changes to them go into a local queue.
 - When the client connects again, it sends the queue in sequence. If the server does not accept a change, Presswork shows the change and the reason. For example, a permission can change while you are offline.
 
+### Unsent texts
+
+- A change of a text is unsent until the server answers with `Ack`. An offline change has no answer, and a change that was on its way when the connection stopped can have none.
+- Presswork writes the unsent changes into the folder `unsent-texts` in the local data folder, in the background. Each live session has one file there, in a folder for its person and its server. Without unsent changes, there is no file.
+- A change that gets its answer before the next change does not go to the disk. When the session ends, Presswork writes all changes without an answer.
+- The next session of the same person on the same server gets the changes of the earlier sessions. It asks the server for each text, puts the changes after the text of the server, and sends them. The person does not open the book or the page for this.
+- A book that closes while it has unsent changes stays in the session until the server has them. If a window closes, a different open window of the same person sends its changes.
+- If the server refuses the text, for example because the document is deleted, the file stays. Presswork tries again at the next start.
+
 ### Offline queue in milestone 3
 
 The first part of the queue is for tickets and tasks of server projects (D232):

@@ -18,7 +18,8 @@ Presswork keeps its data in these folders:
 | The open windows, for the start after a crash | `open-windows.json` |
 | The size and the position of the window of each project | `window-places.json` |
 | The color scheme | `appearance.json` |
-| The changes that wait for the server | `offline-queue.json` |
+| The tickets, tasks, and messages that wait for the server | `offline-queue.json` |
+| The text changes that wait for the server | `unsent-texts` |
 | The installed Typst versions | `toolchains` |
 | The downloaded dictionaries | `dictionaries` |
 | veraPDF, EPUBCheck, and their Java runtime | `checkers` |

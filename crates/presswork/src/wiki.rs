@@ -726,6 +726,12 @@ impl Wiki {
         self.moving.is_some()
     }
 
+    #[cfg(test)]
+    pub(crate) fn text(&self) -> String {
+        let editor = self.page.as_ref().and_then(|open| open.editor.as_ref());
+        editor.unwrap().document().buffer().to_string()
+    }
+
     /// Draws the page now, for the pictures and the tests.
     #[cfg(test)]
     pub(crate) fn draw_now(&mut self, colors: &Colors) {
@@ -834,11 +840,6 @@ mod tests {
         wiki.page.as_ref().map(|open| open.id)
     }
 
-    fn text(wiki: &Wiki) -> String {
-        let editor = wiki.page.as_ref().unwrap().editor.as_ref().unwrap();
-        editor.document().buffer().text().to_string()
-    }
-
     /// Gives the messages of the clicks to the wiki.
     fn clicks(wiki: &mut Wiki, live: &mut LiveSession, words: &str) {
         let mut ui = simulator(view(wiki));
@@ -929,8 +930,8 @@ mod tests {
             &mut live,
         );
 
-        assert_eq!(text(&wiki), "Always. Use the serial comma.");
-        assert_eq!(live.text(RULES).unwrap().0, text(&wiki));
+        assert_eq!(wiki.text(), "Always. Use the serial comma.");
+        assert_eq!(live.text(RULES).unwrap().0, wiki.text());
         clicks(&mut wiki, &mut live, "Done");
         assert!(simulator(view(&wiki)).find(id(EDITOR)).is_err());
     }
@@ -944,7 +945,7 @@ mod tests {
         assert!(waits(view(&wiki)));
         let _ = wiki.update(Message::Open(RULES), &mut live);
 
-        assert_eq!(text(&wiki), "Use the serial comma.");
+        assert_eq!(wiki.text(), "Use the serial comma.");
     }
 
     #[test]
@@ -1167,8 +1168,8 @@ mod tests {
         let restore = Message::History(history_view::Message::Restore);
         let _ = wiki.update(restore, &mut live);
 
-        assert_eq!(text(&wiki), "Use the serial comma.\nInk.\n");
-        assert_eq!(live.text(RULES).unwrap().0, text(&wiki));
+        assert_eq!(wiki.text(), "Use the serial comma.\nInk.\n");
+        assert_eq!(live.text(RULES).unwrap().0, wiki.text());
     }
 
     #[test]

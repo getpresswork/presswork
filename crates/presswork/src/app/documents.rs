@@ -79,6 +79,8 @@ pub(super) struct Beside {
     pub(super) last_cut: String,
     pub(super) quote_search: QuoteSearch,
     pub(super) reading: ReadingPlaces,
+    /// The folder for the text changes that the server does not have.
+    pub(super) unsent_texts: Option<PathBuf>,
     pub(super) reader_window: Option<ReaderWindow>,
     pub(super) pace: Watch,
     pub(super) archiving: Archiving,

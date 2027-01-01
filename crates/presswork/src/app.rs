@@ -137,6 +137,7 @@ use crate::toolchain_panel::{self, Choice, ToolchainPanel, sentence, toolchain_d
 use crate::trusted::TrustedProjects;
 use crate::typeset_view;
 use crate::unsaved;
+use crate::unsent_texts;
 use crate::update_check;
 use crate::wiki::{self as team_wiki, Wiki};
 use crate::window_places::{self, WindowPlaces};
@@ -682,6 +683,7 @@ impl App {
         app.beside.panes = Panes::load(panes::panes_file());
         app.home.rows = BookRows::load(book_rows::book_rows_file());
         app.server_folder = server_project::projects_folder();
+        app.beside.unsent_texts = unsent_texts::unsent_texts_folder();
         app.appearance = Appearance::load(appearance::appearance_file());
         app.set_localizer(app.appearance.localizer());
         app.vim = app.appearance.vim().then(Vim::default);
@@ -4362,9 +4364,16 @@ impl App {
         &mut self,
         connection: server_dialog::Connection,
     ) -> Task<Message> {
-        self.live = Some(LiveSession::new(connection.clone()));
+        self.start_live(connection.clone());
         self.apply_suggesting();
         self.server_dialog.resume(connection).map(Message::Server)
+    }
+
+    fn start_live(&mut self, connection: server_dialog::Connection) {
+        // The last session writes its unsent texts when it ends, and the new one gets them.
+        self.live = None;
+        let folder = self.beside.unsent_texts.as_deref();
+        self.live = Some(LiveSession::with_unsent_texts(connection, folder));
     }
 
     fn end_session(&mut self) -> Task<Message> {
@@ -4418,7 +4427,7 @@ impl App {
                 if self.server_project.is_some() {
                     kept = self.open_scratchpad();
                 }
-                self.live = Some(LiveSession::new(connection.clone()));
+                self.start_live(connection.clone());
             }
             self.settle_offers();
             self.your_tasks = YourTasks::default();

@@ -201,12 +201,16 @@ pub(super) enum WikiKey {
 pub(super) mod tests {
     use iced::keyboard::{Modifiers, key::Named};
     use iced_test::simulator;
-    use presswork_api::live::{Peer, Presence, ServerMessage};
+    use presswork_api::live::{ClientMessage, Peer, Presence, ServerMessage};
     use presswork_api::{Me, Membership, Permissions, Role, WikiPage};
+    use presswork_editor::Action;
     use presswork_sync::TextDocument;
     use presswork_text::Position;
 
+    use std::path::Path;
+
     use super::super::send;
+    use super::super::server_projects::tests::{arrives, connected, sent, server_text};
     use super::*;
     use crate::live_session::Event;
     use crate::server_dialog::{self, Connection, Listed};
@@ -218,7 +222,13 @@ pub(super) mod tests {
 
     /// The app of a person who is at the Plan workspace.
     pub(crate) fn app(sees_all_projects: bool) -> App {
+        app_in(None, sees_all_projects)
+    }
+
+    /// The folder keeps the unsent texts.
+    pub(crate) fn app_in(folder: Option<&Path>, sees_all_projects: bool) -> App {
         let mut app = App::with_toolchains(presswork_log::LogStore::with_capacity(10), None);
+        app.beside.unsent_texts = folder.map(Path::to_path_buf);
         send(&mut app, Message::MenuItem(crate::menu::Item::Connect));
         let connection = Connection {
             api: presswork_client::Api::new("https://press.example.com").unwrap(),
@@ -262,7 +272,11 @@ pub(super) mod tests {
     }
 
     fn with_pages() -> App {
-        let mut app = app(true);
+        with_pages_in(None)
+    }
+
+    fn with_pages_in(folder: Option<&Path>) -> App {
+        let mut app = app_in(folder, true);
         send(&mut app, Message::ShowPlan(PlanList::Wiki));
         let page = WikiPage {
             id: RULES,
@@ -275,6 +289,37 @@ pub(super) mod tests {
         let loaded = wiki::Message::Loaded(PRESS, Ok(vec![page]));
         send(&mut app, Message::Wiki(loaded));
         app
+    }
+
+    #[test]
+    fn words_without_a_connection_are_on_the_page_after_a_close() {
+        let folder = tempfile::tempdir().unwrap();
+        let server = server_text("Use the serial comma.");
+        let mut last = with_pages_in(Some(folder.path()));
+        let _receiver = connected(&mut last);
+        arrives(&mut last, RULES, &server);
+        send(&mut last, Message::Live(Event::Disconnected));
+        send(&mut last, Message::Wiki(wiki::Message::Edit(RULES)));
+        let words = Action::Insert("Always. ".to_owned());
+        send(&mut last, Message::Wiki(wiki::Message::Editor(words)));
+        drop(last);
+
+        let mut app = with_pages_in(Some(folder.path()));
+        let mut receiver = connected(&mut app);
+        arrives(&mut app, RULES, &server);
+
+        assert_eq!(app.wiki.text(), "Always. Use the serial comma.");
+        let messages = sent(&mut receiver);
+        let is_change = |message: &ClientMessage| {
+            matches!(
+                message,
+                ClientMessage::Updates {
+                    document: RULES,
+                    ..
+                }
+            )
+        };
+        assert!(messages.iter().any(is_change), "{messages:?}");
     }
 
     #[test]

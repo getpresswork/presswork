@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ops::Range;
+use std::path::Path;
 use std::time::Duration;
 
 use futures::channel::mpsc;
@@ -14,6 +15,7 @@ use presswork_text::{ChangeSet, Position, Suggestion};
 use uuid::Uuid;
 
 use crate::server_dialog::Connection;
+use crate::unsent_texts::{UnsentText, UnsentTexts};
 
 const RETRY: Duration = Duration::from_secs(3);
 /// An update of the server takes some minutes.
@@ -51,11 +53,26 @@ pub(crate) struct Person {
     pub(crate) following: Option<u64>,
 }
 
+#[derive(Debug)]
+enum Place {
+    Project(Document),
+    /// The page stays until the person signs out.
+    Wiki,
+    /// No view has the text. It stays until the server has the changes of this person.
+    Hidden,
+}
+
 struct LiveDocument {
     id: Uuid,
-    /// Nothing for a page of the wiki, which is not in a project.
-    document: Option<Document>,
+    place: Place,
     text: TextDocument,
+    /// A version that the server has.
+    known: Vec<u8>,
+    /// The server did not confirm the newest change of this person.
+    has_unsent: bool,
+    /// The unsent changes of an earlier session. They go into the text after the text of the
+    /// server.
+    earlier: Vec<Vec<u8>>,
     subscribed: bool,
     arrived: bool,
     next_id: u64,
@@ -72,11 +89,15 @@ pub(crate) struct Arrived {
 }
 
 impl LiveDocument {
-    fn new(id: Uuid, document: Option<Document>) -> Self {
+    fn new(id: Uuid, place: Place) -> Self {
+        let text = TextDocument::new();
         Self {
             id,
-            document,
-            text: TextDocument::new(),
+            place,
+            known: text.version(),
+            text,
+            has_unsent: false,
+            earlier: Vec::new(),
             subscribed: false,
             arrived: false,
             next_id: 1,
@@ -86,13 +107,62 @@ impl LiveDocument {
         }
     }
 
+    fn document(&self) -> Option<&Document> {
+        match &self.place {
+            Place::Project(document) => Some(document),
+            Place::Wiki | Place::Hidden => None,
+        }
+    }
+
     fn import(&mut self, data: &[u8]) -> Result<Arrived, SyncError> {
         let remote = self.text.import(data)?;
+        if !self.has_unsent {
+            self.known = self.text.version();
+        }
         Ok(Arrived {
             document: self.id,
             changes: remote.changes,
             suggestions: remote.suggestions,
         })
+    }
+
+    /// Puts the changes of an earlier session after the text of the server.
+    fn import_earlier(&mut self, mut arrived: Arrived) -> Result<Arrived, SyncError> {
+        for update in std::mem::take(&mut self.earlier) {
+            match self.text.import(&update) {
+                Ok(next) => {
+                    arrived.changes = arrived.changes.compose(&next.changes)?;
+                    arrived.suggestions = next.suggestions;
+                }
+                Err(error) => tracing::error!(%error, "An unsent change has an error"),
+            }
+        }
+        Ok(arrived)
+    }
+
+    fn waits_for_server(&self) -> bool {
+        self.has_unsent || !self.earlier.is_empty()
+    }
+
+    fn unsent(&self) -> Vec<Vec<u8>> {
+        let mut updates = self.earlier.clone();
+        if self.has_unsent {
+            match self.text.updates_since(&self.known) {
+                Ok(update) => updates.push(update),
+                Err(error) => tracing::error!(%error, "An unsent change cannot be kept"),
+            }
+        }
+        updates
+    }
+
+    /// The server stored an update. Returns `true` if it now has all changes.
+    fn stored(&mut self, id: u64) -> bool {
+        let is_newest = self.subscribed && id + 1 == self.next_id;
+        if is_newest {
+            self.has_unsent = false;
+            self.known = self.text.version();
+        }
+        is_newest
     }
 
     fn end_subscription(&mut self) {
@@ -338,11 +408,32 @@ pub(crate) struct LiveSession {
     shown: Option<Uuid>,
     chat: Option<Chat>,
     user: Option<Uuid>,
+    unsent: UnsentTexts,
+}
+
+/// The session ends when the person signs out, and when Presswork closes.
+impl Drop for LiveSession {
+    fn drop(&mut self) {
+        if self.unsent.has_texts() || self.documents.values().any(LiveDocument::waits_for_server) {
+            let texts = self.unsent_texts();
+            self.unsent.keep(texts);
+        }
+    }
 }
 
 impl LiveSession {
+    /// The folder keeps the changes that the server does not have yet.
+    pub(crate) fn with_unsent_texts(connection: Connection, folder: Option<&Path>) -> Self {
+        let unsent = folder.map(|folder| UnsentTexts::new(folder, &connection));
+        let mut session = Self::new(connection);
+        session.unsent = unsent.unwrap_or_default();
+        session.take_unsent_texts();
+        session
+    }
+
     pub(crate) fn new(connection: Connection) -> Self {
         Self {
+            unsent: UnsentTexts::default(),
             connection,
             outbox: None,
             connection_id: None,
@@ -363,7 +454,7 @@ impl LiveSession {
     }
 
     pub(crate) fn document(&self) -> Option<&Document> {
-        self.shown_document()?.document.as_ref()
+        self.shown_document()?.document()
     }
 
     fn shown_document(&self) -> Option<&LiveDocument> {
@@ -539,19 +630,107 @@ impl LiveSession {
     }
 
     pub(crate) fn add_document(&mut self, document: Document) {
-        if let Some(live) = self.documents.get_mut(&document.id) {
-            live.document = Some(document);
+        let id = document.id;
+        let known = self.documents.get_mut(&id);
+        if let Some(live) = known.filter(|live| live.document().is_some()) {
+            live.place = Place::Project(document);
             return;
         }
-        self.start(LiveDocument::new(document.id, Some(document)));
+        // The editor of the document is empty, so the full text arrives again.
+        let hidden = self.documents.remove(&id);
+        self.start(LiveDocument {
+            earlier: hidden.map_or_else(Vec::new, |live| live.unsent()),
+            ..LiveDocument::new(id, Place::Project(document))
+        });
     }
 
-    /// Opens a page of the wiki. It stays until the person signs out, so a change that the
-    /// server does not have yet is not lost when the person goes to a different page.
+    /// Opens a page of the wiki.
     pub(crate) fn add_page(&mut self, page: Uuid) {
-        if !self.documents.contains_key(&page) {
-            self.start(LiveDocument::new(page, None));
+        if let Some(live) = self.documents.get_mut(&page) {
+            live.place = Place::Wiki;
+        } else {
+            self.start(LiveDocument::new(page, Place::Wiki));
         }
+    }
+
+    /// Gets the changes that the earlier sessions of this person did not send.
+    pub(crate) fn take_unsent_texts(&mut self) {
+        let (texts, files) = self.unsent.of_earlier_sessions();
+        if files.is_empty() {
+            return;
+        }
+        for UnsentText { document, updates } in texts {
+            if let Some(live) = self.documents.get_mut(&document) {
+                live.earlier.extend(updates);
+                if self.connected {
+                    let subscription = live.subscription();
+                    self.send(subscription);
+                }
+            } else {
+                self.start(LiveDocument {
+                    earlier: updates,
+                    ..LiveDocument::new(document, Place::Hidden)
+                });
+            }
+        }
+        let texts = self.unsent_texts();
+        if self.unsent.keep(texts) {
+            for file in files {
+                if let Err(error) = std::fs::remove_file(&file) {
+                    tracing::warn!(%error, "A file with unsent texts stays");
+                }
+            }
+        }
+    }
+
+    fn unsent_texts(&self) -> Vec<UnsentText> {
+        self.documents
+            .values()
+            .filter(|live| live.waits_for_server())
+            .map(|live| UnsentText {
+                document: live.id,
+                updates: live.unsent(),
+            })
+            .collect()
+    }
+
+    fn keep_unsent_texts(&mut self) {
+        if self.unsent.has_file() {
+            let texts = self.unsent_texts();
+            self.unsent.keep_soon(texts);
+        }
+    }
+
+    /// Returns `true` if the server does not have all changes of this person.
+    #[cfg(test)]
+    pub(crate) fn has_unsent(&self, document: Uuid) -> bool {
+        let live = self.documents.get(&document);
+        live.is_some_and(LiveDocument::waits_for_server)
+    }
+
+    /// The server stored an update.
+    fn stored(&mut self, document: Uuid, id: u64) {
+        let live = self.documents.get_mut(&document);
+        if live.is_some_and(|live| live.stored(id)) {
+            self.all_stored(document);
+        }
+    }
+
+    /// The server has all changes of a document.
+    fn all_stored(&mut self, document: Uuid) {
+        let live = self.documents.get(&document);
+        if live.is_some_and(|live| matches!(live.place, Place::Hidden)) {
+            self.documents.remove(&document);
+        }
+        if self.unsent.has_texts() {
+            self.keep_unsent_texts();
+        }
+    }
+
+    /// A text that no view has does not go to the views.
+    fn for_a_view(&self, arrived: Arrived) -> Option<Arrived> {
+        let live = self.documents.get(&arrived.document)?;
+        (!matches!(live.place, Place::Hidden)).then_some(arrived)
     }
 
     fn start(&mut self, mut live: LiveDocument) {
@@ -581,12 +760,15 @@ impl LiveSession {
         let mut files = self
             .documents
             .values()
-            .filter(|live| live.document.is_some());
+            .filter(|live| live.document().is_some());
         files.all(|live| live.arrived)
     }
 
     pub(crate) fn remove_document(&mut self, document: Uuid) {
-        self.documents.remove(&document);
+        let removed = self.documents.remove(&document);
+        if removed.is_some_and(|live| live.waits_for_server()) {
+            self.keep_unsent_texts();
+        }
         if self.shown == Some(document) {
             self.shown = None;
         }
@@ -604,7 +786,12 @@ impl LiveSession {
 
     /// Closes the documents of the project.
     pub(crate) fn close_documents(&mut self) {
-        self.documents.retain(|_, live| live.document.is_none());
+        for live in self.documents.values_mut() {
+            if live.document().is_some() && live.waits_for_server() {
+                live.place = Place::Hidden;
+            }
+        }
+        self.documents.retain(|_, live| live.document().is_none());
         self.shown = None;
     }
 
@@ -820,11 +1007,18 @@ impl LiveSession {
             return Ok(());
         };
         let data = live.text.apply(changes, Some(suggestions))?;
-        if self.connected
-            && live.subscribed
-            && let Some(updates) = live.updates(data)
-        {
+        let goes_out = self.connected && live.subscribed;
+        let Some(updates) = live.updates(data) else {
+            return Ok(());
+        };
+        // The answer to one change comes soon, so only a longer wait needs the disk.
+        let waits_long = !goes_out || live.has_unsent;
+        live.has_unsent = true;
+        if goes_out {
             self.send(updates);
+        }
+        if waits_long {
+            self.keep_unsent_texts();
         }
         Ok(())
     }
@@ -880,6 +1074,9 @@ impl LiveSession {
         for live in self.documents.values_mut() {
             live.end_subscription();
         }
+        if self.documents.values().any(LiveDocument::waits_for_server) {
+            self.keep_unsent_texts();
+        }
     }
 
     pub(crate) fn subscription(&self) -> Subscription<Event> {
@@ -900,11 +1097,11 @@ impl LiveSession {
                 version,
                 data,
             } => self.text_arrived(document, &version, &data),
-            ServerMessage::Updates { document, data } => self
-                .documents
-                .get_mut(&document)
-                .map(|live| live.import(&data))
-                .transpose(),
+            ServerMessage::Updates { document, data } => self.changes_arrived(document, &data),
+            ServerMessage::Ack { document, id } => {
+                self.stored(document, id);
+                Ok(None)
+            }
             ServerMessage::Joined {
                 organization,
                 channel,
@@ -976,8 +1173,7 @@ impl LiveSession {
                 self.read_shown();
                 Ok(None)
             }
-            ServerMessage::Ack { .. }
-            | ServerMessage::WorkChanged { .. }
+            ServerMessage::WorkChanged { .. }
             | ServerMessage::TicketChanged { .. }
             | ServerMessage::Notified { .. }
             | ServerMessage::FilesChanged { .. }
@@ -994,6 +1190,18 @@ impl LiveSession {
         }
     }
 
+    fn changes_arrived(
+        &mut self,
+        document: Uuid,
+        data: &[u8],
+    ) -> Result<Option<Arrived>, SyncError> {
+        let Some(live) = self.documents.get_mut(&document) else {
+            return Ok(None);
+        };
+        let arrived = live.import(data)?;
+        Ok(self.for_a_view(arrived))
+    }
+
     fn text_arrived(
         &mut self,
         document: Uuid,
@@ -1004,13 +1212,20 @@ impl LiveSession {
             return Ok(None);
         };
         let arrived = live.import(data)?;
+        let arrived = live.import_earlier(arrived)?;
         let missing = live.text.updates_since(version)?;
         live.subscribed = true;
         live.arrived = true;
-        if let Some(updates) = live.updates(missing) {
+        live.known = version.to_vec();
+        live.has_unsent = !missing.is_empty();
+        let arrived = self.for_a_view(arrived);
+        let live = self.documents.get_mut(&document);
+        if let Some(updates) = live.and_then(|live| live.updates(missing)) {
             self.send(updates);
+        } else {
+            self.all_stored(document);
         }
-        Ok(Some(arrived))
+        Ok(arrived)
     }
 
     fn chat_of(&mut self, organization: Uuid) -> Option<&mut Chat> {
@@ -1603,6 +1818,177 @@ pub(crate) mod tests {
             .unwrap();
 
         assert_eq!(remote.suggestions, [deletion(1..3)]);
+    }
+
+    fn session_in(folder: &Path) -> (LiveSession, mpsc::UnboundedReceiver<ClientMessage>) {
+        let mut session = LiveSession::with_unsent_texts(connection(), Some(folder));
+        let (sender, receiver) = mpsc::unbounded();
+        session.event(Event::Ready(sender)).unwrap();
+        (session, receiver)
+    }
+
+    /// A session with a text that the server has.
+    fn open_in(
+        folder: &Path,
+        server: &TextDocument,
+    ) -> (LiveSession, mpsc::UnboundedReceiver<ClientMessage>) {
+        let (mut session, mut receiver) = session_in(folder);
+        session.open_document(document());
+        session.event(Event::Connected(7)).unwrap();
+        subscribed(&mut session, server);
+        sent(&mut receiver);
+        (session, receiver)
+    }
+
+    fn files_in(folder: &Path) -> usize {
+        let of_a_person = std::fs::read_dir(folder).unwrap().flatten();
+        of_a_person
+            .map(|person| std::fs::read_dir(person.path()).unwrap().count())
+            .sum()
+    }
+
+    #[test]
+    fn a_change_without_a_connection_goes_to_the_server_after_a_sudden_stop() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut server = server_text("Ink");
+        let (mut last, _receiver) = open_in(folder.path(), &server);
+        last.event(Event::Disconnected).unwrap();
+        last.local(&insert(3, 3, " and paper"), &[]).unwrap();
+        last.local(&insert(13, 13, "."), &[]).unwrap();
+        last.unsent.settle();
+        std::mem::forget(last);
+
+        let (mut next, mut receiver) = session_in(folder.path());
+        next.event(Event::Connected(8)).unwrap();
+        assert!(matches!(
+            sent(&mut receiver)[..],
+            [ClientMessage::Subscribe { document: MAIN, .. }]
+        ));
+        assert!(subscribed(&mut next, &server).is_none());
+
+        for update in updates(&sent(&mut receiver)) {
+            server.merge(&update).unwrap();
+        }
+        assert_eq!(server.text(), "Ink and paper.");
+    }
+
+    #[test]
+    fn a_change_without_an_answer_stays_when_the_session_ends() {
+        let folder = tempfile::tempdir().unwrap();
+        let server = server_text("Ink");
+        let (mut last, _receiver) = open_in(folder.path(), &server);
+        last.local(&insert(3, 3, "!"), &[]).unwrap();
+        assert!(last.has_unsent(MAIN));
+
+        drop(last);
+
+        let (next, _receiver) = session_in(folder.path());
+        assert!(next.has_unsent(MAIN));
+    }
+
+    #[test]
+    fn the_answer_to_the_last_change_removes_the_file() {
+        let folder = tempfile::tempdir().unwrap();
+        let server = server_text("Ink");
+        let (mut last, _receiver) = open_in(folder.path(), &server);
+        last.event(Event::Disconnected).unwrap();
+        last.local(&insert(3, 3, "!"), &[]).unwrap();
+        drop(last);
+        let (mut session, mut receiver) = session_in(folder.path());
+        session.event(Event::Connected(8)).unwrap();
+        subscribed(&mut session, &server);
+        let id = sent(&mut receiver)
+            .iter()
+            .find_map(|message| match message {
+                ClientMessage::Updates { id, .. } => Some(*id),
+                _ => None,
+            })
+            .unwrap();
+        session.unsent.settle();
+        assert_eq!(files_in(folder.path()), 1);
+
+        let document = MAIN;
+        let answer = Event::Received(ServerMessage::Ack { document, id });
+        session.event(answer).unwrap();
+
+        session.unsent.settle();
+        assert_eq!(files_in(folder.path()), 0);
+        assert!(!session.has_document(MAIN));
+    }
+
+    #[test]
+    fn an_answer_to_an_earlier_change_is_not_enough() {
+        let (mut session, _receiver) = session();
+        session.open_document(document());
+        session.event(Event::Connected(7)).unwrap();
+        subscribed(&mut session, &server_text(""));
+        session.local(&insert(0, 0, "a"), &[]).unwrap();
+        session.local(&insert(1, 1, "b"), &[]).unwrap();
+        let mut answer = |id| {
+            let document = MAIN;
+            let answer = Event::Received(ServerMessage::Ack { document, id });
+            session.event(answer).unwrap();
+            session.has_unsent(MAIN)
+        };
+
+        assert!(answer(1));
+        assert!(!answer(2));
+    }
+
+    #[test]
+    fn a_book_that_closes_without_a_connection_still_sends_its_changes() {
+        let (mut session, mut receiver) = session();
+        session.open_document(document());
+        session.event(Event::Connected(7)).unwrap();
+        let mut server = server_text("Ink");
+        subscribed(&mut session, &server);
+        session.event(Event::Disconnected).unwrap();
+        session.local(&insert(3, 3, " and paper"), &[]).unwrap();
+        session.close_documents();
+        assert!(session.is_complete());
+        sent(&mut receiver);
+
+        session.event(Event::Connected(8)).unwrap();
+        assert!(subscribed(&mut session, &server).is_none());
+
+        for update in updates(&sent(&mut receiver)) {
+            server.merge(&update).unwrap();
+        }
+        assert_eq!(server.text(), "Ink and paper");
+    }
+
+    #[test]
+    fn a_book_that_opens_again_gets_its_full_text_with_the_unsent_change() {
+        let (mut session, _receiver) = session();
+        session.open_document(document());
+        session.event(Event::Connected(7)).unwrap();
+        let server = server_text("Ink");
+        subscribed(&mut session, &server);
+        session.event(Event::Disconnected).unwrap();
+        session.local(&insert(3, 3, " and paper"), &[]).unwrap();
+
+        session.open_document(document());
+        session.event(Event::Connected(8)).unwrap();
+        let arrived = subscribed(&mut session, &server).unwrap();
+
+        assert_eq!(applied("", &arrived.changes), "Ink and paper");
+    }
+
+    #[test]
+    fn a_window_sends_the_text_of_a_window_that_closed() {
+        let folder = tempfile::tempdir().unwrap();
+        let server = server_text("Ink");
+        let (mut closed, _receiver) = open_in(folder.path(), &server);
+        let (mut heir, mut receiver) = open_in(folder.path(), &server);
+        closed.event(Event::Disconnected).unwrap();
+        closed.local(&insert(3, 3, "!"), &[]).unwrap();
+        drop(closed);
+
+        heir.take_unsent_texts();
+        let arrived = subscribed(&mut heir, &server).unwrap();
+
+        assert_eq!(applied("Ink", &arrived.changes), "Ink!");
+        assert_eq!(updates(&sent(&mut receiver)).len(), 1);
     }
 
     #[test]
