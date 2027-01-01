@@ -1,4 +1,5 @@
 use std::cell::OnceCell;
+use std::mem;
 use std::time::{Duration, Instant};
 
 use iced::advanced::graphics::text::Paragraph;
@@ -1275,6 +1276,21 @@ impl<'a, Message> EditorView<'a, Message> {
         }
     }
 
+    /// A window that opens below the pointer also reports a position. No person pointed at the
+    /// text then, so the first position starts no hover.
+    fn point_at(
+        &self,
+        state: &mut State,
+        bounds: Rectangle,
+        point: Option<Point>,
+        shell: &mut Shell<'_, Message>,
+    ) {
+        let before = mem::replace(&mut state.pointer, point);
+        if point.is_none() || before.is_some_and(|before| point != Some(before)) {
+            self.hover(state, bounds, point, shell);
+        }
+    }
+
     fn hover(
         &self,
         state: &mut State,
@@ -1873,6 +1889,8 @@ struct State {
     revealed: Option<(u64, u64)>,
     editor: Option<u64>,
     width: f32,
+    /// The last position of the pointer in the window.
+    pointer: Option<Point>,
     hover: Option<Hover>,
     /// The parts that a person can fold. The search for them goes through the full text, so
     /// it waits until something needs them.
@@ -2546,9 +2564,9 @@ impl<Message> Widget<Message, Theme, Renderer> for EditorView<'_, Message> {
                 }));
             }
             Event::Mouse(mouse::Event::CursorMoved { position }) => {
-                self.hover(state, bounds, Some(*position), shell);
+                self.point_at(state, bounds, Some(*position), shell);
             }
-            Event::Mouse(mouse::Event::CursorLeft) => self.hover(state, bounds, None, shell),
+            Event::Mouse(mouse::Event::CursorLeft) => self.point_at(state, bounds, None, shell),
             Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) => {
                 state.dragging = false;
             }
@@ -3735,12 +3753,21 @@ mod tests {
             .collect()
     }
 
-    fn rest(ui: &mut Simulator<'_, Report>, point: Point, wait: Duration) {
+    fn point_at(ui: &mut Simulator<'_, Report>, point: Point) {
         ui.point_at(point);
         ui.simulate([Event::Mouse(mouse::Event::CursorMoved { position: point })]);
+    }
+
+    fn wait(ui: &mut Simulator<'_, Report>, time: Duration) {
         ui.simulate([Event::Window(window::Event::RedrawRequested(
-            Instant::now() + wait,
+            Instant::now() + time,
         ))]);
+    }
+
+    fn rest(ui: &mut Simulator<'_, Report>, point: Point, time: Duration) {
+        point_at(ui, Point::new(point.x, 0.0));
+        point_at(ui, point);
+        wait(ui, time);
     }
 
     const ALPHABET: &str = "abcdefghijklmnopqrstuvwxyz";
@@ -3810,6 +3837,16 @@ mod tests {
             ),
             "{hovers:?}"
         );
+    }
+
+    #[test]
+    fn a_window_that_opens_below_the_pointer_reports_nothing() {
+        let hovers = hovers(ALPHABET, |ui| {
+            point_at(ui, first_line(200.0));
+            wait(ui, REST);
+        });
+
+        assert_eq!(hovers, []);
     }
 
     #[test]
