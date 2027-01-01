@@ -15,7 +15,7 @@ use presswork_ui::icon::{Icon, icon};
 use presswork_ui::island::{self, island};
 use presswork_ui::page::{Page, Section as Part, facts, table};
 use presswork_ui::sidebar::Sidebar;
-use presswork_ui::skeleton::skeleton;
+use presswork_ui::skeleton::{Mark, skeleton};
 use presswork_ui::status::{status, trouble};
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{dialog_button, field, list_title, note, small_button, text};
@@ -61,7 +61,13 @@ impl AdminPanel {
         match (self.section.page(), &self.server, &self.team) {
             (Some(page), Some(server), _) => server.view(page, localizer).map(Message::Server),
             (Some(_), None, _) | (None, _, None) if self.problem.is_some() => column![].into(),
-            (Some(_), None, _) | (None, _, None) => skeleton(4).lines(2).view(),
+            (Some(_), None, _) | (None, _, None) => {
+                let rows = skeleton(4).lines(2);
+                match self.section {
+                    Section::Members | Section::Activity => rows.mark(Mark::Person).view(),
+                    _ => rows.view(),
+                }
+            }
             (None, _, Some(team)) => match self.section {
                 Section::Members => self.members_view(team, localizer),
                 Section::Invites => self.invites_view(team, localizer),
