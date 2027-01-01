@@ -40,6 +40,11 @@ impl App {
         &mut self.beside.tests
     }
 
+    #[cfg(test)]
+    pub(crate) fn project_root(&self) -> &Path {
+        self.project.as_ref().unwrap().root()
+    }
+
     pub(super) fn tests_message(&mut self, message: TestMessage) -> Task<Message> {
         match message {
             TestMessage::Toggle => {

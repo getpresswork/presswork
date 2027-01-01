@@ -1,6 +1,6 @@
 # The training videos
 
-Each training video has a length of 60 seconds and teaches one task in Presswork, from the first click to the result. The captions show the steps. The videos have no sound. Each window is the real application, with the book of [the film](../README.md).
+Each training video has a length of 60 seconds and teaches one task in Presswork, from the first click to the result. The captions show the steps. The videos are without sound. Each window is the real application, with the book of [the film](../README.md).
 
 ## Make the videos
 
@@ -49,6 +49,7 @@ Each video has these files:
 | `training.py` | Does the steps in their order and examines each video |
 | `lesson.py` | Draws the captions and calculates the camera |
 | `make` | Installs the Python packages and starts `training.py` |
+| `package` | The invented package of the team for the video about packages |
 
 The scripts are in `crates/presswork/src/training`, with one file for each video. `training.rs` has the parts that they share. The recorder and the other drawing tools are the ones of the film.
 
@@ -56,7 +57,7 @@ The scripts are in `crates/presswork/src/training`, with one file for each video
 
 1. Write a file in `crates/presswork/src/training` with two functions. `stage` prepares the application, and `course` lists the steps. Use `start.rs` as an example.
 2. Add its name to `lessons!` in `training.rs`, and add a line to `videos` in `training.json`. `guide` is a page of the guide and a heading on it.
-3. Run the tests. They tell you if the steps need too much time or too little time.
+3. Run the tests. A test fails if the steps need too much time or too little time.
 4. Run `bash film/training/make NAME --sheet`, and look at the sheet and the video.
 
 A script has these steps:
@@ -67,7 +68,7 @@ A script has these steps:
 - `chooses(value)` clicks the row of the open list with this value.
 - `drags(thing, place)` moves a thing to a different place while the button stays down.
 - `points_at(target)` moves the pointer without a click.
-- `gets_from_outside(message)` is an answer from outside of the window, for example the folder from the dialog of the system. `with(|script| script.works(function))` does the same with a function that changes the application, for example with the answer of a server.
+- `gets_from_outside(message)` is an answer from outside of the window, for example the folder from the dialog of the system. `with(|script| script.works(function))` does the same with a function that changes the application, for example with the answer of a server. The recorder does not run Python, so a script also sends the results of the Python tests.
 - `sees(target)` and `sees_on_the_pages(words)` are the results that must show.
 - `with(|script| …)` adds a step of the recorder, for example `scrolls_to_page(page, ms)`.
 - `waits(ms)` adds time for a result that needs a longer look. The time that is left goes in equal parts to the rests before and after the work of each step, so each video has exactly 60 seconds.
@@ -79,7 +80,7 @@ A target is one of these things:
 | `Id(widget_id)` | The widget with this id |
 | `Words(words)` | The text or the button with these words. `words(message_id)` takes them from the application |
 | `Field(words)` | The text field that contains these words, or shows them while it is empty |
-| `Control(label)` | The field or the list on the right of a label. `control(message_id)` takes the label from the application |
+| `Control(label)` | The list on the right of a label. For a text field, use `Field`. `control(message_id)` takes the label from the application |
 | `Choice(value)` | A row of the open list at the pointer. The message of the row has this value |
 | `InText(words)`, `AfterText(words)` | Words in one row of the editor, and the place after the last one |
 | `In { id, x, y }` | A place in a widget, as a share of its width and its height |

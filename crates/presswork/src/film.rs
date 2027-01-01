@@ -36,6 +36,7 @@ use crate::library_view::Message as LibraryMessage;
 use crate::menu;
 use crate::project_search::Message as SearchMessage;
 use crate::repair_search;
+use crate::test_panel::{Message as TestMessage, Wish};
 use crate::testing::{load_fonts, ready_actions, run_actions, run_task, runtime};
 use crate::typeset_view::Message as TypesetMessage;
 
@@ -852,6 +853,10 @@ impl Recorder {
     }
 
     fn pass_on(&mut self, message: Message) {
+        if let Some(wish) = self.wish_for_tests(&message) {
+            self.start_tests(&wish);
+            return;
+        }
         match message {
             Message::Typeset(TypesetMessage::FindRepair(_)) => {
                 self.answers.extend(run_task(self.app.update(message)));
@@ -889,6 +894,24 @@ impl Recorder {
                 }
             }
             message => send(&mut self.app, message),
+        }
+    }
+
+    /// The recorder does not run Python. The script gives the results of the tests.
+    fn start_tests(&mut self, wish: &Wish) {
+        self.stale = true;
+        self.app.test_panel().start(wish);
+    }
+
+    fn wish_for_tests(&mut self, message: &Message) -> Option<Wish> {
+        match message {
+            Message::Tests(TestMessage::SetUp) => Some(Wish::SetUp),
+            Message::Tests(TestMessage::Run) => Some(Wish::All),
+            Message::Tests(TestMessage::Save(index)) => {
+                let id = self.app.test_panel().id(*index)?.to_owned();
+                Some(Wish::Save(id))
+            }
+            _ => None,
         }
     }
 

@@ -219,7 +219,7 @@ use compiling::preview_words;
 
 const TOOLTIP_LINES: usize = 12;
 const MARK_SIZE: f32 = 16.0;
-const BRAND: &str = "presswork-menu";
+pub(crate) const BRAND: &str = "presswork-menu";
 const EDITOR: &str = "editor";
 const PANE: &str = "pane";
 const DRAG_SPACE: f32 = 48.0;

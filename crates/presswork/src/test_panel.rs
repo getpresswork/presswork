@@ -36,7 +36,7 @@ pub(crate) const SANDBOX_ARGUMENT: &str = "--python-sandbox";
 pub(crate) const RUN: &str = "tests-run-button";
 const LIST: &str = "tests-list";
 const OUTPUT: &str = "tests-output-button";
-const ADD: &str = "tests-add-button";
+pub(crate) const ADD: &str = "tests-add-button";
 const WAITING_ROWS: usize = 4;
 /// The pictures of the pages stay in memory until the next run.
 const MOST_PAGES: usize = 100;

@@ -31,6 +31,7 @@ mod layout;
 mod packages;
 mod pictures;
 mod proof;
+mod python;
 mod sources;
 mod start;
 mod tasks;
@@ -128,7 +129,7 @@ macro_rules! lessons {
 
 lessons!(
     start, write, pictures, sources, design, layout, together, tasks, proof, versions, export,
-    packages
+    packages, python
 );
 
 impl Series {
