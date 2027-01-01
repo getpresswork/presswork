@@ -18,13 +18,12 @@ import check
 from lesson import LINES, Lesson, caption_of, edges_of, plain, view_for, without_cut_words
 from moves import camera_at
 from plan import picture_at, read_track, time_of
-from sound import FilmError, get_music, make_sound
+from sound import FilmError
 
 HERE = Path(__file__).resolve().parent
 WORK = build.WORK / "training"
 RECORDER = "training::pictures"
 QUALITY = 20
-SOUND_RATE = "128k"
 LONGEST_REST = 5.0
 CALM = 300
 SIDE = 40
@@ -40,7 +39,6 @@ def read_options(arguments=None):
     parser.add_argument("name", nargs="*", help="make only the videos with these names")
     parser.add_argument("--rate", type=int, help="pictures for each second, for a fast look")
     parser.add_argument("--sheet", action="store_true", help="also write one frame for each 2 s")
-    parser.add_argument("--music", metavar="FOLDER", help="use a local copy of the music")
     parser.add_argument("--keep", action="store_true", help="keep the recorded pictures")
     parser.add_argument("--kept", action="store_true", help="use the pictures of --keep again")
     options = parser.parse_args(arguments)
@@ -98,7 +96,6 @@ def report_on(plan, track, scenes, film):
     """Examines a finished video."""
     report = check.Report()
     check.check_form(plan, picture_at(plan, plan["length"]), film, report)
-    check.check_level(plan, film, report)
     check.check_steps(plan, plan["name"], track, report)
     check_captions(plan, report)
     check_camera(plan, track, scenes, report)
@@ -109,8 +106,11 @@ def report_on(plan, track, scenes, film):
 
 def check_captions(plan, report):
     room = plan["frame"][0] - 2 * SIDE
-    wide = [plain(words) for _, words in plan["captions"]
-            if caption_of(plan["caption"], words)[0].width > room]
+    wide = [
+        plain(words)
+        for _, words in plan["captions"]
+        if caption_of(plan["caption"], words)[0].width > room
+    ]
     report.add("captions that are too wide", "; ".join(wide) or "none", not wide)
 
 
@@ -165,7 +165,7 @@ def write_parts(plan, film, sheet):
         subprocess.run([*tiles, str(film.with_name(f"{plan['name']}-sheet.png"))], check=True)
 
 
-def make(series, video, sound, options):
+def make(series, video, options):
     """Makes one video, and removes the recorded pictures. Returns `True` if it is correct."""
     started, name = time.monotonic(), video["name"]
     scenes, film = WORK / "scenes", WORK / f"{name}.mp4"
@@ -176,7 +176,7 @@ def make(series, video, sound, options):
     plan, track = plan_for(series, video, scenes, rate)
     print(f"{video['title']}: the pictures go into the video.", flush=True)
     numbers = range(picture_at(plan, plan["length"]))
-    command = build.encoder(plan, sound, plan["length"] / 1000, film, QUALITY, SOUND_RATE)
+    command = build.encoder(plan, None, plan["length"] / 1000, film, QUALITY)
     build.draw(plan, numbers, scenes, command, Lesson)
     write_parts(plan, film, options.sheet)
     report = report_on(plan, track, scenes, film)
@@ -193,11 +193,7 @@ def run(options):
     videos = choose(series, options.name)
     build.check_tools()
     WORK.mkdir(parents=True, exist_ok=True)
-    recording = get_music(series["music"], build.WORK / "music", options.music)
-    sound = WORK / "sound.wav"
-    make_sound(series["music"], recording, series["length"] / 1000, sound)
-    wrong = [video["name"] for video in videos if not make(series, video, sound, options)]
-    sound.unlink()
+    wrong = [video["name"] for video in videos if not make(series, video, options)]
     if wrong:
         raise FilmError(f"A check failed for: {', '.join(wrong)}.")
 

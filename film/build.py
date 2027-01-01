@@ -106,21 +106,24 @@ class Drawer:
         return cls.film.frame(number).tobytes()
 
 
-def encoder(plan, sound, seconds, film, quality=16, sound_rate="256k"):
+def encoder(plan, sound, seconds, film, quality=16):
+    """Gives the command that makes the film. Without a sound, the film has only the picture."""
     width, height = plan["frame"]
     rate = str(plan["rate"])
     size = "{}:{}".format(*plan["size"])
     command = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y"]
     command += ["-f", "rawvideo", "-pixel_format", "rgb24", "-video_size", f"{width}x{height}"]
-    command += ["-framerate", rate, "-i", "pipe:0", "-i", str(sound), "-map", "0:v", "-map", "1:a"]
+    command += ["-framerate", rate, "-i", "pipe:0"]
+    command += ["-i", str(sound), "-map", "0:v", "-map", "1:a"] if sound else ["-map", "0:v"]
     command += ["-vf", f"scale={size}:out_color_matrix=bt709:out_range=tv"]
     command += ["-sws_flags", "bicubic+accurate_rnd+full_chroma_int+bitexact"]
     command += ["-c:v", "libx264", "-preset", "slow", "-crf", str(quality), "-profile:v", "high"]
     command += ["-pix_fmt", "yuv420p", "-threads", str(ENCODER_THREADS)]
     command += ["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"]
-    command += ["-color_range", "tv", "-c:a", "aac", "-b:a", sound_rate]
+    command += ["-color_range", "tv"]
+    command += ["-c:a", "aac", "-b:a", "256k", "-flags:a", "+bitexact"] if sound else []
     command += ["-map_metadata", "-1", "-map_chapters", "-1", "-fflags", "+bitexact"]
-    command += ["-flags:v", "+bitexact", "-flags:a", "+bitexact", "-movflags", "+faststart"]
+    command += ["-flags:v", "+bitexact", "-movflags", "+faststart"]
     return [*command, "-t", f"{seconds:.6f}", str(film)]
 
 

@@ -17,20 +17,6 @@
   },
   "camera": {"time": 1100, "margin": 36, "near": 1.45, "nearest": 2.0},
   "accent": "#2f5fd0",
-  "music": {
-    "title": "Goldberg Variations, BWV 988: Aria",
-    "composer": "Johann Sebastian Bach, 1741",
-    "performer": "Kimiko Ishizaka, The Open Goldberg Variations, 2012",
-    "license": "CC0 1.0",
-    "page": "https://archive.org/details/OpenGoldbergVariations",
-    "source": "https://archive.org/download/OpenGoldbergVariations/Kimiko%20Ishizaka%20-%20J.S.%20Bach-%20-Open-%20Goldberg%20Variations%2C%20BWV%20988%20%28Piano%29%20-%2001%20Aria.ogg",
-    "sha256": "76e02575a0cb999d1938c2d4052a7f1cf4d6809778f326ef9f09d25e4152acd8",
-    "parts": [[0.0, 60.0]],
-    "joint": 0.03,
-    "fade": 3.5,
-    "loudness": -26.0,
-    "peak": -1.0
-  },
   "videos": [
     {"name": "start", "title": "Start a book", "guide": "first-steps.md#make-a-project"}
   ]

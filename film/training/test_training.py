@@ -24,6 +24,10 @@ from sound import FilmError
 BUTTON = [40.0, 300.0, 140.0, 330.0]
 
 
+def places(command, option):
+    return [place for place, word in enumerate(command) if word == option]
+
+
 class CaptionTest(unittest.TestCase):
     def test_a_caption_has_names_and_keys(self):
         words = "Push [Ctrl+S], or click **Save**."
@@ -109,6 +113,12 @@ class SeriesTest(unittest.TestCase):
         self.assertEqual(series["length"], 60_000)
         self.assertEqual(series["size"], [1920, 1080])
         self.assertEqual(len({video["name"] for video in series["videos"]}), len(series["videos"]))
+
+    def test_a_video_has_no_sound(self):
+        command = training.build.encoder(training.read_series(), None, 60, "start.mp4")
+
+        self.assertEqual([command[place + 1] for place in places(command, "-map")], ["0:v"])
+        self.assertNotIn("-c:a", command)
 
 
 class DrawTest(unittest.TestCase):

@@ -5385,12 +5385,13 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D524. One command makes the training videos
 
-- **Status:** Default, 2027-01-01. This adds to D303, D332, and D403. **Origin:** Project owner (videos of 60 seconds that teach different tasks, and that change when Presswork changes). Default (the details).
+- **Status:** Default, 2027-01-01. This adds to D303, D332, and D403. **Origin:** Project owner (videos of 60 seconds that teach different tasks, and that change when Presswork changes, with thirteen topics, without music, and with captions only in English). Default (the details).
 - **Decision:**
   - `bash film/training/make` makes each video from a script in `crates/presswork/src/training`. The recorder, the drawing tools, and the book are the ones of the film.
   - A script finds each control by its widget id or by the message of its words, and a caption takes the name of a control from the same message.
   - Each script is a test in the usual test run, without pictures. A change that breaks a video then shows in the pull request with that change.
   - The workflow `Training videos` runs after each release and adds one archive with all videos to the release. The workflow `Pages` puts the videos of the newest release that has them on the website, and shows each one on its page of the guide.
+  - While the page shows a change, the camera and the size of the preview keep the words on it easy to read.
   - The time that the steps do not need goes in equal parts to the rests, so a video keeps its length when a step changes.
 - **Reason:** A video that a person records is old after the next change of the interface. The repository does not grow, because the videos are only in the releases and on the website.
 - **Not in this version:** The captions are only in English.

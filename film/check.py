@@ -92,12 +92,14 @@ def starts_of(plan, chosen):
 
 
 def check_form(plan, expected, film, report):
+    """Examines the picture and the sound. A plan without music has a film without sound."""
     told = probe(film)
     kinds = [(stream["codec_type"], stream["codec_name"]) for stream in told["streams"]]
-    report.add("streams", kinds, kinds == [("video", "h264"), ("audio", "aac")])
+    wanted = [("video", "h264"), ("audio", "aac")][: 2 if "music" in plan else 1]
+    report.add("streams", kinds, kinds == wanted)
     if not report.good:
         return
-    video, audio = told["streams"]
+    video, *sounds = told["streams"]
     rate = plan["rate"]
     size = [video["width"], video["height"]]
     report.add("size", size, size == plan["size"])
@@ -105,11 +107,13 @@ def check_form(plan, expected, film, report):
     report.add("picture rate", video["avg_frame_rate"], video["avg_frame_rate"] == f"{rate}/1")
     pictures = int(video["nb_read_frames"])
     report.add("pictures", pictures, pictures == expected)
-    for name, part in (("picture", video), ("sound", audio), ("film", told["format"])):
+    parts = [("picture", video), *(("sound", one) for one in sounds), ("film", told["format"])]
+    for name, part in parts:
         length = float(part["duration"])
         report.add(f"length of the {name}", f"{length:.3f} s", abs(length - expected / rate) < 0.03)
-    form = [int(audio["sample_rate"]), audio["channels"]]
-    report.add("sound", form, form == [HERTZ, 2])
+    for audio in sounds:
+        form = [int(audio["sample_rate"]), audio["channels"]]
+        report.add("sound", form, form == [HERTZ, 2])
 
 
 def check_level(plan, film, report):

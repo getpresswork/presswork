@@ -1,6 +1,6 @@
 # The training videos
 
-Each training video has a length of 60 seconds and teaches one task in Presswork, from the first click to the result. The captions show the steps, and there is no voice. Each window is the real application, with the book of [the film](../README.md).
+Each training video has a length of 60 seconds and teaches one task in Presswork, from the first click to the result. The captions show the steps. The videos have no sound. Each window is the real application, with the book of [the film](../README.md).
 
 ## Make the videos
 
@@ -17,7 +17,6 @@ The files are then in `target/film/training`. To make only some of the videos, w
 | --- | --- |
 | `--rate N` | Makes a fast look with N pictures for each second |
 | `--sheet` | Also writes a picture with one frame for each 2 seconds |
-| `--music FOLDER` | Uses the local copy of the music in this folder. It must have the correct digest |
 | `--keep` | Keeps the recorded pictures until the next video |
 | `--kept` | Uses the pictures that `--keep` kept, with the same rate. This is fast when only the look changes |
 | `--test` | Runs only the tests of these tools |
@@ -46,7 +45,7 @@ Each video has these files:
 
 | File | Content |
 | --- | --- |
-| `training.json` | The list of the videos in their order, and the look, the camera, and the music for all of them |
+| `training.json` | The list of the videos in their order, and the look and the camera for all of them |
 | `training.py` | Does the steps in their order and examines each video |
 | `lesson.py` | Draws the captions and calculates the camera |
 | `make` | Installs the Python packages and starts `training.py` |
@@ -77,9 +76,3 @@ A script has these steps:
 - A video shows one task. It makes no claims about Presswork.
 - The camera stands still before each click and before the first letter of a text.
 - The pictures contain no account, address, or folder of a person.
-
-## Music
-
-All videos have the same piece at a low level. It is the aria of the "Goldberg Variations", BWV 988, by Johann Sebastian Bach. Kimiko Ishizaka plays it in the recording of the Open Goldberg Variations from 2012. The recording has [the license CC0 1.0](https://archive.org/details/OpenGoldbergVariations), so it is in the public domain. The license asks for no credit.
-
-The music is not in the repository. `film/training/make` downloads it from its address in `training.json` and compares its SHA-256.
