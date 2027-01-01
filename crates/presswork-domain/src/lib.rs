@@ -1,3 +1,3 @@
 mod permission;
 
-pub use permission::{Action, Role, allowed};
+pub use permission::{Action, allowed};

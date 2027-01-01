@@ -9,22 +9,28 @@ pub enum AdminError {
     NotMember,
     #[error("an organization must keep one administrator or more")]
     LastAdministrator,
+    #[error("the organization does not have this role")]
+    UnknownRole,
     #[error("the database failed: {0}")]
     Database(#[from] sqlx::Error),
 }
 
-type MemberRow = (Uuid, String, String, String, SqlTimestamp);
+type MemberRow = (Uuid, String, String, String, SqlTimestamp, Option<Uuid>);
 
 const MEMBER_SELECT: &str = "SELECT users.id, users.name, users.email, memberships.role, \
-     memberships.created_at FROM memberships JOIN users ON users.id = memberships.user_id \
+     memberships.created_at, member_rights.role_id FROM memberships \
+     JOIN users ON users.id = memberships.user_id \
+     JOIN member_rights ON member_rights.organization_id = memberships.organization_id \
+     AND member_rights.user_id = memberships.user_id \
      WHERE memberships.organization_id = $1";
 
-fn member((id, name, email, role, joined_at): MemberRow) -> OrganizationMember {
+fn member((id, name, email, role, joined_at, role_id): MemberRow) -> OrganizationMember {
     OrganizationMember {
         id,
         name,
         email,
         role: Role::parse(&role).unwrap_or(Role::Member),
+        role_id,
         joined_at: joined_at.to_jiff(),
     }
 }
@@ -71,24 +77,67 @@ async fn keep_an_administrator(
     Ok(role)
 }
 
+pub(crate) async fn has_role(
+    pool: &PgPool,
+    organization_id: Uuid,
+    role_id: Uuid,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar("SELECT EXISTS (SELECT FROM roles WHERE id = $1 AND organization_id = $2)")
+        .bind(role_id)
+        .bind(organization_id)
+        .fetch_one(pool)
+        .await
+}
+
+/// The name of a role for the audit log.
+pub(crate) async fn role_label(
+    pool: &PgPool,
+    role: Role,
+    role_id: Option<Uuid>,
+) -> Result<String, AdminError> {
+    let name: Option<String> = match role_id.filter(|_| role == Role::Member) {
+        Some(id) => {
+            sqlx::query_scalar("SELECT name FROM roles WHERE id = $1")
+                .bind(id)
+                .fetch_optional(pool)
+                .await?
+        }
+        None => None,
+    };
+    Ok(name.unwrap_or_else(|| role.as_str().to_owned()))
+}
+
+/// Without `role_id`, a member keeps the role, and an administrator who becomes a member gets
+/// the standard role.
 pub async fn change_role(
     pool: &PgPool,
     organization_id: Uuid,
     user_id: Uuid,
     role: Role,
+    role_id: Option<Uuid>,
 ) -> Result<OrganizationMember, AdminError> {
+    let role_id = role_id.filter(|_| role == Role::Member);
+    if let Some(role_id) = role_id
+        && !has_role(pool, organization_id, role_id).await?
+    {
+        return Err(AdminError::UnknownRole);
+    }
     let mut transaction = pool.begin().await?;
     let current = match keep_an_administrator(&mut transaction, organization_id, user_id).await {
         Err(AdminError::LastAdministrator) if role == Role::Administrator => Role::Administrator,
         result => result?,
     };
-    if current != role {
-        sqlx::query("UPDATE memberships SET role = $3 WHERE organization_id = $1 AND user_id = $2")
-            .bind(organization_id)
-            .bind(user_id)
-            .bind(role.as_str())
-            .execute(&mut *transaction)
-            .await?;
+    if current != role || role_id.is_some() {
+        sqlx::query(
+            "UPDATE memberships SET role = $3, role_id = $4 \
+             WHERE organization_id = $1 AND user_id = $2",
+        )
+        .bind(organization_id)
+        .bind(user_id)
+        .bind(role.as_str())
+        .bind(role_id)
+        .execute(&mut *transaction)
+        .await?;
     }
     let row: MemberRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{MEMBER_SELECT} AND memberships.user_id = $2"
@@ -115,6 +164,15 @@ pub async fn remove_member(
     .bind(user_id)
     .fetch_one(&mut *transaction)
     .await?;
+    sqlx::query(
+        "DELETE FROM project_members USING all_projects \
+         WHERE all_projects.id = project_members.project_id \
+         AND all_projects.organization_id = $1 AND project_members.user_id = $2",
+    )
+    .bind(organization_id)
+    .bind(user_id)
+    .execute(&mut *transaction)
+    .await?;
     sqlx::query("DELETE FROM memberships WHERE organization_id = $1 AND user_id = $2")
         .bind(organization_id)
         .bind(user_id)
@@ -124,27 +182,31 @@ pub async fn remove_member(
     Ok(member(row))
 }
 
+type InviteRow = (Uuid, String, String, SqlTimestamp, Option<Uuid>);
+
+fn pending_invite((id, email, role, expires_at, role_id): InviteRow) -> PendingInvite {
+    PendingInvite {
+        id,
+        email,
+        role: Role::parse(&role).unwrap_or(Role::Member),
+        role_id,
+        expires_at: expires_at.to_jiff(),
+    }
+}
+
 pub async fn invites(
     pool: &PgPool,
     organization_id: Uuid,
 ) -> Result<Vec<PendingInvite>, AdminError> {
-    let rows: Vec<(Uuid, String, String, SqlTimestamp)> = sqlx::query_as(
-        "SELECT id, email, role, expires_at FROM invites \
+    let rows: Vec<InviteRow> = sqlx::query_as(
+        "SELECT id, email, role, expires_at, role_id FROM invites \
          WHERE organization_id = $1 AND used_at IS NULL AND expires_at > now() \
          ORDER BY created_at, id",
     )
     .bind(organization_id)
     .fetch_all(pool)
     .await?;
-    Ok(rows
-        .into_iter()
-        .map(|(id, email, role, expires_at)| PendingInvite {
-            id,
-            email,
-            role: Role::parse(&role).unwrap_or(Role::Member),
-            expires_at: expires_at.to_jiff(),
-        })
-        .collect())
+    Ok(rows.into_iter().map(pending_invite).collect())
 }
 
 pub async fn revoke_invite(
@@ -152,20 +214,15 @@ pub async fn revoke_invite(
     organization_id: Uuid,
     invite_id: Uuid,
 ) -> Result<Option<PendingInvite>, AdminError> {
-    let row: Option<(Uuid, String, String, SqlTimestamp)> = sqlx::query_as(
+    let row: Option<InviteRow> = sqlx::query_as(
         "DELETE FROM invites WHERE id = $1 AND organization_id = $2 AND used_at IS NULL \
-         RETURNING id, email, role, expires_at",
+         RETURNING id, email, role, expires_at, role_id",
     )
     .bind(invite_id)
     .bind(organization_id)
     .fetch_optional(pool)
     .await?;
-    Ok(row.map(|(id, email, role, expires_at)| PendingInvite {
-        id,
-        email,
-        role: Role::parse(&role).unwrap_or(Role::Member),
-        expires_at: expires_at.to_jiff(),
-    }))
+    Ok(row.map(pending_invite))
 }
 
 pub async fn overview(
@@ -377,9 +434,9 @@ mod tests {
         )
         .await;
 
-        let demoted = change_role(&database.pool, organization, ann, Role::Member).await;
+        let demoted = change_role(&database.pool, organization, ann, Role::Member, None).await;
         let removed = remove_member(&database.pool, organization, ann).await;
-        let same = change_role(&database.pool, organization, ann, Role::Administrator)
+        let same = change_role(&database.pool, organization, ann, Role::Administrator, None)
             .await
             .unwrap();
 
@@ -387,7 +444,7 @@ mod tests {
         assert!(matches!(removed, Err(AdminError::LastAdministrator)));
         assert_eq!(same.role, Role::Administrator);
 
-        let promoted = change_role(&database.pool, organization, bob, Role::Administrator)
+        let promoted = change_role(&database.pool, organization, bob, Role::Administrator, None)
             .await
             .unwrap();
         assert_eq!(promoted.role, Role::Administrator);

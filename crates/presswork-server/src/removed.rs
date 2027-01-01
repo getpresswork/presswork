@@ -17,11 +17,12 @@ use presswork_domain::{Action, allowed};
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
+use crate::access::{self, authorize, internal};
 use crate::http::{Caller, HttpError};
 use crate::library::Library;
-use crate::packages::{self, internal};
-use crate::routes::{AppState, authorize};
-use crate::{drafts, links, project_files, proofs};
+use crate::packages;
+use crate::routes::AppState;
+use crate::{drafts, project_files, proofs};
 
 /// The server looks for old items at its start and then each day.
 const CHECK_EVERY: Duration = Duration::from_hours(24);
@@ -39,10 +40,7 @@ pub(crate) fn routes() -> Router<AppState> {
 
 pub(crate) async fn tell_projects(state: &AppState, organization: Uuid) {
     let message = ServerMessage::ProjectsChanged { organization };
-    state
-        .hub
-        .tell_since(organization, PROJECT_PROTOCOL, &message)
-        .await;
+    access::tell_organization(state, organization, None, PROJECT_PROTOCOL, &message).await;
 }
 
 #[utoipa::path(
@@ -61,13 +59,16 @@ pub(crate) async fn list_removed(
     Caller(signed): Caller,
     Path(id): Path<Uuid>,
 ) -> Result<Json<RemovedItems>, HttpError> {
-    let role = links::role(&state.database, id, signed.user_id)
-        .await?
+    let rights = access::rights(&state.database, id, signed.user_id)
+        .await
+        .map_err(internal)?
         .ok_or(HttpError::NotFound)?;
-    let mut items = removed(&state.database, id).await.map_err(internal)?;
+    let mut items = removed(&state.database, id, signed.user_id)
+        .await
+        .map_err(internal)?;
     let is_visible = |state, manage, read| {
         allowed(
-            role,
+            &rights,
             if state == ItemState::Deleted {
                 manage
             } else {
@@ -113,6 +114,12 @@ pub(crate) async fn set_project_state(
             .await
             .map_err(internal)?;
     let (organization, name, package) = found.ok_or(HttpError::NotFound)?;
+    if !access::sees_project(&state.database, id, signed.user_id)
+        .await
+        .map_err(internal)?
+    {
+        return Err(HttpError::NotFound);
+    }
     authorize(&state, organization, signed.user_id, Action::ManageProjects).await?;
     if change.state == ItemState::Active
         && let Some(package) = &package
@@ -331,14 +338,20 @@ struct PackageRow {
     removal: RemovalRow,
 }
 
-async fn removed(pool: &PgPool, organization: Uuid) -> Result<RemovedItems, sqlx::Error> {
+async fn removed(
+    pool: &PgPool,
+    organization: Uuid,
+    user: Uuid,
+) -> Result<RemovedItems, sqlx::Error> {
     let projects: Vec<ProjectRow> = sqlx::query_as(
         // A draft that left with its package comes back with it, so it is not an item of its own.
         "SELECT all_projects.id, all_projects.name, all_projects.package IS NOT NULL AS is_draft, \
          all_projects.state, all_projects.state_at, \
          users.name AS by_name, all_projects.state_at + interval '1 year' AS until \
-         FROM all_projects LEFT JOIN users ON users.id = all_projects.state_by \
-         WHERE all_projects.organization_id = $1 AND all_projects.state <> 'active' \
+         FROM all_projects JOIN project_access ON project_access.project_id = all_projects.id \
+         LEFT JOIN users ON users.id = all_projects.state_by \
+         WHERE all_projects.organization_id = $1 AND project_access.user_id = $2 \
+         AND all_projects.state <> 'active' \
          AND NOT EXISTS (SELECT 1 FROM packages \
           WHERE packages.organization_id = all_projects.organization_id \
           AND packages.name = all_projects.package AND packages.state = all_projects.state \
@@ -346,6 +359,7 @@ async fn removed(pool: &PgPool, organization: Uuid) -> Result<RemovedItems, sqlx
          ORDER BY all_projects.state_at DESC, all_projects.name, all_projects.id",
     )
     .bind(organization)
+    .bind(user)
     .fetch_all(pool)
     .await?;
     let packages: Vec<PackageRow> = sqlx::query_as(
@@ -439,8 +453,8 @@ mod tests {
     use presswork_api::{Project, ProjectFile};
 
     use super::*;
-    use crate::testing::{TestDatabase, test_database};
-    use crate::{accounts, documents, work};
+    use crate::testing::{TestDatabase, member, test_database};
+    use crate::{documents, links, work};
 
     struct Press {
         database: TestDatabase,
@@ -456,15 +470,7 @@ mod tests {
                 .await
                 .unwrap()
                 .id;
-            let ann = accounts::create_user(
-                &database.pool,
-                "ann@example.com",
-                "Ann",
-                "correct horse battery",
-            )
-            .await
-            .unwrap()
-            .id;
+            let ann = member(&database.pool, id, "ann@example.com", "Ann").await;
             Some(Self {
                 database,
                 library: Library::in_memory().unwrap(),
@@ -536,11 +542,15 @@ mod tests {
         }
 
         async fn removed(&self) -> RemovedItems {
-            removed(&self.database.pool, self.id).await.unwrap()
+            removed(&self.database.pool, self.id, self.ann)
+                .await
+                .unwrap()
         }
 
         async fn projects(&self) -> Vec<Project> {
-            work::projects(&self.database.pool, self.id).await.unwrap()
+            work::projects(&self.database.pool, self.id, self.ann)
+                .await
+                .unwrap()
         }
 
         async fn purge_after(&self, time: Span) -> usize {
@@ -595,10 +605,8 @@ mod tests {
         assert_eq!(press.projects().await, []);
         let organization = work::project_organization(pool, notes.id).await.unwrap();
         assert_eq!(organization, None);
-        let organization = documents::document_organization(pool, text.id)
-            .await
-            .unwrap();
-        assert_eq!(organization, None);
+        let project = documents::document_project(pool, text.id).await.unwrap();
+        assert_eq!(project, None);
         let removal = press.removed().await.projects.remove(0).removal;
         let kept = removal.until.unwrap().duration_since(removal.at);
         assert!((365..=366).contains(&(kept.as_hours() / 24)), "{kept:?}");

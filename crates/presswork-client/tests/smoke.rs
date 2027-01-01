@@ -92,6 +92,7 @@ mod smoke {
                 &NewInvite {
                     email: bob_email.clone(),
                     role: Role::Member,
+                    role_id: None,
                 },
             )
             .await

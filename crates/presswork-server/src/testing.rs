@@ -11,7 +11,9 @@ use axum::response::{IntoResponse, Response};
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use sqlx::{AssertSqlSafe, Connection, PgConnection, PgPool};
 use tokio::sync::OnceCell;
+use uuid::Uuid;
 
+use crate::accounts::create_user;
 use crate::database;
 
 const URL_VARIABLE: &str = "PRESSWORK_TEST_DATABASE_URL";
@@ -145,6 +147,23 @@ async fn answer(
 }
 
 /// Serves the routes on a free port, and gives the address.
+/// Makes a person who is a member of the organization with the standard role.
+pub(crate) async fn member(pool: &PgPool, organization: Uuid, email: &str, name: &str) -> Uuid {
+    let user = create_user(pool, email, name, "correct horse battery")
+        .await
+        .unwrap()
+        .id;
+    sqlx::query(
+        "INSERT INTO memberships (organization_id, user_id, role) VALUES ($1, $2, 'member')",
+    )
+    .bind(organization)
+    .bind(user)
+    .execute(pool)
+    .await
+    .unwrap();
+    user
+}
+
 pub(crate) async fn serve(router: axum::Router) -> String {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();

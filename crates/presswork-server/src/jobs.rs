@@ -1,12 +1,13 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use presswork_api::Work;
 use presswork_api::live::ServerMessage;
+use presswork_api::{Permission, Work};
 use sqlx::{PgConnection, PgPool};
 use tokio::sync::Notify;
 use uuid::Uuid;
 
+use crate::access;
 use crate::library::LibraryError;
 use crate::routes::AppState;
 
@@ -241,7 +242,8 @@ async fn tell(state: &AppState, work: Work) {
     let changed = ServerMessage::WorkChanged {
         work: Box::new(work),
     };
-    state.hub.tell(organization, &changed).await;
+    let readers = Some(Permission::UseLibrary);
+    access::tell_organization(state, organization, readers, 0, &changed).await;
 }
 
 #[cfg(test)]

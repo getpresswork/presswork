@@ -167,9 +167,9 @@ pub async fn channels(
          chat_channels.general, chat_channels.created_at, chat_channels.direct, \
          chat_channels.private \
          FROM chat_channels WHERE chat_channels.organization_id = $1 \
-         AND (NOT (chat_channels.direct OR chat_channels.private) OR EXISTS (SELECT 1 FROM chat_channel_members \
-              WHERE chat_channel_members.channel_id = chat_channels.id \
-              AND chat_channel_members.user_id = $2)) \
+         AND EXISTS (SELECT FROM channel_access \
+              WHERE channel_access.channel_id = chat_channels.id \
+              AND channel_access.user_id = $2) \
          ORDER BY chat_channels.direct, chat_channels.general DESC, lower(name), \
          chat_channels.id",
     )
@@ -216,15 +216,13 @@ pub async fn channel_for(
 }
 
 pub async fn may_use(pool: &PgPool, channel_id: Uuid, user_id: Uuid) -> Result<bool, ChatError> {
-    let allowed: Option<bool> = sqlx::query_scalar(
-        "SELECT NOT (direct OR private) OR EXISTS (SELECT 1 FROM chat_channel_members \
-         WHERE channel_id = $1 AND user_id = $2) FROM chat_channels WHERE id = $1",
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM channel_access WHERE channel_id = $1 AND user_id = $2)",
     )
     .bind(channel_id)
     .bind(user_id)
-    .fetch_optional(pool)
-    .await?;
-    Ok(allowed.unwrap_or(false))
+    .fetch_one(pool)
+    .await?)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -436,14 +434,9 @@ pub async fn thread_people(pool: &PgPool, message_id: Uuid) -> Result<Vec<Uuid>,
 
 pub async fn readers(pool: &PgPool, channel_id: Uuid) -> Result<Vec<Member>, ChatError> {
     let rows: Vec<(Uuid, String)> = sqlx::query_as(
-        "SELECT users.id, users.name FROM chat_channels \
-         JOIN memberships ON memberships.organization_id = chat_channels.organization_id \
-         JOIN users ON users.id = memberships.user_id \
-         WHERE chat_channels.id = $1 AND (NOT (chat_channels.direct OR chat_channels.private) \
-         OR EXISTS (SELECT 1 FROM chat_channel_members \
-              WHERE chat_channel_members.channel_id = chat_channels.id \
-              AND chat_channel_members.user_id = users.id)) \
-         ORDER BY users.name, users.id",
+        "SELECT users.id, users.name FROM channel_access \
+         JOIN users ON users.id = channel_access.user_id \
+         WHERE channel_access.channel_id = $1 ORDER BY users.name, users.id",
     )
     .bind(channel_id)
     .fetch_all(pool)
@@ -719,20 +712,18 @@ mod tests {
         let pool = &database.pool;
         let press = create_organization(pool, "Field Press").await.unwrap();
         let guild = create_organization(pool, "Binders Guild").await.unwrap();
-        let ann = create_user(pool, "ann@example.com", "Ann", "correct horse battery")
-            .await
-            .unwrap();
+        let ann = crate::testing::member(pool, press.id, "ann@example.com", "Ann").await;
 
-        let proofs = create_channel(pool, press.id, ann.id, "proofs", false)
+        let proofs = create_channel(pool, press.id, ann, "proofs", false)
             .await
             .unwrap();
-        create_channel(pool, press.id, ann.id, "Cover", false)
+        create_channel(pool, press.id, ann, "Cover", false)
             .await
             .unwrap();
-        let taken = create_channel(pool, press.id, ann.id, "PROOFS", false).await;
-        let elsewhere = create_channel(pool, guild.id, ann.id, "proofs", false).await;
+        let taken = create_channel(pool, press.id, ann, "PROOFS", false).await;
+        let elsewhere = create_channel(pool, guild.id, ann, "proofs", false).await;
 
-        let names: Vec<(String, bool)> = channels(pool, press.id, ann.id)
+        let names: Vec<(String, bool)> = channels(pool, press.id, ann)
             .await
             .unwrap()
             .into_iter()

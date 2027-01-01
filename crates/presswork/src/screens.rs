@@ -2629,6 +2629,8 @@ fn render_server(app: &mut App) {
             organization_id: Uuid::from_u128(1),
             name: "Field Press".to_owned(),
             role: presswork_api::Role::Administrator,
+            role_name: None,
+            permissions: None,
         }],
         shelves,
         me: Some(presswork_api::Me {
@@ -2730,6 +2732,8 @@ fn render_draft(app: &mut App) {
             organization_id: press,
             name: "Field Press".to_owned(),
             role: presswork_api::Role::Administrator,
+            role_name: None,
+            permissions: None,
         }],
         shelves: vec![
             shelf(
@@ -2934,6 +2938,7 @@ fn render_members(app: &mut App) {
             joined_at: Timestamp::UNIX_EPOCH
                 .checked_add(jiff::SignedDuration::from_hours(days * 24))
                 .unwrap(),
+            role_id: None,
         }
     };
     let team = Team {
@@ -2960,6 +2965,7 @@ fn render_members(app: &mut App) {
             email: "eli@fieldpress.example".to_owned(),
             role: presswork_api::Role::Member,
             expires_at: "2026-12-06T10:00:00Z".parse().unwrap(),
+            role_id: None,
         }],
         events: sample_events(),
     };

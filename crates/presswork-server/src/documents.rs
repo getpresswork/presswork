@@ -150,12 +150,12 @@ pub async fn delete_document(
     .await?)
 }
 
-pub async fn document_organization(
+pub async fn document_project(
     pool: &PgPool,
     document_id: Uuid,
 ) -> Result<Option<Uuid>, DocumentError> {
     Ok(sqlx::query_scalar(
-        "SELECT projects.organization_id FROM documents \
+        "SELECT documents.project_id FROM documents \
          JOIN projects ON projects.id = documents.project_id \
          WHERE documents.id = $1 AND documents.deleted_at IS NULL",
     )
@@ -277,14 +277,14 @@ mod tests {
         assert_eq!(documents(pool, notes.id).await.unwrap(), [chapter, main]);
         assert_eq!(documents(pool, atlas.id).await.unwrap(), []);
         assert_eq!(
-            document_organization(pool, notes.id).await.unwrap(),
+            document_project(pool, notes.id).await.unwrap(),
             None,
             "a project ID is not a document ID"
         );
     }
 
     #[tokio::test]
-    async fn a_document_knows_its_organization() {
+    async fn a_document_knows_its_project() {
         let Some(database) = test_database().await else {
             return;
         };
@@ -297,8 +297,8 @@ mod tests {
             .unwrap();
 
         assert_eq!(
-            document_organization(pool, main.id).await.unwrap(),
-            Some(press.id)
+            document_project(pool, main.id).await.unwrap(),
+            Some(notes.id)
         );
     }
 

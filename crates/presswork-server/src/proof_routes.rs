@@ -14,11 +14,12 @@ use presswork_i18n::Region;
 use serde::Deserialize;
 use uuid::Uuid;
 
+use crate::access::{self, authorize_project};
 use crate::http::{Caller, ClientAddress, HttpError};
 use crate::notifications;
 use crate::proof_page;
 use crate::proofs::{self, ProofError, ReaderComment};
-use crate::routes::{AppState, authorize, project_organization};
+use crate::routes::AppState;
 
 const POLICY: &str = "default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; \
                       form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
@@ -64,18 +65,13 @@ async fn script() -> impl IntoResponse {
 }
 
 /// Reports the members that the list of proofs or the comments of a proof changed.
-async fn tell_proof(state: &AppState, proof: &Proof) -> Result<(), HttpError> {
+async fn tell_proof(state: &AppState, proof: &Proof) {
     let project = proof.project_id;
-    let organization = project_organization(state, project).await?;
     let message = ServerMessage::ProofChanged {
         project,
         proof: proof.id,
     };
-    state
-        .hub
-        .tell_since(organization, PROOF_LIST_PROTOCOL, &message)
-        .await;
-    Ok(())
+    access::tell_project(state, project, PROOF_LIST_PROTOCOL, &message).await;
 }
 
 async fn may(
@@ -87,8 +83,7 @@ async fn may(
     let proof = proofs::find(&state.database, proof)
         .await?
         .ok_or(HttpError::NotFound)?;
-    let organization = project_organization(state, proof.project_id).await?;
-    authorize(state, organization, user, action).await?;
+    authorize_project(state, proof.project_id, user, action).await?;
     Ok(proof)
 }
 
@@ -108,8 +103,7 @@ pub(crate) async fn list_proofs(
     Caller(signed): Caller,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Vec<Proof>>, HttpError> {
-    let organization = project_organization(&state, id).await?;
-    authorize(&state, organization, signed.user_id, Action::ReadProjects).await?;
+    authorize_project(&state, id, signed.user_id, Action::ReadProjects).await?;
     Ok(Json(proofs::list(&state.database, id).await?))
 }
 
@@ -132,8 +126,7 @@ pub(crate) async fn create_proof(
     Path(id): Path<Uuid>,
     Json(request): Json<NewProof>,
 ) -> Result<(StatusCode, Json<CreatedProof>), HttpError> {
-    let organization = project_organization(&state, id).await?;
-    authorize(&state, organization, signed.user_id, Action::EditDocuments).await?;
+    authorize_project(&state, id, signed.user_id, Action::EditDocuments).await?;
     let created = proofs::create(
         &state.database,
         &state.library,
@@ -143,7 +136,7 @@ pub(crate) async fn create_proof(
     )
     .await?;
     tracing::info!(user = %signed.user_id, proof = %created.proof.id, "Proof link made");
-    tell_proof(&state, &created.proof).await?;
+    tell_proof(&state, &created.proof).await;
     Ok((StatusCode::CREATED, Json(created)))
 }
 
@@ -197,7 +190,7 @@ pub(crate) async fn close_proof(
     let proof = may(&state, id, signed.user_id, Action::EditDocuments).await?;
     proofs::close(&state.database, &state.library, id).await?;
     tracing::info!(user = %signed.user_id, proof = %id, "Proof link closed");
-    tell_proof(&state, &proof).await?;
+    tell_proof(&state, &proof).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -341,13 +334,10 @@ async fn tell_maker(state: &AppState, comment: Uuid) {
 }
 
 async fn tell_members(state: &AppState, proof: Uuid) {
-    let told = match proofs::find(&state.database, proof).await {
+    match proofs::find(&state.database, proof).await {
         Ok(Some(proof)) => tell_proof(state, &proof).await,
-        Ok(None) => Ok(()),
-        Err(error) => Err(error.into()),
-    };
-    if let Err(error) = told {
-        tracing::error!(?error, "The members did not hear of a new comment");
+        Ok(None) => {}
+        Err(error) => tracing::error!(%error, "The members did not hear of a new comment"),
     }
 }
 

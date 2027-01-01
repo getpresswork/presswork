@@ -83,6 +83,8 @@ mod tests {
             organization_id,
             name: name.to_owned(),
             role: Role::Member,
+            role_name: None,
+            permissions: None,
         }
     }
 

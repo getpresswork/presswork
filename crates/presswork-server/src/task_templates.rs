@@ -11,9 +11,10 @@ use sqlx::PgPool;
 use sqlx::types::Json as SqlJson;
 use uuid::Uuid;
 
+use crate::access::{authorize, authorize_project};
 use crate::checklists::parse_items;
 use crate::http::{Caller, HttpError};
-use crate::routes::{AppState, authorize, tell_assigned};
+use crate::routes::{AppState, tell_assigned};
 use crate::work::{self, MAX_NEW_TASKS, WorkError, check_description, parse_title};
 
 const COLUMNS: &str = "id, organization_id, name, steps, updated_at";
@@ -56,10 +57,7 @@ pub(crate) async fn create_tasks(
     Path(id): Path<Uuid>,
     Json(request): Json<NewTasks>,
 ) -> Result<(StatusCode, Json<Vec<Task>>), HttpError> {
-    let organization = work::project_organization(&state.database, id)
-        .await?
-        .ok_or(HttpError::NotFound)?;
-    authorize(&state, organization, signed.user_id, Action::WriteTasks).await?;
+    authorize_project(&state, id, signed.user_id, Action::WriteTasks).await?;
     let made = work::create_tasks(&state.database, id, signed.user_id, &request.tasks).await?;
     for task in &made {
         tell_assigned(&state, task, None, signed.user_id).await;

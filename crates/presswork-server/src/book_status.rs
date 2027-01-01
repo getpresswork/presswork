@@ -54,8 +54,8 @@ async fn of_user(pool: &PgPool, user: Uuid, today: Date) -> Result<Vec<BookStatu
           AND tickets.state = $4) AS open_tickets, \
          change.created_at AS changed_at, change.name AS changed_by \
          FROM projects \
-         JOIN memberships ON memberships.organization_id = projects.organization_id \
-         AND memberships.user_id = $1 \
+         JOIN project_access ON project_access.project_id = projects.id \
+         AND project_access.user_id = $1 \
          LEFT JOIN project_stages ON project_stages.project_id = projects.id \
          CROSS JOIN LATERAL (SELECT count(*) AS tasks, \
           count(*) FILTER (WHERE tasks.state = $3) AS tasks_done, \

@@ -212,6 +212,8 @@ fn sign_in(app: &mut App, documents: Vec<Document>) {
             organization_id: TEAM,
             name: TEAM_NAME.to_owned(),
             role: Role::Administrator,
+            role_name: None,
+            permissions: None,
         }],
         shelves: vec![Shelf {
             organization: TEAM_NAME.to_owned(),

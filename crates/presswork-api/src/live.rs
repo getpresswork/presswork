@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use crate::{Channel, Notification, Ticket, Work};
 
-pub const PROTOCOL: u32 = 14;
+pub const PROTOCOL: u32 = 15;
 const OLDEST_PROTOCOL: u32 = 2;
 /// The desktop application uses all messages of the client up to this version.
 const OLDEST_SERVER_PROTOCOL: u32 = 9;
@@ -24,6 +24,7 @@ pub const ANNOTATION_PROTOCOL: u32 = 11;
 pub const PACKAGE_PROTOCOL: u32 = 12;
 pub const PERMISSION_PROTOCOL: u32 = 13;
 pub const PROJECT_PROTOCOL: u32 = 14;
+pub const ACCESS_PROTOCOL: u32 = 15;
 
 /// Each side sends a ping after this time, because a lost network gives no sign of its own.
 pub const PING_INTERVAL: Duration = Duration::from_secs(20);
@@ -254,6 +255,10 @@ pub enum ServerMessage {
     ProjectsChanged {
         organization: Uuid,
     },
+    /// The role of the person, or the projects that the person sees, changed.
+    AccessChanged {
+        organization: Uuid,
+    },
 }
 
 pub type EncodeError = rmp_serde::encode::Error;
@@ -347,6 +352,10 @@ impl fmt::Debug for Characters {
 
 fn one_id(formatter: &mut fmt::Formatter<'_>, message: &str, name: &str, id: &Uuid) -> fmt::Result {
     formatter.debug_struct(message).field(name, id).finish()
+}
+
+fn changed(formatter: &mut fmt::Formatter<'_>, message: &str, organization: &Uuid) -> fmt::Result {
+    one_id(formatter, message, "organization", organization)
 }
 
 impl fmt::Debug for ServerMessage {
@@ -444,12 +453,9 @@ impl fmt::Debug for ServerMessage {
             Self::AnnotationsChanged { edition } => {
                 one_id(formatter, "AnnotationsChanged", "edition", edition)
             }
-            Self::PackagesChanged { organization } => {
-                one_id(formatter, "PackagesChanged", "organization", organization)
-            }
-            Self::ProjectsChanged { organization } => {
-                one_id(formatter, "ProjectsChanged", "organization", organization)
-            }
+            Self::PackagesChanged { organization: id } => changed(formatter, "PackagesChanged", id),
+            Self::ProjectsChanged { organization: id } => changed(formatter, "ProjectsChanged", id),
+            Self::AccessChanged { organization: id } => changed(formatter, "AccessChanged", id),
         }
     }
 }
@@ -673,7 +679,7 @@ mod tests {
 
     #[test]
     fn the_server_accepts_the_protocols_from_2() {
-        assert_eq!(PROTOCOL, 14);
+        assert_eq!(PROTOCOL, 15);
         assert!(supported(2));
         assert!(supported(3));
         assert!(supported(4));
@@ -688,7 +694,8 @@ mod tests {
         assert!(supported(12));
         assert!(supported(13));
         assert!(supported(14));
-        assert!(!supported(15));
+        assert!(supported(15));
+        assert!(!supported(16));
         assert!(!reply_protocol(5));
         assert!(reply_protocol(6));
         assert!(!presence_protocol(2));
@@ -709,7 +716,7 @@ mod tests {
     fn a_client_starts_with_its_newest_version() {
         assert_eq!(
             client_protocols().collect::<Vec<_>>(),
-            [14, 13, 12, 11, 10, 9]
+            [15, 14, 13, 12, 11, 10, 9]
         );
     }
 

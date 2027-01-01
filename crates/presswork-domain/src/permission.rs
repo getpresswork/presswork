@@ -1,4 +1,4 @@
-pub use presswork_api::Role;
+use presswork_api::{Permission, Rights};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
@@ -20,86 +20,133 @@ pub enum Action {
     AnswerRequests,
 }
 
+/// What a member needs for an action.
+enum Need {
+    Nothing,
+    Switch(Permission),
+    Administrator,
+}
+
+fn need(action: Action) -> Need {
+    match action {
+        Action::ReadProjects
+        | Action::WriteTasks
+        | Action::DeleteTask { own: true }
+        | Action::WriteTickets
+        | Action::UsePackages => Need::Nothing,
+        Action::EditDocuments => Need::Switch(Permission::EditText),
+        Action::UseChat => Need::Switch(Permission::UseChat),
+        Action::ReadLibrary | Action::AddToLibrary => Need::Switch(Permission::UseLibrary),
+        Action::SeePrice => Need::Switch(Permission::SeePrice),
+        Action::UseClaude => Need::Switch(Permission::UseClaude),
+        Action::ManageProjects
+        | Action::InvitePeople
+        | Action::ManageMembers
+        | Action::DeleteTask { own: false }
+        | Action::ManagePackages
+        | Action::AnswerRequests => Need::Administrator,
+    }
+}
+
 #[must_use]
-pub fn allowed(role: Role, action: Action) -> bool {
-    match (role, action) {
-        (Role::Administrator, _)
-        | (
-            Role::Member,
-            Action::ReadProjects
-            | Action::WriteTasks
-            | Action::EditDocuments
-            | Action::UseChat
-            | Action::ReadLibrary
-            | Action::AddToLibrary
-            | Action::WriteTickets
-            | Action::UsePackages,
-        ) => true,
-        (Role::Member, Action::DeleteTask { own }) => own,
-        (
-            Role::Member,
-            Action::ManageProjects
-            | Action::InvitePeople
-            | Action::ManageMembers
-            | Action::ManagePackages
-            | Action::SeePrice
-            | Action::UseClaude
-            | Action::AnswerRequests,
-        ) => false,
+pub fn allowed(rights: &Rights, action: Action) -> bool {
+    match need(action) {
+        Need::Nothing => true,
+        Need::Switch(permission) => rights.contains(permission),
+        Need::Administrator => *rights == Rights::Administrator,
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use presswork_api::Permissions;
+
+    const ACTIONS: [Action; 17] = [
+        Action::ReadProjects,
+        Action::ManageProjects,
+        Action::InvitePeople,
+        Action::ManageMembers,
+        Action::WriteTasks,
+        Action::DeleteTask { own: false },
+        Action::DeleteTask { own: true },
+        Action::EditDocuments,
+        Action::UseChat,
+        Action::ReadLibrary,
+        Action::AddToLibrary,
+        Action::WriteTickets,
+        Action::UsePackages,
+        Action::ManagePackages,
+        Action::SeePrice,
+        Action::UseClaude,
+        Action::AnswerRequests,
+    ];
+
+    fn permitted(permissions: Permissions) -> Vec<Action> {
+        let rights = Rights::Member(permissions);
+        ACTIONS
+            .into_iter()
+            .filter(|action| allowed(&rights, *action))
+            .collect()
+    }
 
     #[test]
     fn administrators_can_do_all_operations() {
-        for action in [
-            Action::ReadProjects,
-            Action::ManageProjects,
-            Action::InvitePeople,
-            Action::ManageMembers,
-            Action::WriteTasks,
-            Action::DeleteTask { own: false },
-            Action::DeleteTask { own: true },
-            Action::EditDocuments,
-            Action::UseChat,
-            Action::ReadLibrary,
-            Action::AddToLibrary,
-            Action::WriteTickets,
-            Action::UsePackages,
-            Action::ManagePackages,
-            Action::SeePrice,
-            Action::UseClaude,
-            Action::AnswerRequests,
-        ] {
-            assert!(allowed(Role::Administrator, action), "{action:?}");
+        for action in ACTIONS {
+            assert!(allowed(&Rights::Administrator, action), "{action:?}");
         }
     }
 
     #[test]
-    fn members_do_the_daily_work() {
-        assert!(allowed(Role::Member, Action::ReadProjects));
-        assert!(allowed(Role::Member, Action::WriteTasks));
-        assert!(allowed(Role::Member, Action::DeleteTask { own: true }));
-        assert!(allowed(Role::Member, Action::EditDocuments));
-        assert!(allowed(Role::Member, Action::UseChat));
-        assert!(allowed(Role::Member, Action::ReadLibrary));
-        assert!(allowed(Role::Member, Action::AddToLibrary));
-        assert!(allowed(Role::Member, Action::WriteTickets));
-        assert!(allowed(Role::Member, Action::UsePackages));
+    fn a_role_without_switches_reads_comments_and_works_on_tasks() {
+        assert_eq!(
+            permitted(Permissions::default()),
+            [
+                Action::ReadProjects,
+                Action::WriteTasks,
+                Action::DeleteTask { own: true },
+                Action::WriteTickets,
+                Action::UsePackages,
+            ]
+        );
     }
 
     #[test]
-    fn members_cannot_change_the_structure_or_delete_the_tasks_of_others() {
-        assert!(!allowed(Role::Member, Action::ManageProjects));
-        assert!(!allowed(Role::Member, Action::InvitePeople));
-        assert!(!allowed(Role::Member, Action::ManageMembers));
-        assert!(!allowed(Role::Member, Action::ManagePackages));
-        assert!(!allowed(Role::Member, Action::SeePrice));
-        assert!(!allowed(Role::Member, Action::UseClaude));
-        assert!(!allowed(Role::Member, Action::AnswerRequests));
-        assert!(!allowed(Role::Member, Action::DeleteTask { own: false }));
+    fn each_switch_permits_its_own_actions() {
+        let base = permitted(Permissions::default());
+        for (permission, added) in [
+            (Permission::EditText, vec![Action::EditDocuments]),
+            (Permission::UseChat, vec![Action::UseChat]),
+            (
+                Permission::UseLibrary,
+                vec![Action::ReadLibrary, Action::AddToLibrary],
+            ),
+            (Permission::SeePrice, vec![Action::SeePrice]),
+            (Permission::UseClaude, vec![Action::UseClaude]),
+            (Permission::SeeAllProjects, vec![]),
+        ] {
+            let found: Vec<Action> = permitted(Permissions::from_iter([permission]))
+                .into_iter()
+                .filter(|action| !base.contains(action))
+                .collect();
+
+            assert_eq!(found, added, "{permission:?}");
+        }
+    }
+
+    #[test]
+    fn a_role_with_all_switches_does_not_manage_the_organization() {
+        let rights = Rights::Member(Permissions::all());
+
+        for action in [
+            Action::ManageProjects,
+            Action::InvitePeople,
+            Action::ManageMembers,
+            Action::DeleteTask { own: false },
+            Action::ManagePackages,
+            Action::AnswerRequests,
+        ] {
+            assert!(!allowed(&rights, action), "{action:?}");
+        }
     }
 }

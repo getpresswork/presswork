@@ -20,9 +20,10 @@ use sqlx::PgPool;
 use sqlx::types::Json as SqlJson;
 use uuid::Uuid;
 
+use crate::access::{authorize, authorize_project, internal};
 use crate::http::{Caller, HttpError};
 use crate::permissions;
-use crate::routes::{AppState, authorize, note, project_organization};
+use crate::routes::{AppState, note};
 
 const MAX_BODY_BYTES: usize = MAX_PICTURE_BYTES + 4 * MAX_TABLE_TEXT_CHARACTERS + 16 * 1024;
 /// The API makes a larger picture smaller, and its words become difficult to read.
@@ -248,14 +249,6 @@ pub(crate) async fn get_lifted_table(
         .ok_or(HttpError::NotFound)
 }
 
-#[expect(
-    clippy::needless_pass_by_value,
-    reason = "map_err gives the error by value"
-)]
-fn internal(error: sqlx::Error) -> HttpError {
-    HttpError::Internal(error.to_string())
-}
-
 fn conflict(words: &str) -> HttpError {
     HttpError::Conflict(words.to_owned())
 }
@@ -285,7 +278,8 @@ async fn access(
     authorize(state, organization, user, Action::ReadProjects).await?;
     let is_ready = match project {
         Some(project) => {
-            if project_organization(state, project).await? != organization {
+            let owner = authorize_project(state, project, user, Action::ReadProjects).await?;
+            if owner != organization {
                 return Err(HttpError::NotFound);
             }
             let permission = Permission::UseClaude;

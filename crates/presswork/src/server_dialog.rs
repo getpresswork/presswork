@@ -1384,6 +1384,8 @@ mod tests {
             organization_id: PRESS,
             name: "Field Press".to_owned(),
             role,
+            role_name: None,
+            permissions: None,
         }
     }
 

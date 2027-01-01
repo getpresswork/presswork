@@ -9,8 +9,9 @@ use presswork_domain::Action;
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
+use crate::access::authorize_project;
 use crate::http::{Caller, HttpError};
-use crate::routes::{AppState, authorize};
+use crate::routes::AppState;
 use crate::work::{self, WorkError, parse_title};
 
 pub(crate) const MAX_ITEMS: usize = 100;
@@ -25,10 +26,10 @@ pub(crate) fn routes() -> Router<AppState> {
 }
 
 async fn may_write(state: &AppState, task: Uuid, user: Uuid) -> Result<(), HttpError> {
-    let (organization, _) = work::task_owner(&state.database, task)
+    let (project, _) = work::task_owner(&state.database, task)
         .await?
         .ok_or(HttpError::NotFound)?;
-    authorize(state, organization, user, Action::WriteTasks).await?;
+    authorize_project(state, project, user, Action::WriteTasks).await?;
     Ok(())
 }
 

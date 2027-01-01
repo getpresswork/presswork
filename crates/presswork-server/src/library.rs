@@ -1697,22 +1697,24 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_member_who_joined_hears_when_the_pages_are_ready() {
+    async fn a_member_hears_when_the_pages_are_ready() {
         let Some(database) = test_database().await else {
             return;
         };
         let pool = &database.pool;
         let press = press_with_work(pool).await;
         let (outbox, mut inbox) = tokio::sync::mpsc::unbounded_channel();
+        let bob = crate::testing::member(pool, press.owner.0, "bob@example.com", "Bob").await;
         press
             .state
             .hub
-            .join(press.owner.0, Uuid::nil(), 1, outbox, || async {
-                Ok((Vec::new(), 0))
-            })
-            .await
-            .unwrap();
-        let _ = inbox.try_recv();
+            .greet(
+                crate::sessions::Identity::of_token(bob),
+                1,
+                presswork_api::live::PROTOCOL,
+                outbox,
+            )
+            .await;
 
         press
             .state

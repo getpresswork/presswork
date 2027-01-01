@@ -118,12 +118,12 @@ pub async fn revisions(pool: &PgPool, project_id: Uuid) -> Result<Vec<Revision>,
     Ok(rows.into_iter().map(revision).collect())
 }
 
-pub async fn revision_organization(
+pub async fn revision_project(
     pool: &PgPool,
     revision_id: Uuid,
 ) -> Result<Option<Uuid>, RevisionError> {
     Ok(sqlx::query_scalar(
-        "SELECT projects.organization_id FROM revisions \
+        "SELECT revisions.project_id FROM revisions \
          JOIN projects ON projects.id = revisions.project_id WHERE revisions.id = $1",
     )
     .bind(revision_id)
@@ -374,8 +374,8 @@ mod tests {
             .collect();
         assert_eq!(listed, [second.id, proofs.id]);
         assert_eq!(
-            revision_organization(pool, proofs.id).await.unwrap(),
-            Some(press.id)
+            revision_project(pool, proofs.id).await.unwrap(),
+            Some(notes.id)
         );
     }
 

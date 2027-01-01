@@ -371,6 +371,8 @@ mod tests {
             organization_id: PRESS,
             name: "Field Press".to_owned(),
             role: Role::Member,
+            role_name: None,
+            permissions: None,
         };
         let server = serve(|_| {
             vec![

@@ -10,8 +10,9 @@ use presswork_domain::Action;
 use serde::Deserialize;
 use uuid::Uuid;
 
+use crate::access::{self, authorize_project};
 use crate::http::{Caller, HttpError};
-use crate::routes::{AppState, authorize, project_organization};
+use crate::routes::AppState;
 use crate::{documents, project_files};
 
 #[derive(Debug, Deserialize)]
@@ -39,15 +40,9 @@ pub(crate) fn routes() -> Router<AppState> {
         )
 }
 
-pub(crate) async fn tell_files(state: &AppState, organization: Uuid, project: Uuid) {
-    state
-        .hub
-        .tell_since(
-            organization,
-            FILES_PROTOCOL,
-            &ServerMessage::FilesChanged { project },
-        )
-        .await;
+pub(crate) async fn tell_files(state: &AppState, project: Uuid) {
+    let message = ServerMessage::FilesChanged { project };
+    access::tell_project(state, project, FILES_PROTOCOL, &message).await;
 }
 
 async fn file(
@@ -55,13 +50,12 @@ async fn file(
     id: Uuid,
     user: Uuid,
     action: Action,
-) -> Result<(Uuid, ProjectFile), HttpError> {
+) -> Result<ProjectFile, HttpError> {
     let file = project_files::find(&state.database, id)
         .await?
         .ok_or(HttpError::NotFound)?;
-    let organization = project_organization(state, file.project_id).await?;
-    authorize(state, organization, user, action).await?;
-    Ok((organization, file))
+    authorize_project(state, file.project_id, user, action).await?;
+    Ok(file)
 }
 
 #[utoipa::path(
@@ -80,8 +74,7 @@ pub(crate) async fn list_project_files(
     Caller(signed): Caller,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Vec<ProjectFile>>, HttpError> {
-    let organization = project_organization(&state, id).await?;
-    authorize(&state, organization, signed.user_id, Action::ReadProjects).await?;
+    authorize_project(&state, id, signed.user_id, Action::ReadProjects).await?;
     Ok(Json(project_files::list(&state.database, id).await?))
 }
 
@@ -113,8 +106,7 @@ pub(crate) async fn put_project_file(
     Query(query): Query<PathQuery>,
     content: Bytes,
 ) -> Result<(StatusCode, Json<ProjectFile>), HttpError> {
-    let organization = project_organization(&state, id).await?;
-    authorize(&state, organization, signed.user_id, Action::EditDocuments).await?;
+    authorize_project(&state, id, signed.user_id, Action::EditDocuments).await?;
     let file = project_files::put(
         &state.database,
         &state.library,
@@ -124,7 +116,7 @@ pub(crate) async fn put_project_file(
         content,
     )
     .await?;
-    tell_files(&state, organization, id).await;
+    tell_files(&state, id).await;
     Ok((StatusCode::CREATED, Json(file)))
 }
 
@@ -176,9 +168,9 @@ pub(crate) async fn rename_project_file(
     Path(id): Path<Uuid>,
     Json(request): Json<PathChange>,
 ) -> Result<Json<ProjectFile>, HttpError> {
-    let (organization, file) = file(&state, id, signed.user_id, Action::EditDocuments).await?;
+    let file = file(&state, id, signed.user_id, Action::EditDocuments).await?;
     let renamed = project_files::rename(&state.database, &file, &request.path).await?;
-    tell_files(&state, organization, file.project_id).await;
+    tell_files(&state, file.project_id).await;
     Ok(Json(renamed))
 }
 
@@ -198,23 +190,19 @@ pub(crate) async fn delete_project_file(
     Caller(signed): Caller,
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode, HttpError> {
-    let (organization, file) = file(&state, id, signed.user_id, Action::EditDocuments).await?;
+    let file = file(&state, id, signed.user_id, Action::EditDocuments).await?;
     project_files::delete(&state.database, &state.library, id).await?;
     tracing::info!(user = %signed.user_id, file = %id, "Project file deleted");
-    tell_files(&state, organization, file.project_id).await;
+    tell_files(&state, file.project_id).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn document_organization(
-    state: &AppState,
-    document: Uuid,
-    user: Uuid,
-) -> Result<Uuid, HttpError> {
-    let organization = documents::document_organization(&state.database, document)
+async fn may_edit(state: &AppState, document: Uuid, user: Uuid) -> Result<(), HttpError> {
+    let project = documents::document_project(&state.database, document)
         .await?
         .ok_or(HttpError::NotFound)?;
-    authorize(state, organization, user, Action::EditDocuments).await?;
-    Ok(organization)
+    authorize_project(state, project, user, Action::EditDocuments).await?;
+    Ok(())
 }
 
 #[utoipa::path(
@@ -237,11 +225,11 @@ pub(crate) async fn rename_document(
     Path(id): Path<Uuid>,
     Json(request): Json<PathChange>,
 ) -> Result<Json<Document>, HttpError> {
-    let organization = document_organization(&state, id, signed.user_id).await?;
+    may_edit(&state, id, signed.user_id).await?;
     let document = documents::rename_document(&state.database, id, &request.path)
         .await?
         .ok_or(HttpError::NotFound)?;
-    tell_files(&state, organization, document.project_id).await;
+    tell_files(&state, document.project_id).await;
     Ok(Json(document))
 }
 
@@ -261,11 +249,11 @@ pub(crate) async fn delete_document(
     Caller(signed): Caller,
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode, HttpError> {
-    let organization = document_organization(&state, id, signed.user_id).await?;
+    may_edit(&state, id, signed.user_id).await?;
     let project = documents::delete_document(&state.database, id)
         .await?
         .ok_or(HttpError::NotFound)?;
     tracing::info!(user = %signed.user_id, document = %id, "Document deleted");
-    tell_files(&state, organization, project).await;
+    tell_files(&state, project).await;
     Ok(StatusCode::NO_CONTENT)
 }

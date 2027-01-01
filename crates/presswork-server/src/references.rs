@@ -69,6 +69,7 @@ pub async fn backlinks(
     pool: &PgPool,
     organization_id: Uuid,
     number: i64,
+    user_id: Uuid,
 ) -> Result<Vec<Backlink>, sqlx::Error> {
     let rows: Vec<BacklinkRow> = sqlx::query_as(
         "SELECT tickets.id, tickets.number, tickets.document_id, documents.project_id, \
@@ -79,14 +80,16 @@ pub async fn backlinks(
          JOIN tickets ON tickets.id = ticket_comments.ticket_id \
          JOIN documents ON documents.id = tickets.document_id \
          JOIN projects ON projects.id = documents.project_id \
+         JOIN project_access ON project_access.project_id = projects.id \
          LEFT JOIN users ON users.id = ticket_comments.author_id \
          WHERE projects.organization_id = $1 AND ticket_mentions.number = $2 \
-         AND tickets.number <> $2 \
+         AND tickets.number <> $2 AND project_access.user_id = $4 \
          ORDER BY ticket_comments.created_at, ticket_comments.id LIMIT $3",
     )
     .bind(organization_id)
     .bind(number)
     .bind(MAX_BACKLINKS)
+    .bind(user_id)
     .fetch_all(pool)
     .await?;
     Ok(rows
@@ -108,13 +111,15 @@ pub async fn backlinks(
         .collect())
 }
 
+/// The ticket or the task with this number, if the person sees its project.
 pub async fn find(
     pool: &PgPool,
     organization_id: Uuid,
     number: i64,
+    user_id: Uuid,
 ) -> Result<Option<Reference>, TicketError> {
     let target = if let Some((ticket, project_id, path)) =
-        tickets::ticket_by_number(pool, organization_id, number).await?
+        tickets::ticket_by_number(pool, organization_id, number, user_id).await?
     {
         ReferenceTarget::Ticket {
             ticket: Box::new(ticket),
@@ -122,7 +127,7 @@ pub async fn find(
             path,
         }
     } else {
-        let task = work::task_by_number(pool, organization_id, number)
+        let task = work::task_by_number(pool, organization_id, number, user_id)
             .await
             .map_err(|error| match error {
                 work::WorkError::Database(error) => TicketError::Database(error),
@@ -142,7 +147,7 @@ pub async fn find(
     Ok(Some(Reference {
         number,
         target,
-        backlinks: backlinks(pool, organization_id, number).await?,
+        backlinks: backlinks(pool, organization_id, number, user_id).await?,
     }))
 }
 
@@ -201,6 +206,7 @@ mod tests {
         let press = create_organization(pool, "Field Press").await.unwrap();
         let other = create_organization(pool, "Other Press").await.unwrap();
         let ann = member(pool, press.id, "ann@example.com", "Ann").await;
+        let bob = member(pool, other.id, "bob@example.com", "Bob").await;
         let notes = create_project(pool, press.id, "Field Notes").await.unwrap();
         let elsewhere = create_project(pool, other.id, "Elsewhere").await.unwrap();
         let main = create_document(pool, notes.id, ann.id, "chapters/one.typ")
@@ -233,7 +239,7 @@ mod tests {
             target: ReferenceTarget::Task { task, project_name },
             backlinks,
             ..
-        }) = find(pool, press.id, 1).await.unwrap()
+        }) = find(pool, press.id, 1, ann.id).await.unwrap()
         else {
             panic!("#1 is the task");
         };
@@ -250,16 +256,16 @@ mod tests {
             target: ReferenceTarget::Ticket { ticket, path, .. },
             backlinks,
             ..
-        }) = find(pool, press.id, 2).await.unwrap()
+        }) = find(pool, press.id, 2, ann.id).await.unwrap()
         else {
             panic!("#2 is the ticket");
         };
         assert_eq!(ticket.id, query.id);
         assert_eq!(path, "chapters/one.typ");
         assert_eq!(backlinks.len(), 1);
-        assert_eq!(find(pool, press.id, 9).await.unwrap(), None);
+        assert_eq!(find(pool, press.id, 9, ann.id).await.unwrap(), None);
         assert_eq!(
-            find(pool, other.id, 1)
+            find(pool, other.id, 1, bob.id)
                 .await
                 .unwrap()
                 .map(|found| found.number),

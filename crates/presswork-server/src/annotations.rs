@@ -8,13 +8,15 @@ use jiff_sqlx::Timestamp as SqlTimestamp;
 use presswork_api::live::{ANNOTATION_PROTOCOL, ServerMessage};
 use presswork_api::{
     Annotation, AnnotationChange, AnnotationReply, ApiError, NewAnnotation, NewComment, PageArea,
+    Permission,
 };
 use presswork_domain::Action;
 use sqlx::PgPool;
 use uuid::Uuid;
 
+use crate::access::{self, authorize, internal};
 use crate::http::{Caller, HttpError};
-use crate::routes::{AppState, authorize};
+use crate::routes::AppState;
 use crate::{library, notifications, tickets, work};
 
 const MAX_AREAS: usize = 500;
@@ -253,10 +255,8 @@ pub(crate) async fn delete_reply(
 /// Reports the members that the shared annotations of an edition changed.
 async fn tell(state: &AppState, organization: Uuid, edition: Uuid) {
     let message = ServerMessage::AnnotationsChanged { edition };
-    state
-        .hub
-        .tell_since(organization, ANNOTATION_PROTOCOL, &message)
-        .await;
+    let readers = Some(Permission::UseLibrary);
+    access::tell_organization(state, organization, readers, ANNOTATION_PROTOCOL, &message).await;
 }
 
 /// Puts the reply into the inboxes of the author, the persons who replied, and the persons
@@ -269,7 +269,7 @@ async fn tell_readers(
     actor: Uuid,
     text: &str,
 ) -> Result<(), HttpError> {
-    let members = work::members(&state.database, organization).await?;
+    let members = work::library_members(&state.database, organization).await?;
     let mentioned = tickets::mentioned(text, &members);
     let participants = participants(&state.database, annotation)
         .await
@@ -349,14 +349,6 @@ async fn may_change(state: &AppState, annotation: Uuid, user: Uuid) -> Result<Uu
             .await
             .map_err(internal)?;
     may_read(state, edition.ok_or(HttpError::NotFound)?, user).await
-}
-
-#[expect(
-    clippy::needless_pass_by_value,
-    reason = "the function goes to map_err, which gives the value"
-)]
-fn internal(error: sqlx::Error) -> HttpError {
-    HttpError::Internal(error.to_string())
 }
 
 fn annotation(row: Row, user: Uuid) -> Annotation {

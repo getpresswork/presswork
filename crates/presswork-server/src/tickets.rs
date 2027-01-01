@@ -7,7 +7,7 @@ use presswork_api::{
 use sqlx::{FromRow as _, PgPool, Row as _};
 use uuid::Uuid;
 
-use crate::references;
+use crate::{access, references};
 
 const MAX_TEXT_CHARACTERS: usize = 10_000;
 const MAX_QUOTE_CHARACTERS: usize = 2000;
@@ -177,15 +177,19 @@ pub async fn ticket_by_number(
     pool: &PgPool,
     organization_id: Uuid,
     number: i64,
+    user_id: Uuid,
 ) -> Result<Option<(Ticket, Uuid, String)>, TicketError> {
     let found: Option<(Uuid, Uuid, String)> = sqlx::query_as(
         "SELECT tickets.id, documents.project_id, documents.path FROM tickets \
          JOIN documents ON documents.id = tickets.document_id \
          JOIN projects ON projects.id = documents.project_id \
-         WHERE projects.organization_id = $1 AND tickets.number = $2",
+         JOIN project_access ON project_access.project_id = projects.id \
+         WHERE projects.organization_id = $1 AND tickets.number = $2 \
+         AND project_access.user_id = $3",
     )
     .bind(organization_id)
     .bind(number)
+    .bind(user_id)
     .fetch_optional(pool)
     .await?;
     let Some((id, project, path)) = found else {
@@ -230,7 +234,7 @@ pub async fn open_tickets(pool: &PgPool, project_id: Uuid) -> Result<Vec<Ticket>
     with_their_comments(pool, rows).await
 }
 
-/// The open tickets for a person, in all projects of the organizations of this person.
+/// The open tickets for a person, in all projects that this person sees.
 pub async fn assigned_tickets(
     pool: &PgPool,
     user_id: Uuid,
@@ -241,8 +245,8 @@ pub async fn assigned_tickets(
          JOIN documents ON documents.id = tickets.document_id \
          JOIN projects ON projects.id = documents.project_id \
          JOIN organizations ON organizations.id = projects.organization_id \
-         JOIN memberships ON memberships.organization_id = organizations.id \
-         AND memberships.user_id = tickets.assignee_id \
+         JOIN project_access ON project_access.project_id = projects.id \
+         AND project_access.user_id = tickets.assignee_id \
          WHERE tickets.assignee_id = $1 AND documents.deleted_at IS NULL AND tickets.state = $2 \
          AND projects.state = 'active' \
          ORDER BY projects.name, documents.path, tickets.number, tickets.id"
@@ -321,7 +325,7 @@ pub async fn ticket_place(
     ticket_id: Uuid,
 ) -> Result<Option<(Uuid, Uuid)>, TicketError> {
     Ok(sqlx::query_as(
-        "SELECT projects.organization_id, tickets.document_id FROM tickets \
+        "SELECT documents.project_id, tickets.document_id FROM tickets \
          JOIN documents ON documents.id = tickets.document_id \
          JOIN projects ON projects.id = documents.project_id WHERE tickets.id = $1",
     )
@@ -359,21 +363,13 @@ pub struct Changed {
 pub async fn change_ticket(
     pool: &PgPool,
     ticket_id: Uuid,
-    organization_id: Uuid,
+    project_id: Uuid,
     change: &TicketChange,
 ) -> Result<Changed, TicketError> {
-    if let Patch::Set(assignee) = change.assignee_id {
-        let member: bool = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM memberships \
-             WHERE organization_id = $1 AND user_id = $2)",
-        )
-        .bind(organization_id)
-        .bind(assignee)
-        .fetch_one(pool)
-        .await?;
-        if !member {
-            return Err(TicketError::AssigneeNotMember);
-        }
+    if let Patch::Set(assignee) = change.assignee_id
+        && !access::sees_project(pool, project_id, assignee).await?
+    {
+        return Err(TicketError::AssigneeNotMember);
     }
     let (assign, assignee) = match change.assignee_id {
         Patch::Keep => (false, None),
@@ -547,17 +543,17 @@ mod tests {
             .await
             .unwrap();
 
-        let given = change_ticket(pool, created.id, press.id, &assign(Patch::Set(bob.id)))
+        let given = change_ticket(pool, created.id, notes.id, &assign(Patch::Set(bob.id)))
             .await
             .unwrap();
-        let resolved = change_ticket(pool, created.id, press.id, &resolve())
+        let resolved = change_ticket(pool, created.id, notes.id, &resolve())
             .await
             .unwrap();
-        let cleared = change_ticket(pool, created.id, press.id, &assign(Patch::Clear))
+        let cleared = change_ticket(pool, created.id, notes.id, &assign(Patch::Clear))
             .await
             .unwrap();
         let refused =
-            change_ticket(pool, created.id, press.id, &assign(Patch::Set(outsider.id))).await;
+            change_ticket(pool, created.id, notes.id, &assign(Patch::Set(outsider.id))).await;
 
         assert_eq!(created.assignee, None);
         assert_eq!(given.previous_assignee, None);
@@ -633,7 +629,7 @@ mod tests {
         let answered = add_comment(pool, created.id, bob.id, "Twelve.")
             .await
             .unwrap();
-        let resolved = change_ticket(pool, created.id, press.id, &resolve())
+        let resolved = change_ticket(pool, created.id, notes.id, &resolve())
             .await
             .unwrap()
             .ticket;
@@ -652,7 +648,7 @@ mod tests {
         assert_eq!(tickets(pool, other.id).await.unwrap(), []);
         assert_eq!(
             ticket_place(pool, created.id).await.unwrap(),
-            Some((press.id, main.id))
+            Some((notes.id, main.id))
         );
     }
 

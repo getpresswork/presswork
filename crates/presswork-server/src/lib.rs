@@ -1,3 +1,4 @@
+mod access;
 pub mod access_tokens;
 pub mod accounts;
 pub mod admin;
@@ -39,6 +40,9 @@ mod quotations;
 pub mod references;
 mod removed;
 pub mod revisions;
+#[cfg(test)]
+mod role_tests;
+mod roles;
 mod routes;
 pub mod server_admin;
 pub mod sessions;

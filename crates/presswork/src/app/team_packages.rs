@@ -315,6 +315,8 @@ mod tests {
                 organization_id: PRESS,
                 name: "Field Press".to_owned(),
                 role: Role::Administrator,
+                role_name: None,
+                permissions: None,
             }],
             shelves: Vec::new(),
             me: None,

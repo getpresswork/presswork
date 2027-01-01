@@ -5,6 +5,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::accounts::{self, AccountError, User};
+use crate::admin;
 use crate::sessions::{self, SessionError};
 
 pub const INVITE_PREFIX: &str = "pwi_";
@@ -21,6 +22,8 @@ pub enum LinkError {
     UnknownUser,
     #[error("an organization name must have 1 to 200 characters")]
     InvalidName,
+    #[error("the organization does not have this role")]
+    UnknownRole,
     #[error(transparent)]
     Account(#[from] AccountError),
     #[error(transparent)]
@@ -62,11 +65,17 @@ pub async fn create_organization(pool: &PgPool, name: &str) -> Result<Organizati
         id: Uuid::now_v7(),
         name: name.to_owned(),
     };
+    let mut transaction = pool.begin().await?;
     sqlx::query("INSERT INTO organizations (id, name) VALUES ($1, $2)")
         .bind(organization.id)
         .bind(&organization.name)
-        .execute(pool)
+        .execute(&mut *transaction)
         .await?;
+    sqlx::query("SELECT add_ready_roles($1)")
+        .bind(organization.id)
+        .execute(&mut *transaction)
+        .await?;
+    transaction.commit().await?;
     Ok(organization)
 }
 
@@ -76,12 +85,31 @@ pub async fn invite(
     email: &str,
     role: Role,
 ) -> Result<(String, Invite), LinkError> {
+    invite_to_role(pool, organization_id, email, role, None).await
+}
+
+/// Makes an invite for a role of the organization. Without one, a member gets the standard role.
+pub async fn invite_to_role(
+    pool: &PgPool,
+    organization_id: Uuid,
+    email: &str,
+    role: Role,
+    role_id: Option<Uuid>,
+) -> Result<(String, Invite), LinkError> {
     let email = accounts::parse_email(email)?;
+    let role_id = role_id.filter(|_| role == Role::Member);
+    if let Some(role_id) = role_id
+        && !admin::has_role(pool, organization_id, role_id).await?
+    {
+        return Err(LinkError::UnknownRole);
+    }
     let token = sessions::random_token(INVITE_PREFIX)?;
     let id = Uuid::now_v7();
     let expires_at: SqlTimestamp = sqlx::query_scalar(
-        "INSERT INTO invites (id, organization_id, email, role, token_hash, expires_at) \
-         VALUES ($1, $2, $3, $4, $5, now() + make_interval(days => $6)) RETURNING expires_at",
+        "INSERT INTO invites \
+         (id, organization_id, email, role, token_hash, expires_at, role_id) \
+         VALUES ($1, $2, $3, $4, $5, now() + make_interval(days => $6), $7) \
+         RETURNING expires_at",
     )
     .bind(id)
     .bind(organization_id)
@@ -89,6 +117,7 @@ pub async fn invite(
     .bind(role.as_str())
     .bind(sessions::token_hash(&token))
     .bind(INVITE_DAYS)
+    .bind(role_id)
     .fetch_one(pool)
     .await?;
     let invite = Invite {
@@ -127,14 +156,14 @@ pub(crate) async fn accept_invite(
     device: &str,
 ) -> Result<Accepted, LinkError> {
     let mut transaction = pool.begin().await?;
-    let row: Option<(Uuid, Uuid, String, String)> = sqlx::query_as(
-        "SELECT id, organization_id, email, role FROM invites \
+    let row: Option<(Uuid, Uuid, String, String, Option<Uuid>)> = sqlx::query_as(
+        "SELECT id, organization_id, email, role, role_id FROM invites \
          WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now() FOR UPDATE",
     )
     .bind(sessions::token_hash(token))
     .fetch_optional(&mut *transaction)
     .await?;
-    let Some((invite_id, organization_id, email, role)) = row else {
+    let Some((invite_id, organization_id, email, role, role_id)) = row else {
         return Err(LinkError::NotValid);
     };
     let user = match joiner {
@@ -146,14 +175,17 @@ pub(crate) async fn accept_invite(
     };
     // An invite can give the administrator role to a member, but it never takes it away.
     let role: String = sqlx::query_scalar(
-        "INSERT INTO memberships (organization_id, user_id, role) VALUES ($1, $2, $3) \
+        "INSERT INTO memberships (organization_id, user_id, role, role_id) \
+         VALUES ($1, $2, $3, $4) \
          ON CONFLICT (organization_id, user_id) DO UPDATE SET role = CASE \
          WHEN memberships.role = 'administrator' THEN memberships.role \
-         ELSE EXCLUDED.role END RETURNING role",
+         ELSE EXCLUDED.role END, \
+         role_id = COALESCE(EXCLUDED.role_id, memberships.role_id) RETURNING role",
     )
     .bind(organization_id)
     .bind(user.id)
     .bind(&role)
+    .bind(role_id)
     .fetch_one(&mut *transaction)
     .await?;
     let role = Role::parse(&role).ok_or(LinkError::NotValid)?;

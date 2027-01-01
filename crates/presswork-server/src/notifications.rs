@@ -25,8 +25,8 @@ const NOTIFICATION_SELECT: &str = "SELECT notifications.id, notifications.kind, 
      JOIN tickets ON tickets.id = notifications.ticket_id \
      JOIN documents ON documents.id = tickets.document_id \
      JOIN projects ON projects.id = documents.project_id \
-     JOIN memberships ON memberships.organization_id = projects.organization_id \
-     AND memberships.user_id = notifications.user_id \
+     JOIN project_access ON project_access.project_id = projects.id \
+     AND project_access.user_id = notifications.user_id \
      LEFT JOIN users actor ON actor.id = notifications.actor_id \
      LEFT JOIN ticket_comments ON ticket_comments.id = notifications.comment_id";
 
@@ -201,12 +201,8 @@ const CHAT_SELECT: &str = "SELECT notifications.id, notifications.actor_id, \
      FROM notifications \
      JOIN chat_messages ON chat_messages.id = notifications.message_id \
      JOIN chat_channels ON chat_channels.id = chat_messages.channel_id \
-     JOIN memberships ON memberships.organization_id = chat_channels.organization_id \
-     AND memberships.user_id = notifications.user_id \
-     AND (NOT (chat_channels.direct OR chat_channels.private) OR EXISTS (\
-         SELECT 1 FROM chat_channel_members \
-         WHERE chat_channel_members.channel_id = chat_channels.id \
-         AND chat_channel_members.user_id = notifications.user_id)) \
+     JOIN channel_access ON channel_access.channel_id = chat_channels.id \
+     AND channel_access.user_id = notifications.user_id \
      LEFT JOIN users actor ON actor.id = notifications.actor_id";
 
 type ChatRow = (
@@ -327,8 +323,8 @@ const TASK_SELECT: &str = "SELECT notifications.id, notifications.actor_id, \
      FROM notifications \
      JOIN tasks ON tasks.id = notifications.task_id \
      JOIN projects ON projects.id = tasks.project_id \
-     JOIN memberships ON memberships.organization_id = projects.organization_id \
-     AND memberships.user_id = notifications.user_id \
+     JOIN project_access ON project_access.project_id = projects.id \
+     AND project_access.user_id = notifications.user_id \
      LEFT JOIN users actor ON actor.id = notifications.actor_id \
      LEFT JOIN task_comments ON task_comments.id = notifications.task_comment_id";
 
@@ -425,8 +421,8 @@ const PROOF_SELECT: &str = "SELECT notifications.id, proof_comments.author_name,
      JOIN proof_comments ON proof_comments.id = notifications.proof_comment_id \
      JOIN proofs ON proofs.id = proof_comments.proof_id \
      JOIN projects ON projects.id = proofs.project_id \
-     JOIN memberships ON memberships.organization_id = projects.organization_id \
-     AND memberships.user_id = notifications.user_id";
+     JOIN project_access ON project_access.project_id = projects.id \
+     AND project_access.user_id = notifications.user_id";
 
 type ProofNoticeRow = (
     Uuid,
@@ -511,8 +507,9 @@ const ANNOTATION_SELECT: &str = "SELECT notifications.id, notifications.kind, \
      AND (annotations.shared OR annotations.author_id = notifications.user_id) \
      JOIN editions ON editions.id = annotations.edition_id \
      JOIN works ON works.id = editions.work_id \
-     JOIN memberships ON memberships.organization_id = works.organization_id \
-     AND memberships.user_id = notifications.user_id \
+     JOIN member_rights ON member_rights.organization_id = works.organization_id \
+     AND member_rights.user_id = notifications.user_id \
+     AND (member_rights.administrator OR 'use_library' = ANY (member_rights.permissions)) \
      LEFT JOIN users actor ON actor.id = notifications.actor_id";
 
 type AnnotationNoticeRow = (
@@ -585,9 +582,9 @@ const PERMISSION_SELECT: &str = "SELECT notifications.id, notifications.kind, \
      FROM notifications \
      JOIN permission_requests ON permission_requests.id = notifications.permission_request_id \
      JOIN projects ON projects.id = permission_requests.project_id \
-     JOIN memberships ON memberships.organization_id = projects.organization_id \
-     AND memberships.user_id = notifications.user_id \
-     AND (notifications.kind = 'permission_answered' OR memberships.role = 'administrator') \
+     JOIN project_access ON project_access.project_id = projects.id \
+     AND project_access.user_id = notifications.user_id \
+     AND (notifications.kind = 'permission_answered' OR project_access.administrator) \
      LEFT JOIN users actor ON actor.id = notifications.actor_id";
 
 type PermissionNoticeRow = (
@@ -995,7 +992,7 @@ mod tests {
         let assigned = change_ticket(
             pool,
             created.id,
-            press.id,
+            notes.id,
             &TicketChange {
                 assignee_id: Patch::Set(bob.id),
                 ..TicketChange::default()

@@ -5058,8 +5058,10 @@ impl App {
             let packages = self.team_packages_changed(organization);
             return Task::batch([packages, self.refresh_archive(organization)]);
         }
-        if let live_session::Event::Received(ServerMessage::ProjectsChanged { organization }) =
-            event
+        if let live_session::Event::Received(
+            ServerMessage::ProjectsChanged { organization }
+            | ServerMessage::AccessChanged { organization },
+        ) = event
         {
             return self.projects_changed(organization);
         }
@@ -15418,6 +15420,8 @@ mod tests {
                 organization_id: PRESS_ORGANIZATION,
                 name: "Field Press".to_owned(),
                 role: presswork_api::Role::Administrator,
+                role_name: None,
+                permissions: None,
             }],
             shelves: vec![shelf],
             me: None,

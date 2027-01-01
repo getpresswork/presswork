@@ -174,6 +174,8 @@ mod tests {
             organization_id: Uuid::from_u128(1),
             name: name.to_owned(),
             role,
+            role_name: None,
+            permissions: None,
         }
     }
 

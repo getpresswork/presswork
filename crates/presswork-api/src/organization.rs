@@ -98,6 +98,10 @@ impl fmt::Debug for NewPassword {
 pub struct NewInvite {
     pub email: String,
     pub role: Role,
+    /// The role of a member. Without it, a member keeps the role, and an administrator gets the
+    /// standard role.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role_id: Option<Uuid>,
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -135,6 +139,9 @@ pub struct OrganizationMember {
     pub name: String,
     pub email: String,
     pub role: Role,
+    /// The role of a member that an administrator made. An administrator has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role_id: Option<Uuid>,
     #[schema(value_type = String, format = DateTime)]
     pub joined_at: Timestamp,
 }
@@ -142,6 +149,10 @@ pub struct OrganizationMember {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct RoleChange {
     pub role: Role,
+    /// The role of a member. Without it, a member keeps the role, and an administrator gets the
+    /// standard role.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role_id: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -149,6 +160,8 @@ pub struct PendingInvite {
     pub id: Uuid,
     pub email: String,
     pub role: Role,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role_id: Option<Uuid>,
     #[schema(value_type = String, format = DateTime)]
     pub expires_at: Timestamp,
 }
@@ -176,6 +189,7 @@ mod tests {
     fn a_role_change_has_the_role_name() {
         let change = RoleChange {
             role: Role::Administrator,
+            role_id: None,
         };
 
         assert_eq!(

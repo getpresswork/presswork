@@ -13,13 +13,14 @@ use presswork_package::Draft;
 use sqlx::{PgConnection, PgExecutor, PgPool};
 use uuid::Uuid;
 
+use crate::access::{authorize, internal};
 use crate::documents::parse_path;
 use crate::http::{Caller, HttpError};
 use crate::library::Library;
-use crate::packages::{self, internal};
+use crate::packages;
 use crate::project_files::{self, StoredFile};
 use crate::removed::tell_projects;
-use crate::routes::{AppState, authorize};
+use crate::routes::AppState;
 
 pub(crate) fn routes() -> Router<AppState> {
     Router::new().route("/api/v1/packages/{id}/draft", post(open_draft))
@@ -297,8 +298,8 @@ mod tests {
 
     use super::*;
     use crate::removed::change_package;
-    use crate::testing::{TestDatabase, test_database};
-    use crate::{accounts, documents, links, work};
+    use crate::testing::{TestDatabase, member, test_database};
+    use crate::{documents, links, work};
 
     struct Press {
         database: TestDatabase,
@@ -315,11 +316,7 @@ mod tests {
                 .await
                 .unwrap()
                 .id;
-            let ann =
-                accounts::create_user(pool, "ann@example.com", "Ann", "correct horse battery")
-                    .await
-                    .unwrap()
-                    .id;
+            let ann = member(pool, id, "ann@example.com", "Ann").await;
             Some(Self {
                 database,
                 library: Library::in_memory().unwrap(),
@@ -392,7 +389,7 @@ mod tests {
         assert!(is_new);
         assert_eq!(project.name, "paper");
         assert_eq!(press.find().await, Some(project.clone()));
-        let listed = work::projects(pool, press.id).await.unwrap();
+        let listed = work::projects(pool, press.id, press.ann).await.unwrap();
         assert_eq!(listed, std::slice::from_ref(&project));
         let texts = documents::documents(pool, project.id).await.unwrap();
         let paths: Vec<&str> = texts.iter().map(|text| text.path.as_str()).collect();

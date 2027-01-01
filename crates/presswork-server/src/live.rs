@@ -8,8 +8,8 @@ use axum::body::Bytes;
 use axum::extract::State;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::response::Response;
-use presswork_api::Role;
-use presswork_api::live::{self, ClientMessage, Peer, Presence, ServerMessage};
+use presswork_api::Rights;
+use presswork_api::live::{self, ACCESS_PROTOCOL, ClientMessage, Peer, Presence, ServerMessage};
 use presswork_domain::{Action, allowed};
 use presswork_sync::SyncError;
 use tokio::sync::mpsc;
@@ -19,7 +19,7 @@ use uuid::Uuid;
 use crate::chat::{self, ChatError};
 use crate::hub::{HubError, Outbox, Outgoing, Room, Subscriber};
 use crate::routes::AppState;
-use crate::{accounts, documents, links, sessions};
+use crate::{access, accounts, documents, sessions};
 
 const HELLO_TIME: Duration = Duration::from_secs(10);
 const MAX_MESSAGE_BYTES: usize = 16 * 1024 * 1024;
@@ -122,7 +122,14 @@ async fn session(mut socket: WebSocket, state: AppState) {
                 }
             }
             outgoing = inbox.recv() => match outgoing {
+                Some(Outgoing::Message(message)) if !connection.gets(&message) => continue,
                 Some(Outgoing::Message(message)) => encoded(&message),
+                Some(Outgoing::Recheck { organization }) => {
+                    if !connection.recheck(&state).await {
+                        break;
+                    }
+                    encoded(&ServerMessage::AccessChanged { organization })
+                }
                 Some(Outgoing::Close) | None => break,
             },
             _ = pings.tick() => {
@@ -261,7 +268,7 @@ impl Connection {
         document: Uuid,
         version: &[u8],
     ) -> Result<(), ServerMessage> {
-        let role = role(state, self.user, document).await?;
+        let rights = document_rights(state, self.user, document).await?;
         let subscriber = Subscriber {
             connection: self.id,
             outbox: self.outbox.clone(),
@@ -274,7 +281,7 @@ impl Connection {
             })
             .await
             .map_err(hub_error)?;
-        let can_edit = allowed(role, Action::EditDocuments);
+        let can_edit = allowed(&rights, Action::EditDocuments);
         self.subscriptions
             .insert(document, Subscription { room, can_edit });
         Ok(())
@@ -331,17 +338,65 @@ impl Connection {
 }
 
 impl Connection {
+    /// Reads the permissions again for all that is open. With false, the connection must end:
+    /// the client is too old to hear about the change, or the server cannot read the permissions.
+    async fn recheck(&mut self, state: &AppState) -> bool {
+        if self.protocol < ACCESS_PROTOCOL {
+            return false;
+        }
+        let documents: Vec<Uuid> = self.subscriptions.keys().copied().collect();
+        for document in documents {
+            let can_edit = match document_rights(state, self.user, document).await {
+                Ok(rights) => Some(allowed(&rights, Action::EditDocuments)),
+                Err(answer) if answer == not_found() => None,
+                Err(_) => return false,
+            };
+            if let Some(can_edit) = can_edit {
+                if let Some(subscription) = self.subscriptions.get_mut(&document) {
+                    subscription.can_edit = can_edit;
+                }
+            } else if let Some(lost) = self.subscriptions.remove(&document) {
+                state.hub.leave(&lost.room, self.id).await;
+            }
+        }
+        let channels: Vec<Uuid> = self.chats.iter().copied().collect();
+        for channel in channels {
+            match chat::may_use(&state.database, channel, self.user).await {
+                Ok(true) => {}
+                Ok(false) => {
+                    self.chats.remove(&channel);
+                    state.hub.leave_chat(channel, self.id).await;
+                }
+                Err(_) => return false,
+            }
+        }
+        true
+    }
+
+    /// A message can wait in the outbox while the person loses the document or the channel.
+    fn gets(&self, message: &ServerMessage) -> bool {
+        match message {
+            ServerMessage::Subscribed { document, .. }
+            | ServerMessage::Updates { document, .. }
+            | ServerMessage::Presence { document, .. }
+            | ServerMessage::Left { document, .. } => self.subscriptions.contains_key(document),
+            ServerMessage::Joined { channel, .. } => self.chats.contains(channel),
+            ServerMessage::Said { message } => self.chats.contains(&message.channel),
+            _ => true,
+        }
+    }
+
     async fn join(
         &mut self,
         state: &AppState,
         organization: Uuid,
         channel: Option<Uuid>,
     ) -> Result<(), ServerMessage> {
-        let role = links::role(&state.database, organization, self.user)
+        let rights = access::rights(&state.database, organization, self.user)
             .await
             .map_err(|problem| failed(&problem))?
             .ok_or_else(not_found)?;
-        if !allowed(role, Action::UseChat) {
+        if !allowed(&rights, Action::UseChat) {
             return Err(forbidden());
         }
         let channel = channel_of(state, organization, channel, self.user).await?;
@@ -432,10 +487,11 @@ async fn channel_of(
     channel: Option<Uuid>,
     user: Uuid,
 ) -> Result<Uuid, ServerMessage> {
-    let Some(channel) = channel else {
-        return chat::general_channel(&state.database, organization)
+    let channel = match channel {
+        Some(channel) => channel,
+        None => chat::general_channel(&state.database, organization)
             .await
-            .map_err(chat_error);
+            .map_err(chat_error)?,
     };
     match chat::channel_organization(&state.database, channel).await {
         Ok(Some(owner)) if owner == organization => {
@@ -472,20 +528,21 @@ fn chat_error(problem: ChatError) -> ServerMessage {
     }
 }
 
-async fn role(state: &AppState, user: Uuid, document: Uuid) -> Result<Role, ServerMessage> {
-    let organization = documents::document_organization(&state.database, document)
+/// The rights of a person who sees the project of the document.
+async fn document_rights(
+    state: &AppState,
+    user: Uuid,
+    document: Uuid,
+) -> Result<Rights, ServerMessage> {
+    let project = documents::document_project(&state.database, document)
         .await
         .map_err(|problem| failed(&problem))?
         .ok_or_else(not_found)?;
-    let role = links::role(&state.database, organization, user)
+    let (_, rights) = access::project_rights(&state.database, project, user)
         .await
         .map_err(|problem| failed(&problem))?
         .ok_or_else(not_found)?;
-    if allowed(role, Action::ReadProjects) {
-        Ok(role)
-    } else {
-        Err(forbidden())
-    }
+    Ok(rights)
 }
 
 fn hub_error(problem: HubError) -> ServerMessage {

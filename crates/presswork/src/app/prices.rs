@@ -170,7 +170,11 @@ impl App {
         let workspace = match notice.permission {
             Permission::SeePrice => Workspace::Publish,
             Permission::UseClaude => Workspace::Research,
-            Permission::Unknown => return Task::none(),
+            Permission::EditText
+            | Permission::UseLibrary
+            | Permission::UseChat
+            | Permission::SeeAllProjects
+            | Permission::Unknown => return Task::none(),
         };
         if is_open {
             return self.select_workspace(workspace);

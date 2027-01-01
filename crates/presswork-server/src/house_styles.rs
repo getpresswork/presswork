@@ -8,8 +8,9 @@ use presswork_language::HouseStyle;
 use sqlx::PgPool;
 use uuid::Uuid;
 
+use crate::access::authorize;
 use crate::http::{Caller, HttpError};
-use crate::routes::{AppState, authorize};
+use crate::routes::AppState;
 
 pub(crate) fn routes() -> Router<AppState> {
     Router::new().route(

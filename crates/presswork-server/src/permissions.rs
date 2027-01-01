@@ -14,10 +14,11 @@ use presswork_domain::Action;
 use sqlx::PgPool;
 use uuid::Uuid;
 
+use crate::access::{authorize, authorize_project, internal};
 use crate::claude;
 use crate::http::{Caller, HttpError};
 use crate::notifications;
-use crate::routes::{AppState, authorize, note, project_organization};
+use crate::routes::{AppState, note};
 
 const ANSWERED: &str = "An administrator answered this request before.";
 
@@ -50,10 +51,9 @@ pub(crate) async fn list_permissions(
     Caller(signed): Caller,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Vec<PermissionState>>, HttpError> {
-    let organization = project_organization(&state, id).await?;
-    authorize(&state, organization, signed.user_id, Action::ReadProjects).await?;
+    let organization = authorize_project(&state, id, signed.user_id, Action::ReadProjects).await?;
     let mut found = Vec::new();
-    for permission in Permission::ALL {
+    for permission in Permission::FOR_A_PROJECT {
         found.push(state_of(&state, organization, id, signed.user_id, permission).await?);
     }
     Ok(Json(found))
@@ -78,13 +78,12 @@ pub(crate) async fn request_permission(
     Path(id): Path<Uuid>,
     Json(request): Json<NewPermissionRequest>,
 ) -> Result<Json<PermissionState>, HttpError> {
-    let organization = project_organization(&state, id).await?;
-    authorize(&state, organization, signed.user_id, Action::ReadProjects).await?;
+    let organization = authorize_project(&state, id, signed.user_id, Action::ReadProjects).await?;
     let NewPermissionRequest { permission, reason } = request;
     let reason = reason.trim();
-    if permission == Permission::Unknown {
+    if !Permission::FOR_A_PROJECT.contains(&permission) {
         return Err(HttpError::Invalid(
-            "The server does not know this permission.".to_owned(),
+            "A person cannot ask for this permission.".to_owned(),
         ));
     }
     if reason.chars().count() > MAX_REASON_CHARACTERS {
@@ -141,13 +140,7 @@ pub(crate) async fn answer_permission_request(
         .map_err(internal)?
         .ok_or(HttpError::NotFound)?;
     let administrator = signed.user_id;
-    authorize(
-        &state,
-        about.organization,
-        administrator,
-        Action::AnswerRequests,
-    )
-    .await?;
+    authorize_project(&state, about.project, administrator, Action::AnswerRequests).await?;
     if !answer(&state.database, id, administrator, decision.answer)
         .await
         .map_err(internal)?
@@ -171,19 +164,15 @@ pub(crate) async fn answer_permission_request(
     Ok(StatusCode::NO_CONTENT)
 }
 
-#[expect(
-    clippy::needless_pass_by_value,
-    reason = "map_err gives the error by value"
-)]
-fn internal(error: sqlx::Error) -> HttpError {
-    HttpError::Internal(error.to_string())
-}
-
 fn action_of(permission: Permission) -> Option<Action> {
     match permission {
         Permission::SeePrice => Some(Action::SeePrice),
         Permission::UseClaude => Some(Action::UseClaude),
-        Permission::Unknown => None,
+        Permission::EditText
+        | Permission::UseLibrary
+        | Permission::UseChat
+        | Permission::SeeAllProjects
+        | Permission::Unknown => None,
     }
 }
 
@@ -292,6 +281,7 @@ async fn answer(
 
 struct About {
     organization: Uuid,
+    project: Uuid,
     person: Uuid,
     person_name: String,
     project_name: String,
@@ -299,8 +289,8 @@ struct About {
 }
 
 async fn about(pool: &PgPool, request: Uuid) -> Result<Option<About>, sqlx::Error> {
-    let row: Option<(Uuid, Uuid, String, String, String)> = sqlx::query_as(
-        "SELECT projects.organization_id, users.id, users.name, projects.name, \
+    let row: Option<(Uuid, Uuid, Uuid, String, String, String)> = sqlx::query_as(
+        "SELECT projects.organization_id, projects.id, users.id, users.name, projects.name, \
          permission_requests.permission FROM permission_requests \
          JOIN projects ON projects.id = permission_requests.project_id \
          JOIN users ON users.id = permission_requests.user_id \
@@ -310,8 +300,9 @@ async fn about(pool: &PgPool, request: Uuid) -> Result<Option<About>, sqlx::Erro
     .fetch_optional(pool)
     .await?;
     Ok(row.map(
-        |(organization, person, person_name, project_name, permission)| About {
+        |(organization, project, person, person_name, project_name, permission)| About {
             organization,
+            project,
             person,
             person_name,
             project_name,

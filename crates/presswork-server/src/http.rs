@@ -180,7 +180,9 @@ impl From<LinkError> for HttpError {
         match error {
             LinkError::NotValid => Self::LinkNotValid,
             LinkError::UnknownUser => Self::NotFound,
-            LinkError::InvalidName => Self::Invalid(sentence(&error.to_string())),
+            LinkError::InvalidName | LinkError::UnknownRole => {
+                Self::Invalid(sentence(&error.to_string()))
+            }
             LinkError::Account(error) => error.into(),
             LinkError::Session(error) => error.into(),
             LinkError::Database(_) => Self::Internal(error.to_string()),
@@ -309,6 +311,7 @@ impl From<AdminError> for HttpError {
         match error {
             AdminError::NotMember => Self::NotFound,
             AdminError::LastAdministrator => Self::Conflict(sentence(&error.to_string())),
+            AdminError::UnknownRole => Self::Invalid(sentence(&error.to_string())),
             AdminError::Database(_) => Self::Internal(error.to_string()),
         }
     }

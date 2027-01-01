@@ -20,10 +20,15 @@ pub enum AuditAction {
     PackageArchived,
     PackageDeleted,
     PackageRestored,
+    RoleMade,
+    RoleEdited,
+    RoleDeleted,
+    ProjectAssigned,
+    ProjectUnassigned,
 }
 
 impl AuditAction {
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 19] = [
         Self::InviteMade,
         Self::InviteRevoked,
         Self::InviteAccepted,
@@ -38,6 +43,11 @@ impl AuditAction {
         Self::PackageArchived,
         Self::PackageDeleted,
         Self::PackageRestored,
+        Self::RoleMade,
+        Self::RoleEdited,
+        Self::RoleDeleted,
+        Self::ProjectAssigned,
+        Self::ProjectUnassigned,
     ];
 
     #[must_use]
@@ -57,6 +67,11 @@ impl AuditAction {
             Self::PackageArchived => "package_archived",
             Self::PackageDeleted => "package_deleted",
             Self::PackageRestored => "package_restored",
+            Self::RoleMade => "role_made",
+            Self::RoleEdited => "role_edited",
+            Self::RoleDeleted => "role_deleted",
+            Self::ProjectAssigned => "project_assigned",
+            Self::ProjectUnassigned => "project_unassigned",
         }
     }
 
@@ -85,6 +100,19 @@ impl AuditAction {
                 | Self::PackageArchived
                 | Self::PackageDeleted
                 | Self::PackageRestored
+        )
+    }
+
+    /// The releases before 1.0.0-alpha.7 refuse a list with one of these events.
+    #[must_use]
+    pub fn is_about_role(self) -> bool {
+        matches!(
+            self,
+            Self::RoleMade
+                | Self::RoleEdited
+                | Self::RoleDeleted
+                | Self::ProjectAssigned
+                | Self::ProjectUnassigned
         )
     }
 }
@@ -122,6 +150,11 @@ mod tests {
             AuditAction::PackageArchived,
             AuditAction::PackageDeleted,
             AuditAction::PackageRestored,
+            AuditAction::RoleMade,
+            AuditAction::RoleEdited,
+            AuditAction::RoleDeleted,
+            AuditAction::ProjectAssigned,
+            AuditAction::ProjectUnassigned,
         ] {
             assert_eq!(
                 serde_json::to_value(action).unwrap(),

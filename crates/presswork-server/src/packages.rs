@@ -18,11 +18,12 @@ use sha2::{Digest as _, Sha256};
 use sqlx::PgPool;
 use uuid::Uuid;
 
+use crate::access::{self, authorize, internal};
 use crate::http::{Caller, HttpError};
 use crate::library::Library;
 use crate::project_files::hex;
 use crate::removed::{change_package, tell_projects};
-use crate::routes::{AppState, authorize};
+use crate::routes::AppState;
 use crate::{audit, drafts};
 
 const COLUMNS: &str = "packages.id, packages.organization_id, packages.name, packages.version, \
@@ -92,10 +93,7 @@ pub(crate) fn routes() -> Router<AppState> {
 
 pub(crate) async fn tell(state: &AppState, organization: Uuid) {
     let message = ServerMessage::PackagesChanged { organization };
-    state
-        .hub
-        .tell_since(organization, PACKAGE_PROTOCOL, &message)
-        .await;
+    access::tell_organization(state, organization, None, PACKAGE_PROTOCOL, &message).await;
 }
 
 /// The package, if the user can do this with the packages of its organization.
@@ -247,10 +245,6 @@ pub(crate) async fn delete_package(
     tracing::info!(user = %signed.user_id, package = %id, "Package deleted");
     tell(&state, organization).await;
     Ok(StatusCode::NO_CONTENT)
-}
-
-pub(crate) fn internal(error: impl std::fmt::Display) -> HttpError {
-    HttpError::Internal(error.to_string())
 }
 
 fn blob_path(package: Uuid) -> BlobPath {

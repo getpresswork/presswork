@@ -17,7 +17,7 @@ use presswork_api::{
 use presswork_api::{
     Channel, CreatedInvite, Member, NewChannel, NewChannelMembers, NewChatMessage,
     NewDirectChannel, NewInvite, Notification, OrganizationMember, OrganizationOverview,
-    PendingInvite, ReadNotifications, Reference, Role, RoleChange,
+    PendingInvite, ReadNotifications, Reference, RoleChange,
 };
 use presswork_api::{
     ClaudeAccount, ClaudeLimit, ClaudePermit, ClaudeState, LiftedTable, TablePicture,
@@ -34,6 +34,7 @@ use presswork_api::{HouseStyleChange, HouseStyleText, Quotation, QuotationCheck}
 use presswork_api::{IDEMPOTENCY_KEY, ProjectStage, StageChange, TeamPackage};
 use presswork_api::{ItemState, ItemStateChange, RemovedItems};
 use presswork_api::{NewPermissionRequest, PermissionAnswer, PermissionDecision, PermissionState};
+use presswork_api::{NewRole, OrganizationRole, RoleEdit};
 use reqwest::header::CONTENT_TYPE;
 use reqwest::{IntoUrl, RequestBuilder, Url};
 use serde::de::DeserializeOwned;
@@ -1090,8 +1091,9 @@ impl Api {
         token: &str,
         organization: Uuid,
     ) -> Result<Vec<AuditEvent>, ClientError> {
-        let path =
-            format!("/api/v1/organizations/{organization}/audit?permissions=true&items=true");
+        let path = format!(
+            "/api/v1/organizations/{organization}/audit?permissions=true&items=true&roles=true"
+        );
         answer(self.http.get(self.url(&path)).bearer_auth(token)).await
     }
 
@@ -1100,16 +1102,88 @@ impl Api {
         token: &str,
         organization: Uuid,
         user: Uuid,
-        role: Role,
+        change: RoleChange,
     ) -> Result<OrganizationMember, ClientError> {
         let path = format!("/api/v1/organizations/{organization}/memberships/{user}");
         answer(
             self.http
                 .patch(self.url(&path))
                 .bearer_auth(token)
-                .json(&RoleChange { role }),
+                .json(&change),
         )
         .await
+    }
+
+    pub async fn roles(
+        &self,
+        token: &str,
+        organization: Uuid,
+    ) -> Result<Vec<OrganizationRole>, ClientError> {
+        let path = format!("/api/v1/organizations/{organization}/roles");
+        answer(self.http.get(self.url(&path)).bearer_auth(token)).await
+    }
+
+    pub async fn create_role(
+        &self,
+        token: &str,
+        organization: Uuid,
+        role: &NewRole,
+    ) -> Result<OrganizationRole, ClientError> {
+        let path = format!("/api/v1/organizations/{organization}/roles");
+        answer(self.post(self.url(&path)).bearer_auth(token).json(role)).await
+    }
+
+    pub async fn edit_role(
+        &self,
+        token: &str,
+        role: Uuid,
+        edit: &RoleEdit,
+    ) -> Result<OrganizationRole, ClientError> {
+        let path = format!("/api/v1/roles/{role}");
+        let request = self.http.patch(self.url(&path));
+        answer(request.bearer_auth(token).json(edit)).await
+    }
+
+    pub async fn delete_role(&self, token: &str, role: Uuid) -> Result<(), ClientError> {
+        let path = format!("/api/v1/roles/{role}");
+        nothing(self.http.delete(self.url(&path)).bearer_auth(token)).await
+    }
+
+    /// The members who see the project.
+    pub async fn project_members(
+        &self,
+        token: &str,
+        project: Uuid,
+    ) -> Result<Vec<Member>, ClientError> {
+        let path = format!("/api/v1/projects/{project}/members");
+        answer(self.http.get(self.url(&path)).bearer_auth(token)).await
+    }
+
+    /// The projects that an administrator assigned to a member.
+    pub async fn assigned_projects(
+        &self,
+        token: &str,
+        organization: Uuid,
+        user: Uuid,
+    ) -> Result<Vec<Uuid>, ClientError> {
+        let path = format!("/api/v1/organizations/{organization}/memberships/{user}/projects");
+        answer(self.http.get(self.url(&path)).bearer_auth(token)).await
+    }
+
+    pub async fn assign_project(
+        &self,
+        token: &str,
+        project: Uuid,
+        user: Uuid,
+        assigned: bool,
+    ) -> Result<(), ClientError> {
+        let url = self.url(&format!("/api/v1/projects/{project}/members/{user}"));
+        let request = if assigned {
+            self.http.put(url)
+        } else {
+            self.http.delete(url)
+        };
+        nothing(request.bearer_auth(token)).await
     }
 
     pub async fn remove_member(
@@ -1881,6 +1955,8 @@ mod tests {
                         organization_id: PRESS,
                         name: "Field Press".to_owned(),
                         role: Role::Member,
+                        role_name: None,
+                        permissions: None,
                     }]))
                 }),
             )
@@ -2740,6 +2816,7 @@ mod tests {
             email: "bob@example.com".to_owned(),
             role,
             joined_at: Timestamp::UNIX_EPOCH,
+            role_id: None,
         }
     }
 
@@ -2817,6 +2894,7 @@ mod tests {
                         email: "dee@example.com".to_owned(),
                         role: Role::Member,
                         expires_at: Timestamp::UNIX_EPOCH,
+                        role_id: None,
                     }]))
                 })
                 .post(
@@ -2862,7 +2940,15 @@ mod tests {
         assert_eq!(events[0].subject, "Bob");
         assert!(api.audit("pws_bob", PRESS).await.is_err());
         let changed = api
-            .change_role("pws_ann", PRESS, bob, Role::Administrator)
+            .change_role(
+                "pws_ann",
+                PRESS,
+                bob,
+                RoleChange {
+                    role: Role::Administrator,
+                    role_id: None,
+                },
+            )
             .await
             .unwrap();
         api.remove_member("pws_ann", PRESS, bob).await.unwrap();
@@ -2874,6 +2960,7 @@ mod tests {
                 &NewInvite {
                     email: "eve@example.com".to_owned(),
                     role: Role::Member,
+                    role_id: None,
                 },
             )
             .await

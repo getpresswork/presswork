@@ -4,10 +4,19 @@ use utoipa::ToSchema;
 
 pub const MAX_REASON_CHARACTERS: usize = 500;
 
-/// A function that only an administrator has, until an administrator permits it to a person.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
+/// A function that a role can have or not have. An administrator has all of them.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, ToSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum Permission {
+    /// Changes to the text, the files, and the revisions of a project.
+    EditText,
+    /// The works of the library, their files, and their notes.
+    UseLibrary,
+    UseChat,
+    /// Without this permission, a person sees only the projects that an administrator assigned.
+    SeeAllProjects,
     /// The price to print one copy of a book.
     SeePrice,
     /// The functions with Claude, which cost money.
@@ -18,12 +27,26 @@ pub enum Permission {
 }
 
 impl Permission {
-    /// The permissions that a person can ask for.
-    pub const ALL: [Self; 2] = [Self::SeePrice, Self::UseClaude];
+    /// The switches of a role, in the sequence of the interface.
+    pub const ALL: [Self; 6] = [
+        Self::SeeAllProjects,
+        Self::EditText,
+        Self::UseLibrary,
+        Self::UseChat,
+        Self::UseClaude,
+        Self::SeePrice,
+    ];
+
+    /// The permissions that a person can ask for in one project.
+    pub const FOR_A_PROJECT: [Self; 2] = [Self::SeePrice, Self::UseClaude];
 
     #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
+            Self::EditText => "edit_text",
+            Self::UseLibrary => "use_library",
+            Self::UseChat => "use_chat",
+            Self::SeeAllProjects => "see_all_projects",
             Self::SeePrice => "see_price",
             Self::UseClaude => "use_claude",
             Self::Unknown => "unknown",

@@ -1,13 +1,13 @@
 use jiff_sqlx::{Date as SqlDate, Timestamp as SqlTimestamp, ToSqlx};
 use presswork_api::{
-    AssignedTask, ChecklistItem, Member, Membership, NewTask, PackageDraft, Patch, Project,
-    ProjectStage, Role, Stage, StageChange, Task, TaskChange, TaskState,
+    AssignedTask, ChecklistItem, Member, Membership, NewTask, PackageDraft, Patch, Permissions,
+    Project, ProjectStage, Role, Stage, StageChange, Task, TaskChange, TaskState,
 };
 use sqlx::types::Json as SqlJson;
 use sqlx::{FromRow as _, PgConnection, PgPool, Row as _};
 use uuid::Uuid;
 
-use crate::{checklists, references};
+use crate::{access, checklists, references};
 
 const MAX_PROJECT_NAME_CHARACTERS: usize = 200;
 const MAX_TITLE_CHARACTERS: usize = 300;
@@ -34,7 +34,7 @@ pub enum WorkError {
     InvalidTitle,
     #[error("a task description must have 100,000 characters or fewer")]
     LongDescription,
-    #[error("the assignee must be a member of the organization")]
+    #[error("the assignee must be a member who sees the project")]
     AssigneeNotMember,
     #[error("a checklist item must have 1 to 300 characters")]
     InvalidItem,
@@ -101,13 +101,17 @@ pub async fn task_by_number(
     pool: &PgPool,
     organization_id: Uuid,
     number: i64,
+    user_id: Uuid,
 ) -> Result<Option<Task>, WorkError> {
     let row: Option<TaskRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {TASK_COLUMNS} FROM tasks JOIN projects ON projects.id = tasks.project_id \
-         WHERE projects.organization_id = $1 AND tasks.number = $2"
+         JOIN project_access ON project_access.project_id = projects.id \
+         WHERE projects.organization_id = $1 AND tasks.number = $2 \
+         AND project_access.user_id = $3"
     )))
     .bind(organization_id)
     .bind(number)
+    .bind(user_id)
     .fetch_optional(pool)
     .await?;
     Ok(row.map(task))
@@ -138,43 +142,45 @@ pub(crate) fn check_description(description: &str) -> Result<(), WorkError> {
     Ok(())
 }
 
-async fn check_assignee(
-    pool: &PgPool,
-    organization_id: Uuid,
-    user_id: Uuid,
-) -> Result<(), WorkError> {
-    let member: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM memberships WHERE organization_id = $1 AND user_id = $2)",
-    )
-    .bind(organization_id)
-    .bind(user_id)
-    .fetch_one(pool)
-    .await?;
-    if member {
+async fn check_assignee(pool: &PgPool, project_id: Uuid, user_id: Uuid) -> Result<(), WorkError> {
+    if access::sees_project(pool, project_id, user_id).await? {
         Ok(())
     } else {
         Err(WorkError::AssigneeNotMember)
     }
 }
 
+type MembershipRow = (Uuid, String, bool, Option<String>, Vec<String>);
+
 pub async fn memberships(pool: &PgPool, user_id: Uuid) -> Result<Vec<Membership>, WorkError> {
-    let rows: Vec<(Uuid, String, String)> = sqlx::query_as(
-        "SELECT organizations.id, organizations.name, memberships.role FROM memberships \
-         JOIN organizations ON organizations.id = memberships.organization_id \
-         WHERE memberships.user_id = $1 ORDER BY organizations.name",
+    let rows: Vec<MembershipRow> = sqlx::query_as(
+        "SELECT organizations.id, organizations.name, member_rights.administrator, \
+         member_rights.role_name, member_rights.permissions FROM member_rights \
+         JOIN organizations ON organizations.id = member_rights.organization_id \
+         WHERE member_rights.user_id = $1 ORDER BY organizations.name",
     )
     .bind(user_id)
     .fetch_all(pool)
     .await?;
     Ok(rows
         .into_iter()
-        .filter_map(|(organization_id, name, role)| {
-            Some(Membership {
+        .map(
+            |(organization_id, name, administrator, role_name, permissions)| Membership {
                 organization_id,
                 name,
-                role: Role::parse(&role)?,
-            })
-        })
+                role: if administrator {
+                    Role::Administrator
+                } else {
+                    Role::Member
+                },
+                role_name,
+                permissions: Some(if administrator {
+                    Permissions::all()
+                } else {
+                    access::permissions_of(&permissions)
+                }),
+            },
+        )
         .collect())
 }
 
@@ -185,6 +191,43 @@ pub async fn members(pool: &PgPool, organization_id: Uuid) -> Result<Vec<Member>
          WHERE memberships.organization_id = $1 ORDER BY users.name, users.id",
     )
     .bind(organization_id)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(id, name)| Member { id, name })
+        .collect())
+}
+
+/// The members who can use the library.
+pub(crate) async fn library_members(
+    pool: &PgPool,
+    organization_id: Uuid,
+) -> Result<Vec<Member>, WorkError> {
+    let rows: Vec<(Uuid, String)> = sqlx::query_as(
+        "SELECT users.id, users.name FROM member_rights \
+         JOIN users ON users.id = member_rights.user_id \
+         WHERE member_rights.organization_id = $1 \
+         AND (member_rights.administrator OR 'use_library' = ANY (member_rights.permissions)) \
+         ORDER BY users.name, users.id",
+    )
+    .bind(organization_id)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(id, name)| Member { id, name })
+        .collect())
+}
+
+/// The members who see a project.
+pub async fn project_members(pool: &PgPool, project_id: Uuid) -> Result<Vec<Member>, WorkError> {
+    let rows: Vec<(Uuid, String)> = sqlx::query_as(
+        "SELECT users.id, users.name FROM project_access \
+         JOIN users ON users.id = project_access.user_id \
+         WHERE project_access.project_id = $1 ORDER BY users.name, users.id",
+    )
+    .bind(project_id)
     .fetch_all(pool)
     .await?;
     Ok(rows
@@ -252,25 +295,40 @@ pub async fn rename_project(
     renamed.map(Project::from).ok_or(WorkError::NotFound)
 }
 
-pub async fn projects(pool: &PgPool, organization_id: Uuid) -> Result<Vec<Project>, WorkError> {
+/// The projects of the organization that the person sees.
+pub async fn projects(
+    pool: &PgPool,
+    organization_id: Uuid,
+    user_id: Uuid,
+) -> Result<Vec<Project>, WorkError> {
     let rows: Vec<ProjectRow> = sqlx::query_as(
-        "SELECT id, organization_id, name, package, package_base FROM projects \
-         WHERE organization_id = $1 AND state = 'active' ORDER BY name, id",
+        "SELECT id, projects.organization_id, name, package, package_base FROM projects \
+         JOIN project_access ON project_access.project_id = projects.id \
+         WHERE projects.organization_id = $1 AND project_access.user_id = $2 \
+         AND state = 'active' ORDER BY name, id",
     )
     .bind(organization_id)
+    .bind(user_id)
     .fetch_all(pool)
     .await?;
     Ok(rows.into_iter().map(Project::from).collect())
 }
 
-pub async fn stages(pool: &PgPool, organization_id: Uuid) -> Result<Vec<ProjectStage>, WorkError> {
+pub async fn stages(
+    pool: &PgPool,
+    organization_id: Uuid,
+    user_id: Uuid,
+) -> Result<Vec<ProjectStage>, WorkError> {
     let rows: Vec<(Uuid, String, Option<SqlDate>, SqlTimestamp)> = sqlx::query_as(
         "SELECT project_stages.project_id, project_stages.stage, project_stages.due_date, \
          project_stages.updated_at FROM project_stages \
          JOIN projects ON projects.id = project_stages.project_id \
-         WHERE projects.organization_id = $1 ORDER BY projects.name, projects.id",
+         JOIN project_access ON project_access.project_id = projects.id \
+         WHERE projects.organization_id = $1 AND project_access.user_id = $2 \
+         ORDER BY projects.name, projects.id",
     )
     .bind(organization_id)
+    .bind(user_id)
     .fetch_all(pool)
     .await?;
     Ok(rows
@@ -351,7 +409,7 @@ pub async fn create_tasks(
         .await?
         .ok_or(WorkError::NotFound)?;
     for assignee in new.iter().filter_map(|new| new.assignee_id) {
-        check_assignee(pool, organization_id, assignee).await?;
+        check_assignee(pool, project_id, assignee).await?;
     }
     let mut transaction = pool.begin().await?;
     let mut made = Vec::with_capacity(checked.len());
@@ -409,8 +467,8 @@ pub async fn assigned_tasks(pool: &PgPool, user_id: Uuid) -> Result<Vec<Assigned
         "SELECT {TASK_COLUMNS}, organizations.id, organizations.name, projects.name FROM tasks \
          JOIN projects ON projects.id = tasks.project_id \
          JOIN organizations ON organizations.id = projects.organization_id \
-         JOIN memberships ON memberships.organization_id = organizations.id \
-         AND memberships.user_id = tasks.assignee_id \
+         JOIN project_access ON project_access.project_id = projects.id \
+         AND project_access.user_id = tasks.assignee_id \
          WHERE tasks.assignee_id = $1 AND tasks.state <> $2 AND projects.state = 'active' \
          ORDER BY tasks.due_date NULLS LAST, projects.name, tasks.number, tasks.id"
     )))
@@ -435,7 +493,7 @@ pub async fn task_owner(
     task_id: Uuid,
 ) -> Result<Option<(Uuid, Option<Uuid>)>, WorkError> {
     Ok(sqlx::query_as(
-        "SELECT projects.organization_id, tasks.created_by FROM tasks \
+        "SELECT tasks.project_id, tasks.created_by FROM tasks \
          JOIN projects ON projects.id = tasks.project_id WHERE tasks.id = $1",
     )
     .bind(task_id)
@@ -458,11 +516,11 @@ pub async fn update_task(
     if let Some(description) = &change.description {
         check_description(description)?;
     }
-    let (organization_id, _) = task_owner(pool, task_id)
+    let (project_id, _) = task_owner(pool, task_id)
         .await?
         .ok_or(WorkError::NotFound)?;
     if let Patch::Set(assignee) = change.assignee_id {
-        check_assignee(pool, organization_id, assignee).await?;
+        check_assignee(pool, project_id, assignee).await?;
     }
     let (assignee_changes, assignee) = patch_parts(change.assignee_id);
     let (due_date_changes, due_date) = patch_parts(change.due_date.map(ToSqlx::to_sqlx));
@@ -567,6 +625,7 @@ mod tests {
         let other = create_organization(&database.pool, "Binders Guild")
             .await
             .unwrap();
+        let ann = crate::testing::member(&database.pool, press.id, "ann@example.com", "Ann").await;
         let atlas = create_project(&database.pool, press.id, "Atlas")
             .await
             .unwrap();
@@ -599,7 +658,7 @@ mod tests {
         )
         .await
         .unwrap();
-        let listed = stages(&database.pool, press.id).await.unwrap();
+        let listed = stages(&database.pool, press.id, ann).await.unwrap();
 
         assert_eq!(changed.stage, Stage::Proofs);
         assert_eq!(listed, [changed]);
@@ -670,6 +729,8 @@ mod tests {
             .await
             .unwrap();
 
+        let ann = crate::testing::member(&database.pool, press.id, "ann@example.com", "Ann").await;
+
         let project = create_project(&database.pool, press.id, "Field Notes")
             .await
             .unwrap();
@@ -678,10 +739,10 @@ mod tests {
             .unwrap();
 
         assert_eq!(
-            projects(&database.pool, press.id).await.unwrap(),
+            projects(&database.pool, press.id, ann).await.unwrap(),
             std::slice::from_ref(&renamed)
         );
-        assert_eq!(projects(&database.pool, guild.id).await.unwrap(), []);
+        assert_eq!(projects(&database.pool, guild.id, ann).await.unwrap(), []);
         assert_eq!(renamed.name, "Field Notes, 2nd edition");
         assert_eq!(
             project_organization(&database.pool, project.id)
@@ -993,7 +1054,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_task_knows_its_organization_and_creator_until_it_is_deleted() {
+    async fn a_task_knows_its_project_and_creator_until_it_is_deleted() {
         let Some(database) = test_database().await else {
             return;
         };
@@ -1015,7 +1076,7 @@ mod tests {
 
         assert_eq!(
             task_owner(&database.pool, task.id).await.unwrap(),
-            Some((press.id, Some(ann.id)))
+            Some((project.id, Some(ann.id)))
         );
         assert!(delete_task(&database.pool, task.id).await.unwrap());
         assert_eq!(task_owner(&database.pool, task.id).await.unwrap(), None);

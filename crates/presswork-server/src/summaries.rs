@@ -127,7 +127,11 @@ fn item(notification: Notification, tickets: &HashMap<Uuid, TicketPlace>) -> Opt
         let function = match notice.permission {
             Permission::SeePrice => "see the price of one copy",
             Permission::UseClaude => "use Claude",
-            Permission::Unknown => return None,
+            Permission::EditText
+            | Permission::UseLibrary
+            | Permission::UseChat
+            | Permission::SeeAllProjects
+            | Permission::Unknown => return None,
         };
         let words = match (kind, notice.answer) {
             (NotificationKind::PermissionRequested, None) => format!("wants to {function}"),

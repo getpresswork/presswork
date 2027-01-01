@@ -230,6 +230,8 @@ mod tests {
                 organization_id: Uuid::from_u128(1),
                 name: "Field Press".to_owned(),
                 role: Role::Member,
+                role_name: None,
+                permissions: None,
             }],
             shelves: vec![shelf],
             me: None,

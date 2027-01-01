@@ -4,7 +4,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use crate::{PackageDraft, Role};
+use crate::{PackageDraft, Permissions, Rights, Role};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -40,6 +40,19 @@ pub struct Membership {
     pub organization_id: Uuid,
     pub name: String,
     pub role: Role,
+    /// The name of the role that an administrator made. An administrator has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role_name: Option<String>,
+    /// An older server does not give the permissions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub permissions: Option<Permissions>,
+}
+
+impl Membership {
+    #[must_use]
+    pub fn rights(&self) -> Rights {
+        Rights::of(self.role, self.permissions.as_ref())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]

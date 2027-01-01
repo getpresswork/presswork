@@ -16,6 +16,10 @@ use crate::sessions::Identity;
 #[derive(Debug)]
 pub(crate) enum Outgoing {
     Message(ServerMessage),
+    /// The role of the person, or the projects that the person sees, changed.
+    Recheck {
+        organization: Uuid,
+    },
     Close,
 }
 
@@ -55,8 +59,8 @@ pub(crate) struct Hub {
     users: Mutex<HashMap<Uuid, UserConnections>>,
 }
 
+#[derive(Default)]
 struct ChatRoom {
-    organization: Uuid,
     members: HashMap<u64, Member>,
 }
 
@@ -194,10 +198,7 @@ impl Hub {
             .lock()
             .await
             .entry(channel)
-            .or_insert_with(|| ChatRoom {
-                organization,
-                members: HashMap::new(),
-            })
+            .or_default()
             .members
             .insert(
                 connection,
@@ -251,47 +252,33 @@ impl Hub {
         }
     }
 
-    pub(crate) async fn tell(&self, organization: Uuid, message: &ServerMessage) {
-        let chats = self.chats.lock().await;
-        let mut told = HashSet::new();
-        for room in chats
-            .values()
-            .filter(|room| room.organization == organization)
-        {
-            for (connection, member) in &room.members {
-                if told.insert(*connection) {
-                    let _ = member.outbox.send(Outgoing::Message(message.clone()));
-                }
-            }
-        }
-    }
-
-    pub(crate) async fn tell_since(
+    /// Sends a message to the live connections of the persons that know this protocol.
+    pub(crate) async fn tell_users(
         &self,
-        organization: Uuid,
+        persons: &[Uuid],
         protocol: u32,
         message: &ServerMessage,
     ) {
-        let newer: HashSet<u64> = self
-            .users
-            .lock()
-            .await
-            .values()
-            .flat_map(|connections| connections.iter())
-            .filter(|(_, known)| known.protocol >= protocol)
-            .map(|(connection, _)| *connection)
-            .collect();
-        let chats = self.chats.lock().await;
-        let mut told = HashSet::new();
-        for room in chats
-            .values()
-            .filter(|room| room.organization == organization)
+        let users = self.users.lock().await;
+        for connection in persons
+            .iter()
+            .filter_map(|person| users.get(person))
+            .flat_map(HashMap::values)
+            .filter(|connection| connection.protocol >= protocol)
         {
-            for (connection, member) in &room.members {
-                if newer.contains(connection) && told.insert(*connection) {
-                    let _ = member.outbox.send(Outgoing::Message(message.clone()));
-                }
-            }
+            connection.send(message);
+        }
+    }
+
+    /// Makes the live connections of the persons read their permissions again.
+    pub(crate) async fn recheck(&self, persons: &[Uuid], organization: Uuid) {
+        let users = self.users.lock().await;
+        for connection in persons
+            .iter()
+            .filter_map(|person| users.get(person))
+            .flat_map(HashMap::values)
+        {
+            let _ = connection.outbox.send(Outgoing::Recheck { organization });
         }
     }
 
@@ -678,35 +665,24 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_change_of_the_files_goes_to_the_connections_that_know_it() {
+    async fn a_message_goes_to_the_named_persons_whose_connection_knows_it() {
         let hub = Hub::default();
-        let (ann, press, general) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
+        let (ann, eve) = (Uuid::now_v7(), Uuid::now_v7());
         let (old, mut old_inbox) = outbox();
         let (new, mut new_inbox) = outbox();
-        for (connection, protocol, sender) in [(1, 8, old), (2, 9, new)] {
-            hub.greet(
-                Identity::of_token(ann),
-                connection,
-                protocol,
-                sender.clone(),
-            )
-            .await;
-            hub.join(press, general, connection, sender, || async {
-                Ok::<_, ChatError>((Vec::new(), 0))
-            })
-            .await
-            .unwrap();
-        }
-        while old_inbox.try_recv().is_ok() {}
-        while new_inbox.try_recv().is_ok() {}
+        let (other, mut other_inbox) = outbox();
+        hub.greet(Identity::of_token(ann), 1, 8, old).await;
+        hub.greet(Identity::of_token(ann), 2, 9, new).await;
+        hub.greet(Identity::of_token(eve), 3, 9, other).await;
 
         let message = ServerMessage::FilesChanged {
             project: Uuid::now_v7(),
         };
-        hub.tell_since(press, 9, &message).await;
+        hub.tell_users(&[ann, Uuid::now_v7()], 9, &message).await;
 
         assert!(old_inbox.try_recv().is_err());
         assert!(matches!(next(&mut new_inbox), Outgoing::Message(sent) if sent == message));
+        assert!(other_inbox.try_recv().is_err());
     }
 
     #[tokio::test]
@@ -1146,66 +1122,25 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_message_for_an_organization_reaches_only_its_members() {
-        let hub = Hub::default();
-        let (ann, mut ann_inbox) = outbox();
-        let (eve, mut eve_inbox) = outbox();
-        let other = Uuid::from_u128(99);
-        hub.join(PRESS, GENERAL, 1, ann, || async { Ok((Vec::new(), 0)) })
-            .await
-            .unwrap();
-        hub.join(other, Uuid::from_u128(98), 2, eve, || async {
-            Ok((Vec::new(), 0))
-        })
-        .await
-        .unwrap();
-        next(&mut ann_inbox);
-        next(&mut eve_inbox);
-        let message = ServerMessage::Error {
-            code: "test".to_owned(),
-            message: "Only for Field Press.".to_owned(),
-        };
-
-        hub.tell(PRESS, &message).await;
-
-        assert!(matches!(next(&mut ann_inbox), Outgoing::Message(told) if told == message));
-        assert!(eve_inbox.try_recv().is_err());
-    }
-
-    #[tokio::test]
-    async fn a_chat_message_stays_in_its_channel_and_an_organization_message_comes_one_time() {
+    async fn a_chat_message_stays_in_its_channel() {
         let hub = Hub::default();
         let (ann, mut ann_inbox) = outbox();
         let (bob, mut bob_inbox) = outbox();
-        hub.join(PRESS, GENERAL, 1, ann.clone(), || async {
-            Ok((Vec::new(), 0))
-        })
-        .await
-        .unwrap();
-        hub.join(PRESS, PROOFS, 1, ann, || async { Ok((Vec::new(), 0)) })
+        hub.join(PRESS, GENERAL, 1, ann, || async { Ok((Vec::new(), 0)) })
             .await
             .unwrap();
         hub.join(PRESS, PROOFS, 2, bob, || async { Ok((Vec::new(), 0)) })
             .await
             .unwrap();
         next(&mut ann_inbox);
-        next(&mut ann_inbox);
         next(&mut bob_inbox);
 
         hub.announce(chat_message("Only in general.")).await;
-        let told = ServerMessage::Error {
-            code: "test".to_owned(),
-            message: "For Field Press.".to_owned(),
-        };
-        hub.tell(PRESS, &told).await;
 
         assert!(matches!(
             next(&mut ann_inbox),
             Outgoing::Message(ServerMessage::Said { .. })
         ));
-        assert!(matches!(next(&mut ann_inbox), Outgoing::Message(message) if message == told));
-        assert!(ann_inbox.try_recv().is_err());
-        assert!(matches!(next(&mut bob_inbox), Outgoing::Message(message) if message == told));
         assert!(bob_inbox.try_recv().is_err());
     }
 

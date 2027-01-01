@@ -16,6 +16,7 @@ mod permission;
 mod proof;
 mod reference;
 mod revision;
+mod role;
 mod server;
 mod session;
 mod task_template;
@@ -57,6 +58,9 @@ pub use permission::{
 pub use proof::{CreatedProof, NewProof, PROOF_DAYS, Proof, ProofComment};
 pub use reference::{Backlink, Reference, ReferenceTarget, numbers_in};
 pub use revision::{EditStep, EditText, NewRevision, Revision, RevisionText};
+pub use role::{
+    MAX_ROLE_NAME_CHARACTERS, NewRole, OrganizationRole, Permissions, Rights, RoleEdit,
+};
 pub use server::{
     BackupFile, BackupState, CreatedOrganization, FailedJob, JobCounts, Me, MeChange,
     NewOrganization, OffsiteState, ResetLink, ServerOrganization, ServerOverview, ServerRoleChange,

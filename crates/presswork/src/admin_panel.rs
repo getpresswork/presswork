@@ -6,7 +6,7 @@ use iced::{Element, Fill, Task};
 use jiff::tz::TimeZone;
 use presswork_api::{
     AuditAction, AuditEvent, CreatedInvite, NewInvite, OrganizationMember, OrganizationOverview,
-    PendingInvite, Role,
+    PendingInvite, Role, RoleChange,
 };
 use presswork_i18n::{dates, numbers};
 use presswork_ui::confirm::confirms;
@@ -486,7 +486,11 @@ impl AdminPanel {
         };
         Task::perform(
             async move {
-                api.change_role(&token, organization, user, role)
+                let change = RoleChange {
+                    role,
+                    role_id: None,
+                };
+                api.change_role(&token, organization, user, change)
                     .await
                     .map_err(server_dialog::problem)
             },
@@ -549,6 +553,7 @@ impl AdminPanel {
         let invite = NewInvite {
             email: self.email.trim().to_owned(),
             role: self.role,
+            role_id: None,
         };
         let Some((api, token, organization)) = self.context() else {
             return Task::none();
@@ -976,6 +981,8 @@ fn event_text(event: &AuditEvent, localizer: &Localizer) -> String {
             .unwrap_or((&event.detail, "none"));
         args.set("permission", permission.to_owned());
         args.set("project", project.to_owned());
+    } else {
+        args.set("project", event.detail.clone());
     }
     args.set("versions", event.detail.clone());
     let id = match event.action {
@@ -993,6 +1000,11 @@ fn event_text(event: &AuditEvent, localizer: &Localizer) -> String {
         AuditAction::PackageArchived => "audit-package-archived",
         AuditAction::PackageDeleted => "audit-package-deleted",
         AuditAction::PackageRestored => "audit-package-restored",
+        AuditAction::RoleMade => "audit-role-made",
+        AuditAction::RoleEdited => "audit-role-edited",
+        AuditAction::RoleDeleted => "audit-role-deleted",
+        AuditAction::ProjectAssigned => "audit-project-assigned",
+        AuditAction::ProjectUnassigned => "audit-project-unassigned",
     };
     localizer.format(id, &args)
 }
@@ -1059,6 +1071,7 @@ mod tests {
             email: format!("{}@example.com", name.to_lowercase()),
             role,
             joined_at: Timestamp::UNIX_EPOCH,
+            role_id: None,
         }
     }
 
@@ -1081,6 +1094,7 @@ mod tests {
                 email: "dee@example.com".to_owned(),
                 role: Role::Member,
                 expires_at: "2026-12-06T10:00:00Z".parse().unwrap(),
+                role_id: None,
             }],
             events: vec![
                 event(

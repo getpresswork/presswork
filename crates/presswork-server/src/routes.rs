@@ -43,8 +43,9 @@ use utoipa::openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme};
 use utoipa::{Modify, OpenApi};
 use uuid::Uuid;
 
-use presswork_domain::{Action, allowed};
+use presswork_domain::Action;
 
+use crate::access::{authorize, authorize_project};
 use crate::accounts::{AccountError, User};
 use crate::annotations;
 use crate::house_styles;
@@ -68,7 +69,7 @@ use crate::{
     notifications, references, revisions, server_admin, sessions, task_comments, tickets,
     two_factor, work,
 };
-use crate::{book_status, checklists, claude, permissions, removed, task_templates};
+use crate::{book_status, checklists, claude, permissions, removed, roles, task_templates};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const MAX_READ: usize = 200;
@@ -116,6 +117,14 @@ const MAX_READ: usize = 200;
         list_projects,
         create_project,
         rename_project,
+        roles::list_roles,
+        roles::create_role,
+        roles::edit_role,
+        roles::delete_role,
+        roles::list_project_members,
+        roles::list_assigned_projects,
+        roles::assign_project,
+        roles::unassign_project,
         removed::list_removed,
         removed::set_project_state,
         removed::set_package_state,
@@ -477,6 +486,7 @@ fn library_routes() -> Router<AppState> {
         .merge(task_templates::routes())
         .merge(claude::routes())
         .merge(permissions::routes())
+        .merge(roles::routes())
         .merge(house_styles::routes())
         .merge(quotations::routes())
         .merge(annotations::routes())
@@ -613,28 +623,6 @@ fn routes() -> Router<AppState> {
         .route("/api/v1/live", get(crate::live::upgrade))
 }
 
-pub(crate) async fn authorize(
-    state: &AppState,
-    organization_id: Uuid,
-    user_id: Uuid,
-    action: Action,
-) -> Result<(), HttpError> {
-    match links::role(&state.database, organization_id, user_id).await? {
-        None => Err(HttpError::NotFound),
-        Some(role) if allowed(role, action) => Ok(()),
-        Some(_) => Err(HttpError::Forbidden),
-    }
-}
-
-pub(crate) async fn project_organization(
-    state: &AppState,
-    project_id: Uuid,
-) -> Result<Uuid, HttpError> {
-    work::project_organization(&state.database, project_id)
-        .await?
-        .ok_or(HttpError::NotFound)
-}
-
 #[utoipa::path(
     get,
     path = "/api/v1/organizations",
@@ -672,7 +660,9 @@ async fn list_projects(
     Path(id): Path<Uuid>,
 ) -> Result<Json<Vec<Project>>, HttpError> {
     authorize(&state, id, signed.user_id, Action::ReadProjects).await?;
-    Ok(Json(work::projects(&state.database, id).await?))
+    Ok(Json(
+        work::projects(&state.database, id, signed.user_id).await?,
+    ))
 }
 
 #[utoipa::path(
@@ -721,8 +711,8 @@ async fn rename_project(
     Path(id): Path<Uuid>,
     Json(request): Json<ProjectChange>,
 ) -> Result<Json<Project>, HttpError> {
-    let organization = project_organization(&state, id).await?;
-    authorize(&state, organization, signed.user_id, Action::ManageProjects).await?;
+    let organization =
+        authorize_project(&state, id, signed.user_id, Action::ManageProjects).await?;
     let project = work::rename_project(&state.database, id, &request.name).await?;
     removed::tell_projects(&state, organization).await;
     Ok(Json(project))
@@ -745,7 +735,9 @@ async fn list_stages(
     Path(id): Path<Uuid>,
 ) -> Result<Json<Vec<ProjectStage>>, HttpError> {
     authorize(&state, id, signed.user_id, Action::ReadProjects).await?;
-    Ok(Json(work::stages(&state.database, id).await?))
+    Ok(Json(
+        work::stages(&state.database, id, signed.user_id).await?,
+    ))
 }
 
 #[utoipa::path(
@@ -767,8 +759,7 @@ async fn set_stage(
     Path(id): Path<Uuid>,
     Json(request): Json<StageChange>,
 ) -> Result<Json<ProjectStage>, HttpError> {
-    let organization = project_organization(&state, id).await?;
-    authorize(&state, organization, signed.user_id, Action::WriteTasks).await?;
+    authorize_project(&state, id, signed.user_id, Action::WriteTasks).await?;
     Ok(Json(work::set_stage(&state.database, id, &request).await?))
 }
 
@@ -788,8 +779,7 @@ async fn list_documents(
     Caller(signed): Caller,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Vec<Document>>, HttpError> {
-    let organization = project_organization(&state, id).await?;
-    authorize(&state, organization, signed.user_id, Action::ReadProjects).await?;
+    authorize_project(&state, id, signed.user_id, Action::ReadProjects).await?;
     Ok(Json(documents::documents(&state.database, id).await?))
 }
 
@@ -813,11 +803,10 @@ async fn create_document(
     Path(id): Path<Uuid>,
     Json(request): Json<NewDocument>,
 ) -> Result<(StatusCode, Json<Document>), HttpError> {
-    let organization = project_organization(&state, id).await?;
-    authorize(&state, organization, signed.user_id, Action::EditDocuments).await?;
+    authorize_project(&state, id, signed.user_id, Action::EditDocuments).await?;
     let document =
         documents::create_document(&state.database, id, signed.user_id, &request.path).await?;
-    project_file_routes::tell_files(&state, organization, id).await;
+    project_file_routes::tell_files(&state, id).await;
     Ok((StatusCode::CREATED, Json(document)))
 }
 
@@ -1095,8 +1084,7 @@ async fn list_tasks(
     Caller(signed): Caller,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Vec<Task>>, HttpError> {
-    let organization = project_organization(&state, id).await?;
-    authorize(&state, organization, signed.user_id, Action::ReadProjects).await?;
+    authorize_project(&state, id, signed.user_id, Action::ReadProjects).await?;
     Ok(Json(work::tasks(&state.database, id).await?))
 }
 
@@ -1140,8 +1128,7 @@ async fn create_task(
     Path(id): Path<Uuid>,
     Json(request): Json<NewTask>,
 ) -> Result<(StatusCode, Json<Task>), HttpError> {
-    let organization = project_organization(&state, id).await?;
-    authorize(&state, organization, signed.user_id, Action::WriteTasks).await?;
+    authorize_project(&state, id, signed.user_id, Action::WriteTasks).await?;
     let task = work::create_task(&state.database, id, signed.user_id, &request).await?;
     tell_assigned(&state, &task, None, signed.user_id).await;
     Ok((StatusCode::CREATED, Json(task)))
@@ -1199,10 +1186,10 @@ async fn list_task_comments(
     Caller(signed): Caller,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Vec<Comment>>, HttpError> {
-    let (organization, _) = work::task_owner(&state.database, id)
+    let (project, _) = work::task_owner(&state.database, id)
         .await?
         .ok_or(HttpError::NotFound)?;
-    authorize(&state, organization, signed.user_id, Action::ReadProjects).await?;
+    authorize_project(&state, project, signed.user_id, Action::ReadProjects).await?;
     Ok(Json(task_comments::comments(&state.database, id).await?))
 }
 
@@ -1228,11 +1215,11 @@ async fn add_task_comment(
     Path(id): Path<Uuid>,
     Json(request): Json<NewComment>,
 ) -> Result<(StatusCode, Json<Comment>), HttpError> {
-    let (organization, _) = work::task_owner(&state.database, id)
+    let (project, _) = work::task_owner(&state.database, id)
         .await?
         .ok_or(HttpError::NotFound)?;
-    authorize(&state, organization, signed.user_id, Action::WriteTasks).await?;
-    let members = work::members(&state.database, organization).await?;
+    authorize_project(&state, project, signed.user_id, Action::WriteTasks).await?;
+    let members = work::project_members(&state.database, project).await?;
     let comment = task_comments::add(&state.database, id, signed.user_id, &request.text).await?;
     let participants = task_comments::participants(&state.database, id).await?;
     let mentioned = tickets::mentioned(&comment.text, &members);
@@ -1260,10 +1247,10 @@ async fn update_task(
     Path(id): Path<Uuid>,
     Json(request): Json<TaskChange>,
 ) -> Result<Json<Task>, HttpError> {
-    let (organization, _) = work::task_owner(&state.database, id)
+    let (project, _) = work::task_owner(&state.database, id)
         .await?
         .ok_or(HttpError::NotFound)?;
-    authorize(&state, organization, signed.user_id, Action::WriteTasks).await?;
+    authorize_project(&state, project, signed.user_id, Action::WriteTasks).await?;
     let changed = work::update_task(&state.database, id, &request).await?;
     tell_assigned(
         &state,
@@ -1292,32 +1279,26 @@ async fn delete_task(
     Caller(signed): Caller,
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode, HttpError> {
-    let (organization, creator) = work::task_owner(&state.database, id)
+    let (project, creator) = work::task_owner(&state.database, id)
         .await?
         .ok_or(HttpError::NotFound)?;
     let own = creator == Some(signed.user_id);
-    authorize(
-        &state,
-        organization,
-        signed.user_id,
-        Action::DeleteTask { own },
-    )
-    .await?;
+    authorize_project(&state, project, signed.user_id, Action::DeleteTask { own }).await?;
     work::delete_task(&state.database, id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn document_organization(state: &AppState, document_id: Uuid) -> Result<Uuid, HttpError> {
-    documents::document_organization(&state.database, document_id)
+async fn document_project(state: &AppState, document_id: Uuid) -> Result<Uuid, HttpError> {
+    documents::document_project(&state.database, document_id)
         .await?
         .ok_or(HttpError::NotFound)
 }
 
-async fn ticket_organization(state: &AppState, ticket_id: Uuid) -> Result<Uuid, HttpError> {
-    let (organization, _) = tickets::ticket_place(&state.database, ticket_id)
+async fn ticket_project(state: &AppState, ticket_id: Uuid) -> Result<Uuid, HttpError> {
+    let (project, _) = tickets::ticket_place(&state.database, ticket_id)
         .await?
         .ok_or(HttpError::NotFound)?;
-    Ok(organization)
+    Ok(project)
 }
 
 async fn announce(state: &AppState, ticket: &Ticket) {
@@ -1343,8 +1324,7 @@ async fn list_revisions(
     Caller(signed): Caller,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Vec<Revision>>, HttpError> {
-    let organization = project_organization(&state, id).await?;
-    authorize(&state, organization, signed.user_id, Action::ReadProjects).await?;
+    authorize_project(&state, id, signed.user_id, Action::ReadProjects).await?;
     Ok(Json(revisions::revisions(&state.database, id).await?))
 }
 
@@ -1367,8 +1347,7 @@ async fn create_revision(
     Path(id): Path<Uuid>,
     Json(request): Json<NewRevision>,
 ) -> Result<(StatusCode, Json<Revision>), HttpError> {
-    let organization = project_organization(&state, id).await?;
-    authorize(&state, organization, signed.user_id, Action::EditDocuments).await?;
+    authorize_project(&state, id, signed.user_id, Action::EditDocuments).await?;
     let revision =
         revisions::create_revision(&state.database, id, signed.user_id, &request.message).await?;
     Ok((StatusCode::CREATED, Json(revision)))
@@ -1393,10 +1372,10 @@ async fn revision_text(
     Caller(signed): Caller,
     Path((id, document)): Path<(Uuid, Uuid)>,
 ) -> Result<Json<RevisionText>, HttpError> {
-    let organization = revisions::revision_organization(&state.database, id)
+    let project = revisions::revision_project(&state.database, id)
         .await?
         .ok_or(HttpError::NotFound)?;
-    authorize(&state, organization, signed.user_id, Action::ReadProjects).await?;
+    authorize_project(&state, project, signed.user_id, Action::ReadProjects).await?;
     Ok(Json(
         revisions::text_at(&state.database, id, document).await?,
     ))
@@ -1418,8 +1397,8 @@ async fn list_edits(
     Caller(signed): Caller,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Vec<EditStep>>, HttpError> {
-    let organization = document_organization(&state, id).await?;
-    authorize(&state, organization, signed.user_id, Action::ReadProjects).await?;
+    let project = document_project(&state, id).await?;
+    authorize_project(&state, project, signed.user_id, Action::ReadProjects).await?;
     Ok(Json(revisions::edit_steps(&state.database, id).await?))
 }
 
@@ -1442,8 +1421,8 @@ async fn edit_text(
     Caller(signed): Caller,
     Path((id, sequence)): Path<(Uuid, i64)>,
 ) -> Result<Json<EditText>, HttpError> {
-    let organization = document_organization(&state, id).await?;
-    authorize(&state, organization, signed.user_id, Action::ReadProjects).await?;
+    let project = document_project(&state, id).await?;
+    authorize_project(&state, project, signed.user_id, Action::ReadProjects).await?;
     Ok(Json(
         revisions::text_after(&state.database, id, sequence).await?,
     ))
@@ -1465,8 +1444,8 @@ async fn list_tickets(
     Caller(signed): Caller,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Vec<Ticket>>, HttpError> {
-    let organization = document_organization(&state, id).await?;
-    authorize(&state, organization, signed.user_id, Action::ReadProjects).await?;
+    let project = document_project(&state, id).await?;
+    authorize_project(&state, project, signed.user_id, Action::ReadProjects).await?;
     Ok(Json(tickets::tickets(&state.database, id).await?))
 }
 
@@ -1486,8 +1465,7 @@ async fn list_project_tickets(
     Caller(signed): Caller,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Vec<Ticket>>, HttpError> {
-    let organization = project_organization(&state, id).await?;
-    authorize(&state, organization, signed.user_id, Action::ReadProjects).await?;
+    authorize_project(&state, id, signed.user_id, Action::ReadProjects).await?;
     Ok(Json(tickets::open_tickets(&state.database, id).await?))
 }
 
@@ -1531,9 +1509,9 @@ async fn create_ticket(
     Path(id): Path<Uuid>,
     Json(request): Json<NewTicket>,
 ) -> Result<(StatusCode, Json<Ticket>), HttpError> {
-    let organization = document_organization(&state, id).await?;
-    authorize(&state, organization, signed.user_id, Action::WriteTickets).await?;
-    let members = work::members(&state.database, organization).await?;
+    let project = document_project(&state, id).await?;
+    authorize_project(&state, project, signed.user_id, Action::WriteTickets).await?;
+    let members = work::project_members(&state.database, project).await?;
     let ticket = tickets::create_ticket(&state.database, id, signed.user_id, &request).await?;
     announce(&state, &ticket).await;
     tell_commented(&state, &ticket, signed.user_id, &request.text, &members).await;
@@ -1598,9 +1576,9 @@ async fn add_ticket_comment(
     Path(id): Path<Uuid>,
     Json(request): Json<NewComment>,
 ) -> Result<(StatusCode, Json<Ticket>), HttpError> {
-    let organization = ticket_organization(&state, id).await?;
-    authorize(&state, organization, signed.user_id, Action::WriteTickets).await?;
-    let members = work::members(&state.database, organization).await?;
+    let project = ticket_project(&state, id).await?;
+    authorize_project(&state, project, signed.user_id, Action::WriteTickets).await?;
+    let members = work::project_members(&state.database, project).await?;
     let ticket = tickets::add_comment(&state.database, id, signed.user_id, &request.text).await?;
     announce(&state, &ticket).await;
     tell_commented(&state, &ticket, signed.user_id, &request.text, &members).await;
@@ -1626,9 +1604,9 @@ async fn change_ticket(
     Path(id): Path<Uuid>,
     Json(request): Json<TicketChange>,
 ) -> Result<Json<Ticket>, HttpError> {
-    let organization = ticket_organization(&state, id).await?;
-    authorize(&state, organization, signed.user_id, Action::WriteTickets).await?;
-    let changed = tickets::change_ticket(&state.database, id, organization, &request).await?;
+    let project = ticket_project(&state, id).await?;
+    authorize_project(&state, project, signed.user_id, Action::WriteTickets).await?;
+    let changed = tickets::change_ticket(&state.database, id, project, &request).await?;
     announce(&state, &changed.ticket).await;
     if let Some(assignee) = notifications::for_change(&changed, signed.user_id) {
         let recipients = [(assignee, NotificationKind::Assigned)];
@@ -1976,7 +1954,7 @@ async fn find_number(
     Path((id, number)): Path<(Uuid, i64)>,
 ) -> Result<Json<Reference>, HttpError> {
     authorize(&state, id, signed.user_id, Action::ReadProjects).await?;
-    references::find(&state.database, id, number)
+    references::find(&state.database, id, number, signed.user_id)
         .await?
         .map(Json)
         .ok_or(HttpError::NotFound)
@@ -2164,6 +2142,7 @@ async fn reset_password(
     request_body = NewInvite,
     responses(
         (status = 201, description = "The invite link. Send it to the person.", body = CreatedInvite),
+        (status = 400, description = "The email address is not valid, or the organization does not have the role.", body = ApiError),
         (status = 401, description = "The request has no valid session.", body = ApiError),
         (status = 403, description = "Only administrators of the organization make invite links.", body = ApiError)
     )
@@ -2175,16 +2154,23 @@ async fn create_invite(
     Json(request): Json<NewInvite>,
 ) -> Result<(StatusCode, Json<CreatedInvite>), HttpError> {
     authorize(&state, id, signed.user_id, Action::InvitePeople).await?;
-    let (token, invite) = links::invite(&state.database, id, &request.email, request.role).await?;
+    let (token, invite) = links::invite_to_role(
+        &state.database,
+        id,
+        &request.email,
+        request.role,
+        request.role_id,
+    )
+    .await?;
     tracing::info!(organization = %id, invite = %invite.id, "Invite made");
-    let role = invite.role.as_str();
+    let role = admin::role_label(&state.database, invite.role, request.role_id).await?;
     note(
         &state,
         id,
         Some(signed.user_id),
         AuditAction::InviteMade,
         &invite.email,
-        role,
+        &role,
     )
     .await;
     let organization = links::organization_name(&state.database, id)
@@ -2256,14 +2242,14 @@ async fn revoke_invite(
         return Err(HttpError::NotFound);
     };
     tracing::info!(organization = %id, invite = %invite, "Invite revoked");
-    let role = revoked.role.as_str();
+    let role = admin::role_label(&state.database, revoked.role, revoked.role_id).await?;
     note(
         &state,
         id,
         Some(signed.user_id),
         AuditAction::InviteRevoked,
         &revoked.email,
-        role,
+        &role,
     )
     .await;
     Ok(StatusCode::NO_CONTENT)
@@ -2300,7 +2286,8 @@ async fn list_memberships(
     ),
     request_body = RoleChange,
     responses(
-        (status = 200, description = "The member with the new role.", body = OrganizationMember),
+        (status = 200, description = "The member with the new role. It applies at once, also to the live connections of the member.", body = OrganizationMember),
+        (status = 400, description = "The organization does not have the role.", body = ApiError),
         (status = 403, description = "Only administrators change roles.", body = ApiError),
         (status = 404, description = "The person is not a member.", body = ApiError),
         (status = 409, description = "The member is the last administrator.", body = ApiError)
@@ -2313,16 +2300,17 @@ async fn change_membership(
     Json(change): Json<RoleChange>,
 ) -> Result<Json<OrganizationMember>, HttpError> {
     authorize(&state, id, signed.user_id, Action::ManageMembers).await?;
-    let member = admin::change_role(&state.database, id, user, change.role).await?;
+    let member = admin::change_role(&state.database, id, user, change.role, change.role_id).await?;
+    state.hub.recheck(&[user], id).await;
     tracing::info!(organization = %id, user = %user, role = change.role.as_str(), "Role changed");
-    let role = change.role.as_str();
+    let role = admin::role_label(&state.database, member.role, member.role_id).await?;
     note(
         &state,
         id,
         Some(signed.user_id),
         AuditAction::RoleChanged,
         &member.name,
-        role,
+        &role,
     )
     .await;
     Ok(Json(member))
@@ -2391,6 +2379,8 @@ struct AuditQuery {
     permissions: bool,
     #[serde(default)]
     items: bool,
+    #[serde(default)]
+    roles: bool,
 }
 
 #[utoipa::path(
@@ -2400,7 +2390,8 @@ struct AuditQuery {
     params(
         ("id" = Uuid, Path, description = "The ID of the organization."),
         ("permissions" = Option<bool>, Query, description = "With true, the list also has the requests for a permission and their answers. Older clients do not know them."),
-        ("items" = Option<bool>, Query, description = "With true, the list also has the archived, deleted, and restored projects and packages. Older clients do not know them.")
+        ("items" = Option<bool>, Query, description = "With true, the list also has the archived, deleted, and restored projects and packages. Older clients do not know them."),
+        ("roles" = Option<bool>, Query, description = "With true, the list also has the changes of roles and of assigned projects. Older clients do not know them.")
     ),
     responses(
         (status = 200, description = "The last 200 administration events of the organization, newest first.", body = [AuditEvent]),
@@ -2420,6 +2411,7 @@ async fn list_audit(
     events.retain(|event| {
         (query.permissions || !event.action.is_about_permission())
             && (query.items || !event.action.is_about_item())
+            && (query.roles || !event.action.is_about_role())
     });
     Ok(Json(events))
 }
@@ -3082,7 +3074,7 @@ async fn openapi() -> Json<utoipa::openapi::OpenApi> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use axum::body::Body;
     use axum::http::{Request, StatusCode};
     use http_body_util::BodyExt;
@@ -3159,9 +3151,9 @@ mod tests {
         assert!(body["paths"]["/api/v1/health/ready"]["get"].is_object());
     }
 
-    const PASSWORD: &str = "correct horse battery";
+    pub(crate) const PASSWORD: &str = "correct horse battery";
 
-    async fn send(
+    pub(crate) async fn send(
         router: Router,
         method: &str,
         path: &str,
@@ -3192,7 +3184,7 @@ mod tests {
         AppState::new(pool, Library::in_memory().unwrap())
     }
 
-    fn app(pool: &PgPool) -> Router {
+    pub(crate) fn app(pool: &PgPool) -> Router {
         router(state(pool.clone()))
     }
 
@@ -4814,6 +4806,22 @@ mod tests {
         mail.body
     }
 
+    async fn inbox_of_the_administrator(
+        state: &AppState,
+        team: &Team,
+    ) -> tokio::sync::mpsc::UnboundedReceiver<crate::hub::Outgoing> {
+        let (outbox, inbox) = tokio::sync::mpsc::unbounded_channel();
+        let administrator = sessions::identify(&state.database, &team.administrator)
+            .await
+            .unwrap()
+            .unwrap();
+        state
+            .hub
+            .greet(administrator, 1, presswork_api::live::PROTOCOL, outbox)
+            .await;
+        inbox
+    }
+
     #[tokio::test]
     async fn the_members_hear_of_a_new_proof_a_comment_and_a_closed_link() {
         let Some(database) = test_database().await else {
@@ -4823,26 +4831,7 @@ mod tests {
         let team = team(pool).await;
         let project = project(pool, &team).await;
         let state = AppState::new(pool.clone(), Library::in_memory().unwrap());
-        let (outbox, mut inbox) = tokio::sync::mpsc::unbounded_channel();
-        let general = Uuid::now_v7();
-        state
-            .hub
-            .greet(
-                sessions::Identity::of_token(general),
-                1,
-                presswork_api::live::PROTOCOL,
-                outbox.clone(),
-            )
-            .await;
-        let organization = team.organization.to_string().parse().unwrap();
-        state
-            .hub
-            .join(organization, general, 1, outbox, || async {
-                Ok::<_, crate::chat::ChatError>((Vec::new(), 0))
-            })
-            .await
-            .unwrap();
-        while inbox.try_recv().is_ok() {}
+        let mut inbox = inbox_of_the_administrator(&state, &team).await;
         let app = || router(state.clone());
         let proofs = format!("/api/v1/projects/{project}/proofs");
         let new = json!({ "title": "First proof", "pages": [""] });
@@ -6906,25 +6895,7 @@ mod tests {
         let team = team(pool).await;
         let edition = new_edition(pool, &team).await;
         let state = AppState::new(pool.clone(), Library::in_memory().unwrap());
-        let (outbox, mut inbox) = tokio::sync::mpsc::unbounded_channel();
-        let general = Uuid::now_v7();
-        state
-            .hub
-            .greet(
-                sessions::Identity::of_token(general),
-                1,
-                presswork_api::live::PROTOCOL,
-                outbox.clone(),
-            )
-            .await;
-        state
-            .hub
-            .join(team.organization, general, 1, outbox, || async {
-                Ok::<_, crate::chat::ChatError>((Vec::new(), 0))
-            })
-            .await
-            .unwrap();
-        while inbox.try_recv().is_ok() {}
+        let mut inbox = inbox_of_the_administrator(&state, &team).await;
         let app = || router(state.clone());
         let list = format!("/api/v1/editions/{edition}/annotations");
         let private = Some(page_note(false));

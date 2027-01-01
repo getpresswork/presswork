@@ -9,8 +9,9 @@ use presswork_library::{EditionText, PageText};
 use sqlx::PgPool;
 use uuid::Uuid;
 
+use crate::access::authorize;
 use crate::http::{Caller, HttpError};
-use crate::routes::{AppState, authorize};
+use crate::routes::AppState;
 
 const MAX_QUOTATIONS: usize = 1000;
 const MAX_CHARACTERS: usize = 10_000;
