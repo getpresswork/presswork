@@ -97,10 +97,10 @@ Use comments to ask a question about a task or to report how the work goes.
 
 **Books** shows all the projects of your organization on a board. The board has one column for each stage of a book: Manuscript, Editing, Typesetting, Proofs, At the printer, and Published. Open the **Plan** workspace and click **Books** at the top.
 
-- To move a book to a different stage, select the stage below its name.
-- To set the due date of the stage, type the date below the stage, in the form that the field shows. Then push Enter. To remove the date, clear the field and push Enter.
+- To move a book to a different stage, drag it to the column of that stage.
+- Click a book to open its details at the right. There you can select the stage, set the due date of the stage, and open the project.
+- Right-click a book to open its project, to select its stage, or to copy its name.
 - A due date before today shows in red, until the book is at the Published stage.
-- Click the name of a book to open its project.
 
 The stage and the due date are on the server, so all the members of the organization see the same board. A new project starts at the Manuscript stage.
 
