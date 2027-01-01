@@ -457,8 +457,9 @@ fn the_buttons_of_each_screen_have_one_height() {
 }
 
 /// Each pair has the screen while its data loads, and the same screen with the data.
-const LOADS: [(&str, &str); 6] = [
+const LOADS: [(&str, &str); 7] = [
     ("archive-loads", "archive"),
+    ("books-waiting", "books-board"),
     ("history-waiting", "history"),
     ("library-waiting", "server-library"),
     ("server-home-loads", "server-home"),
@@ -733,9 +734,9 @@ fn render_home() {
         std::fs::write(book.join("presswork.toml"), manifest).unwrap();
         std::fs::write(book.join("main.typ"), BOOK).unwrap();
         open_folder(&mut app, &book);
-    }
         app.compile_now();
         app.recent.set_size(&book, BookSize { pages, words });
+    }
     send(&mut app, Message::SelectWorkspace(Workspace::Home));
     render(&mut app, "home");
 
@@ -3606,12 +3607,12 @@ fn render_books(app: &mut App) {
         });
     let loaded = Ok(loaded.unzip());
     send(app, Message::ShowPlan(PlanList::Books));
-    for message in [
-        BooksMessage::Loaded(Uuid::from_u128(1), date(2026, 11, 23), loaded),
-        BooksMessage::Edit(id(0)),
-    ] {
-        send(app, Message::Books(message));
-    }
+    render(app, "books-waiting");
+    let day = date(2026, 11, 23);
+    let loaded = BooksMessage::Loaded(Uuid::from_u128(1), day, loaded);
+    send(app, Message::Books(loaded));
+    render(app, "books-board");
+    send(app, Message::Books(BooksMessage::Edit(id(0))));
     render(app, "books");
     send(app, Message::ShowPlan(PlanList::Project));
 }

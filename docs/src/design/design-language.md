@@ -148,6 +148,7 @@ The lines of a form use `presswork_ui::form`.
 - A form does not move while a person types (D435). A test for each form examines this in English and in Spanish.
 - A problem shows a correct value: "Use 3mm or 0.125in."
 - Use `group()` above the lines of a group.
+- In a form on a page or in a panel, the buttons start at the left: first the main button, then **Cancel**. Only a dialog has its buttons at the right.
 - Use tabs for two to five short choices, and `choice()` for more choices or longer names.
 
 ## Lists and rows
@@ -156,8 +157,8 @@ The lines of a form use `presswork_ui::form`.
 - Use the line around an item (`tab()`) only for choices next to each other.
 - In a panel, the title, the rows, the fields, and the notes start 12 pixels from the edge. The highlight of a row starts 4 pixels from the edge (D388).
 - On a page, the rows that open something have no line between them. Use `rows()`. Rows with values or buttons have a hairline between them. Use `table()`.
-- The name of the item comes first. Secondary facts are muted, in columns at the right or in a second line.
 - A result of a search is a row of the list too. A click opens it, and its other commands are in its menu. A command that persons use often can also have a small icon at the right.
+- The name of the item comes first. Secondary facts are muted, in columns at the right or in a second line.
 - An item that a person can complete has a check box at the start of its row, in all lists. The highlight of the row covers the check box too (D523). Use `task_row::with_check()`. An icon that looks like a check box but does nothing is not permitted.
 - If a list asks before it removes an item, the question is in the row. **Cancel** is in the place of the first button (D382).
 
@@ -167,12 +168,12 @@ A board has one gray column for each state (D295, D523). Both boards, of the tas
 
 - The title of a column is the state and the number of its cards. The scroll bar is in the margin, so the cards keep their width.
 - A card shows a name, a date, and the mark of its person or book. Its fields and buttons are in the details.
-- A person drags a card to a different column to change its state. The name of the card moves with the pointer, and the column below it has the soft accent color.
+- A person drags a card to a different column to change its state. The name of the card moves with the pointer, and the column below it has the soft accent color. The column keeps its size and its round corners.
 - A click opens the details of the card at the right, with its fields. That card has the color of a selected row. A right-click shows the same commands.
 
 ## States
 
-- **Loading:** show the skeleton, which is gray bars with the height of the rows that come (D411). Do not show a sentence. If the rows have a mark, the skeleton has one too, so the text does not move to the right. A test compares each screen before and after its data comes.
+- **Loading:** show the skeleton, which is gray bars with the height of the rows that come (D411). Do not show a sentence. If the rows have a mark, the skeleton has one too, so the text does not move to the right. A board shows the titles of its columns from the start, with one gray card in each. A test compares each screen before and after its data comes.
 - **Empty:** show two or three words, and the button for the next step. Do not show a large icon or an explanation.
 - **Usual:** show a usual state as plain text, or do not show it. A badge is only for an unusual state (D411).
 - **Not possible now, or not permitted:** the command is gray. Its tooltip shows the reason.

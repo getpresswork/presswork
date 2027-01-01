@@ -3,10 +3,11 @@
 
 use iced::alignment::Vertical;
 use iced::widget::scrollable::Direction;
-use iced::widget::{Column, column, container, mouse_area, pin, responsive, row, stack};
+use iced::widget::{Column, Row, column, container, mouse_area, pin, responsive, row, stack};
 use iced::{Element, Fill, Length, Point, Size, Theme, mouse, padding};
 use presswork_i18n::numbers;
 use presswork_ui::line::line;
+use presswork_ui::skeleton::skeleton;
 use presswork_ui::style;
 use presswork_ui::theme::colors;
 use presswork_ui::widget::{group_title, scrollable, scrollbar, text};
@@ -148,7 +149,13 @@ impl<P: Copy + PartialEq + 'static> Drag<P> {
                 .width(Fill)
                 .height(height)
                 .clip(true)
-                .style(if chosen { landing } else { look }),
+                .style(move |theme| {
+                    if chosen {
+                        landing(&look(theme), theme)
+                    } else {
+                        look(theme)
+                    }
+                }),
         )
         .on_enter(message(Hold::Over(place)))
         .on_release(message(Hold::Drop(place)))
@@ -193,11 +200,11 @@ fn copy_position(pointer: Point, view: Size) -> Point {
     )
 }
 
-/// The place below the pointer during a drag.
-fn landing(theme: &Theme) -> container::Style {
+/// The place below the pointer during a drag. It keeps its form.
+fn landing(place: &container::Style, theme: &Theme) -> container::Style {
     container::Style {
         background: Some(colors(theme).accent_soft.into()),
-        ..container::Style::default()
+        ..*place
     }
 }
 
@@ -225,7 +232,19 @@ pub(crate) fn cards<'a, M: 'a>(
     localizer: &Localizer,
 ) -> Element<'a, M> {
     let count = text(numbers::grouped(localizer, cards.len())).style(style::muted);
-    let title = row![group_title(title), count].spacing(gap::S);
+    with_title(row![group_title(title), count].spacing(gap::S), cards)
+}
+
+/// A column while its cards load. The title is at its place from the start.
+pub(crate) fn waits<'a, M: 'a>(title: String) -> Element<'a, M> {
+    let card = container(skeleton(1).lines(2).view())
+        .padding(gap::S)
+        .width(Fill)
+        .style(card(false));
+    with_title(row![group_title(title)], vec![card.into()])
+}
+
+fn with_title<'a, M: 'a>(title: Row<'a, M>, cards: Vec<Element<'a, M>>) -> Element<'a, M> {
     let cards = Column::with_children(cards)
         .spacing(gap::S)
         .padding(padding::right(gap::S));
@@ -288,6 +307,18 @@ mod tests {
 
         assert_eq!(drag.update(Hold::Release), Some((ITEM, 2)));
         assert_eq!(drag.update(Hold::Release), None);
+    }
+
+    #[test]
+    fn a_marked_place_keeps_its_form() {
+        for theme in [Theme::Light, Theme::Dark] {
+            let place = style::area(&theme);
+
+            let marked = landing(&place, &theme);
+
+            assert_eq!(marked.border, place.border);
+            assert_ne!(marked.background, place.background);
+        }
     }
 
     #[test]

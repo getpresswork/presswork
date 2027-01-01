@@ -7,7 +7,6 @@ use presswork_api::{Project, ProjectStage, Stage, StageChange};
 use presswork_i18n::dates;
 use presswork_ui::icon::Icon;
 use presswork_ui::page::Page;
-use presswork_ui::skeleton::skeleton;
 use presswork_ui::status::trouble;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{note, scrollable, scrollbar, small_button, text, title};
@@ -233,14 +232,12 @@ impl Books {
         });
         let page = Page::new(localizer.text("books-title")).above_maybe(wrong);
         match &self.list {
-            None => {
-                let waits = self.problem.is_none();
-                page.push_maybe(waits.then(|| skeleton(4).lines(2).view()))
-            }
+            None if self.problem.is_some() => page,
+            None => page.push(self.stages(None, localizer)).still(),
             Some(books) if books.is_empty() => {
                 page.push(text(localizer.text("books-empty")).style(style::muted))
             }
-            Some(books) => page.push(self.stages(books, localizer)).still(),
+            Some(books) => page.push(self.stages(Some(books), localizer)).still(),
         }
         .view()
     }
@@ -293,7 +290,11 @@ impl Books {
     }
 
     /// One column for each stage. In a narrow window, the columns scroll to the side.
-    fn stages<'a>(&'a self, books: &'a [Book], localizer: &Localizer) -> Element<'a, Message> {
+    fn stages<'a>(
+        &'a self,
+        books: Option<&'a [Book]>,
+        localizer: &Localizer,
+    ) -> Element<'a, Message> {
         let localizer = localizer.clone();
         responsive(move |size| {
             let count = f32::from(STAGES);
@@ -319,12 +320,19 @@ impl Books {
     fn stage_column<'a>(
         &'a self,
         stage: Stage,
-        books: &'a [Book],
+        books: Option<&'a [Book]>,
         localizer: &Localizer,
     ) -> Element<'a, Message> {
+        let title = localizer.text(stage_id(stage));
+        let Some(books) = books else {
+            return container(board::waits(title))
+                .height(Fill)
+                .style(style::area)
+                .into();
+        };
         let shown = books.iter().filter(|book| book.stage == stage);
         let shown = shown.map(|book| self.card(book, localizer)).collect();
-        let content = board::cards(localizer.text(stage_id(stage)), shown, localizer);
+        let content = board::cards(title, shown, localizer);
         let drag = &self.drag;
         drag.target(stage, content, Fill, style::area, Message::Hold)
     }
