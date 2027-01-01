@@ -3272,6 +3272,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Not in this version:** Keys for headings. New numbers for the items after a new item. Underlined text.
 - **Other options:** Ctrl+D for the copy of a line, as in JetBrains IDEs. This key already selects the next place of the same text.
 
+
 ## D345. Images in the text
 
 - **Status:** Accepted, 2026-12-23. **Origin:** Default, reviewed by the project owner.
@@ -3285,6 +3286,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Not in this version:** A label for the figure. A preview of the image in the dialog. D349 adds the images of the clipboard.
 - **Other options:** Insert the image without a dialog. The description then stays empty in most documents.
 
+
 ## D346. The size of the interface
 
 - **Status:** Accepted, 2026-12-23. **Origin:** Default, reviewed by the project owner.
@@ -3297,6 +3299,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Not in this version:** A size for only the text of the editor.
 - **Other options:** Only the size of the text. The buttons and the icons then stay small, and each view needs new measures.
 
+
 ## D347. A high-contrast color scheme
 
 - **Status:** Accepted, 2026-12-23. D362 adds a color for examples in fields. **Origin:** Default, reviewed by the project owner.
@@ -3304,6 +3307,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** The chapter about quality promises this theme. Persons with weak eyes need it, and it helps in bright light.
 - **Not in this version:** Presswork does not follow the high-contrast setting of the operating system, because iced does not report it.
 - **Other options:** Stronger colors for all users. The Islands scheme then does not look like the JetBrains IDEs.
+
 
 ## D348. The number of words
 
@@ -5396,7 +5400,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D526. A wiki for each organization
 
-- **Status:** Draft, 2027-01-01. This adds to D60, D224, D509, and D520. **Origin:** Project owner (team wikis). Default (the details).
+- **Status:** Draft, 2027-01-01. This adds to D60, D224, D228, D281, D509, and D520. **Origin:** Project owner (team wikis, the numbers for links, and the order by title). Default (the other details).
 - **Decision:**
   - Each organization on a server has one wiki. Its pages are in a tree. A page has a title and a text in Typst markup.
   - The wiki is the page **Wiki** in the workspace **Plan**, after **Books**. The model is the knowledge base of JetBrains YouTrack: the tree at the left, and the page at the right.
@@ -5407,15 +5411,20 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The pages are in the order of their titles, as the files are. A person drags a page to a different page, or uses **Move** in its menu. A page cannot go below itself.
   - The wiki has three actions in the permissions: read, write, and delete. Read and write need the switch **See all projects**, because a page can name each book. For all other persons, the wiki is not there.
   - An administrator, or the person who made a page, deletes it and restores it. All others get no command for it, and the server refuses it.
+  - A page gets a number from the same sequence as tasks and tickets (D228), so `#12` links to a page in a page, the chat, a task, and a ticket. The link shows the title of today, for example `#12 House rules`.
+  - A person types `#` and letters of the title, and selects the page in a list. Enter selects the first one. A number of a page in code or in a comment is not a link.
+  - Below the text, **Mentioned in** shows the pages, tasks, tickets, and chat messages that refer to the page. The server leaves out each place that the reader cannot see. A selected ticket also shows the pages that refer to it.
+  - Search everywhere finds a page by its title at once. The server finds it by its text, and these pages come last in the list, so nothing moves.
   - Only the page goes away. The pages below it show below the next page above. The database keeps their place, so after **Restore** the tree is the same as before. Thus the app has no question about them.
-  - The deleted pages are in the **Archive** of the organization for one year (D509). After this year, the pages below go to the page above for good.
-  - Live protocol 16 sends a message when the list of pages changes. An older server has no wiki, and the page says so. An older client does not get the message.
+  - The deleted pages are in the **Archive** of the organization for one year (D509). The activity list of the administration shows each delete and each restore. After this year, the pages below go to the page above for good.
+  - Live protocol 16 sends a message when the list of pages changes. An older server has no wiki, and the page says so. An older client does not get the message, and a number of a page does not exist for it.
 - **Reason:**
   - A document without a project cannot show in a list, a number, a price, a board, or a search of projects, because each of these queries starts from a project. No query needs a new condition.
   - **Plan** already has the pages for the complete organization, and a person looks for a house rule while planning. **Research** depends on the switch for the library, and its two columns are full.
+  - A number stays correct after a new title, and the chat, the tasks, and the tickets already know it. A page with a link by its title breaks with the first new title.
+  - The server copies the words of a page when a search or a list of mentions needs them. A person who writes does not wait for this.
   - A wiki with a fixed order needs a place for each page and one more function to set it. Teams find a page by its title.
-- **Not in this version:** Links between pages, books, tasks, tickets, works, and persons. **Mentioned in**. Pages in Search everywhere. Pictures in a page. Text that a person selects while reading, and a click on a link there. Rights for one page. Export of the wiki.
-- **Next:** A page gets a number from the same sequence as tasks and tickets (D228). Then `#12` links to a page in the chat, a task, and a ticket with the code that is there.
+- **Not in this version:** Links to books, works of the library, and persons. **Mentioned in** for a task. Pictures in a page. Text that a person selects while reading. Rights for one page. Export of the wiki.
 - **Other options:**
   - A hidden project for each organization. It needs no new table, but each list of projects then has to leave it out. One forgotten place shows it.
   - Own tables for the text. This is a second text engine.

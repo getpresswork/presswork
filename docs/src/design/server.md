@@ -72,6 +72,7 @@ The API has these operations for accounts:
 | `GET /api/v1/organizations/{id}/removed` | The archived projects and packages. An administrator also gets the deleted ones. Each person gets the deleted pages of the wiki that the person can restore. | Member |
 | `GET /api/v1/organizations/{id}/wiki` | The pages of the wiki, in the order of their titles (D526). | Member who sees all projects |
 | `POST /api/v1/organizations/{id}/wiki` | Make a page of the wiki, at the top or below a different page. | Member who sees all projects |
+| `GET /api/v1/organizations/{id}/wiki/search?q=…` | The pages whose text has all the words, at most 20, each with the line around the words. | Member who sees all projects |
 | `PATCH /api/v1/wiki-pages/{id}` | Change the title of a page, or move the page. | Member who sees all projects |
 | `PUT /api/v1/wiki-pages/{id}/state` | Delete or restore a page. | Administrator, or the person who made the page |
 | `GET /api/v1/organizations/{id}/memberships` | List the members with their email addresses, roles, and join times. | Administrator |
@@ -92,7 +93,7 @@ The API has these operations for accounts:
 | `GET /api/v1/organizations/{id}/overview` | The counts of the members, the administrators, the waiting invites, the projects, the documents, and the open tickets. Also the library works and files, the library storage in bytes, and the files in optical character recognition (OCR) or failed. | Administrator |
 | `GET /api/v1/organizations/{id}/audit` | List the last 200 administration events, newest first (D237). | Administrator |
 
-An organization keeps one administrator or more. A role change or a removal that removes the last administrator gets the status 409 (D234). The desktop application shows these operations in **Administration…** in the Presswork menu (D239). The server records each invite, revoke, accepted invite, role change, and removal in the audit log (D237). The desktop application also accepts invites and sets new passwords with reset tokens (D236).
+An organization keeps one administrator or more. A role change or a removal that removes the last administrator gets the status 409 (D234). The desktop application shows these operations in **Administration…** in the Presswork menu (D239). The server records each invite, revoke, accepted invite, role change, and removal in the audit log (D237). With `?wiki=true`, the list of the events also has each delete and each restore of a page of the wiki (D526). The desktop application also accepts invites and sets new passwords with reset tokens (D236).
 
 A request gives its session token in the `Authorization: Bearer` header. An error answer is JSON with a `code` and a `message`. The codes are `unauthenticated`, `wrong_credentials`, `code_required`, `wrong_code`, `too_many_attempts`, `invalid_request`, `conflict`, `forbidden`, `not_found`, `link_not_valid`, and `internal`. The desktop application shows a translated text for each code.
 
@@ -175,7 +176,7 @@ A ticket attaches to a text range of a document (D222). Its text is its first co
 | `POST /api/v1/channels/{id}/files` | Send a file of 64 MiB or less as a chat message (D258). | Channel member |
 | `GET /api/v1/chat-files/{id}` | Get the content of a chat file. | Channel member |
 | `POST /api/v1/organizations/{id}/direct-channels` | Give the direct conversation of the user with 1 to 8 other members, and make it if necessary (D231). | Member |
-| `GET /api/v1/organizations/{id}/numbers/{number}` | Give the ticket or the task with this number, and the ticket comments that refer to it, at most 100 (D228). | Member |
+| `GET /api/v1/organizations/{id}/numbers/{number}` | Give the ticket or the task with this number, and the ticket comments that refer to it, at most 100 (D228). With `?pages=true`, also a page of the wiki, and the places that mention the number (D526). | Member |
 | `GET /api/v1/notifications` | List the newest 200 notifications of the user, the newest first. Add `?chat=true` to also get chat mentions (D257), and `?tasks=true` to also get the notifications about tasks (D268, D270). | Session |
 | `POST /api/v1/notifications/read` | Mark 200 or fewer notifications of the user as read. | Session |
 

@@ -39,6 +39,8 @@ The first part of links is for tasks and tickets (D228):
 - The editor underlines each reference in a comment in the reference color. Keep the mouse pointer on it to see a hover card. The card shows the type, state, text or title, and first comment. It also shows the assignee or the due date, and the tickets that mention it. F12 or Ctrl+click opens the ticket in the tickets panel, or the task list in the Plan workspace.
 - The selected ticket in the tickets panel shows **Mentioned in** with each ticket comment that refers to it. Click a line to open that ticket.
 - In a chat message, a task, a task comment, and the comments of the selected ticket, each reference has an underline. Click it to open the ticket, or the task with its details (D281). Chat messages and task comments do not make backlinks.
+- The pages of the wiki take their numbers from the same sequence, so `#12` can also be a page (D526). A link to a page shows its number and its title. After `#`, a list shows the pages with these letters in their titles, in a page, a chat message, a task, and a ticket.
+- Below the text of a page, **Mentioned in** shows the pages, tasks, tickets, and chat messages that refer to it. The server gives only the places that the person can see. The selected ticket also shows the pages that refer to it.
 - `[[` links and hover cards for other objects come later.
 
 ## Related panel
