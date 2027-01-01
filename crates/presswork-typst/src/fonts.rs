@@ -22,6 +22,18 @@ impl Fonts {
         }
     }
 
+    /// Adds font files, such as the fonts of the interface.
+    #[must_use]
+    pub fn and(self, files: &[&'static [u8]]) -> Self {
+        let mut fonts = self.fonts;
+        let added = files.iter().copied();
+        fonts.extend(added.flat_map(|data| Font::iter(Bytes::new(data))));
+        Self {
+            book: LazyHash::new(FontBook::from_fonts(&fonts)),
+            fonts,
+        }
+    }
+
     #[must_use]
     pub fn families(&self) -> Vec<String> {
         self.book

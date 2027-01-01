@@ -16,6 +16,7 @@ const NOT_SETTLED: &str = "did not converge";
 const KEPT_LAYOUTS: usize = 3;
 const KEPT_LAYOUTS_OF_A_NEW_DOCUMENT: usize = 1;
 const KEPT_LAYOUTS_WITH_ERRORS: usize = 10;
+const KEPT_LAYOUTS_BESIDE_NOTES: usize = 30;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Severity {
@@ -83,6 +84,14 @@ pub(crate) fn compile_beside(world: &World) -> Compilation {
     let start = Instant::now();
     let compiled = with_stack(|| typst::compile(world));
     finish(world, start, compiled, None)
+}
+
+/// A note compiles after each change, so its old layouts cannot stay. The cache of the open
+/// document stays much longer than after its own changes.
+pub(crate) fn compile_note(world: &World) -> Compilation {
+    let compilation = compile_beside(world);
+    with_stack(|| comemo::evict(KEPT_LAYOUTS_BESIDE_NOTES));
+    compilation
 }
 
 /// Starts from the pages of the open document and keeps its cache as it is.

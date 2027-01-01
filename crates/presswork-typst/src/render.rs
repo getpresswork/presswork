@@ -1,4 +1,4 @@
-use typst::layout::{Abs, Sides};
+use typst::layout::{Abs, Frame, Point, Sides, Size};
 use typst::utils::{Scalar, hash128};
 use typst_layout::{Page, PagedDocument};
 use typst_render::RenderOptions;
@@ -73,6 +73,27 @@ pub fn render_page(
         rgba: pixmap.take(),
         bleed: shown_bleed(page, bleed),
     })
+}
+
+/// The picture of a part of a page: the place of its top, and its height.
+pub(crate) fn render_strip(page: &Page, (top, height): (Abs, Abs), pixel_per_pt: f32) -> PageImage {
+    let mut frame = Frame::soft(Size::new(page.frame.width(), height));
+    frame.push_frame(Point::with_y(-top), page.frame.clone());
+    let strip = Page {
+        frame,
+        ..page.clone()
+    };
+    let options = RenderOptions {
+        pixel_per_pt: Scalar::new(f64::from(pixel_per_pt)),
+        render_bleed: false,
+    };
+    let pixmap = typst_render::render(&strip, &options);
+    PageImage {
+        width: pixmap.width(),
+        height: pixmap.height(),
+        rgba: pixmap.take(),
+        bleed: Insets::default(),
+    }
 }
 
 /// A PNG file with a page. A very large page, or a page with photos, has fewer pixels. `None`
