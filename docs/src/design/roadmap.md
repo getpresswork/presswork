@@ -116,6 +116,7 @@ These parts have no version yet. The needs of the users set their sequence.
 
 - Right-to-left text, and Chinese, Japanese, and Korean (CJK) text.
 - More languages for the interface.
+- Pages that each person can arrange, such as the parts of the Home page and their sequence.
 - Screen reader support. The toolkit of the interface has no functions for it yet.
 - Controlled language checks, and find and replace in the organization.
 - The read-aloud function.

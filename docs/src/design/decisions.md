@@ -5354,3 +5354,17 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** The dialogs of 19 files built their own frames, with ten widths, two distances to the edge, and labels of five widths. Each one was correct alone. Together they did not look like one program, and each new dialog copied a different one.
 - **Not in this version:** The pages and the panels still set some sizes by hand. They change to the same parts in the next steps.
 - **Other options:** Only a written guide, without shared parts. The dialogs then become different again with time.
+
+## D522. Pages use their full width, and persons and books have a color
+
+- **Status:** Accepted, 2027-01-01. This adds to D499 and D521, and it changes the sizes of D316. **Origin:** Project owner (the goal: some places are bland, and space and color can do more. The four changes below are approved). Default (the details).
+- **Decision:**
+  - Each person and each book has one of eight colors, and the color is the same on all screens. The color comes from the ID of the person or from the name of the book. A mark with the initials has the color.
+  - The sidebar and the details of a page are on the gray of the panels, so a page has areas.
+  - All pages use `presswork_ui::page::Page` with the full width, up to 1240 pixels, and with columns. Before, the content was a strip of 560 to 720 pixels in the middle.
+  - The title of a page has 20 pixels in place of 18, and the title of a section has 16 in place of 15. The size of 24 pixels had no use, and it is gone.
+  - The title of a page about one book is its mark and its name. The top bar already shows the workspace.
+  - A test compares the words of each screen while its data loads with the same screen later. No words can move.
+- **Reason:** A measurement of 46 pages showed the cause. The median page was 74 percent empty, and 0.32 percent of it had a color. The pages of the administration were 76 to 83 percent empty. After the change, the median page is 69 percent empty. The title of a section was only 2 pixels larger than the text, so all parts of a page had the same weight.
+- **Not in this version:** A person cannot select a color. With more than eight persons, colors occur two times.
+- **Other options:** A tint for the complete window, which the project owner refused before. A color for each workspace, which has no meaning for the reader. Pictures in place of initials, which the server would have to store.

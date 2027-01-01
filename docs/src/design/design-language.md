@@ -8,7 +8,7 @@ The model is the Islands theme of the JetBrains development tools (D275). If thi
 
 1. **The book gets the space.** Pages and text are large, and tools are small. Margins are narrow, and rows are dense.
 2. **One thing has one form.** Two dialogs, two forms, or two lists look the same and operate the same (D521). Use the shared parts of `presswork-ui`. Do not make the same part again in a view.
-3. **Color has a meaning.** The interface is gray with one accent color. The accent shows the selected item, the focus, and the primary action. A status color shows a status.
+3. **Color has a meaning.** The interface is gray with one accent color. The accent shows the selected item, the focus, and the primary action. A status color shows a status. All other color belongs to the data: each person and each book has one color on all screens (D522).
 4. **Only facts and actions stay.** Each word, line, box, and icon shows a fact or starts an action. Remove all others. Do not put text on the screen that explains the screen.
 5. **Nothing moves by itself.** Content that loads, a message, or a wrong value does not move the items around it.
 6. **The next step is in view.** The button for the next step is always visible, also in the smallest window.
@@ -21,11 +21,12 @@ The model is the Islands theme of the JetBrains development tools (D275). If thi
 | Font for code and data | JetBrains Mono NL: regular, bold, and italic. These faces have no ligatures. |
 | Icons | Lucide, as an icon font |
 | Accent color | Islands: #3871E1 for fills, and #2F5EB9 (light) or #71A1FE (dark) for text. Adwaita: #1C71D8 for fills, and #1A5FB4 (light) or #83B6F0 (dark) for text. Cyanotype: #155680 (light) or #9FCBD9 (dark) for fills, and #14517B (light) or #8DCDE8 (dark) for text. |
-| Type sizes | 11, 12, 13, 15, 18, and 24 pixels. Body text is 13 pixels. |
-| Line heights | 14 pixels for text of 11 pixels, 16 for 12 and 13, 20 for 15, and 24 for 18 |
+| Type sizes | 11, 12, 13, 16, and 20 pixels. Body text is 13 pixels. |
+| Line heights | 14 pixels for text of 11 pixels, 16 for 12 and 13, 20 for 16, and 24 for 20 |
 | Spacing | 2, 4, 8, 12, 16, 24, and 32 pixels |
 | Radii | 4, 6, and 10 pixels. The corners of the islands have a radius of 10 pixels. |
 | Icon sizes | 12, 14, 16, and 28 pixels |
+| Marks of persons and books | 20 pixels in a line of text, and 28 pixels in a row with two lines or next to the title of a page |
 | Bars | Top bar: 38 pixels. First line of an island: 32 pixels. Status bar: 34 pixels. The two bars go to the edge of the islands, so their content is in the middle of the part that you see. Icon strips: 40 pixels wide, with buttons of 28 pixels. Window buttons: 46 pixels wide. Resize edges: 6 pixels. Scrollbars: a round handle of 6 pixels, without a track. |
 | Panes | Side panels: 260 pixels wide. The list of the Typeset workspace: 340 pixels wide. The editor and the right pane have equal widths. A person can change these sizes (D455). |
 
@@ -34,7 +35,7 @@ The model is the Islands theme of the JetBrains development tools (D275). If thi
 | Role | Use |
 | --- | --- |
 | Page | The background of the text, of the pages, and of the workspaces |
-| Panel | The background of the panels next to the text, such as Files, Structure, Chat, and the inbox. In High contrast, it is the same as the page. |
+| Panel | The background of the panels next to the text, such as Files, Structure, Chat, and the inbox, and of the sidebar and the details of a page. In High contrast, it is the same as the page. |
 | Chrome | The background of the window, with the top bar and the status bar |
 | Raised | The background of fields, menus, and dialogs |
 | Rule | Lines of 1 pixel between areas |
@@ -45,6 +46,7 @@ The model is the Islands theme of the JetBrains development tools (D275). If thi
 | Soft accent and accent line | The background of the selected tab or list item, and the line around the selected tab |
 | Accent fill | The background of the primary button, of badges, and of sliders |
 | Danger, warning, success, and info | Status only |
+| People | Eight colors for the marks of persons and books |
 | Close | The close button of the window when the pointer is on it, with a white symbol. It is #C42B1C in all themes, as on Windows 11. |
 
 ## Levels of text
@@ -53,14 +55,13 @@ A view does not set sizes and weights by hand. It uses these functions of `press
 
 | Function | Look | Use |
 | --- | --- | --- |
-| `title()` | 15 pixels, semibold | The title of a dialog, a page, or a section of a page |
+| `page_title()` | 20 pixels, semibold | The title of a page, or the name of the thing that it shows, such as a work or a package |
+| `title()` | 16 pixels, semibold | The title of a dialog, or of a section of a page |
 | `group_title()` | 13 pixels, semibold | A group of fields, or the name of an item in a list |
 | `text()` | 13 pixels | Body text, labels, and buttons |
 | `list_title()` | 12 pixels, semibold, muted | The line above the rows of a group |
 | `note()` | 12 pixels, muted | A hint, a time, or other secondary text |
 | `problem()` | 12 pixels, danger color | What is wrong. The commands for the next problem find it. |
-
-The size of 18 pixels is only for the name of the thing that a page shows, for example a work of the library or a package.
 
 ## Heights of controls
 
@@ -71,6 +72,27 @@ The size of 18 pixels is only for the name of the thing that a page shows, for e
 
 - Controls next to each other have one height (D388, D508). A test measures the buttons of all screens.
 - The distance between two controls is 8 pixels. Between two tabs, it is 4 pixels.
+
+## Pages
+
+A page has the full width of its island, up to 1240 pixels. It uses `presswork_ui::page::Page`, so the title, the controls, and the content of all pages are at the same places.
+
+- The title is at the left, and its controls are at the right. The control that closes the page is the last one.
+- The title of a page about one book is the mark of the book and its name. Use `Page::of_book()`. Do not write the name of the workspace again, because the top bar shows it.
+- The parts of a page are sections with a title. Use `Section`. The distance between two sections is 24 pixels.
+- Use the full width. Put the values of a row in columns with `Cells`. A narrow page drops the columns with the least importance first.
+- Details, such as facts, a price, or the members of a team, are on gray at the right of the content. Use `columns()`. In a narrow window, they are below the content.
+- Pages that belong together have one gray sidebar with their names. Use `Sidebar`.
+- The title, the controls, and the fields for a new item stay in view. The content below them scrolls.
+
+## Persons and books
+
+- The mark of a person is a circle with the initials, and the mark of a book is a square with the letters of its name. Use `presswork_ui::avatar`.
+- A person has the same color in lists, comments, the history, the inbox, the chat, and the text. A book has the same color on **Home**, in the lists of tasks, and in the titles of its pages.
+- The color comes from the ID of the person or from the name of the book. Nobody selects it, and no server keeps it.
+- There are eight colors, so two persons can have the same one. The initials and the name are always next to the color. A color is never the only sign.
+- A person without an account, such as the reader of a proof, has a gray mark.
+- The comment of a person starts with `byline()`: the mark, the name, and the time.
 
 ## Dialogs
 
@@ -112,12 +134,13 @@ The lines of a form use `presswork_ui::form`.
 - A click on each part of a row selects the row. The selected row has the soft accent color as its background. Do not put a line around it, or a colored line at its left (D411).
 - Use the line around an item (`tab()`) only for choices next to each other.
 - In a panel, the title, the rows, the fields, and the notes start 12 pixels from the edge. The highlight of a row starts 4 pixels from the edge (D388).
-- The name of the item comes first. Secondary facts are muted, at the right or in a second line.
+- On a page, the rows that open something have no line between them. Use `rows()`. Rows with values or buttons have a hairline between them. Use `table()`.
+- The name of the item comes first. Secondary facts are muted, in columns at the right or in a second line.
 - If a list asks before it removes an item, the question is in the row. **Cancel** is in the place of the first button (D382).
 
 ## States
 
-- **Loading:** show the skeleton, which is gray bars with the height of the rows that come (D411). Do not show a sentence.
+- **Loading:** show the skeleton, which is gray bars with the height of the rows that come (D411). Do not show a sentence. If the rows have a mark, the skeleton has one too, so the text does not move to the right. A test compares each screen before and after its data comes.
 - **Empty:** show two or three words, and the button for the next step. Do not show a large icon or an explanation.
 - **Usual:** show a usual state as plain text, or do not show it. A badge is only for an unusual state (D411).
 - **Not possible now, or not permitted:** the command is gray. Its tooltip shows the reason.

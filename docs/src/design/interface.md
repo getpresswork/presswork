@@ -354,7 +354,7 @@ Presswork keeps the session in the credential store of the system. **Account…*
 
 After the sign-in, the chat and the library open for the first organization of the user, also without a project (D305). If the user is a member of more organizations, a list in the status bar selects the organization of the chat and the library. The list is next to the connection. A server project that opens selects its own organization.
 
-The other persons in the document show in the status bar, each with the name in the color of the person (D221). Their cursors and selections show in the editor in the same colors. The name shows at the cursor for 3 seconds after each move (D286).
+The other persons in the document show in the status bar, each with the name in the color of the person (D221). Their cursors and selections show in the editor in the same colors. The name shows at the cursor for 3 seconds after each move (D286). The marks with the initials in tasks, comments, the history, the inbox, and the chat have this color too (D522).
 
 - With more than three other persons, one button takes the place of the names. It shows the initials of three persons and the number of the others. A click opens a list of all persons (D502).
 - Click a name to follow the view of that person. An eye icon shows in the name. Click the name again, or type or click in the editor, to stop.
