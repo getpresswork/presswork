@@ -138,6 +138,7 @@ use crate::trusted::TrustedProjects;
 use crate::typeset_view;
 use crate::unsaved;
 use crate::update_check;
+use crate::wiki::{self as team_wiki, Wiki};
 use crate::window_places::{self, WindowPlaces};
 use crate::windows::{Opened, Request};
 use crate::workspace::Workspace;
@@ -207,6 +208,7 @@ mod team_packages;
 mod ticket_places;
 mod tool_windows;
 mod versions;
+mod wiki;
 mod windowing;
 mod without_server;
 mod writing;
@@ -361,6 +363,7 @@ pub(crate) struct App {
     tasks: Option<TaskList>,
     your_tasks: YourTasks,
     books: Books,
+    wiki: Wiki,
     plan: PlanList,
     library: Option<LibraryView>,
     home: home_view::State,
@@ -378,6 +381,7 @@ pub(crate) enum PlanList {
     Project,
     Yours,
     Books,
+    Wiki,
 }
 
 #[derive(Debug, Clone)]
@@ -652,6 +656,7 @@ pub(crate) enum Message {
     Settings(settings_dialog::Message),
     Notifications(notifications::Message),
     Books(books::Message),
+    Wiki(team_wiki::Message),
     Library(library_view::Message),
     Window(window::Id, chrome::Action),
     WindowResized(window::Id, Size),
@@ -789,6 +794,7 @@ impl App {
             tasks: None,
             your_tasks: YourTasks::default(),
             books: Books::default(),
+            wiki: Wiki::default(),
             plan: PlanList::default(),
             library: None,
             home: home_view::State::default(),
@@ -2834,6 +2840,14 @@ impl App {
                 find_bar::Message::Next
             });
         }
+        let wiki_key = match key {
+            keyboard::Key::Named(keyboard::key::Named::F2) => self.wiki_key(wiki::WikiKey::Rename),
+            keyboard::Key::Named(keyboard::key::Named::F4) => self.wiki_key(wiki::WikiKey::Edit),
+            _ => None,
+        };
+        if let Some(message) = wiki_key {
+            return self.update(message);
+        }
         if let Some(task) = self.tool_window_key(&key, physical_key, modifiers) {
             return task;
         }
@@ -4387,6 +4401,7 @@ impl App {
         self.your_tasks = YourTasks::default();
         self.home.books = None;
         self.books = Books::default();
+        self.wiki = Wiki::default();
         self.packages_view.set_teams(Vec::new());
     }
 
@@ -4655,6 +4670,7 @@ impl App {
                 (Ok(_), None) => {}
             },
             Message::ChatPeople(people) => self.chat.set_people(people),
+            Message::Wiki(message) => return self.wiki_message(message),
 
             Message::Offline(message) => return self.offline_message(&message),
             Message::FlushQueue => return self.flush_queue(),
@@ -4907,6 +4923,9 @@ impl App {
         if self.shows_books() {
             return self.load_books();
         }
+        if self.shows_wiki() {
+            return self.load_wiki();
+        }
         let shows_yours = self.shows_your_tasks();
         match (&mut self.tasks, &self.live) {
             (_, Some(live)) if shows_yours => {
@@ -4935,6 +4954,7 @@ impl App {
     fn shows_your_tasks(&self) -> bool {
         self.live.is_some()
             && self.plan != PlanList::Books
+            && !self.shows_wiki()
             && (self.tasks.is_none() || self.plan == PlanList::Yours)
     }
 
@@ -4972,6 +4992,9 @@ impl App {
             let books = self.books.view(&self.localizer).map(Message::Books);
             let details = self.books.details(&self.localizer);
             (None, books, details.map(|panel| panel.map(Message::Books)))
+        } else if self.shows_wiki() {
+            let (page, history) = self.wiki_view();
+            (None, page, history)
         } else if yours {
             let tasks = self.your_tasks.view(&self.localizer);
             (None, tasks.map(Message::YourTasks), None)
@@ -4995,6 +5018,8 @@ impl App {
         }
         let shown = if self.shows_books() {
             PlanList::Books
+        } else if self.shows_wiki() {
+            PlanList::Wiki
         } else if yours {
             PlanList::Yours
         } else {
@@ -5012,6 +5037,7 @@ impl App {
                         .then(|| tab("your-tasks-project", PlanList::Project)),
                 )
                 .push(tab("books-tab", PlanList::Books))
+                .push(self.has_wiki().then(|| tab("wiki-tab", PlanList::Wiki)))
                 .spacing(gap::XS),
         )
         .padding([0.0, gap::M])
@@ -5101,6 +5127,9 @@ impl App {
         {
             return self.projects_changed(organization);
         }
+        if let live_session::Event::Received(ServerMessage::WikiChanged { organization }) = event {
+            return self.wiki_changed(organization);
+        }
         if let live_session::Event::Received(ServerMessage::Notified { notification }) = event {
             let task = notification.task.as_ref().map(|notice| notice.task);
             let is_assigned = notification.kind == NotificationKind::Assigned;
@@ -5131,6 +5160,7 @@ impl App {
                 self.list_server_project(None),
                 self.refresh_annotations(None),
                 self.load_price(),
+                self.reload_wiki(),
             ])
         } else {
             Task::none()
@@ -5158,7 +5188,12 @@ impl App {
         };
         let waited = !live.is_complete();
         match live.event(event) {
-            Ok(Some(arrived)) => return self.remote_text(arrived, waited),
+            Ok(Some(arrived)) => {
+                return match self.arrived_in_the_wiki(arrived) {
+                    Some(arrived) => self.remote_text(arrived, waited),
+                    None => Task::none(),
+                };
+            }
             Ok(None) => {}
             Err(error) => tracing::warn!(%error, "A live change was not applied"),
         }
@@ -5800,8 +5835,12 @@ impl App {
         }
         self.find.refresh(&self.editor);
         let colors = ui_theme::colors(&self.theme());
-        self.people
-            .refresh(self.live.as_mut(), &self.editor, colors);
+        let live = self.live.as_mut().and_then(|live| {
+            let document = live.document()?.id;
+            Some((live, document))
+        });
+        self.people.refresh(live, &self.editor, colors);
+        let wiki = self.refresh_wiki(colors);
         if let Some(history) = &mut self.history {
             history.refresh(&self.editor);
         }
@@ -5820,7 +5859,7 @@ impl App {
             self.scratchpad.keep(&self.editor);
         }
         self.keep_edit();
-        Task::batch([task, self.fetch_related_numbers(), self.check_file()])
+        Task::batch([task, wiki, self.fetch_related_numbers(), self.check_file()])
     }
 
     fn related_section(&self) -> std::ops::Range<usize> {
@@ -6198,6 +6237,8 @@ impl App {
             && let Some(close) = self.library.as_ref().and_then(LibraryView::close_reader)
         {
             Message::Library(close)
+        } else if let Some(message) = self.wiki_key(wiki::WikiKey::Escape) {
+            message
         } else if self.repairs.search.is_some() {
             let close = repair_search::Message::Close;
             Message::Typeset(typeset_view::Message::Repair(close))
@@ -6812,7 +6853,10 @@ impl App {
                 &self.server_items(),
             ),
             Menu::Brightness => menu::brightness(&self.localizer, self.appearance().brightness()),
-            Menu::People => menu::people(self.people.list(&self.localizer).map(Message::People)),
+            Menu::People => match self.people_here() {
+                Some((people, message)) => menu::people(people.list(&self.localizer).map(message)),
+                None => space().into(),
+            },
         }
     }
 
@@ -7667,12 +7711,10 @@ impl App {
             }
             indicators = indicators.push(self.suggest_button());
         }
-        if self.shows_write()
-            && let Some(chips) = self
-                .people
-                .view(&self.localizer, ui_theme::colors(&self.theme()))
+        if let Some((people, message)) = self.people_here()
+            && let Some(chips) = people.view(&self.localizer, ui_theme::colors(&self.theme()))
         {
-            indicators = indicators.push(chips.map(Message::People));
+            indicators = indicators.push(chips.map(message));
         }
         if let Some(live) = &self.live
             && let Some(waiting) = self

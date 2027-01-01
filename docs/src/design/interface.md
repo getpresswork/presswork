@@ -406,6 +406,7 @@ When a server document is open, the Plan workspace shows the tasks of its projec
 - While you drag a task, a copy of it follows the pointer, and the column or the day below the pointer gets the accent color (D392).
 - A click on a task in the board or the calendar opens its details at the right.
 - The **Books** tab has a board with a column for each stage of a book. A person drags a book to a different stage. A click opens its stage, its due date, and the command to open the project (D523).
+- The **Wiki** tab has the pages that a team writes for itself (D526). The tree of the pages is at the left, and the open page is at its right. A click on a row opens the page for reading. **Edit** or F4 starts the editor, and **Done** or Escape closes it. A person drags a page to a different page, or uses the menu of its row. In a narrow window, the tree and the page do not show at the same time.
 - The list and the members load again each time that you select the Plan workspace.
 
 Without a server document and without a server connection, the Plan workspace shows the chapters of the open project, with the words and the first page of each chapter (D364).

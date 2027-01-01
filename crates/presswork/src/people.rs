@@ -59,6 +59,11 @@ impl People {
         self.following
     }
 
+    /// The number of the other persons.
+    pub(crate) fn count(&self) -> usize {
+        self.persons.len()
+    }
+
     pub(crate) fn cursors(&self) -> &[RemoteCursor] {
         &self.cursors
     }
@@ -76,31 +81,47 @@ impl People {
             .collect()
     }
 
+    /// Shows this person to the others in the document, and the others to this person.
     pub(crate) fn refresh(
         &mut self,
-        live: Option<&mut LiveSession>,
+        live: Option<(&mut LiveSession, Uuid)>,
         editor: &Editor,
         colors: &Colors,
     ) {
-        let Some(live) = live.filter(|live| live.document().is_some()) else {
-            *self = Self {
-                requests: self.requests,
-                ..Self::default()
-            };
+        let Some((live, document)) = live else {
+            self.clear();
             return;
         };
-        let document = editor.document();
-        let buffer = document.buffer();
-        let selections: Vec<_> = document
+        let text = editor.document();
+        let buffer = text.buffer();
+        let selections: Vec<_> = text
             .selection()
             .ranges()
             .iter()
             .map(|range| (range.anchor, range.head))
             .collect();
         let top = buffer.line_start(self.top.min(buffer.line_count().saturating_sub(1)));
-        live.show_presence(&selections, top, self.following);
+        live.show_presence(document, &selections, top, self.following);
+        self.look(live, document, editor, colors);
+    }
+
+    pub(crate) fn clear(&mut self) {
+        *self = Self {
+            requests: self.requests,
+            ..Self::default()
+        };
+    }
+
+    /// Reads who is in the document. The others do not see this person.
+    pub(crate) fn look(
+        &mut self,
+        live: &LiveSession,
+        document: Uuid,
+        editor: &Editor,
+        colors: &Colors,
+    ) {
         self.me = live.connection_id();
-        self.persons = live.people();
+        self.persons = live.people(document);
         if self
             .following
             .is_some_and(|connection| self.person(connection).is_none())
@@ -118,6 +139,7 @@ impl People {
                 selections: person.selections.clone(),
             })
             .collect();
+        let buffer = editor.document().buffer();
         let followed = self
             .following
             .and_then(|connection| self.person(connection))

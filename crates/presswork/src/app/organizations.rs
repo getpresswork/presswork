@@ -39,6 +39,7 @@ impl App {
             self.load_channels(),
             self.load_chat_people(),
             self.reload_books(),
+            self.reload_wiki(),
         ])
     }
 

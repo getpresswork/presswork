@@ -99,6 +99,7 @@ impl App {
                 let (api, token) = (connection.api, connection.token);
                 match &changed {
                     Item::Project(id) => api.set_project_state(&token, *id, state).await,
+                    Item::Page(id) => api.set_wiki_page_state(&token, *id, state).await,
                     Item::Package(name, _) => {
                         let change = changed.change(state);
                         api.set_package_state(&token, organization, name, &change)
@@ -144,6 +145,7 @@ impl App {
         let lists = match item {
             Item::Project(_) => self.server_dialog.refresh().map(Message::Server),
             Item::Package(..) => self.team_packages_changed(organization),
+            Item::Page(_) => self.reload_wiki(),
         };
         Task::batch([lists, self.refresh_archive(organization)])
     }
@@ -152,6 +154,7 @@ impl App {
         match item {
             Item::Project(id) => self.server_dialog.project_name(*id),
             Item::Package(name, _) => Some(name.clone()),
+            Item::Page(id) => self.wiki.find(*id).map(|page| page.title.clone()),
         }
     }
 
@@ -184,6 +187,9 @@ impl App {
                     organization, id, ..
                 },
             ) => self.set_item(organization.id, Item::Project(id), ItemState::Deleted),
+            Some(Question::Page {
+                organization, id, ..
+            }) => self.set_item(organization.id, Item::Page(id), ItemState::Deleted),
             Some(Question::Package { organization, name }) => {
                 let item = Item::Package(name, Vec::new());
                 self.set_item(organization.id, item, ItemState::Deleted)

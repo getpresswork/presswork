@@ -11,7 +11,7 @@ use crate::{
     archive, book_details, cover_dialog, design_dialog, draft_view, errata_dialog, export_form,
     file_panel, files, home_view, image_dialog, lift_dialog, lock_dialog, math_builder, menu,
     new_project, publish_view, rename_dialog, search_everywhere, server_dialog, support_bundle,
-    table_builder, unsaved,
+    table_builder, unsaved, wiki,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -35,6 +35,7 @@ pub(super) enum Form {
     Archive,
     Removal,
     DraftBooks,
+    WikiPlace,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -68,6 +69,7 @@ impl Form {
             Self::Archive => Message::Archive(archive::Message::Close),
             Self::Removal => Message::Archive(archive::Message::Cancel),
             Self::DraftBooks => Message::Draft(draft_view::Message::CloseBooks),
+            Self::WikiPlace => Message::Wiki(wiki::Message::CancelMove),
         }
     }
 }
@@ -98,6 +100,7 @@ impl App {
             (self.beside.archiving.archive.is_some(), Form::Archive),
             (self.beside.archiving.question.is_some(), Form::Removal),
             (self.beside.drafting.books.is_some(), Form::DraftBooks),
+            (self.wiki.asks_place(), Form::WikiPlace),
         ]
         .into_iter()
         .rfind(|(open, _)| *open)
@@ -158,6 +161,7 @@ impl App {
             Form::Archive => self.archive_view(),
             Form::Removal => self.removal_view(),
             Form::DraftBooks => self.draft_books_view(),
+            Form::WikiPlace => Some(self.wiki.place_view(localizer)?.map(Message::Wiki)),
         }
     }
 

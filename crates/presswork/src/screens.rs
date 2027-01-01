@@ -101,6 +101,8 @@ use crate::typeset_view::Message as TypesetMessage;
 use crate::workspace::Workspace;
 use crate::{log_panel, menu, unsaved};
 
+mod wiki;
+
 const WIDTH: f32 = 1280.0;
 const HEIGHT: f32 = 800.0;
 const PREVIEW: (f32, f32) = (720.0, 900.0);
@@ -229,6 +231,7 @@ fn render_prepared(
     app.render_pages_now();
     for (label, mode) in [("light", Mode::Light), ("dark", Mode::Dark)] {
         send(app, Message::SystemTheme(mode));
+        app.draw_wiki_now();
         let theme = app.theme();
         let stem = format!("{name}-{label}");
         for old in std::fs::read_dir(&directory).unwrap().flatten() {
@@ -460,7 +463,7 @@ fn the_buttons_of_each_screen_have_one_height() {
 }
 
 /// Each pair has the screen while its data loads, and the same screen with the data.
-const LOADS: [(&str, &str); 7] = [
+const LOADS: [(&str, &str); 9] = [
     ("archive-loads", "archive"),
     ("books-waiting", "books-board"),
     ("history-waiting", "history"),
@@ -468,6 +471,8 @@ const LOADS: [(&str, &str); 7] = [
     ("server-home-loads", "server-home"),
     ("task-templates-waiting", "task-templates"),
     ("tasks-waiting", "tasks-list"),
+    ("wiki-text-waits", "wiki-page"),
+    ("wiki-waiting", "wiki-page"),
 ];
 
 #[test]
@@ -2735,7 +2740,11 @@ fn render_archive(app: &mut App) {
             versions: vec!["1.1.0".to_owned(), "1.0.0".to_owned()],
             removal: removal(archived, "2026-11-20T12:00:00Z", "Ann", None),
         }],
-        ..RemovedItems::default()
+        pages: vec![presswork_api::RemovedWikiPage {
+            id: Uuid::from_u128(714),
+            title: "Prices of 2025".to_owned(),
+            removal: removal(deleted, at, "Bob", Some(until)),
+        }],
     };
     let archive = Message::Archive;
     send(app, archive(ArchiveMessage::Open(press.clone())));
@@ -3497,6 +3506,7 @@ fn render_tasks(app: &mut App) {
     render_task_templates(app);
     render_your_tasks(app);
     render_books(app);
+    wiki::render_wiki(app);
 }
 
 fn cover_checklist() -> Vec<presswork_api::ChecklistItem> {

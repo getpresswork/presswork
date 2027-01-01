@@ -116,6 +116,11 @@ impl<P: Copy + PartialEq + 'static> Drag<P> {
         self.dragged() == Some(item)
     }
 
+    /// Returns `true` if the pointer is over the place.
+    pub(crate) fn is_over(&self, place: P) -> bool {
+        self.over == Some(place)
+    }
+
     /// An item that a person can drag.
     pub(crate) fn item<'a, M: Clone + 'a>(
         &self,

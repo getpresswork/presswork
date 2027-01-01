@@ -214,6 +214,8 @@ impl App {
             event::listen_with(file_panel::panel_key).map(Message::Files)
         } else if self.index.is_renaming() {
             event::listen_with(index_panel::panel_key).map(Message::Index)
+        } else if let Some(escape) = self.wiki_escape() {
+            event::listen_with(escape)
         } else if self.beside.corrections.is_busy() {
             event::listen_with(corrections_panel::panel_key).map(Message::Corrections)
         } else if self.find.is_open() && self.menu.is_none() {

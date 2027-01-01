@@ -2335,6 +2335,37 @@ books-details = Details
 books-stage = Stage
 books-open = Open the project
 books-copy-name = Copy the name
+wiki-tab = Wiki
+wiki-pages = Pages
+wiki-empty = The wiki has no pages.
+wiki-old-server = This server does not have a wiki. Update the server.
+wiki-new = New page
+wiki-new-below = New page below
+wiki-name = Title
+wiki-rename = Rename
+wiki-move = Move…
+wiki-move-title = Move “{ $name }”
+wiki-move-below = Below
+wiki-move-top = No page, at the top
+wiki-move-confirm = Move
+wiki-move-cancel = Cancel
+wiki-edit = Edit
+wiki-done = Done
+wiki-back = Pages
+wiki-history = History
+wiki-restore = Restore this text
+wiki-changed = { $person ->
+    [none] Changed { $date }
+   *[other] Changed by { $person }, { $date }
+}
+wiki-problem = The text has an error: { $message }
+wiki-copy-name = Copy the title
+wiki-copy-text = Copy the text
+wiki-delete-title = Delete the page “{ $name }”?
+wiki-delete-body = { $below ->
+    [yes] The pages below it stay. You can restore the page from the archive until { $until }.
+   *[no] You can restore the page from the archive until { $until }.
+}
 stage-manuscript = Manuscript
 stage-editing = Editing
 stage-typesetting = Typesetting

@@ -10,6 +10,8 @@ const ROWS_OF_A_PAGE: isize = 10;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Key {
     Move(isize),
+    /// To the right in a tree, or to the left.
+    Side(bool),
     Open,
     Escape,
     Words(String),
@@ -33,6 +35,8 @@ impl Key {
         match key {
             keyboard::Key::Named(Named::ArrowUp) => Some(Self::Move(-1)),
             keyboard::Key::Named(Named::ArrowDown) => Some(Self::Move(1)),
+            keyboard::Key::Named(Named::ArrowRight) => Some(Self::Side(true)),
+            keyboard::Key::Named(Named::ArrowLeft) => Some(Self::Side(false)),
             keyboard::Key::Named(Named::PageUp) => Some(Self::Move(-ROWS_OF_A_PAGE)),
             keyboard::Key::Named(Named::PageDown) => Some(Self::Move(ROWS_OF_A_PAGE)),
             keyboard::Key::Named(Named::Enter) if !repeat => Some(Self::Open),

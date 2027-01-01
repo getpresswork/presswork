@@ -128,7 +128,7 @@ These parts have no version yet. The needs of the users set their sequence.
 - Hover cards, web push notifications, and the email bridge.
 - The web portal for queries, also on phones, with watermarked proofs. Proof collation.
 - Teams and co-publishing.
-- A wiki for each organization. Its pages connect with the publications, the tasks, the library, and the chat.
+- Links from the pages of the wiki to the publications, the tasks, the library, and the chat (D526).
 
 **Library and research**
 

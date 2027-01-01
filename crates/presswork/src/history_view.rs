@@ -152,7 +152,8 @@ struct Compared {
 
 #[derive(Debug)]
 pub(crate) struct HistoryView {
-    project: Uuid,
+    /// Nothing for a page of the wiki. It has the edits, but no revisions with a name.
+    project: Option<Uuid>,
     document: Uuid,
     zone: TimeZone,
     revisions: Option<Vec<Revision>>,
@@ -166,7 +167,15 @@ pub(crate) struct HistoryView {
 impl HistoryView {
     pub(crate) fn new(project: Uuid, document: Uuid, zone: TimeZone) -> Self {
         Self {
-            project,
+            project: Some(project),
+            ..Self::of_page(document, zone)
+        }
+    }
+
+    /// The edits of a page of the wiki.
+    pub(crate) fn of_page(document: Uuid, zone: TimeZone) -> Self {
+        Self {
+            project: None,
             document,
             zone,
             revisions: None,
@@ -203,8 +212,10 @@ impl HistoryView {
     }
 
     pub(crate) fn load(&mut self, connection: &Connection) -> Task<Message> {
+        let Some(project) = self.project else {
+            return Task::none();
+        };
         let Connection { api, token, .. } = connection.clone();
-        let project = self.project;
         self.loads.only(Task::perform(
             async move { api.revisions(&token, project).await.map_err(problem) },
             Message::Loaded,
@@ -329,12 +340,11 @@ impl HistoryView {
 
     fn save(&mut self, connection: &Connection) -> Task<Message> {
         let message = self.draft.trim().to_owned();
-        if message.is_empty() {
+        let Some(project) = self.project.filter(|_| !message.is_empty()) else {
             return Task::none();
-        }
+        };
         self.problem = None;
         let Connection { api, token, .. } = connection.clone();
-        let project = self.project;
         Task::perform(
             async move {
                 api.create_revision(&token, project, &message)
@@ -572,9 +582,13 @@ impl HistoryView {
         if edits.lines_for != Some(edits.at) {
             return content.push(skeleton(8).view()).into();
         }
+        let restore = if self.project.is_some() {
+            "history-restore"
+        } else {
+            "wiki-restore"
+        };
         content = content.push(
-            small_button(localizer.text("history-restore"), style::secondary)
-                .on_press(Message::Restore),
+            small_button(localizer.text(restore), style::secondary).on_press(Message::Restore),
         );
         if !has_changes(&edits.lines) {
             return content

@@ -2,7 +2,7 @@ use std::fmt;
 
 use iced::widget::{button, row};
 use iced::{Element, Task};
-use presswork_api::{Document, IN_PROGRESS, Me, Membership, PackageDraft, Project, Role};
+use presswork_api::{Document, IN_PROGRESS, Me, Membership, PackageDraft, Project, Rights, Role};
 use presswork_client::{Api, ClientError};
 use presswork_ui::control::WithKeys as _;
 use presswork_ui::dialog::{Dialog, Width};
@@ -388,6 +388,18 @@ impl ServerDialog {
                 .iter()
                 .any(|(administered, _)| Some(*administered) == organization),
         }
+    }
+
+    /// Nothing before the server answers.
+    pub(crate) fn rights(&self, organization: Uuid) -> Option<Rights> {
+        let Listing::Loaded(listed) = &self.browse.as_ref()?.listing else {
+            return None;
+        };
+        listed
+            .memberships
+            .iter()
+            .find(|membership| membership.organization_id == organization)
+            .map(Membership::rights)
     }
 
     pub(crate) fn administered(&self) -> Vec<(Uuid, String)> {

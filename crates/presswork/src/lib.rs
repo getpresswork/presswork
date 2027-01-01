@@ -172,6 +172,7 @@ mod typeset_view;
 mod unsaved;
 mod update_check;
 mod versions;
+mod wiki;
 mod window_places;
 mod windows;
 mod word_count;

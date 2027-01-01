@@ -660,6 +660,7 @@ impl LibraryView {
                 .step(self.known_works(), self.selected, by)
                 .map(Message::Step),
             Key::Words(words) => (!details).then_some(Message::Type(words)),
+            Key::Side(_) => None,
         }
     }
 

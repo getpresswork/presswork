@@ -48,12 +48,13 @@ pub(crate) const TEXT_IDS: [&str; 16] = [
     "archive-draft",
 ];
 
-/// A project or a package of an organization.
+/// A project, a package, or a page of the wiki of an organization.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Item {
     Project(Uuid),
     /// Without versions, it is the complete package.
     Package(String, Vec<String>),
+    Page(Uuid),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -66,6 +67,13 @@ pub(crate) enum Question {
     Package {
         organization: Organization,
         name: String,
+    },
+    /// A page of the wiki. The pages below it stay.
+    Page {
+        organization: Organization,
+        id: Uuid,
+        name: String,
+        has_below: bool,
     },
     /// The project with the next version of a package.
     Draft {
@@ -148,7 +156,7 @@ impl Archive {
             List::Failed(wrong) => container(trouble(list_problem(wrong, localizer)))
                 .padding([0.0, gap::S])
                 .into(),
-            List::Loaded(items) if items.projects.is_empty() && items.packages.is_empty() => {
+            List::Loaded(items) if *items == RemovedItems::default() => {
                 container(text(localizer.text("archive-empty")).style(style::muted))
                     .center(Fill)
                     .into()
@@ -182,7 +190,8 @@ impl Archive {
                 .iter()
                 .filter(|project| project.removal.state == state)
                 .map(|project| Shown {
-                    is_book: !project.is_draft,
+                    symbol: project.is_draft.then_some(Icon::Package),
+                    can_restore: self.administers,
                     name: &project.name,
                     about: project.is_draft.then(|| localizer.text("archive-draft")),
                     removal: &project.removal,
@@ -193,13 +202,27 @@ impl Archive {
                 .iter()
                 .filter(|package| package.removal.state == state)
                 .map(|package| Shown {
-                    is_book: false,
+                    symbol: Some(Icon::Package),
+                    can_restore: self.administers,
                     name: &package.name,
                     about: Some(localizer.list(&package.versions)),
                     removal: &package.removal,
                     item: Item::Package(package.name.clone(), package.versions.clone()),
                 });
-            let mut shown: Vec<_> = projects.chain(packages).collect();
+            // The server lists only the pages that the person can restore.
+            let pages = items
+                .pages
+                .iter()
+                .filter(|page| page.removal.state == state)
+                .map(|page| Shown {
+                    symbol: Some(Icon::FileText),
+                    can_restore: true,
+                    name: &page.title,
+                    about: None,
+                    removal: &page.removal,
+                    item: Item::Page(page.id),
+                });
+            let mut shown: Vec<_> = projects.chain(packages).chain(pages).collect();
             if shown.is_empty() {
                 return None;
             }
@@ -223,17 +246,16 @@ impl Archive {
         let about = line(removal_text(shown.removal, localizer))
             .size(font_size::SMALL)
             .style(style::muted);
-        let restore = self.administers.then(|| {
+        let restore = shown.can_restore.then(|| {
             small_button(localizer.text("archive-restore"), style::secondary).on_press(
                 Message::Set(organization, shown.item.clone(), ItemState::Active),
             )
         });
-        let mark = if shown.is_book {
-            avatar::book(shown.name)
-        } else {
-            container(icon(Icon::Package).size(size::ICON).style(style::muted))
+        let mark = match shown.symbol {
+            None => avatar::book(shown.name),
+            Some(symbol) => container(icon(symbol).size(size::ICON).style(style::muted))
                 .center_x(size::AVATAR)
-                .into()
+                .into(),
         };
         let row = container(
             row![mark, column![name, about].spacing(gap::XXS).width(Fill)]
@@ -261,7 +283,9 @@ impl Archive {
 }
 
 struct Shown<'a> {
-    is_book: bool,
+    /// A book has its own mark.
+    symbol: Option<Icon>,
+    can_restore: bool,
     name: &'a str,
     /// The versions of a package, or the word for a draft.
     about: Option<String>,
@@ -339,6 +363,12 @@ impl Question {
                 "archive-delete-confirm",
                 package,
             ),
+            Self::Page { name, .. } => (
+                "wiki-delete-title",
+                "wiki-delete-body",
+                "archive-delete-confirm",
+                name,
+            ),
             Self::Folder { name, .. } => (
                 "archive-trash-title",
                 "archive-trash-body",
@@ -352,6 +382,10 @@ impl Question {
             | Self::Package { organization, .. }
             | Self::Draft { organization, .. } => {
                 args.set("organization", organization.name.clone());
+                args.set("until", last_day(localizer));
+            }
+            Self::Page { has_below, .. } => {
+                args.set("below", if *has_below { "yes" } else { "no" });
                 args.set("until", last_day(localizer));
             }
             Self::Folder { folder, .. } => {
@@ -376,7 +410,7 @@ fn last_day(localizer: &Localizer) -> String {
 impl Item {
     pub(crate) fn change(&self, state: ItemState) -> ItemStateChange {
         let versions = match self {
-            Self::Project(_) => Vec::new(),
+            Self::Project(_) | Self::Page(_) => Vec::new(),
             Self::Package(_, versions) => versions.clone(),
         };
         ItemStateChange { state, versions }
@@ -386,7 +420,7 @@ impl Item {
 #[cfg(test)]
 mod tests {
     use iced_test::simulator;
-    use presswork_api::{RemovedPackage, RemovedProject};
+    use presswork_api::{RemovedPackage, RemovedProject, RemovedWikiPage};
 
     use super::*;
     use crate::testing::{from_menu, right_click, waits};
@@ -482,6 +516,29 @@ mod tests {
             &mut simulator(archive.view(english())),
             "Atlas"
         ));
+    }
+
+    /// The server sends a page only to a person who can restore it.
+    #[test]
+    fn a_person_can_restore_a_page_without_the_rights_of_an_administrator() {
+        let page = Uuid::from_u128(7);
+        let items = RemovedItems {
+            pages: vec![RemovedWikiPage {
+                id: page,
+                title: "House rules".to_owned(),
+                removal: removal(ItemState::Deleted),
+            }],
+            ..items()
+        };
+        let archive = archive(false, Ok(items));
+        assert!(shows(&archive, "House rules"));
+
+        let mut ui = simulator(archive.view(english()));
+        ui.click("Restore").unwrap();
+
+        let messages: Vec<_> = ui.into_messages().collect();
+        let restored = Message::Set(PRESS, Item::Page(page), ItemState::Active);
+        assert_eq!(messages, [restored]);
     }
 
     #[test]

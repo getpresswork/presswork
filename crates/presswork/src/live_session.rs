@@ -52,7 +52,9 @@ pub(crate) struct Person {
 }
 
 struct LiveDocument {
-    document: Document,
+    id: Uuid,
+    /// Nothing for a page of the wiki, which is not in a project.
+    document: Option<Document>,
     text: TextDocument,
     subscribed: bool,
     arrived: bool,
@@ -70,8 +72,9 @@ pub(crate) struct Arrived {
 }
 
 impl LiveDocument {
-    fn new(document: Document) -> Self {
+    fn new(id: Uuid, document: Option<Document>) -> Self {
         Self {
+            id,
             document,
             text: TextDocument::new(),
             subscribed: false,
@@ -86,7 +89,7 @@ impl LiveDocument {
     fn import(&mut self, data: &[u8]) -> Result<Arrived, SyncError> {
         let remote = self.text.import(data)?;
         Ok(Arrived {
-            document: self.document.id,
+            document: self.id,
             changes: remote.changes,
             suggestions: remote.suggestions,
         })
@@ -101,7 +104,7 @@ impl LiveDocument {
     fn subscription(&mut self) -> ClientMessage {
         self.end_subscription();
         ClientMessage::Subscribe {
-            document: self.document.id,
+            document: self.id,
             version: self.text.version(),
         }
     }
@@ -113,7 +116,7 @@ impl LiveDocument {
         let id = self.next_id;
         self.next_id += 1;
         Some(ClientMessage::Updates {
-            document: self.document.id,
+            document: self.id,
             id,
             data,
         })
@@ -360,7 +363,7 @@ impl LiveSession {
     }
 
     pub(crate) fn document(&self) -> Option<&Document> {
-        self.shown_document().map(|live| &live.document)
+        self.shown_document()?.document.as_ref()
     }
 
     fn shown_document(&self) -> Option<&LiveDocument> {
@@ -435,8 +438,9 @@ impl LiveSession {
         self.connection_id
     }
 
-    pub(crate) fn people(&self) -> Vec<Person> {
-        let Some(live) = self.shown_document() else {
+    /// The persons who have a cursor in the document.
+    pub(crate) fn people(&self, document: Uuid) -> Vec<Person> {
+        let Some(live) = self.documents.get(&document) else {
             return Vec::new();
         };
         live.peers
@@ -492,11 +496,12 @@ impl LiveSession {
 
     pub(crate) fn show_presence(
         &mut self,
+        document: Uuid,
         selections: &[(Position, Position)],
         top: Position,
         following: Option<u64>,
     ) {
-        let Some(live) = self.shown.and_then(|id| self.documents.get_mut(&id)) else {
+        let Some(live) = self.documents.get_mut(&document) else {
             return;
         };
         if !self.connected || !live.subscribed {
@@ -519,20 +524,47 @@ impl LiveSession {
             return;
         }
         live.shown = Some(presence.clone());
-        let document = live.document.id;
         self.send(ClientMessage::Presence { document, presence });
+    }
+
+    /// The other persons do not see this person in the document anymore.
+    pub(crate) fn hide_presence(&mut self, document: Uuid) {
+        if let Some(live) = self.documents.get_mut(&document)
+            && live.shown.take().is_some()
+            && self.connected
+        {
+            let presence = Presence::default();
+            self.send(ClientMessage::Presence { document, presence });
+        }
     }
 
     pub(crate) fn add_document(&mut self, document: Document) {
         if let Some(live) = self.documents.get_mut(&document.id) {
-            live.document = document;
+            live.document = Some(document);
             return;
         }
-        let mut live = LiveDocument::new(document);
+        self.start(LiveDocument::new(document.id, Some(document)));
+    }
+
+    /// Opens a page of the wiki. It stays until the person signs out, so a change that the
+    /// server does not have yet is not lost when the person goes to a different page.
+    pub(crate) fn add_page(&mut self, page: Uuid) {
+        if !self.documents.contains_key(&page) {
+            self.start(LiveDocument::new(page, None));
+        }
+    }
+
+    fn start(&mut self, mut live: LiveDocument) {
         if self.connected {
             self.send(live.subscription());
         }
-        self.documents.insert(live.document.id, live);
+        self.documents.insert(live.id, live);
+    }
+
+    /// The text of a document that came from the server.
+    pub(crate) fn text(&self, document: Uuid) -> Option<(String, Vec<Suggestion>)> {
+        let live = self.documents.get(&document).filter(|live| live.arrived)?;
+        Some((live.text.text(), live.text.suggestions()))
     }
 
     pub(crate) fn has_document(&self, document: Uuid) -> bool {
@@ -546,7 +578,11 @@ impl LiveSession {
     }
 
     pub(crate) fn is_complete(&self) -> bool {
-        self.documents.values().all(|live| live.arrived)
+        let mut files = self
+            .documents
+            .values()
+            .filter(|live| live.document.is_some());
+        files.all(|live| live.arrived)
     }
 
     pub(crate) fn remove_document(&mut self, document: Uuid) {
@@ -560,21 +596,15 @@ impl LiveSession {
         if self.shown == document {
             return;
         }
-        if let Some(live) = self.shown.and_then(|id| self.documents.get_mut(&id))
-            && live.shown.take().is_some()
-            && self.connected
-        {
-            let message = ClientMessage::Presence {
-                document: live.document.id,
-                presence: Presence::default(),
-            };
-            self.send(message);
+        if let Some(shown) = self.shown {
+            self.hide_presence(shown);
         }
         self.shown = document;
     }
 
+    /// Closes the documents of the project.
     pub(crate) fn close_documents(&mut self) {
-        self.documents.clear();
+        self.documents.retain(|_, live| live.document.is_none());
         self.shown = None;
     }
 
@@ -1664,7 +1694,7 @@ pub(crate) mod tests {
     fn a_person_moves_only_when_the_selection_changes() {
         let server = server_text("The press stopped.");
         let (mut session, _receiver) = live(&server);
-        let moves = |session: &LiveSession| session.people()[0].moves;
+        let moves = |session: &LiveSession| session.people(MAIN)[0].moves;
 
         session
             .event(Event::Received(bob_at(&server, 4, 0)))
@@ -1696,8 +1726,8 @@ pub(crate) mod tests {
         let (mut session, mut receiver) = live(&server);
         let at = |offset| Position::new(offset);
 
-        session.show_presence(&[(at(4), at(9))], at(0), None);
-        session.show_presence(&[(at(4), at(9))], at(0), None);
+        session.show_presence(MAIN, &[(at(4), at(9))], at(0), None);
+        session.show_presence(MAIN, &[(at(4), at(9))], at(0), None);
 
         let shown = presences(&sent(&mut receiver));
         assert_eq!(shown.len(), 1);
@@ -1708,7 +1738,7 @@ pub(crate) mod tests {
             server.position(shown[0].view.as_ref().unwrap()),
             Some(at(0))
         );
-        session.show_presence(&[(at(5), at(5))], at(0), Some(9));
+        session.show_presence(MAIN, &[(at(5), at(5))], at(0), Some(9));
         assert_eq!(presences(&sent(&mut receiver))[0].following, Some(9));
     }
 
@@ -1721,16 +1751,16 @@ pub(crate) mod tests {
         session.event(Event::Connected(7)).unwrap();
         sent(&mut receiver);
 
-        session.show_presence(&[(at(1), at(1))], at(0), None);
+        session.show_presence(MAIN, &[(at(1), at(1))], at(0), None);
         assert_eq!(presences(&sent(&mut receiver)), []);
         subscribed(&mut session, &server);
-        session.show_presence(&[(at(1), at(1))], at(0), None);
+        session.show_presence(MAIN, &[(at(1), at(1))], at(0), None);
         assert_eq!(presences(&sent(&mut receiver)).len(), 1);
 
         session.event(Event::Disconnected).unwrap();
         session.event(Event::Connected(8)).unwrap();
         subscribed(&mut session, &server);
-        session.show_presence(&[(at(1), at(1))], at(0), None);
+        session.show_presence(MAIN, &[(at(1), at(1))], at(0), None);
         assert_eq!(presences(&sent(&mut receiver)).len(), 1);
     }
 
@@ -1750,7 +1780,7 @@ pub(crate) mod tests {
             }))
             .unwrap();
 
-        let people = session.people();
+        let people = session.people(MAIN);
         assert_eq!(people.len(), 1);
         assert_eq!(people[0].name, "Bob");
         assert_eq!(people[0].connection, 9);
@@ -1767,7 +1797,7 @@ pub(crate) mod tests {
                 connection: 9,
             }))
             .unwrap();
-        assert_eq!(session.people(), []);
+        assert_eq!(session.people(MAIN), []);
     }
 
     #[test]
@@ -1780,7 +1810,7 @@ pub(crate) mod tests {
 
         session.event(Event::Disconnected).unwrap();
 
-        assert_eq!(session.people(), []);
+        assert_eq!(session.people(MAIN), []);
     }
 
     #[test]
@@ -1884,11 +1914,40 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_page_of_the_wiki_stays_when_the_project_closes() {
+        let server = server_text("Proof");
+        let (mut session, mut receiver) = live(&server);
+        let page = Uuid::from_u128(50);
+        session.add_page(page);
+        assert!(session.is_complete(), "a page is not a file of the project");
+        assert!(session.text(page).is_none());
+
+        session.close_documents();
+        session.event(Event::Disconnected).unwrap();
+        let change = insert(0, 0, "Use the serial comma.");
+        session.local_in(page, &change, &[]).unwrap();
+        sent(&mut receiver);
+        session.event(Event::Connected(8)).unwrap();
+        session
+            .event(Event::Received(ServerMessage::Subscribed {
+                document: page,
+                version: TextDocument::new().version(),
+                data: Vec::new(),
+            }))
+            .unwrap();
+
+        assert_eq!(session.text(page).unwrap().0, "Use the serial comma.");
+        let sent = sent(&mut receiver);
+        assert_eq!(updates(&sent).len(), 1, "{sent:?}");
+    }
+
+    #[test]
     fn a_person_who_goes_to_a_different_document_leaves_the_first_one() {
         let server = server_text("Proof");
         let (mut session, mut receiver) = live(&server);
         session.add_document(chapter());
         session.show_presence(
+            MAIN,
             &[(Position::new(1), Position::new(1))],
             Position::new(0),
             None,
@@ -1902,7 +1961,7 @@ pub(crate) mod tests {
         session
             .event(Event::Received(bob_at(&server, 1, 0)))
             .unwrap();
-        assert_eq!(session.people().len(), 1);
+        assert_eq!(session.people(MAIN).len(), 1);
         session
             .event(Event::Received(ServerMessage::Presence {
                 document: MAIN,
@@ -1914,7 +1973,7 @@ pub(crate) mod tests {
                 presence: Box::new(Presence::default()),
             }))
             .unwrap();
-        assert_eq!(session.people(), []);
+        assert_eq!(session.people(MAIN), []);
     }
 
     #[test]
