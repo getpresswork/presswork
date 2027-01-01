@@ -1,0 +1,135 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: The Presswork Authors <presswork@localhost>
+Date: Fri, 1 Jan 2027 20:55:07 +0000
+Subject: [PATCH] Draw an aligned text again when it changes
+
+The software renderer draws only the parts of the window that changed. For a
+text that is not at the left and top of its position, it looked for the change
+beside the text. So a new line number in the editor stayed away until a
+different change was at the same place.
+
+The area of a text now follows from its alignment, as its drawing does.
+
+diff --git a/tiny_skia/src/layer.rs b/tiny_skia/src/layer.rs
+index 92ef6a9..7568e4b 100644
+--- a/tiny_skia/src/layer.rs
++++ b/tiny_skia/src/layer.rs
+@@ -1,5 +1,7 @@
+ use crate::Primitive;
++use crate::core::alignment::Vertical;
+ use crate::core::renderer::Quad;
++use crate::core::text::Alignment;
+ use crate::core::{
+     self, Background, Color, Point, Rectangle, Svg, Transformation,
+ };
+@@ -235,7 +237,7 @@ impl Layer {
+             |item| {
+                 item.as_slice()
+                     .iter()
+-                    .filter_map(Text::visible_bounds)
++                    .filter_map(visible_bounds)
+                     .map(|bounds| bounds * item.transformation())
+                     .collect()
+             },
+@@ -244,7 +246,7 @@ impl Layer {
+                     text_a.as_slice(),
+                     text_b.as_slice(),
+                     |text| {
+-                        text.visible_bounds()
++                        visible_bounds(text)
+                             .into_iter()
+                             .map(|bounds| bounds * text_a.transformation())
+                             .collect()
+@@ -299,6 +301,35 @@ impl Layer {
+     }
+ }
+ 
++/// Returns the area where the text is drawn. The position of a cached text is
++/// the point that its content is aligned to.
++fn visible_bounds(text: &Text) -> Option<Rectangle> {
++    let Text::Cached {
++        bounds,
++        align_x,
++        align_y,
++        clip_bounds,
++        ..
++    } = text
++    else {
++        return text.visible_bounds();
++    };
++
++    let x = match align_x {
++        Alignment::Default | Alignment::Left | Alignment::Justified => bounds.x,
++        Alignment::Center => bounds.x - bounds.width / 2.0,
++        Alignment::Right => bounds.x - bounds.width,
++    };
++
++    let y = match align_y {
++        Vertical::Top => bounds.y,
++        Vertical::Center => bounds.y - bounds.height / 2.0,
++        Vertical::Bottom => bounds.y - bounds.height,
++    };
++
++    Rectangle { x, y, ..*bounds }.intersection(clip_bounds)
++}
++
+ impl Default for Layer {
+     fn default() -> Self {
+         Self {
+@@ -418,3 +449,56 @@ impl<T> Item<T> {
+         }
+     }
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use crate::core::text::{LineHeight, Shaping, Wrapping};
++    use crate::core::{Font, Pixels, Size};
++
++    fn layer(align_x: Alignment, align_y: Vertical) -> Layer {
++        let mut layer = Layer::default();
++
++        layer.draw_text(
++            core::Text {
++                content: "12".to_owned(),
++                bounds: Size::new(30.0, 20.0),
++                size: Pixels(14.0),
++                line_height: LineHeight::default(),
++                font: Font::DEFAULT,
++                align_x,
++                align_y,
++                shaping: Shaping::Basic,
++                wrapping: Wrapping::None,
++            },
++            Point::new(100.0, 50.0),
++            Color::BLACK,
++            Rectangle::with_size(Size::new(200.0, 200.0)),
++            Transformation::IDENTITY,
++        );
++
++        layer
++    }
++
++    #[test]
++    fn a_new_text_damages_the_area_where_it_is_drawn() {
++        for (align_x, align_y, x, y) in [
++            (Alignment::Default, Vertical::Top, 100.0, 50.0),
++            (Alignment::Center, Vertical::Center, 85.0, 40.0),
++            (Alignment::Right, Vertical::Bottom, 70.0, 30.0),
++        ] {
++            let damage =
++                Layer::damage(&Layer::default(), &layer(align_x, align_y));
++
++            assert_eq!(
++                damage,
++                [Rectangle {
++                    x,
++                    y,
++                    width: 30.0,
++                    height: 20.0,
++                }]
++            );
++        }
++    }
++}

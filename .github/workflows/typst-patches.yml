@@ -87,6 +87,8 @@ jobs:
         working-directory: iced
       - run: cargo test --locked --package iced_widget --lib
         working-directory: iced
+      - run: cargo test --locked --package iced_tiny_skia
+        working-directory: iced
 
   rappct:
     name: Tests of rappct
