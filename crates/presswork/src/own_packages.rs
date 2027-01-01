@@ -18,6 +18,7 @@ use crate::archive::{Message as ArchiveMessage, Question};
 use crate::chrome;
 use crate::files;
 use crate::i18n::{FluentArgs, Localizer};
+use crate::package_facts::{self, Fact};
 use crate::packages_view::{Message, in_list, warning};
 use crate::right_click::{SHOW_FOLDER, entry, path_entries};
 use crate::team_packages::Teams;
@@ -171,10 +172,10 @@ impl Own {
                 Some(row.into())
             }
         };
-        let mut content = column![title].push(description).spacing(gap::S);
-        for fact in known {
-            content = content.push(text(fact).size(font_size::SMALL).style(style::muted));
-        }
+        let content = column![title]
+            .push(description)
+            .push(package_facts::view(known))
+            .spacing(gap::S);
         let place = button(text(files::folder_text(&self.folder)).size(font_size::SMALL))
             .padding(0)
             .style(style::link)
@@ -220,23 +221,14 @@ impl Own {
     }
 }
 
-/// The authors, the license, and the Typst version of a package, each on its own line.
-pub(crate) fn facts(package: &OwnPackage, localizer: &Localizer) -> Vec<String> {
-    let mut facts = Vec::new();
-    let mut args = FluentArgs::new();
-    if !package.authors.is_empty() {
-        args.set("authors", localizer.list(&package.authors));
-        facts.push(localizer.format("packages-by", &args));
-    }
-    if let Some(license) = &package.license {
-        args.set("license", license.clone());
-        facts.push(localizer.format("packages-license", &args));
-    }
-    if let Some(compiler) = &package.compiler {
-        args.set("version", compiler.clone());
-        facts.push(localizer.format("packages-compiler", &args));
-    }
-    facts
+/// The authors, the license, and the Typst version of a package.
+pub(crate) fn facts(package: &OwnPackage, localizer: &Localizer) -> Vec<Fact> {
+    package_facts::of_package(
+        &package.authors,
+        package.license.as_deref(),
+        package.compiler.as_deref(),
+        localizer,
+    )
 }
 
 /// The folders that the person added come first, also the ones with a fault.

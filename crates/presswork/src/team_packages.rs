@@ -17,13 +17,14 @@ use presswork_ui::context_menu::{Entry, context_menu};
 use presswork_ui::icon::Icon;
 use presswork_ui::status::status;
 use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::{dialog_button, page_title, pick_list, small_button, text};
+use presswork_ui::widget::{dialog_button, note, page_title, pick_list, small_button, text};
 use presswork_ui::{font_size, space as gap};
 use uuid::Uuid;
 
 use crate::archive::{self, Item, Message as ArchiveMessage, Question};
 use crate::i18n::{FluentArgs, Localizer};
 use crate::own_packages::Own;
+use crate::package_facts::{self, Fact};
 use crate::packages_view::{Message, hairline, in_list, note_line, section};
 use crate::right_click::entry;
 use crate::server_dialog::{self, Problem};
@@ -568,15 +569,14 @@ impl Teams {
         localizer: &Localizer,
     ) -> Option<Element<'a, Message>> {
         let (team, package) = self.found(id)?;
-        let mut content = column![title(team, package)]
-            .push(package.description.as_deref().map(text))
-            .spacing(gap::S);
         let work = self
             .draft_of(package)
-            .map(|_| localizer.text("packages-draft"));
-        for fact in facts(package, localizer).into_iter().chain(work) {
-            content = content.push(text(fact).size(font_size::SMALL).style(style::muted));
-        }
+            .map(|_| note(localizer.text("packages-draft")));
+        let content = column![title(team, package)]
+            .push(package.description.as_deref().map(text))
+            .push(package_facts::view(facts(package, localizer)))
+            .push(work)
+            .spacing(gap::S);
         let line = import_line(package);
         let mut actions = row![
             dialog_button(localizer.text("packages-insert"), style::primary)
@@ -762,35 +762,29 @@ fn order(package: &TeamPackage) -> (String, std::cmp::Reverse<Vec<u64>>) {
     (package.name.clone(), std::cmp::Reverse(numbers))
 }
 
-fn facts(package: &TeamPackage, localizer: &Localizer) -> Vec<String> {
-    let mut facts = Vec::new();
-    let mut args = FluentArgs::new();
-    if !package.authors.is_empty() {
-        args.set("authors", localizer.list(&package.authors));
-        facts.push(localizer.format("packages-by", &args));
-    }
-    if let Some(license) = &package.license {
-        args.set("license", license.clone());
-        facts.push(localizer.format("packages-license", &args));
-    }
-    if let Some(compiler) = &package.compiler {
-        args.set("version", compiler.clone());
-        facts.push(localizer.format("packages-compiler", &args));
-    }
+fn facts(package: &TeamPackage, localizer: &Localizer) -> Vec<Fact> {
+    let mut facts = package_facts::of_package(
+        &package.authors,
+        package.license.as_deref(),
+        package.compiler.as_deref(),
+        localizer,
+    );
     let date = dates::day_of(
         localizer,
         package.published_at,
         Timestamp::now(),
         &TimeZone::system(),
     );
-    args.set("date", date);
-    facts.push(match &package.published_by_name {
+    let published = match &package.published_by_name {
         Some(name) => {
+            let mut args = FluentArgs::new();
             args.set("name", name.clone());
+            args.set("date", date);
             localizer.format("packages-published-by", &args)
         }
-        None => localizer.format("packages-published", &args),
-    });
+        None => date,
+    };
+    facts.push((localizer.text("packages-published"), published));
     facts
 }
 
@@ -937,8 +931,8 @@ mod tests {
         assert!(matches!(request, Some(Request::TeamReadme(package)) if package.id == *id));
         for words in [
             "The paper of the press.",
-            "By Ann and Bob",
-            "Published by Ann Lee on March 4, 2001",
+            "Ann and Bob",
+            "March 4, 2001 by Ann Lee",
         ] {
             assert!(shows(&view, words), "{words} does not show");
         }

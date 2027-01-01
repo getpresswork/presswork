@@ -11,14 +11,16 @@ use presswork_toolchain::{GitPackageError, GitPackages};
 use presswork_typst::{OwnPackage, PackageName};
 use presswork_ui::confirm::confirms;
 use presswork_ui::context_menu::context_menu;
+use presswork_ui::form::stacked;
 use presswork_ui::icon::Icon;
 use presswork_ui::status::status;
 use presswork_ui::style::Tone;
-use presswork_ui::widget::{dialog_button, note, page_title, pick_list, text, text_input};
+use presswork_ui::widget::{dialog_button, field, note, page_title, pick_list, text};
 use presswork_ui::{font_size, space as gap, style};
 
 use crate::i18n::{FluentArgs, Localizer};
 use crate::own_packages::facts;
+use crate::package_facts;
 use crate::packages_view::{Message, in_list, section};
 use crate::right_click::entry;
 
@@ -322,12 +324,11 @@ impl Repositories {
     ) -> Option<Element<'a, Message>> {
         let package = self.find(name)?;
         let shown = package.shown.as_ref();
-        let mut content = column![title(package)]
+        let known = shown.map_or_else(Vec::new, |shown| facts(shown, localizer));
+        let content = column![title(package)]
             .push(shown.and_then(|shown| shown.description.as_deref().map(text)))
+            .push(package_facts::view(known))
             .spacing(gap::S);
-        for fact in shown.map_or_else(Vec::new, |shown| facts(shown, localizer)) {
-            content = content.push(text(fact).size(font_size::SMALL).style(style::muted));
-        }
         let get = |words: &str, look: fn(&iced::Theme, button::Status) -> button::Style| {
             dialog_button(localizer.text(words), look).on_press_maybe(
                 self.can_start()
@@ -367,11 +368,10 @@ impl Repositories {
         }
         let add = Message::Git(GitMessage::Add);
         let can_add = self.can_start() && !self.address.trim().is_empty();
-        let field = text_input(&localizer.text("packages-git-example"), &self.address)
+        let address = field(&localizer.text("packages-git-example"), &self.address)
             .id(ADDRESS_INPUT)
             .on_input(|address| Message::Git(GitMessage::Address(address)))
-            .on_submit_maybe(can_add.then(|| add.clone()))
-            .style(style::field);
+            .on_submit_maybe(can_add.then(|| add.clone()));
         let actions = row![
             dialog_button(localizer.text("packages-git-add"), style::primary)
                 .on_press_maybe(can_add.then_some(add)),
@@ -381,8 +381,7 @@ impl Repositories {
         .spacing(gap::S);
         column![
             title,
-            text(localizer.text("packages-git-address")).size(font_size::SMALL),
-            field,
+            stacked(localizer.text("packages-git-address"), address),
         ]
         .push(self.state(localizer))
         .push(actions)

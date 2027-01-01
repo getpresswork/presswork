@@ -24,6 +24,7 @@ use crate::archive::Message as ArchiveMessage;
 use crate::git_packages::{GitMessage, GitRequest, Repositories};
 use crate::i18n::{FluentArgs, Localizer};
 use crate::own_packages::{self, Own};
+use crate::package_facts;
 use crate::right_click::entry as menu_entry;
 use crate::server_dialog::Problem;
 use crate::team_packages::{Organization, PublishProblem, Teams};
@@ -714,26 +715,19 @@ fn details<'a>(entry: &'a PackageEntry, localizer: &Localizer) -> Element<'a, Me
     if let Some(description) = &info.description {
         content = content.push(text(description));
     }
-    content = content.push(compatibility(entry.compatibility, localizer));
-    let mut args = FluentArgs::new();
-    let mut facts = Vec::new();
-    if !info.authors.is_empty() {
-        args.set("authors", info.authors.join(", "));
-        facts.push(localizer.format("packages-by", &args));
-    }
-    if let Some(license) = &info.license {
-        args.set("license", license.clone());
-        facts.push(localizer.format("packages-license", &args));
-    }
-    if let Some(compiler) = &info.compiler {
-        args.set("version", compiler.clone());
-        facts.push(localizer.format("packages-compiler", &args));
-    }
-    args.set("versions", entry.versions.join(", "));
-    facts.push(localizer.format("packages-versions", &args));
-    for fact in facts {
-        content = content.push(text(fact).size(font_size::SMALL).style(style::muted));
-    }
+    let mut facts = package_facts::of_package(
+        &info.authors,
+        info.license.as_deref(),
+        info.compiler.as_deref(),
+        localizer,
+    );
+    facts.push((
+        localizer.text("packages-versions"),
+        entry.versions.join(", "),
+    ));
+    content = content
+        .push(compatibility(entry.compatibility, localizer))
+        .push(package_facts::view(facts));
     let mut actions = row![
         dialog_button(localizer.text("packages-insert"), style::primary)
             .on_press(Message::Insert(import_line(entry))),
@@ -1003,8 +997,9 @@ mod tests {
         let mut ui = simulate(&view);
 
         assert!(ui.find("Drawing with Typst.").is_ok());
-        assert!(ui.find("By Ann, Bob").is_ok());
-        assert!(ui.find("Versions: 0.3.4, 0.3.3").is_ok());
+        for words in ["Authors", "Ann and Bob", "Versions", "0.3.4, 0.3.3"] {
+            assert!(ui.find(words).is_ok(), "{words} is not in the view");
+        }
     }
 
     #[test]
@@ -1165,7 +1160,7 @@ mod tests {
 
         assert!(matches!(&view.readme, Readme::Loaded { key, .. } if key == "greeting:0.1.5"));
         let mut ui = simulate(&view);
-        for words in ["License: MIT", "Needs Typst 0.13.0 or later", "Repository"] {
+        for words in ["MIT", "0.13.0 or later", "Repository"] {
             assert!(ui.find(words).is_ok(), "{words} is not in the view");
         }
         drop(ui);

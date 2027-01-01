@@ -103,6 +103,7 @@ mod open_windows;
 mod outline_panel;
 mod own_packages;
 mod pace;
+mod package_facts;
 mod packages_view;
 mod page_comments;
 mod page_compare_view;

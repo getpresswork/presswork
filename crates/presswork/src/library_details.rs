@@ -1,10 +1,8 @@
 use iced::alignment::Vertical;
-use iced::widget::{column, container, row};
+use iced::widget::{column, row};
 use iced::{Element, Fill};
 use presswork_api::{Edition, FileState, LibraryFile, Work};
-use presswork_ui::confirm::confirms;
-use presswork_ui::icon::Icon;
-use presswork_ui::page::{Page, Section, table};
+use presswork_ui::page::{Page, Section, about, fact, table};
 use presswork_ui::status::status;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{dialog_button, note, small_button, text};
@@ -12,10 +10,9 @@ use presswork_ui::{font, font_size, space as gap};
 
 use crate::i18n::{FluentArgs, Localizer};
 use crate::library_forms::Target;
-use crate::library_list::{icon_button, readable};
+use crate::library_list::readable;
 use crate::library_view::Message;
-
-const LABEL_WIDTH: f32 = 104.0;
+use crate::tool_header;
 
 /// The commands for the work are at the right end of its title.
 fn actions<'a>(
@@ -50,7 +47,7 @@ pub(crate) fn view<'a>(
     free: bool,
     localizer: &Localizer,
 ) -> Element<'a, Message> {
-    let mut facts = column![].spacing(gap::XS);
+    let mut facts = about([]);
     if !work.creators.is_empty() {
         facts = facts.push(fact(
             localizer.text("library-form-creators"),
@@ -62,12 +59,11 @@ pub(crate) fn view<'a>(
         localizer.text("library-form-key"),
         row![
             text(key.clone()).font(font::MONO).size(font_size::SMALL),
-            confirms(icon_button(
-                Icon::Copy,
+            tool_header::copy(
+                localizer.text("library-copy-key"),
+                Message::CopyKey(key),
                 "library-copy-key",
-                Some(Message::CopyKey(key)),
-                localizer,
-            )),
+            ),
         ]
         .spacing(gap::XS)
         .align_y(Vertical::Center),
@@ -87,13 +83,6 @@ pub(crate) fn view<'a>(
         .push(facts)
         .push(editions)
         .view()
-}
-
-fn fact<'a>(label: String, value: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
-    row![note(label).width(LABEL_WIDTH), container(value).width(Fill),]
-        .spacing(gap::S)
-        .align_y(Vertical::Center)
-        .into()
 }
 
 fn edition_view<'a>(
