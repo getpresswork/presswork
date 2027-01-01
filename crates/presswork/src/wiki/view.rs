@@ -59,11 +59,12 @@ impl Wiki {
                 return self.page_area(narrow, &localizer, colors);
             }
             let tree = self.tree_area(room.height, &localizer, account);
+            let tree = container(tree).width(Fill).height(Fill).style(style::panel);
             if narrow {
-                return tree;
+                return tree.into();
             }
             row![
-                container(tree).width(size::PANEL),
+                tree.width(size::PANEL),
                 rule::vertical(1).style(style::hairline),
                 self.page_area(narrow, &localizer, colors),
             ]
