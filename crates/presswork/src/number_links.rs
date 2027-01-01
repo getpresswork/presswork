@@ -15,7 +15,8 @@ use crate::i18n::{FluentArgs, Localizer};
 use crate::server_dialog::{Connection, Problem, problem};
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 11] = [
+pub(crate) const TEXT_IDS: [&str; 12] = [
+    "reference-page",
     "reference-ticket",
     "reference-task",
     "reference-open",
@@ -66,6 +67,15 @@ impl NumberLinks {
             self.cards.clear();
             self.asked.clear();
         }
+    }
+
+    /// The wiki changed, so a page can have a new title, or it can be there again.
+    pub(crate) fn forget_pages(&mut self) {
+        let is_other = |card: &Card| match card {
+            Card::Found(reference) => !matches!(reference.target, ReferenceTarget::Page { .. }),
+            Card::Missing => false,
+        };
+        self.cards.retain(|_, card| is_other(card));
     }
 
     pub(crate) fn refresh(&mut self, editor: &Editor) {
@@ -127,17 +137,8 @@ impl NumberLinks {
         if self.cards.contains_key(&number) || !self.asked.insert(number) {
             return Task::none();
         }
-        let Connection { api, token, .. } = connection.clone();
-        Task::perform(
-            async move {
-                match api.reference(&token, organization, number).await {
-                    Ok(reference) => Ok(Some(reference)),
-                    Err(ClientError::Refused { code, .. }) if code == "not_found" => Ok(None),
-                    Err(error) => Err(problem(error)),
-                }
-            },
-            move |result| done(number, result),
-        )
+        let found = look_up(connection.clone(), organization, number);
+        Task::perform(found, move |result| done(number, result))
     }
 
     pub(crate) fn found(&mut self, number: i64, result: Result<Option<Reference>, Problem>) {
@@ -151,6 +152,20 @@ impl NumberLinks {
     }
 }
 
+/// Nothing if the number does not exist for this person.
+pub(crate) async fn look_up(
+    connection: Connection,
+    organization: Uuid,
+    number: i64,
+) -> Result<Option<Reference>, Problem> {
+    let Connection { api, token, .. } = connection;
+    match api.reference(&token, organization, number).await {
+        Ok(reference) => Ok(Some(reference)),
+        Err(ClientError::Refused { code, .. }) if code == "not_found" => Ok(None),
+        Err(error) => Err(problem(error)),
+    }
+}
+
 pub(crate) fn card_text(number: i64, card: &Card, today: Date, localizer: &Localizer) -> String {
     let Card::Found(reference) = card else {
         let mut args = FluentArgs::new();
@@ -161,7 +176,10 @@ pub(crate) fn card_text(number: i64, card: &Card, today: Date, localizer: &Local
     args.set("number", number);
     let mut lines = Vec::new();
     match &reference.target {
-        ReferenceTarget::Page { title, .. } => lines.push(title.clone()),
+        ReferenceTarget::Page { title, .. } => {
+            lines.push(localizer.format("reference-page", &args));
+            lines.push(title.clone());
+        }
         ReferenceTarget::Ticket { ticket, path, .. } => {
             let state = match ticket.state {
                 TicketState::Open => "reference-open",
@@ -333,7 +351,7 @@ mod tests {
         );
         assert_eq!(
             card_text(99, &Card::Missing, date(2026, 12, 21), &localizer),
-            "#99 is not a ticket or a task of this organization."
+            "#99 is not a ticket, a task, or a page of this organization."
         );
     }
 
@@ -368,6 +386,30 @@ mod tests {
             card_text(7, &card, date(2026, 12, 21), &localizer),
             "#7 · Task · In progress\nProof the cover\nDue December 1"
         );
+    }
+
+    #[test]
+    fn a_change_of_the_wiki_forgets_the_pages_and_the_missing_numbers() {
+        let mut links = NumberLinks::default();
+        links.set_organization(Some(Uuid::from_u128(1)));
+        let page = Reference {
+            number: 7,
+            target: ReferenceTarget::Page {
+                page: Uuid::from_u128(7),
+                title: "House style".to_owned(),
+            },
+            backlinks: Vec::new(),
+            mentions: Vec::new(),
+        };
+        links.found(7, Ok(Some(page)));
+        links.found(8, Ok(None));
+        links.found(12, Ok(Some(ticket_reference(Vec::new()))));
+
+        links.forget_pages();
+
+        assert!(links.card(7).is_none());
+        assert!(links.card(8).is_none());
+        assert!(links.card(12).is_some());
     }
 
     #[test]

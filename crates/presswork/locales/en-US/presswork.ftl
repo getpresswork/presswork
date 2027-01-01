@@ -1067,6 +1067,7 @@ related-editions = { $count ->
 }
 reference-ticket = #{ $number } · Ticket · { $state }
 reference-task = #{ $number } · Task · { $state }
+reference-page = #{ $number } · Page
 reference-open = Open
 reference-resolved = Resolved
 reference-to-do = To do
@@ -1075,7 +1076,7 @@ reference-done = Done
 reference-assigned = Assigned to { $name }
 reference-due = Due { $date }
 reference-mentioned = Mentioned in { $tickets }
-reference-missing = #{ $number } is not a ticket or a task of this organization.
+reference-missing = #{ $number } is not a ticket, a task, or a page of this organization.
 history-show-text = Text
 history-show-pages = Pages
 history-pages-working = Presswork compares the pages.
@@ -2360,6 +2361,7 @@ wiki-changed = { $person ->
     [none] Changed { $date }
    *[other] Changed by { $person }, { $date }
 }
+wiki-mentioned-in = Mentioned in
 wiki-problem = The text has an error: { $message }
 wiki-copy-name = Copy the title
 wiki-copy-text = Copy the text

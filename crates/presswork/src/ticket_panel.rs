@@ -6,7 +6,8 @@ use iced::widget::{button, column, container, row, tooltip};
 use iced::{Element, Fill, Task, padding};
 use jiff::tz::TimeZone;
 use presswork_api::{
-    Anchor, Backlink, Comment, Member, NewTicket, Patch, Ticket, TicketChange, TicketState,
+    Anchor, Backlink, Comment, Member, MentionPlace, NewTicket, Patch, Reference, Ticket,
+    TicketChange, TicketState,
 };
 use presswork_ui::avatar::avatar;
 use presswork_ui::context_menu::context_menu;
@@ -24,9 +25,10 @@ use crate::author::author;
 use crate::chrome;
 use crate::i18n::{FluentArgs, Localizer};
 use crate::linked_text::{TextLink, linked_text};
-use crate::mentions;
+use crate::mentions::{self, Names};
 use crate::newest::Newest;
 use crate::offline_queue::{self, Change, Sent, Unsent};
+use crate::page_titles::PageTitles;
 use crate::right_click;
 use crate::server_dialog::{Connection, Problem, problem, problem_text};
 use crate::tool_header;
@@ -82,14 +84,40 @@ pub(crate) enum Message {
     Changed(Result<Ticket, Problem>),
     ShowResolved(bool),
     MembersLoaded(Result<Vec<Member>, Problem>),
-    Mention(Field, Uuid),
+    /// A name or a number from the list below the field.
+    Mention(Field, String),
     Enter(Field),
-    BacklinksLoaded(Uuid, Result<Vec<Backlink>, Problem>),
+    BacklinksLoaded(Uuid, Result<MentionedIn, Problem>),
     OpenBacklink(Backlink),
+    /// A page of the wiki that mentions the ticket.
+    OpenPage(Uuid),
     Link(TextLink),
     Queued(Unsent),
     ProjectLoaded(Uuid, Result<Vec<Ticket>, Problem>),
     OpenElsewhere(Uuid, Uuid),
+}
+
+/// The places that name a ticket.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct MentionedIn {
+    pub(crate) comments: Vec<Backlink>,
+    /// The pages of the wiki, each with its title and the line that names the ticket.
+    pub(crate) pages: Vec<(Uuid, String)>,
+}
+
+impl MentionedIn {
+    fn of(reference: Reference) -> Self {
+        let pages = reference.mentions.into_iter().filter_map(|mention| {
+            let MentionPlace::Page { page, title } = mention.place else {
+                return None;
+            };
+            Some((page, format!("{title}: {}", mention.excerpt)))
+        });
+        Self {
+            comments: reference.backlinks,
+            pages: pages.collect(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -132,7 +160,9 @@ pub(crate) struct TicketPanel {
     show_resolved: bool,
     problem: Option<Problem>,
     organization: Option<Uuid>,
-    backlinks: HashMap<Uuid, Vec<Backlink>>,
+    backlinks: HashMap<Uuid, MentionedIn>,
+    /// The pages of the wiki.
+    pages: PageTitles,
     project: Option<(Uuid, Vec<Ticket>)>,
     revealed: Option<Uuid>,
 }
@@ -155,8 +185,16 @@ impl TicketPanel {
         };
     }
 
+    pub(crate) fn organization(&self) -> Option<Uuid> {
+        self.organization
+    }
+
     pub(crate) fn set_organization(&mut self, organization: Option<Uuid>) {
         self.organization = organization;
+    }
+
+    pub(crate) fn set_pages(&mut self, pages: PageTitles) {
+        self.pages = pages;
     }
 
     pub(crate) fn reveal(&mut self, document: Uuid, ticket: Uuid) {
@@ -339,18 +377,21 @@ impl TicketPanel {
                 tracing::warn!(?problem, "The tickets of the project did not load");
             }
             Message::MembersLoaded(Ok(members)) => self.members = members,
-            Message::Mention(field, id) => {
-                if let Some(member) = self.members.iter().find(|member| member.id == id).cloned()
-                    && let Some(text) = self.field(field)
-                {
-                    mentions::complete(text, &member);
+            Message::Mention(field, words) => {
+                if let Some(text) = self.field(field) {
+                    mentions::complete(text, &words);
                 }
             }
             Message::Enter(field) => {
                 let members = std::mem::take(&mut self.members);
+                let pages = self.pages.clone();
+                let names = Names {
+                    members: &members,
+                    pages: &pages,
+                };
                 let completed = self
                     .field(field)
-                    .is_some_and(|text| mentions::complete_first(text, &members));
+                    .is_some_and(|text| mentions::complete_first(text, names));
                 self.members = members;
                 return match field {
                     _ if completed => Task::none(),
@@ -412,6 +453,7 @@ impl TicketPanel {
             Message::Start
             | Message::CorrectLater(_)
             | Message::OpenBacklink(_)
+            | Message::OpenPage(_)
             | Message::OpenElsewhere(..)
             | Message::Link(_) => {}
         }
@@ -452,7 +494,7 @@ impl TicketPanel {
             async move {
                 api.reference(&token, organization, number)
                     .await
-                    .map(|reference| reference.backlinks)
+                    .map(MentionedIn::of)
                     .map_err(problem)
             },
             move |result| Message::BacklinksLoaded(id, result),
@@ -619,9 +661,11 @@ impl TicketPanel {
     }
 
     fn suggestion_list<'a>(&'a self, typed: &str, field: Field) -> Element<'a, Message> {
-        mentions::list(typed, &self.members, move |member| {
-            Message::Mention(field, member)
-        })
+        let names = Names {
+            members: &self.members,
+            pages: &self.pages,
+        };
+        mentions::list(typed, names, move |words| Message::Mention(field, words))
     }
 
     fn card<'a>(
@@ -654,10 +698,11 @@ impl TicketPanel {
         };
         let mut thread = column![heading(ticket, detached, end, localizer)].spacing(gap::S);
         let (now, zone) = (jiff::Timestamp::now(), TimeZone::system());
+        let links = selected.then_some(&self.pages);
         let comments = ticket
             .comments
             .iter()
-            .map(|comment| written(comment, localizer, now, &zone, selected));
+            .map(|comment| written(comment, localizer, now, &zone, links));
         thread = thread.push(column(comments).spacing(gap::M));
         if !selected {
             let row = button(thread)
@@ -812,10 +857,10 @@ fn signs<'a>(ticket: &Ticket, localizer: &Localizer) -> Element<'a, Message> {
 
 impl TicketPanel {
     fn backlink_list(&self, ticket: Uuid, localizer: &Localizer) -> Element<'_, Message> {
-        let Some(backlinks) = self
+        let Some(MentionedIn { comments, pages }) = self
             .backlinks
             .get(&ticket)
-            .filter(|links| !links.is_empty())
+            .filter(|found| !found.comments.is_empty() || !found.pages.is_empty())
         else {
             return column![].into();
         };
@@ -825,20 +870,22 @@ impl TicketPanel {
                 .style(style::muted)
         ]
         .spacing(gap::XXS);
-        for link in backlinks {
-            list = list.push(
-                button(
-                    text(format!(
-                        "#{} · {}: {}",
-                        link.ticket_number, link.author_name, link.excerpt
-                    ))
-                    .size(font_size::SMALL),
-                )
+        let place = |words: String, message| {
+            button(text(words).size(font_size::SMALL))
                 .padding([gap::XXS, gap::S])
                 .width(Fill)
                 .style(style::ghost)
-                .on_press(Message::OpenBacklink(link.clone())),
+                .on_press(message)
+        };
+        for (page, words) in pages {
+            list = list.push(place(words.clone(), Message::OpenPage(*page)));
+        }
+        for link in comments {
+            let words = format!(
+                "#{} · {}: {}",
+                link.ticket_number, link.author_name, link.excerpt
             );
+            list = list.push(place(words, Message::OpenBacklink(link.clone())));
         }
         list.into()
     }
@@ -900,12 +947,11 @@ fn written<'a>(
     localizer: &Localizer,
     now: jiff::Timestamp,
     zone: &TimeZone,
-    links: bool,
+    links: Option<&PageTitles>,
 ) -> Element<'a, Message> {
-    let words = if links {
-        linked_text(&comment.text, font_size::SMALL, Message::Link)
-    } else {
-        text(comment.text.as_str()).size(font_size::SMALL).into()
+    let words = match links {
+        Some(pages) => linked_text(&comment.text, font_size::SMALL, pages, Message::Link),
+        None => text(comment.text.as_str()).size(font_size::SMALL).into(),
     };
     let about = author(
         comment.author_id,
@@ -1324,26 +1370,23 @@ mod tests {
         let _ = panel.update(Message::MembersLoaded(Ok(people())), &connection());
         panel.begin(anchor("sheets"));
         let _ = panel.update(Message::Draft("Ask @le".to_owned()), &connection());
-        let ann = Uuid::from_u128(4);
 
         assert!(shows(&panel, "Bob Lee", &[]));
         assert!(matches!(
             clicks(&panel, "Ann Lee").as_slice(),
-            [Message::Mention(Field::Draft, id)] if *id == ann
+            [Message::Mention(Field::Draft, words)] if words == "@Ann Lee "
         ));
-        let _ = panel.update(Message::Mention(Field::Draft, ann), &connection());
+        let _ = panel.update(
+            Message::Mention(Field::Draft, "@Ann Lee ".to_owned()),
+            &connection(),
+        );
         assert_eq!(panel.draft, "Ask @Ann Lee ");
         assert!(!shows(&panel, "Bob Lee", &[]));
 
         let _ = panel.update(Message::Select(QUERY), &connection());
         let _ = panel.update(Message::ReplyDraft("@b".to_owned()), &connection());
         let _ = panel.update(
-            Message::Mention(Field::Reply, Uuid::from_u128(2)),
-            &connection(),
-        );
-        assert_eq!(panel.reply(), "@Bob ");
-        let _ = panel.update(
-            Message::Mention(Field::Reply, Uuid::from_u128(99)),
+            Message::Mention(Field::Reply, "@Bob ".to_owned()),
             &connection(),
         );
         assert_eq!(panel.reply(), "@Bob ");
@@ -1367,7 +1410,13 @@ mod tests {
         let _ = panel.update(Message::Select(QUERY), &connection());
         assert!(!shows(&panel, "Mentioned in", &[]));
         let _ = panel.update(
-            Message::BacklinksLoaded(QUERY, Ok(vec![link.clone()])),
+            Message::BacklinksLoaded(
+                QUERY,
+                Ok(MentionedIn {
+                    comments: vec![link.clone()],
+                    pages: vec![(Uuid::from_u128(7), "Paper: See #12.".to_owned())],
+                }),
+            ),
             &connection(),
         );
 
@@ -1375,6 +1424,10 @@ mod tests {
         assert!(matches!(
             clicks(&panel, "#14 · Cleo: Same as #8.").as_slice(),
             [Message::OpenBacklink(found)] if *found == link
+        ));
+        assert!(matches!(
+            clicks(&panel, "Paper: See #12.").as_slice(),
+            [Message::OpenPage(page)] if *page == Uuid::from_u128(7)
         ));
     }
 

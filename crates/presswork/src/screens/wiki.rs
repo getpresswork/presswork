@@ -2,7 +2,8 @@
 
 use jiff::Timestamp;
 use presswork_api::live::{Peer, Presence, Selection, ServerMessage as LiveMessage};
-use presswork_api::{EditStep, EditText, WikiPage};
+use presswork_api::{EditStep, EditText, Mention, MentionPlace, WikiPage};
+use presswork_editor::Action;
 use presswork_sync::TextDocument;
 use presswork_text::{ChangeSet, Edit, Position};
 use uuid::Uuid;
@@ -17,7 +18,7 @@ use crate::workspace::Workspace;
 const PRESS: Uuid = Uuid::from_u128(1);
 const SEND: Uuid = Uuid::from_u128(705);
 
-const TEXT: &str = r#"The printer takes one PDF file for the text and one for the cover. Send both files on the same day.
+const TEXT: &str = r#"The printer takes one PDF file for the text and one for the cover. Send both files on the same day. The prices are in #16.
 
 == Before you send the files
 
@@ -104,6 +105,7 @@ pub(super) fn render_wiki(app: &mut App) {
             data: data.unwrap(),
         },
     );
+    tell(app, WikiMessage::Mentions(SEND, Ok(mentions())));
     render(app, "wiki-page");
     render_prepared(app, "wiki-menu", None, (1280.0, 800.0), |ui| {
         assert!(crate::testing::right_click(ui, "Meetings"));
@@ -116,8 +118,51 @@ pub(super) fn render_wiki(app: &mut App) {
     tell(app, WikiMessage::Done);
     render_tree(app);
     render_history(app);
+    render_link(app);
     tell(app, WikiMessage::Loaded(PRESS, Ok(Vec::new())));
     send(app, Message::ShowPlan(PlanList::Project));
+}
+
+fn mentions() -> Vec<Mention> {
+    let mention = |place, excerpt: &str| Mention {
+        place,
+        excerpt: excerpt.to_owned(),
+        author_name: Some("Ben Cole".to_owned()),
+        at: "2026-11-20T15:12:00Z".parse().unwrap(),
+    };
+    let week = MentionPlace::Page {
+        page: Uuid::from_u128(713),
+        title: "Your first week".to_owned(),
+    };
+    let task = MentionPlace::Task {
+        number: 31,
+        title: "Send the files to the printer".to_owned(),
+        project_name: "Candle making".to_owned(),
+    };
+    let message = MentionPlace::Message {
+        channel: Uuid::from_u128(4),
+        channel_name: "general".to_owned(),
+        message: Uuid::from_u128(5),
+        thread: None,
+    };
+    vec![
+        mention(week, "On your third day, read #15 with Ann."),
+        mention(task, "All steps are in #15."),
+        mention(message, "The printer has a new folder, see #15."),
+    ]
+}
+
+/// The list of the pages after the number sign in the editor.
+fn render_link(app: &mut App) {
+    let end = TEXT.find("\n+ Look at").unwrap();
+    let cursor = presswork_text::Selection::cursor(Position::new(end)).primary();
+    tell(app, WikiMessage::Edit(SEND));
+    tell(app, WikiMessage::Editor(Action::Select(cursor)));
+    for letter in [" ", "S", "e", "e", " ", "#", "n"] {
+        tell(app, WikiMessage::Editor(Action::Insert(letter.to_owned())));
+    }
+    render(app, "wiki-link");
+    tell(app, WikiMessage::Done);
 }
 
 fn received(app: &mut App, message: LiveMessage) {

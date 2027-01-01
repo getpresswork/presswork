@@ -17,7 +17,9 @@ use crate::author::byline;
 use crate::i18n::{FluentArgs, Localizer};
 use crate::linked_text::{TextLink, linked_text};
 use crate::live_session::Chat;
+use crate::mentions::{self, Names};
 use crate::offline_queue::Unsent;
+use crate::page_titles::PageTitles;
 use crate::server_dialog::Problem;
 use crate::{chrome, right_click, tool_header};
 
@@ -64,6 +66,10 @@ pub(crate) enum Message {
     Toggle,
     Close,
     Draft(String),
+    /// A number from the list above the field.
+    Mention(String),
+    /// Enter in the field completes a page, or it sends the message.
+    Enter,
     Send,
     Select(Uuid),
     ChannelDraft(String),
@@ -124,6 +130,8 @@ pub(crate) struct ChatPanel {
     /// The form for a new channel, if it is open.
     new_channel: Option<NewChannel>,
     people: Vec<Person>,
+    /// The pages of the wiki.
+    pages: PageTitles,
 }
 
 #[derive(Debug, Default)]
@@ -195,6 +203,15 @@ impl ChatPanel {
         self.refused = Some(problem);
     }
 
+    fn send(&self) -> Option<Action> {
+        self.is_ready()
+            .then(|| Action::Send(self.draft.trim().to_owned()))
+    }
+
+    pub(crate) fn set_pages(&mut self, pages: PageTitles) {
+        self.pages = pages;
+    }
+
     /// The number of characters that a message has too many.
     fn excess(&self) -> usize {
         let length = self.draft.trim().chars().count();
@@ -249,11 +266,17 @@ impl ChatPanel {
                 self.draft = draft;
                 self.refused = None;
             }
-            Message::Send => {
-                return self
-                    .is_ready()
-                    .then(|| Action::Send(self.draft.trim().to_owned()));
+            Message::Mention(words) => mentions::complete(&mut self.draft, &words),
+            Message::Enter => {
+                let names = Names {
+                    members: &[],
+                    pages: &self.pages,
+                };
+                if !mentions::complete_first(&mut self.draft, names) {
+                    return self.send();
+                }
             }
+            Message::Send => return self.send(),
             Message::Sent(_) | Message::Queued(_) | Message::Copy(_) => {}
             Message::Select(channel) => return Some(Action::Select(channel)),
             Message::NewChannel => {
@@ -302,13 +325,14 @@ impl ChatPanel {
         let thread = chat.thread();
         let header = heading(chat, localizer);
         let entries: Vec<Element<'a, Message>> = match thread {
-            Some((parent, replies)) => std::iter::once(entry(parent, localizer, false))
-                .chain(replies.iter().map(|reply| entry(reply, localizer, false)))
+            Some((parent, replies)) => std::iter::once(parent)
+                .chain(replies)
+                .map(|message| entry(message, &self.pages, localizer, false))
                 .collect(),
             None => chat
                 .messages()
                 .iter()
-                .map(|message| entry(message, localizer, true))
+                .map(|message| entry(message, &self.pages, localizer, true))
                 .collect(),
         };
         let list: Element<'a, Message> = if entries.is_empty() {
@@ -339,7 +363,7 @@ impl ChatPanel {
             container(attach).id(ATTACH),
             text_input(&localizer.text(placeholder), &self.draft)
                 .on_input(Message::Draft)
-                .on_submit(Message::Send)
+                .on_submit(Message::Enter)
                 .padding([gap::XS + gap::XXS, gap::S])
                 .style(style::field),
             dialog_button(localizer.text("chat-send"), style::primary)
@@ -347,6 +371,10 @@ impl ChatPanel {
         ]
         .spacing(gap::S)
         .align_y(Vertical::Center);
+        let names = Names {
+            members: &[],
+            pages: &self.pages,
+        };
         let mut conversation = column![].spacing(gap::S).width(Fill);
         if let Some(members) = self.members(chat, localizer) {
             conversation = conversation.push(members);
@@ -354,6 +382,7 @@ impl ChatPanel {
         let conversation = conversation
             .push(list)
             .push(self.why_not_sent(localizer))
+            .push(mentions::list(&self.draft, names, Message::Mention))
             .push(input);
         container(
             column![
@@ -657,6 +686,7 @@ fn sent_text(
 
 fn entry<'a>(
     message: &'a ChatMessage,
+    pages: &PageTitles,
     localizer: &Localizer,
     replies: bool,
 ) -> Element<'a, Message> {
@@ -670,7 +700,7 @@ fn entry<'a>(
         byline(Some(message.author), &message.author_name, time),
         match &message.file {
             Some(file) => file_line(file, localizer),
-            None => linked_text(&message.text, font_size::BODY, Message::Link),
+            None => linked_text(&message.text, font_size::BODY, pages, Message::Link),
         },
     ]
     .spacing(gap::XXS);
@@ -717,6 +747,7 @@ mod tests {
 
     use super::*;
     use crate::i18n::Localizer;
+    use crate::page_titles::titles;
     use crate::testing::from_menu;
 
     #[test]
@@ -748,23 +779,30 @@ mod tests {
         );
     }
 
-    #[test]
-    fn a_file_message_shows_the_name_the_size_and_save() {
-        let localizer = Localizer::english();
-        let message = ChatMessage {
+    fn message(text: &str) -> ChatMessage {
+        ChatMessage {
             id: Uuid::from_u128(9),
             organization: Uuid::from_u128(1),
             author: Uuid::from_u128(2),
             author_name: "Bob".to_owned(),
-            text: "proofs.pdf".to_owned(),
+            text: text.to_owned(),
             sent_at: jiff::Timestamp::UNIX_EPOCH,
             channel: Uuid::from_u128(4),
             reply_to: None,
             replies: 0,
+            file: None,
+        }
+    }
+
+    #[test]
+    fn a_file_message_shows_the_name_the_size_and_save() {
+        let localizer = Localizer::english();
+        let message = ChatMessage {
             file: Some(proofs()),
+            ..message("proofs.pdf")
         };
 
-        let mut ui = simulator(entry(&message, &localizer, true));
+        let mut ui = simulator(entry(&message, &PageTitles::default(), &localizer, true));
 
         assert!(ui.find("proofs.pdf · 12 KB").is_ok());
         ui.click("Save…").unwrap();
@@ -820,6 +858,20 @@ mod tests {
         panel
             .why_not_sent(&localizer)
             .is_some_and(|reason| simulator(reason).find(words).is_ok())
+    }
+
+    #[test]
+    fn enter_completes_a_page_first_and_then_sends_the_message() {
+        let mut panel = ChatPanel::default();
+        panel.set_pages(titles(&[(12, "House rules")]));
+        panel.update(Message::Draft("See #hou".to_owned()));
+
+        assert!(panel.update(Message::Enter).is_none());
+        assert_eq!(panel.draft, "See #12 ");
+        assert!(matches!(
+            panel.update(Message::Enter),
+            Some(Action::Send(text)) if text == "See #12"
+        ));
     }
 
     fn sending(text: &str) -> ChatPanel {

@@ -1,9 +1,12 @@
+use std::borrow::Cow;
 use std::ops::Range;
 
 use iced::Element;
 use iced::widget::{rich_text, span};
 use presswork_api::numbers_in;
 use presswork_ui::widget::text;
+
+use crate::page_titles::PageTitles;
 
 const SCHEMES: [&str; 2] = ["https://", "http://"];
 
@@ -54,27 +57,44 @@ fn links_in(words: &str) -> Vec<(Range<usize>, TextLink)> {
     found
 }
 
+/// The parts of a text. A link to a page has the title of the page.
+fn parts<'a>(words: &'a str, pages: &PageTitles) -> Vec<(Cow<'a, str>, Option<TextLink>)> {
+    let mut parts = Vec::new();
+    let mut end = 0;
+    for (range, link) in links_in(words) {
+        if end < range.start {
+            parts.push((Cow::Borrowed(&words[end..range.start]), None));
+        }
+        end = range.end;
+        let shown = match &link {
+            TextLink::Number(number) => Cow::Owned(pages.link_text(*number)),
+            TextLink::Web(_) => Cow::Borrowed(&words[range]),
+        };
+        parts.push((shown, Some(link)));
+    }
+    if end < words.len() {
+        parts.push((Cow::Borrowed(&words[end..]), None));
+    }
+    parts
+}
+
 pub(crate) fn linked_text<'a, Message: 'a>(
     words: &'a str,
     size: f32,
+    pages: &PageTitles,
     on_link: impl Fn(TextLink) -> Message + 'a,
 ) -> Element<'a, Message> {
-    let links = links_in(words);
-    if links.is_empty() {
+    let parts = parts(words, pages);
+    if parts.iter().all(|(_, link)| link.is_none()) {
         return text(words).size(size).into();
     }
-    let mut spans = Vec::new();
-    let mut end = 0;
-    for (range, link) in links {
-        if end < range.start {
-            spans.push(span(&words[end..range.start]));
-        }
-        end = range.end;
-        spans.push(span(&words[range]).underline(true).link(link));
-    }
-    if end < words.len() {
-        spans.push(span(&words[end..]));
-    }
+    let spans: Vec<_> = parts
+        .into_iter()
+        .map(|(words, link)| match link {
+            Some(link) => span(words).underline(true).link(link),
+            None => span(words),
+        })
+        .collect();
     rich_text(spans).size(size).on_link_click(on_link).into()
 }
 
@@ -84,6 +104,7 @@ mod tests {
     use iced_test::simulator;
 
     use super::*;
+    use crate::page_titles::titles;
 
     fn found(words: &str) -> Vec<(&str, TextLink)> {
         links_in(words)
@@ -131,8 +152,35 @@ mod tests {
     }
 
     #[test]
+    fn a_link_to_a_page_shows_its_title() {
+        let pages = titles(&[(12, "House rules")]);
+
+        let shown: Vec<_> = parts("See #12 and #7.", &pages)
+            .into_iter()
+            .map(|(words, link)| (words.into_owned(), link.is_some()))
+            .collect();
+
+        let expected = [
+            ("See ", false),
+            ("#12 House rules", true),
+            (" and ", false),
+            ("#7", true),
+            (".", false),
+        ];
+        assert_eq!(
+            shown,
+            expected.map(|(words, is_link)| (words.to_owned(), is_link))
+        );
+    }
+
+    #[test]
     fn a_click_opens_the_link() {
-        let mut ui = simulator(linked_text("#12 is ready", 14.0, |link| link));
+        let mut ui = simulator(linked_text(
+            "#12 is ready",
+            14.0,
+            &PageTitles::default(),
+            |link| link,
+        ));
 
         ui.point_at(Point::new(8.0, 8.0));
         let _ = ui.simulate([

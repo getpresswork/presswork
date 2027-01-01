@@ -1,14 +1,16 @@
 //! The wiki in the Plan workspace (D526).
 
 use iced::{Element, Task, event, window};
-use presswork_api::Permission;
+use presswork_api::{MentionPlace, Permission};
 use presswork_ui::color::Colors;
 use presswork_ui::theme as ui_theme;
 use uuid::Uuid;
 
 use super::{App, Menu, Message, PlanList, escape_key};
 use crate::archive::{Message as ArchiveMessage, Question};
+use crate::linked_text::TextLink;
 use crate::live_session::{Arrived, Chat};
+use crate::page_titles::PageTitles;
 use crate::people::{self, People};
 use crate::server_dialog::Organization;
 use crate::wiki;
@@ -18,7 +20,7 @@ type FromPeople = fn(people::Message) -> Message;
 type KeyFilter = fn(iced::Event, event::Status, window::Id) -> Option<Message>;
 
 impl App {
-    fn wiki_organization(&self) -> Option<Uuid> {
+    pub(super) fn wiki_organization(&self) -> Option<Uuid> {
         self.live.as_ref()?.chat().map(Chat::organization)
     }
 
@@ -49,8 +51,10 @@ impl App {
         self.wiki.load(organization, live).map(Message::Wiki)
     }
 
+    /// The chat, the tasks, and the tickets show the titles of the pages, so the list is always
+    /// there.
     pub(super) fn reload_wiki(&mut self) -> Task<Message> {
-        if self.is_at_the_wiki() {
+        if self.has_wiki() {
             self.load_wiki()
         } else {
             Task::none()
@@ -58,6 +62,7 @@ impl App {
     }
 
     pub(super) fn wiki_changed(&mut self, organization: Uuid) -> Task<Message> {
+        self.numbers.forget_pages();
         let pages = if self.wiki_organization() == Some(organization) {
             self.reload_wiki()
         } else {
@@ -77,11 +82,58 @@ impl App {
                 self.toggle_menu(Menu::People);
                 Task::none()
             }
+            wiki::Message::Follow(link) => self.follow_team_link(link),
+            wiki::Message::Mentioned(place) => self.open_mention(&place),
             message => match &mut self.live {
                 Some(live) => self.wiki.update(message, live).map(Message::Wiki),
                 None => Task::none(),
             },
         }
+    }
+
+    /// The titles for the links in the chat, the tasks, and the tickets. An open project can be
+    /// from a different organization, and then its numbers are not for these pages.
+    fn share_titles(&mut self) {
+        let (wiki, titles) = (self.wiki.organization(), self.wiki.titles().clone());
+        let of = |organization: Option<Uuid>| {
+            let is_same = organization.is_some() && organization == wiki;
+            if is_same {
+                titles.clone()
+            } else {
+                PageTitles::default()
+            }
+        };
+        self.tickets.set_pages(of(self.tickets.organization()));
+        if let Some(tasks) = &mut self.tasks {
+            tasks.set_pages(of(tasks.organization()));
+        }
+        self.chat.set_pages(titles);
+    }
+
+    /// Opens the place that mentions a page.
+    fn open_mention(&mut self, place: &MentionPlace) -> Task<Message> {
+        match place {
+            MentionPlace::Page { page, .. } => self.wiki_message(wiki::Message::Open(*page)),
+            MentionPlace::Task { number, .. } | MentionPlace::Ticket { number, .. } => {
+                self.follow_team_link(TextLink::Number(*number))
+            }
+            MentionPlace::Message {
+                channel, thread, ..
+            } => self.show_chat(self.wiki_organization(), *channel, *thread),
+        }
+    }
+
+    /// Opens a page of the wiki from a different place.
+    pub(super) fn open_page(&mut self, organization: Option<Uuid>, page: Uuid) -> Task<Message> {
+        let mut organizations = self.server_dialog.organizations().into_iter();
+        let other = organizations.find(|press| {
+            Some(press.id) == organization && Some(press.id) != self.wiki_organization()
+        });
+        let chosen = other.map_or_else(Task::none, |press| self.choose_organization(press));
+        self.plan = PlanList::Wiki;
+        let shown = self.select_workspace(Workspace::Plan);
+        let opened = self.wiki_message(wiki::Message::Open(page));
+        Task::batch([chosen, shown, opened])
     }
 
     fn wiki_press(&self) -> Option<Organization> {
@@ -116,11 +168,19 @@ impl App {
             self.wiki = wiki::Wiki::default();
             return Task::none();
         }
+        let is_new = self.has_wiki() && self.wiki.organization() != self.wiki_organization();
+        let loaded = if is_new {
+            self.load_wiki()
+        } else {
+            Task::none()
+        };
+        self.share_titles();
         let is_shown = self.is_at_the_wiki();
         let Some(live) = &mut self.live else {
             return Task::none();
         };
-        self.wiki.refresh(live, is_shown, colors).map(Message::Wiki)
+        let wiki = self.wiki.refresh(live, is_shown, colors).map(Message::Wiki);
+        Task::batch([loaded, wiki])
     }
 
     pub(super) fn wiki_view(&self) -> (Element<'_, Message>, Option<Element<'_, Message>>) {
@@ -401,6 +461,31 @@ pub(super) mod tests {
         assert!(simulator(app.view()).find(question).is_ok());
         send(&mut app, Message::Escape);
         assert!(simulator(app.view()).find(question).is_err());
+    }
+
+    #[test]
+    fn a_link_to_a_page_opens_it_from_a_different_place() {
+        let mut app = with_pages();
+        send(&mut app, Message::ShowPlan(PlanList::Yours));
+        send(&mut app, Message::SelectWorkspace(Workspace::Home));
+        let _ = app.chat_message(crate::chat_panel::Message::Link(TextLink::Number(12)));
+        let reference = presswork_api::Reference {
+            number: 12,
+            target: presswork_api::ReferenceTarget::Page {
+                page: RULES,
+                title: "House rules".to_owned(),
+            },
+            backlinks: Vec::new(),
+            mentions: Vec::new(),
+        };
+
+        send(&mut app, Message::LinkFound(PRESS, 12, Ok(Some(reference))));
+
+        assert!(app.is_at_the_wiki());
+        assert!(simulator(app.view()).find("House rules").is_ok());
+        send(&mut app, Message::LinkFound(PRESS, 99, Ok(None)));
+        let notice = "#99 is not a ticket, a task, or a page of this organization.";
+        assert_eq!(app.notice.as_deref(), Some(notice));
     }
 
     #[test]

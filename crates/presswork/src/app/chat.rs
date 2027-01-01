@@ -2,6 +2,7 @@
 
 use iced::Task;
 use iced::widget::operation;
+use uuid::Uuid;
 
 use super::{App, Message, direct_channel};
 use crate::live_session::Chat;
@@ -9,6 +10,25 @@ use crate::offline_queue::{self, Change};
 use crate::{chat_files, chat_panel, log_panel, server_dialog};
 
 impl App {
+    /// Opens the chat at a message, if the chat is the one of the organization.
+    pub(super) fn show_chat(
+        &mut self,
+        organization: Option<Uuid>,
+        channel: Uuid,
+        thread: Option<Uuid>,
+    ) -> Task<Message> {
+        if let Some(live) = &mut self.live
+            && live.chat().map(Chat::organization) == organization
+        {
+            live.show_message(channel, thread);
+        }
+        if self.chat.is_open() {
+            Task::none()
+        } else {
+            self.chat_message(chat_panel::Message::Toggle)
+        }
+    }
+
     pub(super) fn chat_message(&mut self, message: chat_panel::Message) -> Task<Message> {
         let opening = matches!(message, chat_panel::Message::Toggle) && !self.chat.is_open();
         if matches!(message, chat_panel::Message::NewChannel) {
@@ -55,7 +75,7 @@ impl App {
                 Some(chat_panel::Action::Thread(message)) => live.open_thread(message),
                 Some(chat_panel::Action::CloseThread) => live.close_thread(),
                 Some(chat_panel::Action::Direct(person)) => task = direct_channel(live, person),
-                Some(chat_panel::Action::Link(link)) => return self.follow_link(link),
+                Some(chat_panel::Action::Link(link)) => return self.follow_team_link(link),
                 Some(chat_panel::Action::AddMember(person)) => {
                     if let Some(channel) = live.chat().and_then(Chat::selected) {
                         let server_dialog::Connection { api, token, .. } =

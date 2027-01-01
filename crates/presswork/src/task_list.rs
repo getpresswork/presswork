@@ -23,9 +23,10 @@ use crate::board::{self, Hold};
 use crate::date_field::{DateText, DueField};
 use crate::i18n::{FluentArgs, Localizer};
 use crate::linked_text::{TextLink, linked_text};
-use crate::mentions;
+use crate::mentions::{self, Names};
 use crate::newest::Newest;
 use crate::offline_queue::{self, Change, Sent, Unsent};
+use crate::page_titles::PageTitles;
 use crate::right_click;
 use crate::server_dialog::{Account, Connection, Problem, problem, problem_text};
 use crate::task_row::{self, Owner, TaskRow};
@@ -140,7 +141,8 @@ pub(crate) enum Message {
     Queued(Unsent),
     CommentsLoaded(Uuid, Result<Vec<Comment>, Problem>),
     CommentDraft(String),
-    Mention(Uuid),
+    /// A name or a number from the list below the field.
+    Mention(String),
     SendComment,
     EnterComment,
     Commented(Uuid, Result<Comment, Problem>),
@@ -185,6 +187,8 @@ pub(crate) struct TaskList {
     tasks: Option<Vec<ProjectTask>>,
     loads: Newest,
     members: Vec<Member>,
+    /// The pages of the wiki.
+    pages: PageTitles,
     draft: String,
     editing: Option<Uuid>,
     wanted: Option<Uuid>,
@@ -220,6 +224,7 @@ impl TaskList {
             tasks: None,
             loads: Newest::default(),
             members: Vec::new(),
+            pages: PageTitles::default(),
             draft: String::new(),
             editing: None,
             wanted: None,
@@ -245,6 +250,10 @@ impl TaskList {
 
     pub(crate) fn set_account(&mut self, account: Account) {
         self.account = account;
+    }
+
+    pub(crate) fn set_pages(&mut self, pages: PageTitles) {
+        self.pages = pages;
     }
 
     #[cfg(test)]
@@ -370,7 +379,7 @@ impl TaskList {
             Message::ConfirmDelete(id) => return self.delete(id, connection),
             Message::CommentsLoaded(id, result) => self.comments_loaded(id, result),
             Message::CommentDraft(draft) => self.comment_draft = draft,
-            Message::Mention(person) => self.mention(person),
+            Message::Mention(words) => mentions::complete(&mut self.comment_draft, &words),
             Message::SendComment => return self.send_comment(connection),
             Message::EnterComment => return self.enter_comment(connection),
             Message::Show(_) | Message::Month(_) | Message::Hold(_) => {
@@ -579,14 +588,19 @@ impl TaskList {
         self.commented(id, comment);
     }
 
-    fn mention(&mut self, person: Uuid) {
-        if let Some(member) = self.members.iter().find(|member| member.id == person) {
-            mentions::complete(&mut self.comment_draft, member);
+    fn names(&self) -> Names<'_> {
+        Names {
+            members: &self.members,
+            pages: &self.pages,
         }
     }
 
     fn enter_comment(&mut self, connection: &Connection) -> Task<Message> {
-        if mentions::complete_first(&mut self.comment_draft, &self.members) {
+        let names = Names {
+            members: &self.members,
+            pages: &self.pages,
+        };
+        if mentions::complete_first(&mut self.comment_draft, names) {
             return Task::none();
         }
         self.send_comment(connection)
@@ -968,13 +982,14 @@ impl TaskList {
 
     fn words<'a>(&'a self, task: &'a ProjectTask, localizer: &Localizer) -> Element<'a, Message> {
         if let Some(form) = &self.text_form {
-            return form.view(localizer).map(Message::Text);
+            return form.view(&self.pages, localizer).map(Message::Text);
         }
         let mut words = column![].spacing(gap::XS);
         if !task.description.is_empty() {
             words = words.push(linked_text(
                 &task.description,
                 font_size::SMALL,
+                &self.pages,
                 Message::Link,
             ));
         }
@@ -1048,7 +1063,7 @@ impl TaskList {
             )
             .push(mentions::list(
                 &self.comment_draft,
-                &self.members,
+                self.names(),
                 Message::Mention,
             ))
             .into()
@@ -1065,7 +1080,7 @@ impl TaskList {
         );
         column![
             author,
-            linked_text(&comment.text, font_size::SMALL, Message::Link),
+            linked_text(&comment.text, font_size::SMALL, &self.pages, Message::Link),
         ]
         .spacing(gap::XS)
         .into()
@@ -1765,9 +1780,9 @@ mod tests {
 
         assert!(matches!(
             clicks(&list, "Bob").as_slice(),
-            [Message::Mention(BOB)]
+            [Message::Mention(words)] if words == "@Bob "
         ));
-        let _ = list.update(Message::Mention(BOB), &connection());
+        let _ = list.update(Message::Mention("@Bob ".to_owned()), &connection());
 
         assert_eq!(list.comment_draft, "Ask @Bob ");
     }

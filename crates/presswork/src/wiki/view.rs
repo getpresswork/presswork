@@ -20,7 +20,7 @@ use presswork_ui::widget::{group_title, note, scrollable, small_button, small_fi
 use presswork_ui::{font, font_size, form, radius, size, space as gap, style};
 
 use super::tree::{self, Row};
-use super::{EDITOR, Message, NAME_INPUT, Named, OpenPage, Wiki, reading};
+use super::{EDITOR, Message, NAME_INPUT, Named, OpenPage, Wiki, mentioned, reading};
 use crate::admin_panel::{Choice, choose};
 use crate::board::Hold;
 use crate::i18n::{FluentArgs, Localizer};
@@ -268,7 +268,11 @@ impl Wiki {
             ("wiki-edit", Message::Edit(page.id))
         };
         let area = Page::new(page.title.clone())
-            .above(note(changed(page, localizer)))
+            .above(note(format!(
+                "#{} · {}",
+                page.number,
+                changed(page, localizer)
+            )))
             .above_maybe(wrong);
         let area = area
             .control(small_button(localizer.text(words), style::secondary).on_press(message))
@@ -276,7 +280,9 @@ impl Wiki {
         let area = if open.writes {
             area.push(editor(open, localizer, colors)).still()
         } else {
-            area.push(reader(open, self.width, localizer)).named(PAGE)
+            area.push(reader(open, self.width, localizer))
+                .push_maybe(mentioned::view(&open.mentions, localizer))
+                .named(PAGE)
         };
         if !narrow {
             return area.view();
@@ -394,18 +400,20 @@ fn editor<'a>(
     let Some(editor) = &open.editor else {
         return skeleton(WAITING_LINES).gap(gap::M).view();
     };
+    // The start of a link is wrong until the person selects the page.
+    let problem = open.reading.problem().filter(|_| open.suggested.is_none());
+    let marks = problem.map(|_| open.reading.marks(editor));
     let text = presswork_editor::view(editor, colors, Message::Editor)
         .id(EDITOR)
         .autofocus(true)
-        .marks(open.reading.marks(editor))
+        .marks(marks.unwrap_or_default())
         .remote_cursors(open.people.cursors())
         .on_view(|line| Message::People(people::Message::Top(line)))
-        .scroll_to(open.people.scroll());
+        .scroll_to(open.people.scroll())
+        .completions(open.suggested.as_ref())
+        .on_complete(Message::Complete);
     // The problem is below the text, so the text does not move while a person writes.
-    let wrong = open
-        .reading
-        .problem()
-        .map(|problem| trouble(wrong_text(&problem.message, localizer)));
+    let wrong = problem.map(|problem| trouble(wrong_text(&problem.message, localizer)));
     column![container(text).height(Fill)]
         .push(wrong)
         .spacing(gap::S)

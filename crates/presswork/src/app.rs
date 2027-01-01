@@ -82,7 +82,6 @@ use crate::instance;
 use crate::invite_link::InviteLink;
 use crate::library_view::{self, LibraryView};
 use crate::lift_dialog::{self, LiftDialog};
-use crate::linked_text::TextLink;
 use crate::links;
 use crate::live_session::{self, Chat, LiveSession};
 use crate::local_bibliography::{self, Call};
@@ -206,6 +205,7 @@ mod source_checks;
 mod sources;
 mod tabs;
 mod team_packages;
+mod text_links;
 mod ticket_places;
 mod tool_windows;
 mod versions;
@@ -501,6 +501,12 @@ pub(crate) enum Message {
     Hover(Option<Position>),
     TextMenu(editor_menu::TextMenuMessage),
     Definition(Position),
+    /// The thing that a link names, in a different organization than the open project.
+    LinkFound(
+        uuid::Uuid,
+        i64,
+        Result<Option<presswork_api::Reference>, server_dialog::Problem>,
+    ),
     NumberFound(
         i64,
         Result<Option<presswork_api::Reference>, server_dialog::Problem>,
@@ -1199,7 +1205,10 @@ impl App {
             return self.correct_ticket_later(id);
         }
         if let ticket_panel::Message::Link(link) = message {
-            return self.follow_link(link);
+            return self.follow_link(self.tickets.organization(), link);
+        }
+        if let ticket_panel::Message::OpenPage(page) = message {
+            return self.open_page(self.tickets.organization(), page);
         }
         if let ticket_panel::Message::OpenBacklink(link) = message {
             return self.open_ticket(link.document_id, link.project_id, link.path, link.ticket_id);
@@ -4096,12 +4105,11 @@ impl App {
     }
 
     fn open_number(&mut self, number: i64) -> Task<Message> {
+        let organization = self.links_organization();
         let target = match self.numbers.card(number) {
             Some(number_links::Card::Found(reference)) => reference.target.clone(),
             Some(number_links::Card::Missing) => {
-                let mut args = FluentArgs::new();
-                args.set("number", number);
-                self.notice = Some(self.localizer.format("reference-missing", &args));
+                self.tell_missing(number);
                 return Task::none();
             }
             None => {
@@ -4110,42 +4118,12 @@ impl App {
                 else {
                     return Task::none();
                 };
-                let organization = self.links_organization();
                 return self
                     .numbers
                     .fetch(number, organization, &connection, Message::NumberFound);
             }
         };
-        match target {
-            // The app does not ask the server for pages.
-            presswork_api::ReferenceTarget::Page { .. } => Task::none(),
-            presswork_api::ReferenceTarget::Ticket {
-                ticket,
-                project_id,
-                path,
-            } => self.open_ticket(ticket.document_id, project_id, path, ticket.id),
-            presswork_api::ReferenceTarget::Task { task, project_name } => {
-                let organization = self.links_organization();
-                self.open_task(task.project_id, project_name, organization, task.id)
-            }
-        }
-    }
-
-    fn links_organization(&self) -> Option<uuid::Uuid> {
-        self.numbers.organization().or_else(|| {
-            let live = self.live.as_ref()?;
-            live.chat().map(Chat::organization)
-        })
-    }
-
-    fn follow_link(&mut self, link: TextLink) -> Task<Message> {
-        match link {
-            TextLink::Number(number) => self.open_number(number),
-            TextLink::Web(url) => {
-                (self.opener.link)(&url);
-                Task::none()
-            }
-        }
+        self.open_target(organization, target)
     }
 
     fn suggestion_tip(&self, position: Position) -> Option<String> {
@@ -4662,6 +4640,9 @@ impl App {
 
     fn team_message(&mut self, message: Message) -> Task<Message> {
         match message {
+            Message::LinkFound(organization, number, result) => {
+                return self.link_found(organization, number, result);
+            }
             Message::ChannelsLoaded(organization, result) => {
                 self.channels_loaded(organization, result);
             }
@@ -4806,15 +4787,7 @@ impl App {
 
     fn open_notification(&mut self, notification: &presswork_api::Notification) -> Task<Message> {
         if let Some(chat) = &notification.chat {
-            if let Some(live) = &mut self.live
-                && live.chat().map(Chat::organization) == Some(chat.organization)
-            {
-                live.show_message(chat.channel, chat.thread);
-            }
-            if !self.chat.is_open() {
-                return self.chat_message(chat_panel::Message::Toggle);
-            }
-            return Task::none();
+            return self.show_chat(Some(chat.organization), chat.channel, chat.thread);
         }
         if let Some(proof) = &notification.proof {
             return self.open_proof(notification.project_id, proof);
@@ -5059,7 +5032,8 @@ impl App {
 
     fn task_message(&mut self, message: task_list::Message) -> Task<Message> {
         if let task_list::Message::Link(link) = message {
-            return self.follow_link(link);
+            let organization = self.tasks.as_ref().and_then(TaskList::organization);
+            return self.follow_link(organization, link);
         }
         if let task_list::Message::OpenTicket { document, ticket } = message {
             return self.open_project_ticket(document, ticket);
@@ -15289,7 +15263,7 @@ mod tests {
         let mut app = app();
         let _receiver = open_with_chat(&mut app);
         let cover = cover_for_ann().task;
-        let link = chat_panel::Message::Link(TextLink::Number(7));
+        let link = chat_panel::Message::Link(crate::linked_text::TextLink::Number(7));
         send(&mut app, Message::Chat(link));
 
         send(

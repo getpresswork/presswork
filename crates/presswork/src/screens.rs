@@ -1245,16 +1245,19 @@ fn render_tickets(app: &mut App, id: Uuid, server: &TextDocument) {
         app,
         Message::Tickets(TicketMessage::BacklinksLoaded(
             Uuid::from_u128(50),
-            Ok(vec![presswork_api::Backlink {
-                ticket_id: Uuid::from_u128(51),
-                ticket_number: 14,
-                document_id: id,
-                project_id: Uuid::from_u128(2),
-                path: "chapters/press.typ".to_owned(),
-                author_name: "Dev".to_owned(),
-                excerpt: "Same rate as #12.".to_owned(),
-                created_at: stamp,
-            }]),
+            Ok(crate::ticket_panel::MentionedIn {
+                comments: vec![presswork_api::Backlink {
+                    ticket_id: Uuid::from_u128(51),
+                    ticket_number: 14,
+                    document_id: id,
+                    project_id: Uuid::from_u128(2),
+                    path: "chapters/press.typ".to_owned(),
+                    author_name: "Dev".to_owned(),
+                    excerpt: "Same rate as #12.".to_owned(),
+                    created_at: stamp,
+                }],
+                pages: Vec::new(),
+            }),
         )),
     );
     send(

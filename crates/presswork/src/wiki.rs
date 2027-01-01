@@ -1,5 +1,6 @@
 //! The wiki of an organization (D526): the tree of its pages, and one open page.
 
+mod mentioned;
 mod reading;
 mod tree;
 mod view;
@@ -10,8 +11,8 @@ use std::time::Instant;
 use iced::widget::operation;
 use iced::{Size, Task};
 use jiff::tz::TimeZone;
-use presswork_api::{NewWikiPage, Patch, WikiPage, WikiPageChange};
-use presswork_editor::{Action, Editor};
+use presswork_api::{Mention, MentionPlace, NewWikiPage, Patch, WikiPage, WikiPageChange};
+use presswork_editor::{Action, CompletionEvent, CompletionList, Editor};
 use presswork_sync::SyncError;
 use presswork_text::{ChangeSet, Position, line_replacements};
 use presswork_ui::color::Colors;
@@ -22,8 +23,11 @@ use crate::admin_panel::Choice;
 use crate::board::{Drag, Hold};
 use crate::history_view::{self, HistoryView, text_now};
 use crate::library_keys::Key;
+use crate::linked_text::TextLink;
 use crate::live_session::{Arrived, LiveSession};
+use crate::mentions;
 use crate::newest::Newest;
+use crate::page_titles::PageTitles;
 use crate::people::{self, People};
 use crate::server_dialog::{Connection, Problem, problem};
 
@@ -31,7 +35,7 @@ pub(crate) const EDITOR: &str = "wiki-editor";
 const NAME_INPUT: &str = "wiki-name";
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 25] = [
+pub(crate) const TEXT_IDS: [&str; 26] = [
     "wiki-tab",
     "wiki-pages",
     "wiki-empty",
@@ -57,6 +61,7 @@ pub(crate) const TEXT_IDS: [&str; 25] = [
     "wiki-copy-text",
     "wiki-delete-title",
     "wiki-delete-body",
+    "wiki-mentioned-in",
 ];
 
 #[derive(Debug, Clone)]
@@ -83,6 +88,14 @@ pub(crate) enum Message {
     /// In a narrow window: from the page to the tree.
     Back,
     Editor(Action),
+    /// The list of the pages after `#` in the editor.
+    Complete(CompletionEvent),
+    /// The app opens the link.
+    Follow(TextLink),
+    /// The places that mention a page.
+    Mentions(Uuid, Result<Vec<Mention>, Problem>),
+    /// The app opens the place.
+    Mentioned(MentionPlace),
     People(people::Message),
     Resized(Size),
     Drawn(Uuid, Drawn),
@@ -126,12 +139,19 @@ struct OpenPage {
     history: Option<HistoryView>,
     /// Another person changed the text after the list of the pages came.
     has_news: bool,
+    suggested: Option<CompletionList>,
+    /// The places that mention this page.
+    mentions: Vec<Mention>,
+    wants_mentions: bool,
 }
 
 #[derive(Debug, Default)]
 pub(crate) struct Wiki {
     organization: Option<Uuid>,
     pages: Option<Vec<WikiPage>>,
+    titles: PageTitles,
+    /// A link opened this page before the list had it.
+    wanted: Option<Uuid>,
     /// The pages that this person changed. The list of the server can have an earlier time for
     /// them.
     changed: HashSet<Uuid>,
@@ -161,6 +181,9 @@ impl OpenPage {
             people: People::default(),
             reading: Reading::default(),
             history: None,
+            suggested: None,
+            mentions: Vec::new(),
+            wants_mentions: true,
         }
     }
 
@@ -183,21 +206,66 @@ impl OpenPage {
         false
     }
 
+    fn cursor(&self) -> Option<Position> {
+        let document = self.editor.as_ref()?.document();
+        Some(document.selection().primary().head)
+    }
+
+    /// The pages that the words before the cursor can name.
+    fn suggest(&self, titles: &PageTitles) -> Option<CompletionList> {
+        let buffer = self.editor.as_ref()?.document().buffer();
+        let cursor = self.cursor()?;
+        let before = buffer.slice(buffer.line_start(buffer.line_of(cursor))..cursor);
+        mentions::page_list(&before, cursor, titles)
+    }
+
+    /// Returns `true` if the text changed.
+    fn complete(
+        &mut self,
+        event: CompletionEvent,
+        titles: &PageTitles,
+        live: &mut LiveSession,
+    ) -> bool {
+        let chosen = match (&mut self.suggested, event) {
+            (_, CompletionEvent::Request) => {
+                self.suggested = self.suggest(titles);
+                return false;
+            }
+            (Some(list), CompletionEvent::Next) => {
+                list.next();
+                return false;
+            }
+            (Some(list), CompletionEvent::Previous) => {
+                list.previous();
+                return false;
+            }
+            (Some(list), CompletionEvent::Accept) => list.selected,
+            (Some(_), CompletionEvent::Choose(index)) => index,
+            (_, CompletionEvent::Close) => {
+                self.suggested = None;
+                return false;
+            }
+            _ => return false,
+        };
+        let action = self
+            .suggested
+            .take()
+            .zip(self.cursor())
+            .and_then(|(list, cursor)| list.apply(chosen, cursor));
+        action.is_some_and(|action| self.act(action, live))
+    }
+
     fn arrived(&mut self, arrived: Arrived, live: &LiveSession) {
         match &mut self.editor {
             Some(editor) => {
                 self.has_news = true;
+                self.suggested = None;
                 if let Err(error) = editor.apply_remote(&arrived.changes, Some(arrived.suggestions))
                 {
                     tracing::error!(%error, "A remote change does not agree with the page");
                 }
             }
-            None => {
-                *self = Self {
-                    writes: self.writes,
-                    ..Self::new(self.id, live)
-                }
-            }
+            None => self.editor = Self::new(self.id, live).editor,
         }
     }
 
@@ -268,8 +336,25 @@ impl Wiki {
     }
 
     pub(crate) fn update(&mut self, message: Message, live: &mut LiveSession) -> Task<Message> {
+        let can_change_titles = matches!(
+            message,
+            Message::Loaded(..) | Message::Made(_) | Message::SaveName | Message::Changed(_)
+        );
+        let task = self.take(message, live);
+        if can_change_titles {
+            let titles = PageTitles::of(self.known());
+            if !titles.is_same(&self.titles) {
+                self.titles = titles;
+            }
+        }
+        task
+    }
+
+    fn take(&mut self, message: Message, live: &mut LiveSession) -> Task<Message> {
         match message {
-            Message::Loaded(organization, result) => self.loaded(organization, result, live),
+            Message::Loaded(organization, result) => {
+                return self.loaded(organization, result, live);
+            }
             Message::Open(page) => return self.open(page, live),
             Message::Fold(page) => {
                 if !self.unfolded.remove(&page) {
@@ -284,6 +369,11 @@ impl Wiki {
                     open.reading.set(drawn);
                 }
             }
+            Message::Mentions(page, result) => match (self.page_mut(page), result) {
+                (Some(open), Ok(mentions)) => open.mentions = mentions,
+                (_, Err(problem)) => tracing::warn!(?problem, "The mentions did not load"),
+                (None, Ok(_)) => {}
+            },
             Message::Copy(words) => return iced::clipboard::write(words),
             message @ (Message::New(_)
             | Message::Rename(_)
@@ -306,15 +396,15 @@ impl Wiki {
         organization: Uuid,
         result: Result<Vec<WikiPage>, Problem>,
         live: &mut LiveSession,
-    ) {
+    ) -> Task<Message> {
         if self.organization != Some(organization) {
-            return;
+            return Task::none();
         }
         let mut pages = match result {
             Ok(pages) => pages,
             Err(problem) => {
                 self.problem = Some(problem);
-                return;
+                return Task::none();
             }
         };
         self.problem = None;
@@ -333,6 +423,10 @@ impl Wiki {
             self.page = None;
             self.shows_page = false;
         }
+        // A page that changed can mention this one now.
+        if let Some(open) = &mut self.page {
+            open.wants_mentions = true;
+        }
         let lost_name = self.naming.as_ref().is_some_and(|naming| match naming.of {
             Named::New(below) => below.is_some_and(is_gone),
             Named::Old(page) => is_gone(page),
@@ -343,15 +437,24 @@ impl Wiki {
         if self.moving.is_some_and(|moving| is_gone(moving.page)) {
             self.moving = None;
         }
-        if self.page.is_none()
-            && let Some(first) = self.rows().first().map(|row| row.page.id)
-        {
-            self.show(first, live);
+        let wanted = self.wanted.take();
+        match wanted.filter(|page| self.find(*page).is_some()) {
+            Some(page) => self.open(page, live),
+            None => Task::none(),
         }
     }
 
     fn rows(&self) -> Vec<tree::Row<'_>> {
         tree::rows(self.known(), |page| self.unfolded.contains(&page))
+    }
+
+    /// The pages for the links in other texts.
+    pub(crate) fn titles(&self) -> &PageTitles {
+        &self.titles
+    }
+
+    pub(crate) fn organization(&self) -> Option<Uuid> {
+        self.organization
     }
 
     fn known(&self) -> &[WikiPage] {
@@ -374,6 +477,7 @@ impl Wiki {
     /// A person opens the page.
     fn open(&mut self, page: Uuid, live: &mut LiveSession) -> Task<Message> {
         if self.find(page).is_none() {
+            self.wanted = Some(page);
             return Task::none();
         }
         self.shows_page = true;
@@ -616,6 +720,7 @@ impl Wiki {
         match message {
             Message::Done => {
                 open.writes = false;
+                open.suggested = None;
                 live.hide_presence(open.id);
                 // After a change, the list loads when the server has the change.
                 if !self.changed.contains(&open.id) {
@@ -623,7 +728,14 @@ impl Wiki {
                 }
             }
             Message::Editor(action) => {
-                if open.act(action, live) {
+                let has_changed = open.act(action, live);
+                open.suggested = has_changed.then(|| open.suggest(&self.titles)).flatten();
+                if has_changed {
+                    self.changed_here(live.connection());
+                }
+            }
+            Message::Complete(event) => {
+                if open.complete(event, &self.titles, live) {
                     self.changed_here(live.connection());
                 }
             }
@@ -679,6 +791,29 @@ impl Wiki {
         }
     }
 
+    /// The places that mention the open page.
+    fn load_mentions(&mut self, connection: &Connection) -> Task<Message> {
+        let (Some(organization), Some(open)) = (self.organization, &mut self.page) else {
+            return Task::none();
+        };
+        let mut pages = self.pages.iter().flatten();
+        let Some(known) = pages.find(|known| known.id == open.id) else {
+            return Task::none();
+        };
+        if !std::mem::take(&mut open.wants_mentions) {
+            return Task::none();
+        }
+        let (page, number) = (known.id, known.number);
+        let Connection { api, token, .. } = connection.clone();
+        Task::perform(
+            async move { api.reference(&token, organization, number).await },
+            move |result| {
+                let mentions = result.map(|reference| reference.mentions);
+                Message::Mentions(page, mentions.map_err(problem))
+            },
+        )
+    }
+
     /// Shows the other persons, and draws the text again after a change.
     pub(crate) fn refresh(
         &mut self,
@@ -686,10 +821,27 @@ impl Wiki {
         is_shown: bool,
         colors: &Colors,
     ) -> Task<Message> {
+        if is_shown
+            && self.page.is_none()
+            && let Some(first) = self.rows().first().map(|row| row.page.id)
+        {
+            self.show(first, live);
+        }
+        if !is_shown {
+            if let Some(open) = &self.page {
+                live.hide_presence(open.id);
+            }
+            return Task::none();
+        }
+        let mentions = self.load_mentions(live.connection());
+        Task::batch([mentions, self.refresh_page(live, colors)])
+    }
+
+    fn refresh_page(&mut self, live: &mut LiveSession, colors: &Colors) -> Task<Message> {
         let Some(open) = &mut self.page else {
             return Task::none();
         };
-        let (Some(editor), true) = (&open.editor, is_shown) else {
+        let Some(editor) = &open.editor else {
             live.hide_presence(open.id);
             return Task::none();
         };
@@ -704,7 +856,8 @@ impl Wiki {
         let has_old_time = open.people.count() < before || (is_alone && open.has_news);
         open.has_news &= !is_alone;
         let drawing = self.width.map_or_else(Task::none, |width| {
-            open.reading.draw(open.id, editor, width, colors)
+            open.reading
+                .draw(open.id, editor, width, colors, &self.titles)
         });
         if has_old_time || self.has_finished_page(live) {
             return Task::batch([drawing, self.reload(live)]);
@@ -765,7 +918,7 @@ impl Wiki {
         if let Some(open) = &mut self.page
             && let Some(editor) = &open.editor
         {
-            open.reading.draw_now(editor, width, colors);
+            open.reading.draw_now(editor, width, colors, &self.titles);
         }
     }
 }
@@ -833,7 +986,13 @@ mod tests {
         let mut wiki = Wiki::default();
         let _ = wiki.load(PRESS, &mut live);
         let _ = wiki.update(Message::Loaded(PRESS, Ok(pages())), &mut live);
+        show(&mut wiki, &mut live);
         (wiki, live)
+    }
+
+    /// The person is at the wiki.
+    fn show(wiki: &mut Wiki, live: &mut LiveSession) {
+        let _ = wiki.refresh(live, true, &LIGHT);
     }
 
     fn text_comes(wiki: &mut Wiki, live: &mut LiveSession, page: Uuid, text: &str) {
@@ -894,6 +1053,9 @@ mod tests {
         assert!(waits(view(&wiki)));
 
         let _ = wiki.update(Message::Loaded(PRESS, Ok(pages())), &mut live);
+        let _ = wiki.refresh(&mut live, false, &LIGHT);
+        assert_eq!(open(&wiki), None);
+        show(&mut wiki, &mut live);
 
         assert_eq!(open(&wiki), Some(RULES));
         assert!(simulator(view(&wiki)).find("Printers").is_ok());
@@ -1096,6 +1258,66 @@ mod tests {
     }
 
     #[test]
+    fn the_editor_completes_a_page_after_its_sign() {
+        let (mut wiki, mut live) = wiki();
+        text_comes(&mut wiki, &mut live, RULES, "Ask. ");
+        let _ = wiki.update(Message::Edit(RULES), &mut live);
+        let end = Action::Select(presswork_text::Selection::cursor(Position::new(5)).primary());
+        let _ = wiki.update(Message::Editor(end), &mut live);
+        for letter in ["#", "P"] {
+            let letter = Message::Editor(Action::Insert(letter.to_owned()));
+            let _ = wiki.update(letter, &mut live);
+        }
+        let suggested = wiki.page.as_ref().unwrap().suggested.clone().unwrap();
+        let labels: Vec<_> = suggested.items.iter().map(|item| &item.label).collect();
+        assert_eq!(labels, ["Paper", "Printers"]);
+
+        let _ = wiki.update(Message::Complete(CompletionEvent::Next), &mut live);
+        let _ = wiki.update(Message::Complete(CompletionEvent::Accept), &mut live);
+
+        assert_eq!(wiki.text(), "Ask. #12 ");
+        assert!(wiki.page.as_ref().unwrap().suggested.is_none());
+    }
+
+    #[test]
+    fn a_page_shows_the_places_that_mention_it() {
+        let (mut wiki, mut live) = wiki();
+        let place = MentionPlace::Task {
+            number: 14,
+            title: "Order the paper".to_owned(),
+            project_name: "Field Notes".to_owned(),
+        };
+        let mention = Mention {
+            place: place.clone(),
+            excerpt: "See #11.".to_owned(),
+            author_name: Some("Ben Cole".to_owned()),
+            at: jiff::Timestamp::UNIX_EPOCH,
+        };
+        assert!(simulator(view(&wiki)).find("Mentioned in").is_err());
+
+        let _ = wiki.update(Message::Mentions(PAPER, Ok(Vec::new())), &mut live);
+        let _ = wiki.update(Message::Mentions(RULES, Ok(vec![mention])), &mut live);
+
+        let mut ui = simulator(view(&wiki));
+        assert!(ui.find("Mentioned in").is_ok());
+        ui.click("#14 Order the paper").unwrap();
+        let messages: Vec<_> = ui.into_messages().collect();
+        assert!(matches!(&messages[..], [Message::Mentioned(found)] if *found == place));
+    }
+
+    #[test]
+    fn a_link_to_a_page_that_the_list_does_not_have_waits_for_it() {
+        let mut live = live_at("https://press.example.com");
+        let mut wiki = Wiki::default();
+        let _ = wiki.load(PRESS, &mut live);
+
+        let _ = wiki.update(Message::Open(PAPER), &mut live);
+        let _ = wiki.update(Message::Loaded(PRESS, Ok(pages())), &mut live);
+
+        assert_eq!(open(&wiki), Some(PAPER));
+    }
+
+    #[test]
     fn only_the_maker_and_an_administrator_can_delete_a_page() {
         let (wiki, _live) = wiki();
         let offers = |id, administers| {
@@ -1137,6 +1359,7 @@ mod tests {
 
         let left = vec![page(11, None, "House rules"), page(13, None, "Paper")];
         let _ = wiki.update(Message::Loaded(PRESS, Ok(left)), &mut live);
+        show(&mut wiki, &mut live);
 
         assert_eq!(open(&wiki), Some(RULES));
     }
@@ -1232,8 +1455,10 @@ mod tests {
         let _ = wiki.update(Message::Done, &mut live);
         let _ = wiki.update(list("Ben Cole"), &mut live);
         assert_eq!(name(&wiki).as_deref(), Some("Ann Lee"));
+        show(&mut wiki, &mut live);
         assert_eq!(wiki.refresh(&mut live, true, &LIGHT).units(), 0);
 
+        // The server has the text now.
         let (document, id) = (RULES, 1);
         let stored = ServerMessage::Ack { document, id };
         live.event(Event::Received(stored)).unwrap();

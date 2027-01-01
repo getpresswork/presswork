@@ -1067,6 +1067,7 @@ related-editions = { $count ->
 }
 reference-ticket = #{ $number } · Ticket · { $state }
 reference-task = #{ $number } · Tarea · { $state }
+reference-page = #{ $number } · Página
 reference-open = Abierto
 reference-resolved = Resuelto
 reference-to-do = Por hacer
@@ -1075,7 +1076,7 @@ reference-done = Hecha
 reference-assigned = Asignado a { $name }
 reference-due = Vence el { $date }
 reference-mentioned = Mencionado en { $tickets }
-reference-missing = #{ $number } no es un ticket ni una tarea de esta organización.
+reference-missing = #{ $number } no es un ticket, una tarea ni una página de esta organización.
 history-show-text = Texto
 history-show-pages = Páginas
 history-pages-working = Presswork está comparando las páginas.
@@ -2360,6 +2361,7 @@ wiki-changed = { $person ->
     [none] Cambios: { $date }
    *[other] Cambios de { $person }, { $date }
 }
+wiki-mentioned-in = Mencionado en
 wiki-problem = El texto tiene un error: { $message }
 wiki-copy-name = Copiar el título
 wiki-copy-text = Copiar el texto

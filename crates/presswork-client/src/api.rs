@@ -1364,7 +1364,7 @@ impl Api {
         organization: Uuid,
         number: i64,
     ) -> Result<Reference, ClientError> {
-        let path = format!("/api/v1/organizations/{organization}/numbers/{number}");
+        let path = format!("/api/v1/organizations/{organization}/numbers/{number}?pages=true");
         answer(self.http.get(self.url(&path)).bearer_auth(token)).await
     }
 
