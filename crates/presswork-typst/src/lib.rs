@@ -101,7 +101,7 @@ pub use paths::renamed_paths;
 pub use picture::draw_picture;
 pub use picture_size::{Picture, Resized};
 pub use placed_image::PlacedImage;
-pub use plain::markup_text;
+pub use plain::{has_markup, markup_text};
 pub use preflight::{Problem, ProblemKind, Rules};
 pub use profile::{Export, ProfileError};
 pub use program::{Program, ProgramError, Stop};

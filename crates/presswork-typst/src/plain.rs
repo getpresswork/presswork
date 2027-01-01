@@ -1,3 +1,5 @@
+use typst::syntax::{SyntaxKind, SyntaxNode, parse};
+
 const MARKS: &str = "\\#$*_`@<>[]~";
 
 #[must_use]
@@ -25,14 +27,41 @@ pub fn markup_text(text: &str) -> String {
     markup
 }
 
+/// The text has signs that are only in Typst markup, such as `*bold*` or `#image("a.png")`.
+#[must_use]
+pub fn has_markup(text: &str) -> bool {
+    let root = parse(text);
+    root.errors_and_warnings().0.is_empty() && is_markup(&root)
+}
+
+fn is_markup(node: &SyntaxNode) -> bool {
+    match node.kind() {
+        SyntaxKind::Strong | SyntaxKind::Emph => is_tight(node),
+        SyntaxKind::Heading
+        | SyntaxKind::FuncCall
+        | SyntaxKind::SetRule
+        | SyntaxKind::ShowRule
+        | SyntaxKind::LetBinding
+        | SyntaxKind::ModuleImport
+        | SyntaxKind::ModuleInclude => true,
+        SyntaxKind::Equation => false,
+        _ => node.children().any(is_markup),
+    }
+}
+
+/// There is no space between the signs and the words. Two asterisks of footnotes have a space.
+fn is_tight(node: &SyntaxNode) -> bool {
+    let text = node.full_text();
+    let words = text.trim_matches(['*', '_']);
+    !words.is_empty() && words.trim() == words
+}
+
 fn after_scheme(text: &str, at: usize) -> bool {
     text[..at].ends_with("http:/") || text[..at].ends_with("https:/")
 }
 
 #[cfg(test)]
 mod tests {
-    use typst::syntax::{SyntaxKind, parse};
-
     use super::*;
 
     fn is_plain(text: &str) -> bool {
@@ -58,6 +87,29 @@ mod tests {
             "See https://example.com/a/b for more.",
         ] {
             assert_eq!(markup_text(text), text);
+        }
+    }
+
+    #[test]
+    fn markup_differs_from_plain_text_with_signs() {
+        for text in [
+            "A *bold* word",
+            "- a list with _one_ word",
+            "#set text(size: 12pt)\nInk",
+            "= On paper\nInk",
+            "See #emph[this].",
+        ] {
+            assert!(has_markup(text), "{text}");
+        }
+        for text in [
+            "It costs $5, and the other one $6.",
+            "* See the letters. * See the books.",
+            "Problem #5 of ann@example.com",
+            "an open [bracket and a # sign",
+            "a_name_with_lines and 5 * 3 * 2",
+            "Good ink dries slowly.",
+        ] {
+            assert!(!has_markup(text), "{text}");
         }
     }
 
