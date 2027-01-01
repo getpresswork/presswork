@@ -5,6 +5,7 @@
 //! A script points only at ids and at words of the application. The captions take the names of
 //! the buttons from the messages of the application.
 
+use std::fmt::Debug;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -25,9 +26,13 @@ use crate::panes::{Edge, Message as PanesMessage};
 
 mod book;
 mod design;
+mod layout;
 mod pictures;
+mod proof;
 mod sources;
 mod start;
+mod tasks;
+mod together;
 mod write;
 
 /// A free place on the pages.
@@ -49,6 +54,7 @@ const OPENING: u64 = 1500;
 /// The least time between a caption and the work.
 const READ: u64 = 700;
 const WAY: u64 = 1000;
+const DRAG: u64 = 1500;
 /// The pointer stands still before a click.
 const AIM: u64 = 400;
 /// The least time between the work and the next caption.
@@ -117,7 +123,9 @@ macro_rules! lessons {
     };
 }
 
-lessons!(start, write, pictures, sources, design);
+lessons!(
+    start, write, pictures, sources, design, layout, together, tasks, proof
+);
 
 impl Series {
     fn read() -> Self {
@@ -319,12 +327,25 @@ impl Course {
     }
 
     fn words(&self, id: &str) -> Target {
-        Target::Words(text(&self.localizer, id))
+        Target::Words(self.name(id))
+    }
+
+    fn name(&self, id: &str) -> String {
+        text(&self.localizer, id)
     }
 
     /// The control on the right of a label.
     fn control(&self, label: &str) -> Target {
-        Target::Control(text(&self.localizer, label))
+        Target::Control(self.name(label))
+    }
+
+    /// Selects a row of the open list. The message of the row has this value.
+    fn chooses(self, value: impl Debug) -> Self {
+        self.clicks(Target::Choice(format!("{value:?}")))
+    }
+
+    fn drags(self, thing: Target, to: Target) -> Self {
+        self.points_at(thing).with(|script| script.drags(to, DRAG))
     }
 
     fn pushes(self, key: Key, held: Modifiers) -> Self {

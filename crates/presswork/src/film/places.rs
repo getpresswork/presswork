@@ -9,6 +9,7 @@ use iced::{Event, Point, Rectangle, Size};
 use iced_test::core::widget::operation::{Outcome, black_box, focusable};
 use iced_test::core::widget::{Id, Operation};
 use iced_test::core::{clipboard, mouse};
+use iced_test::runtime::user_interface::State;
 use iced_test::selector::Candidate;
 use presswork_preview::Action as PreviewAction;
 use presswork_typst::{LayoutLine, PagePoint};
@@ -90,6 +91,19 @@ impl<'a, 'b> Probe<'a, 'b> {
         self.events(&events.map(Event::Mouse), point)
     }
 
+    fn has_hand_at(&mut self, point: Point) -> bool {
+        let moved = Event::Mouse(mouse::Event::CursorMoved { position: point });
+        let (state, _) = self.ui.update(
+            &[moved],
+            mouse::Cursor::Available(point),
+            self.renderer,
+            &mut clipboard::Null,
+            &mut Vec::new(),
+        );
+        let hand = mouse::Interaction::Pointer;
+        matches!(state, State::Updated { mouse_interaction, .. } if mouse_interaction == hand)
+    }
+
     fn page_at(&mut self, point: Point) -> Option<PagePoint> {
         self.press_at(point)
             .into_iter()
@@ -147,6 +161,13 @@ impl Recorder {
     pub(super) fn area_in_text(&mut self, words: &str) -> Option<Rectangle> {
         let start = self.app.text().find(words)?;
         self.ask_the_editor(|probe, area| find_in_text(probe, area, start, start + words.len()))
+    }
+
+    /// The words can start in the row before.
+    pub(super) fn area_of_the_last_letter(&mut self, words: &str) -> Option<Rectangle> {
+        let end = self.app.text().find(words)? + words.len();
+        let start = end - words.chars().next_back()?.len_utf8();
+        self.ask_the_editor(|probe, area| find_in_text(probe, area, start, end))
     }
 
     pub(super) fn area_of_the_empty_line(&mut self) -> Option<Rectangle> {
@@ -225,7 +246,7 @@ impl Recorder {
 
     pub(super) fn area_of_control(&mut self, label: &str) -> Option<Rectangle> {
         let label = self.find(|candidate| words_in(&candidate, |all| all == label))?;
-        self.find(|candidate| match candidate {
+        let focusable = self.find(|candidate| match candidate {
             Candidate::Focusable {
                 bounds,
                 visible_bounds,
@@ -237,7 +258,26 @@ impl Recorder {
                 visible_bounds
             }
             _ => None,
-        })
+        });
+        focusable.or_else(|| self.area_of_hand(label))
+    }
+
+    /// A list that the keyboard does not reach. The pointer has the form of a hand on it.
+    fn area_of_hand(&mut self, label: Rectangle) -> Option<Rectangle> {
+        let side = self.reel.window.size().width;
+        let (found, _) = self.with_ui(|ui, renderer, _| {
+            let mut probe = Probe::new(ui, renderer);
+            let across = |x| Point::new(x, label.center_y());
+            let places = successors(Some(label.x + label.width), |x| Some(x + STEP));
+            let places = places.take_while(|x| *x < side);
+            let tried = places.map(|x| (x, probe.has_hand_at(across(x))));
+            let on_it = tried.skip_while(|(_, hand)| !hand);
+            let on_it = on_it.take_while(|(_, hand)| *hand);
+            let on_it: Vec<f32> = on_it.map(|(x, _)| x).collect();
+            let (first, last) = (on_it.first()?, on_it.last()?);
+            Some(Rectangle::new(across(*first), Size::new(last - first, 0.0)))
+        });
+        found
     }
 
     /// The pointer is on the control of the open list. A press closes the list, so each one has
@@ -245,14 +285,13 @@ impl Recorder {
     pub(super) fn area_of_choice(&mut self, value: &str) -> Option<Rectangle> {
         let control = self.pointer?;
         let bottom = self.reel.window.size().height;
-        let value = format!("{value:?}");
         let (rows, _) = self.with_ui(|ui, renderer, _| {
             let mut probe = Probe::new(ui, renderer);
             let mut is_row = |down| {
                 let chosen = probe.press_at(Point::new(control.x, down));
                 probe.press_at(control);
                 let mut words = chosen.iter().map(|message| format!("{message:?}"));
-                words.any(|words| words.contains(&value))
+                words.any(|words| words.contains(value))
             };
             let mut rows = |step| {
                 let places = successors(Some(control.y), |down| Some(down + step));
@@ -353,8 +392,7 @@ fn find_in_text(
         return None;
     }
     let to = probe.first(end, across, from, right);
-    Some(Rectangle::new(
-        Point::new(from, start_of_row),
-        Size::new(to - from, end_of_row - start_of_row),
-    ))
+    let size = Size::new(to - from, end_of_row - start_of_row);
+    let ends_in_the_row = to < right - FINE;
+    ends_in_the_row.then(|| Rectangle::new(Point::new(from, start_of_row), size))
 }

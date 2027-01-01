@@ -47,6 +47,8 @@ const SETTLE: usize = 4;
 const TIP_WAIT: Duration = Duration::from_millis(600);
 pub(crate) const PREVIEW_PAGES: &str = "preview-pages";
 const CLICK: u64 = 90;
+/// A thing stands still for this time at the start and at the end of a drag.
+const HOLD: u64 = 300;
 /// The space above the page after a scroll to it.
 const PAGE_MARGIN: f32 = 12.0;
 /// The spelling check runs when a person stops for this time.
@@ -333,10 +335,12 @@ pub(crate) enum Target {
     EmptyLine,
     /// Words of one line on the pages that the preview shows.
     OnPages(String),
+    /// The text field that has these words.
+    Field(String),
     /// The control on the right of a label.
     Control(String),
-    /// The row of the open list that gives this value.
-    Choice(&'static str),
+    /// The row of the open list with this text in its message.
+    Choice(String),
     /// A distance from the center of the words.
     Near {
         words: String,
@@ -505,6 +509,12 @@ impl Script {
     pub(crate) fn right_click(self) -> Self {
         let pressed = self.step(Step::Touch(true)).step(Step::RightClick);
         pressed.wait(CLICK).step(Step::Touch(false))
+    }
+
+    /// The pointer is on the thing already.
+    pub(crate) fn drags(self, to: Target, milliseconds: u64) -> Self {
+        let held = self.press().wait(HOLD).moves(to, milliseconds);
+        held.wait(HOLD).release()
     }
 
     pub(crate) fn types(self, text: &str, pace: u64) -> Self {
@@ -1128,12 +1138,20 @@ impl Recorder {
             }),
             Target::Words(words) => self.find(|candidate| words_in(&candidate, |all| all == words)),
             Target::InText(words) => self.area_in_text(words),
-            Target::AfterText(words) => self.area_in_text(words).map(|area| {
+            Target::AfterText(words) => self.area_of_the_last_letter(words).map(|area| {
                 let end = Point::new(area.x + area.width + 1.0, area.center_y());
                 Rectangle::new(end, Size::ZERO)
             }),
             Target::EmptyLine => self.area_of_the_empty_line(),
             Target::OnPages(words) => self.area_on_pages(words),
+            Target::Field(words) => self.find(|candidate| match candidate {
+                Candidate::TextInput {
+                    visible_bounds,
+                    state,
+                    ..
+                } if state.text() == words => visible_bounds,
+                _ => None,
+            }),
             Target::Control(label) => self.area_of_control(label),
             Target::Choice(value) => self.area_of_choice(value),
         };
@@ -1486,7 +1504,12 @@ fn wish_of(state: &State) -> RedrawRequest {
 pub(crate) fn rehearse(name: &str, stage: Stage, script: Script, reel: Reel) {
     let (mut recorder, folder) = Recorder::new(name, stage, reel);
     recorder.rehearses = true;
+    let mut before = Duration::ZERO;
     for (at, step) in script.in_order() {
+        for _ in 0..answers_due(before, at) {
+            recorder.hear_answer();
+        }
+        before = at;
         recorder.perform(at, step);
         recorder.works_until(at);
         recorder.examine_text(at);

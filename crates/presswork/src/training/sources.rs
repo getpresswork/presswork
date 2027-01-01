@@ -7,15 +7,13 @@ use presswork_library::Identifier;
 use uuid::Uuid;
 
 use super::Course;
-use super::book::{TITLE, lecture};
+use super::book::{TITLE, lecture, team_book};
 use crate::app::{App, Message, send};
-use crate::editor_tabs::Message as TabMessage;
 use crate::film::{Stage, Target};
-use crate::film_scenes::{FIRST_LECTURE, go_to};
-use crate::film_stages::{TEAM, book_text, changed_stage};
+use crate::film_scenes::go_to;
+use crate::film_stages::TEAM;
 use crate::library_view::{Imported, Message as LibraryMessage};
 
-const MAIN: &str = "main.typ";
 /// The first page of the lecture.
 const PAGE: usize = 7;
 const CITED: &str = "the Davy-lamp";
@@ -28,7 +26,7 @@ const ANSWER: &str = "@article{Davy_1833, title={Some researches on flame}, \
 const KEY: &str = "davy-1833";
 const WORK: &str = "Some researches on flame";
 
-/// The book has only its first lecture, and the library has no works.
+/// The library has no works.
 pub(super) fn stage() -> Stage {
     let miners = lecture(
         "They are, or were, the candles used by the miners",
@@ -38,19 +36,11 @@ pub(super) fn stage() -> Stage {
         "They have been replaced since then",
         "safety-lamps of various kinds.",
     );
-    let text = format!("= {TITLE}\n\n{miners} {lamps}\n");
-    let later =
-        |line: &&str| !line.contains("#include \"chapters/") || line.contains("1-the-flame");
-    let main = book_text(MAIN);
-    let main: Vec<&str> = main.lines().filter(later).collect();
-    let files = [(FIRST_LECTURE, text), (MAIN, main.join("\n"))];
-    let mut stage = changed_stage(&files, 0, &[]);
-    for message in [
+    let mut stage = team_book(&format!("= {TITLE}\n\n{miners} {lamps}\n"), &[]);
+    send(
+        &mut stage.app,
         Message::Library(LibraryMessage::Loaded(Ok(Vec::new()))),
-        Message::Tabs(TabMessage::Close(MAIN.into())),
-    ] {
-        send(&mut stage.app, message);
-    }
+    );
     stage
 }
 

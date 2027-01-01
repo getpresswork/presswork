@@ -22,6 +22,10 @@
     {"name": "write", "title": "Write and correct", "guide": "editor.md#bold-italic-lists-and-comments"},
     {"name": "pictures", "title": "Pictures and tables", "guide": "editor.md#images"},
     {"name": "sources", "title": "Sources and citations", "guide": "tasks-chat-library.md#add-a-source-by-its-number"},
-    {"name": "design", "title": "Design the pages", "guide": "editor.md#page-design"}
+    {"name": "design", "title": "Design the pages", "guide": "editor.md#page-design"},
+    {"name": "layout", "title": "Correct layout problems", "guide": "typesetting-qa.md#repair-a-paragraph"},
+    {"name": "together", "title": "Write with other people", "guide": "edit-together.md#edit-together"},
+    {"name": "tasks", "title": "Tasks and the calendar", "guide": "tasks-chat-library.md#board-and-calendar"},
+    {"name": "proof", "title": "Send a proof to readers", "guide": "proofs.md#make-a-link"}
   ]
 }

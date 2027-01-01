@@ -7,21 +7,31 @@ use presswork_language::{Dictionaries, Dictionary};
 use presswork_log::LogStore;
 use presswork_preview::Action as PreviewAction;
 use presswork_project::{Template, template_files};
+use presswork_text::Suggestion;
 
 use super::LARGE;
 use crate::app::{App, Message, send};
+use crate::editor_tabs::Message as TabMessage;
 use crate::film::Stage;
 use crate::film_scenes::FIRST_LECTURE;
-use crate::film_stages::{BOOK_NAME, book_text};
+use crate::film_stages::{BOOK_NAME, book_text, changed_stage};
 use crate::{menu, proofreading};
 
+const MAIN: &str = "main.typ";
+const LECTURES: [&str; 2] = [FIRST_LECTURE, "chapters/6-carbon.typ"];
 pub(super) const CHAPTER: &str = "chapters/one.typ";
 pub(super) const TITLE: &str = "A Candle: The Flame";
 
-/// The words of the first lecture from a phrase to the end of a different phrase.
+/// The words of a lecture from a phrase to the end of a different phrase.
 pub(super) fn lecture(from: &str, to: &str) -> String {
-    let text = book_text(FIRST_LECTURE);
-    let start = text.find(from).unwrap();
+    let (text, start) = LECTURES
+        .iter()
+        .find_map(|file| {
+            let text = book_text(file);
+            let start = text.find(from)?;
+            Some((text, start))
+        })
+        .unwrap();
     let end = start + text[start..].find(to).unwrap() + to.len();
     text[start..end].to_owned()
 }
@@ -52,6 +62,21 @@ pub(super) fn started_book(text: &str) -> Stage {
         cover_pages: 0,
         pages: 0..0,
     }
+}
+
+/// The book of the team is open with its first lecture. A second person has this file open too.
+pub(super) fn team_book(text: &str, suggestions: &[Suggestion]) -> Stage {
+    let later =
+        |line: &&str| !line.contains("#include \"chapters/") || line.contains("1-the-flame");
+    let main = book_text(MAIN);
+    let main: Vec<&str> = main.lines().filter(later).collect();
+    let files = [(FIRST_LECTURE, text.to_owned()), (MAIN, main.join("\n"))];
+    let mut stage = changed_stage(&files, 0, suggestions);
+    send(
+        &mut stage.app,
+        Message::Tabs(TabMessage::Close(MAIN.into())),
+    );
+    stage
 }
 
 /// Gives the application a dictionary with the words of some texts.

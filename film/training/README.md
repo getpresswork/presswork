@@ -64,8 +64,10 @@ A script has these steps:
 - `says(caption)` starts a step. `{message-id}` stands for the words of the application, `**words**` is the name of a control, and `[Ctrl+A]` is a key.
 - `near(targets)` moves the camera to these things, and `far()` shows the complete window. `near_files_and_text()`, `near_text_and_pages()` and `near_pages()` are the usual places. Without one of them, the camera stays. The camera goes as near as the things permit, and no edge of its picture cuts words.
 - `clicks(target)`, `double_clicks(target)`, `right_clicks()`, `clicks_on(message_id)`, `clicks_tool(widget_id)`, `pushes(key, held)` and `writes(text)` are the work of the person. `clicks_tool` is for a button that has only a picture, so its name shows first.
+- `chooses(value)` clicks the row of the open list with this value.
+- `drags(thing, place)` moves a thing to a different place while the button stays down.
 - `points_at(target)` moves the pointer without a click.
-- `gets_from_outside(message)` is an answer from outside of the window, for example the folder from the dialog of the system.
+- `gets_from_outside(message)` is an answer from outside of the window, for example the folder from the dialog of the system. `with(|script| script.works(function))` does the same with a function that changes the application, for example with the answer of a server.
 - `sees(target)` and `sees_on_the_pages(words)` are the results that must show.
 - `with(|script| …)` adds a step of the recorder, for example `scrolls_to_page(page, ms)`.
 - `waits(ms)` adds time for a result that needs a longer look. The time that is left goes in equal parts to the rests before and after the work of each step, so each video has exactly 60 seconds.
@@ -76,9 +78,12 @@ A target is one of these things:
 | --- | --- |
 | `Id(widget_id)` | The widget with this id |
 | `Words(words)` | The text or the button with these words. `words(message_id)` takes them from the application |
-| `Control(label)` | The field on the right of a label. `control(message_id)` takes the label from the application |
-| `Choice(value)` | A row of the open list below the pointer |
-| `InText(words)`, `AfterText(words)` | Words in the editor, and the place after them |
+| `Field(words)` | The text field that contains these words, or shows them while it is empty |
+| `Control(label)` | The field or the list on the right of a label. `control(message_id)` takes the label from the application |
+| `Choice(value)` | A row of the open list at the pointer. The message of the row has this value |
+| `InText(words)`, `AfterText(words)` | Words in one row of the editor, and the place after the last one |
+| `In { id, x, y }` | A place in a widget, as a share of its width and its height |
+| `Near { words, x, y }` | A place at this distance from the center of the words |
 | `EmptyLine` | The empty line at the end of the text in the editor |
 | `OnPages(words)` | Words on the pages of the preview. The pointer stops below them |
 

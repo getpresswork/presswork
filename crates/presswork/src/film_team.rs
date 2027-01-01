@@ -33,8 +33,8 @@ use crate::workspace::Workspace;
 
 const PLACE: &str = "There are now some other points";
 const QUESTION: &str = "Can we show the whole drawing?";
-const TODAY: Date = date(2025, 9, 8);
-const MORNING: &str = "2025-09-08T08:30:00Z";
+pub(crate) const TODAY: Date = date(2025, 9, 8);
+pub(crate) const MORNING: &str = "2025-09-08T08:30:00Z";
 const CHANNEL: Uuid = Uuid::from_u128(90);
 const COMMENTED: u128 = 9;
 const COLLEAGUE_CONNECTION: u64 = 9;
@@ -55,11 +55,11 @@ scenes! {
     details: || lecture_at(PLACE), details_script;
 }
 
-fn at(time: &str) -> Timestamp {
+pub(crate) fn at(time: &str) -> Timestamp {
     time.parse().unwrap()
 }
 
-fn task(id: u128, title: &str, state: TaskState, day: i8) -> ProjectTask {
+pub(crate) fn task(id: u128, title: &str, state: TaskState, day: i8) -> ProjectTask {
     ProjectTask {
         id: Uuid::from_u128(id),
         project_id: BOOK,
@@ -100,7 +100,7 @@ fn tasks() -> Vec<ProjectTask> {
         .collect()
 }
 
-fn members() -> Vec<Member> {
+pub(crate) fn members() -> Vec<Member> {
     [(USER, USER_NAME), (COLLEAGUE, COLLEAGUE_NAME)]
         .map(|(id, name)| Member {
             id,
@@ -263,7 +263,12 @@ fn remarks_script() -> Script {
         .tell(draft(""))
 }
 
-fn notification(id: u128, kind: NotificationKind, words: &str, time: &str) -> Notification {
+pub(crate) fn notification(
+    id: u128,
+    kind: NotificationKind,
+    words: &str,
+    time: &str,
+) -> Notification {
     Notification {
         id: Uuid::from_u128(id),
         kind,
