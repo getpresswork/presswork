@@ -5,7 +5,9 @@ use iced::widget::scrollable::{Direction, Scrollbar};
 use iced::widget::{button, container, row, scrollable, tooltip};
 use iced::{Element, Fill};
 use presswork_ui::context_menu::{Entry, context_menu};
+use presswork_ui::entrance::Ground;
 use presswork_ui::icon::{Icon, icon};
+use presswork_ui::soft_edges::soft_edges;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::text;
 use presswork_ui::{font_size, size, space as gap};
@@ -157,13 +159,13 @@ pub(crate) fn view<'a>(
             tab.into()
         }
     });
-    scrollable(row(tabs).spacing(gap::XXS).align_y(Vertical::Center))
+    let tabs = scrollable(row(tabs).spacing(gap::XXS).align_y(Vertical::Center))
         .direction(Direction::Horizontal(
             Scrollbar::new().width(0).scroller_width(0),
         ))
         .id(LIST)
-        .width(Fill)
-        .into()
+        .width(Fill);
+    soft_edges(tabs, Ground::Island)
 }
 
 fn entries(

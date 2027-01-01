@@ -36,7 +36,7 @@ pub enum Ground {
 }
 
 impl Ground {
-    fn color(self, theme: &Theme) -> Color {
+    pub(crate) fn color(self, theme: &Theme) -> Color {
         let colors = theme::colors(theme);
         match self {
             Self::Window => colors.chrome,

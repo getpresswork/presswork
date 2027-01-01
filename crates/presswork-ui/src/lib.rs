@@ -32,6 +32,7 @@ pub(crate) mod scroll_area;
 pub mod size;
 pub mod skeleton;
 pub mod space;
+pub mod soft_edges;
 pub mod split;
 pub mod status;
 pub mod style;
