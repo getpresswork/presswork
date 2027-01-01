@@ -22,7 +22,7 @@ use crate::http::{Caller, HttpError};
 use crate::library::Library;
 use crate::packages;
 use crate::routes::AppState;
-use crate::{drafts, project_files, proofs};
+use crate::{drafts, project_files, proofs, wiki};
 
 /// The server looks for old items at its start and then each day.
 const CHECK_EVERY: Duration = Duration::from_hours(24);
@@ -50,7 +50,7 @@ pub(crate) async fn tell_projects(state: &AppState, organization: Uuid) {
     security(("bearer" = [])),
     params(("id" = Uuid, Path, description = "The ID of the organization.")),
     responses(
-        (status = 200, description = "The archived projects and packages. An administrator also gets the deleted ones of the last year. The last change comes first.", body = RemovedItems),
+        (status = 200, description = "The archived projects and packages. An administrator also gets the deleted ones of the last year. The deleted pages of the wiki are those that the user can restore. The last change comes first.", body = RemovedItems),
         (status = 404, description = "The user is not a member of the organization.", body = ApiError)
     )
 )]
@@ -84,6 +84,9 @@ pub(crate) async fn list_removed(
         let state = package.removal.state;
         is_visible(state, Action::ManagePackages, Action::UsePackages)
     });
+    items.pages = wiki::removed(&state.database, id, signed.user_id, &rights)
+        .await
+        .map_err(internal)?;
     Ok(Json(items))
 }
 
@@ -393,6 +396,7 @@ async fn removed(
                 removal: row.removal.into(),
             })
             .collect(),
+        pages: Vec::new(),
     })
 }
 
@@ -428,7 +432,8 @@ async fn purge(pool: &PgPool, library: &Library, now: Timestamp) -> Result<usize
             .execute(pool)
             .await?;
     }
-    Ok(projects.len() + versions.len())
+    let pages = wiki::purge(pool, now).await?;
+    Ok(projects.len() + versions.len() + pages)
 }
 
 pub(crate) fn start(pool: PgPool, library: Library) {

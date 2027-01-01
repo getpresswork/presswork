@@ -35,8 +35,9 @@ use presswork_api::{
 };
 use presswork_api::{
     ItemState, ItemStateChange, Quotation, QuotationCheck, QuotationState, Removal, RemovedItems,
-    RemovedPackage, RemovedProject,
+    RemovedPackage, RemovedProject, RemovedWikiPage,
 };
+use presswork_api::{NewWikiPage, WikiPage, WikiPageChange};
 use serde::Deserialize;
 use sqlx::PgPool;
 use utoipa::openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme};
@@ -45,7 +46,7 @@ use uuid::Uuid;
 
 use presswork_domain::Action;
 
-use crate::access::{authorize, authorize_project};
+use crate::access::{self, authorize, authorize_project};
 use crate::accounts::{AccountError, User};
 use crate::annotations;
 use crate::house_styles;
@@ -69,7 +70,7 @@ use crate::{
     notifications, references, revisions, server_admin, sessions, task_comments, tickets,
     two_factor, work,
 };
-use crate::{book_status, checklists, claude, permissions, removed, roles, task_templates};
+use crate::{book_status, checklists, claude, permissions, removed, roles, task_templates, wiki};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const MAX_READ: usize = 200;
@@ -128,6 +129,10 @@ const MAX_READ: usize = 200;
         removed::list_removed,
         removed::set_project_state,
         removed::set_package_state,
+        wiki::list_wiki_pages,
+        wiki::create_wiki_page,
+        wiki::change_wiki_page,
+        wiki::set_wiki_page_state,
         list_stages,
         set_stage,
         list_tasks,
@@ -266,6 +271,10 @@ const MAX_READ: usize = 200;
         RemovedItems,
         RemovedPackage,
         RemovedProject,
+        RemovedWikiPage,
+        WikiPage,
+        NewWikiPage,
+        WikiPageChange,
         ProjectStage,
         Stage,
         StageChange,
@@ -524,6 +533,7 @@ fn project_routes() -> Router<AppState> {
         .route("/api/v1/organizations/{id}/stages", get(list_stages))
         .route("/api/v1/projects/{id}/stage", put(set_stage))
         .merge(removed::routes())
+        .merge(wiki::routes())
 }
 
 fn routes() -> Router<AppState> {
@@ -1294,6 +1304,17 @@ async fn document_project(state: &AppState, document_id: Uuid) -> Result<Uuid, H
         .ok_or(HttpError::NotFound)
 }
 
+/// A page of the wiki has a history too.
+async fn authorize_history(state: &AppState, document: Uuid, user: Uuid) -> Result<(), HttpError> {
+    let page = wiki::place(&state.database, document, user).await;
+    if page.map_err(access::internal)?.is_some() {
+        return Ok(());
+    }
+    let project = document_project(state, document).await?;
+    authorize_project(state, project, user, Action::ReadProjects).await?;
+    Ok(())
+}
+
 async fn ticket_project(state: &AppState, ticket_id: Uuid) -> Result<Uuid, HttpError> {
     let (project, _) = tickets::ticket_place(&state.database, ticket_id)
         .await?
@@ -1397,8 +1418,7 @@ async fn list_edits(
     Caller(signed): Caller,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Vec<EditStep>>, HttpError> {
-    let project = document_project(&state, id).await?;
-    authorize_project(&state, project, signed.user_id, Action::ReadProjects).await?;
+    authorize_history(&state, id, signed.user_id).await?;
     Ok(Json(revisions::edit_steps(&state.database, id).await?))
 }
 
@@ -1421,8 +1441,7 @@ async fn edit_text(
     Caller(signed): Caller,
     Path((id, sequence)): Path<(Uuid, i64)>,
 ) -> Result<Json<EditText>, HttpError> {
-    let project = document_project(&state, id).await?;
-    authorize_project(&state, project, signed.user_id, Action::ReadProjects).await?;
+    authorize_history(&state, id, signed.user_id).await?;
     Ok(Json(
         revisions::text_after(&state.database, id, sequence).await?,
     ))

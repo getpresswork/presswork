@@ -35,6 +35,7 @@ use presswork_api::{IDEMPOTENCY_KEY, ProjectStage, StageChange, TeamPackage};
 use presswork_api::{ItemState, ItemStateChange, RemovedItems};
 use presswork_api::{NewPermissionRequest, PermissionAnswer, PermissionDecision, PermissionState};
 use presswork_api::{NewRole, OrganizationRole, RoleEdit};
+use presswork_api::{NewWikiPage, WikiPage, WikiPageChange};
 use reqwest::header::CONTENT_TYPE;
 use reqwest::{IntoUrl, RequestBuilder, Url};
 use serde::de::DeserializeOwned;
@@ -369,7 +370,7 @@ impl Api {
         answer(self.http.get(self.url(&path)).bearer_auth(token)).await
     }
 
-    /// The archived and the deleted projects and packages.
+    /// The archived and the deleted projects and packages, and the deleted pages of the wiki.
     pub async fn removed_items(
         &self,
         token: &str,
@@ -386,6 +387,50 @@ impl Api {
         state: ItemState,
     ) -> Result<(), ClientError> {
         let address = self.url(&format!("/api/v1/projects/{project}/state"));
+        let change = ItemStateChange {
+            state,
+            versions: Vec::new(),
+        };
+        nothing(self.http.put(address).bearer_auth(token).json(&change)).await
+    }
+
+    /// The pages of the wiki. The text of a page is the live document with the same ID.
+    pub async fn wiki_pages(
+        &self,
+        token: &str,
+        organization: Uuid,
+    ) -> Result<Vec<WikiPage>, ClientError> {
+        let path = format!("/api/v1/organizations/{organization}/wiki");
+        answer(self.http.get(self.url(&path)).bearer_auth(token)).await
+    }
+
+    pub async fn create_wiki_page(
+        &self,
+        token: &str,
+        organization: Uuid,
+        page: &NewWikiPage,
+    ) -> Result<WikiPage, ClientError> {
+        let path = format!("/api/v1/organizations/{organization}/wiki");
+        answer(self.post(self.url(&path)).bearer_auth(token).json(page)).await
+    }
+
+    pub async fn change_wiki_page(
+        &self,
+        token: &str,
+        page: Uuid,
+        change: &WikiPageChange,
+    ) -> Result<WikiPage, ClientError> {
+        let address = self.url(&format!("/api/v1/wiki-pages/{page}"));
+        answer(self.http.patch(address).bearer_auth(token).json(change)).await
+    }
+
+    pub async fn set_wiki_page_state(
+        &self,
+        token: &str,
+        page: Uuid,
+        state: ItemState,
+    ) -> Result<(), ClientError> {
+        let address = self.url(&format!("/api/v1/wiki-pages/{page}/state"));
         let change = ItemStateChange {
             state,
             versions: Vec::new(),

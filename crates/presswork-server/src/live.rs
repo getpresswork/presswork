@@ -8,7 +8,6 @@ use axum::body::Bytes;
 use axum::extract::State;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::response::Response;
-use presswork_api::Rights;
 use presswork_api::live::{self, ACCESS_PROTOCOL, ClientMessage, Peer, Presence, ServerMessage};
 use presswork_domain::{Action, allowed};
 use presswork_sync::SyncError;
@@ -19,7 +18,7 @@ use uuid::Uuid;
 use crate::chat::{self, ChatError};
 use crate::hub::{HubError, Outbox, Outgoing, Room, Subscriber};
 use crate::routes::AppState;
-use crate::{access, accounts, documents, sessions};
+use crate::{access, accounts, documents, sessions, wiki};
 
 const HELLO_TIME: Duration = Duration::from_secs(10);
 const MAX_MESSAGE_BYTES: usize = 16 * 1024 * 1024;
@@ -268,7 +267,7 @@ impl Connection {
         document: Uuid,
         version: &[u8],
     ) -> Result<(), ServerMessage> {
-        let rights = document_rights(state, self.user, document).await?;
+        let can_edit = can_edit_document(state, self.user, document).await?;
         let subscriber = Subscriber {
             connection: self.id,
             outbox: self.outbox.clone(),
@@ -281,7 +280,6 @@ impl Connection {
             })
             .await
             .map_err(hub_error)?;
-        let can_edit = allowed(&rights, Action::EditDocuments);
         self.subscriptions
             .insert(document, Subscription { room, can_edit });
         Ok(())
@@ -346,8 +344,8 @@ impl Connection {
         }
         let documents: Vec<Uuid> = self.subscriptions.keys().copied().collect();
         for document in documents {
-            let can_edit = match document_rights(state, self.user, document).await {
-                Ok(rights) => Some(allowed(&rights, Action::EditDocuments)),
+            let can_edit = match can_edit_document(state, self.user, document).await {
+                Ok(can_edit) => Some(can_edit),
                 Err(answer) if answer == not_found() => None,
                 Err(_) => return false,
             };
@@ -529,20 +527,25 @@ fn chat_error(problem: ChatError) -> ServerMessage {
 }
 
 /// The rights of a person who sees the project of the document.
-async fn document_rights(
+/// If the person can change the text. An error if the person does not see the document.
+async fn can_edit_document(
     state: &AppState,
     user: Uuid,
     document: Uuid,
-) -> Result<Rights, ServerMessage> {
+) -> Result<bool, ServerMessage> {
     let project = documents::document_project(&state.database, document)
         .await
-        .map_err(|problem| failed(&problem))?
-        .ok_or_else(not_found)?;
+        .map_err(|problem| failed(&problem))?;
+    let Some(project) = project else {
+        let page = wiki::place(&state.database, document, user).await;
+        let page = page.map_err(|problem| failed(&problem))?;
+        return Ok(page.ok_or_else(not_found)?.allows(Action::WriteWiki));
+    };
     let (_, rights) = access::project_rights(&state.database, project, user)
         .await
         .map_err(|problem| failed(&problem))?
         .ok_or_else(not_found)?;
-    Ok(rights)
+    Ok(allowed(&rights, Action::EditDocuments))
 }
 
 fn hub_error(problem: HubError) -> ServerMessage {

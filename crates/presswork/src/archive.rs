@@ -427,6 +427,7 @@ mod tests {
                 versions: vec!["1.1.0".to_owned(), "1.0.0".to_owned()],
                 removal: removal(ItemState::Deleted),
             }],
+            ..RemovedItems::default()
         }
     }
 

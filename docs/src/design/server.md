@@ -69,7 +69,11 @@ The API has these operations for accounts:
 | `POST /api/v1/packages/{id}/draft` | Open the draft of the next version of this package. If the package has no draft, make one (D510). | Member. Administrator for a new draft |
 | `PUT /api/v1/organizations/{id}/packages/{name}/state` | Archive, delete, or restore a package, or some of its versions (D509). | Administrator |
 | `PUT /api/v1/projects/{id}/state` | Archive, delete, or restore a project (D509). | Administrator |
-| `GET /api/v1/organizations/{id}/removed` | The archived projects and packages. An administrator also gets the deleted ones. | Member |
+| `GET /api/v1/organizations/{id}/removed` | The archived projects and packages. An administrator also gets the deleted ones. Each person gets the deleted pages of the wiki that the person can restore. | Member |
+| `GET /api/v1/organizations/{id}/wiki` | The pages of the wiki, in the order of their titles (D526). | Member who sees all projects |
+| `POST /api/v1/organizations/{id}/wiki` | Make a page of the wiki, at the top or below a different page. | Member who sees all projects |
+| `PATCH /api/v1/wiki-pages/{id}` | Change the title of a page, or move the page. | Member who sees all projects |
+| `PUT /api/v1/wiki-pages/{id}/state` | Delete or restore a page. | Administrator, or the person who made the page |
 | `GET /api/v1/organizations/{id}/memberships` | List the members with their email addresses, roles, and join times. | Administrator |
 | `PATCH /api/v1/organizations/{id}/memberships/{user}` | Change the role of a member. | Administrator |
 | `DELETE /api/v1/organizations/{id}/memberships/{user}` | Remove a member, and close the live connections of that person. | Administrator |

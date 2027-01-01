@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use crate::{Channel, Notification, Ticket, Work};
 
-pub const PROTOCOL: u32 = 15;
+pub const PROTOCOL: u32 = 16;
 const OLDEST_PROTOCOL: u32 = 2;
 /// The desktop application uses all messages of the client up to this version.
 const OLDEST_SERVER_PROTOCOL: u32 = 9;
@@ -25,6 +25,7 @@ pub const PACKAGE_PROTOCOL: u32 = 12;
 pub const PERMISSION_PROTOCOL: u32 = 13;
 pub const PROJECT_PROTOCOL: u32 = 14;
 pub const ACCESS_PROTOCOL: u32 = 15;
+pub const WIKI_PROTOCOL: u32 = 16;
 
 /// Each side sends a ping after this time, because a lost network gives no sign of its own.
 pub const PING_INTERVAL: Duration = Duration::from_secs(20);
@@ -259,6 +260,10 @@ pub enum ServerMessage {
     AccessChanged {
         organization: Uuid,
     },
+    /// The wiki of an organization has different pages, titles, or places.
+    WikiChanged {
+        organization: Uuid,
+    },
 }
 
 pub type EncodeError = rmp_serde::encode::Error;
@@ -456,6 +461,7 @@ impl fmt::Debug for ServerMessage {
             Self::PackagesChanged { organization: id } => changed(formatter, "PackagesChanged", id),
             Self::ProjectsChanged { organization: id } => changed(formatter, "ProjectsChanged", id),
             Self::AccessChanged { organization: id } => changed(formatter, "AccessChanged", id),
+            Self::WikiChanged { organization: id } => changed(formatter, "WikiChanged", id),
         }
     }
 }
@@ -679,7 +685,7 @@ mod tests {
 
     #[test]
     fn the_server_accepts_the_protocols_from_2() {
-        assert_eq!(PROTOCOL, 15);
+        assert_eq!(PROTOCOL, 16);
         assert!(supported(2));
         assert!(supported(3));
         assert!(supported(4));
@@ -695,7 +701,8 @@ mod tests {
         assert!(supported(13));
         assert!(supported(14));
         assert!(supported(15));
-        assert!(!supported(16));
+        assert!(supported(16));
+        assert!(!supported(17));
         assert!(!reply_protocol(5));
         assert!(reply_protocol(6));
         assert!(!presence_protocol(2));
@@ -716,7 +723,7 @@ mod tests {
     fn a_client_starts_with_its_newest_version() {
         assert_eq!(
             client_protocols().collect::<Vec<_>>(),
-            [15, 14, 13, 12, 11, 10, 9]
+            [16, 15, 14, 13, 12, 11, 10, 9]
         );
     }
 
@@ -938,6 +945,21 @@ mod tests {
                 ),
                 format!("WorkChanged {{ work: {} }}", Uuid::from_u128(10)),
             ]
+        );
+    }
+
+    #[test]
+    fn a_change_of_the_wiki_names_the_organization() {
+        let message = ServerMessage::WikiChanged {
+            organization: document(),
+        };
+
+        let bytes = encode(&message).unwrap();
+
+        assert_eq!(decode::<ServerMessage>(&bytes).unwrap(), message);
+        assert_eq!(
+            format!("{message:?}"),
+            format!("WikiChanged {{ organization: {} }}", document())
         );
     }
 

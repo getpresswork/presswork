@@ -53,6 +53,9 @@ mod task_templates;
 mod testing;
 pub mod tickets;
 pub mod two_factor;
+mod wiki;
+#[cfg(test)]
+mod wiki_tests;
 pub mod work;
 
 use std::net::SocketAddr;

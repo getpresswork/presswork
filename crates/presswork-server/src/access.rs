@@ -13,7 +13,7 @@ use crate::routes::AppState;
 
 type RightsRow = (bool, Vec<String>);
 
-fn rights_of((administrator, permissions): RightsRow) -> Rights {
+pub(crate) fn rights_of((administrator, permissions): RightsRow) -> Rights {
     if administrator {
         Rights::Administrator
     } else {

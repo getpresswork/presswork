@@ -7,7 +7,9 @@ pub enum Action {
     InvitePeople,
     ManageMembers,
     WriteTasks,
-    DeleteTask { own: bool },
+    DeleteTask {
+        own: bool,
+    },
     EditDocuments,
     UseChat,
     ReadLibrary,
@@ -18,6 +20,12 @@ pub enum Action {
     SeePrice,
     UseClaude,
     AnswerRequests,
+    ReadWiki,
+    WriteWiki,
+    /// Also the restore of a deleted page.
+    DeleteWikiPage {
+        own: bool,
+    },
 }
 
 /// What a member needs for an action.
@@ -39,12 +47,17 @@ fn need(action: Action) -> Need {
         Action::ReadLibrary | Action::AddToLibrary => Need::Switch(Permission::UseLibrary),
         Action::SeePrice => Need::Switch(Permission::SeePrice),
         Action::UseClaude => Need::Switch(Permission::UseClaude),
+        // A page of the wiki can name each project.
+        Action::ReadWiki | Action::WriteWiki | Action::DeleteWikiPage { own: true } => {
+            Need::Switch(Permission::SeeAllProjects)
+        }
         Action::ManageProjects
         | Action::InvitePeople
         | Action::ManageMembers
         | Action::DeleteTask { own: false }
         | Action::ManagePackages
-        | Action::AnswerRequests => Need::Administrator,
+        | Action::AnswerRequests
+        | Action::DeleteWikiPage { own: false } => Need::Administrator,
     }
 }
 
@@ -62,7 +75,7 @@ mod tests {
     use super::*;
     use presswork_api::Permissions;
 
-    const ACTIONS: [Action; 17] = [
+    const ACTIONS: [Action; 21] = [
         Action::ReadProjects,
         Action::ManageProjects,
         Action::InvitePeople,
@@ -80,6 +93,10 @@ mod tests {
         Action::SeePrice,
         Action::UseClaude,
         Action::AnswerRequests,
+        Action::ReadWiki,
+        Action::WriteWiki,
+        Action::DeleteWikiPage { own: false },
+        Action::DeleteWikiPage { own: true },
     ];
 
     fn permitted(permissions: Permissions) -> Vec<Action> {
@@ -123,7 +140,14 @@ mod tests {
             ),
             (Permission::SeePrice, vec![Action::SeePrice]),
             (Permission::UseClaude, vec![Action::UseClaude]),
-            (Permission::SeeAllProjects, vec![]),
+            (
+                Permission::SeeAllProjects,
+                vec![
+                    Action::ReadWiki,
+                    Action::WriteWiki,
+                    Action::DeleteWikiPage { own: true },
+                ],
+            ),
         ] {
             let found: Vec<Action> = permitted(Permissions::from_iter([permission]))
                 .into_iter()
@@ -145,6 +169,7 @@ mod tests {
             Action::DeleteTask { own: false },
             Action::ManagePackages,
             Action::AnswerRequests,
+            Action::DeleteWikiPage { own: false },
         ] {
             assert!(!allowed(&rights, action), "{action:?}");
         }

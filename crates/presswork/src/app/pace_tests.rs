@@ -351,7 +351,7 @@ fn the_archive_of_a_large_press_is_fast() {
                 is_draft: false,
             })
             .collect(),
-        packages: Vec::new(),
+        ..presswork_api::RemovedItems::default()
     };
     let archive = Message::Archive;
     let loaded = archive(ArchiveMessage::Loaded(press.id, Ok(items)));

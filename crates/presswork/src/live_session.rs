@@ -955,7 +955,8 @@ impl LiveSession {
             | ServerMessage::AnnotationsChanged { .. }
             | ServerMessage::PackagesChanged { .. }
             | ServerMessage::ProjectsChanged { .. }
-            | ServerMessage::AccessChanged { .. } => Ok(None),
+            | ServerMessage::AccessChanged { .. }
+            | ServerMessage::WikiChanged { .. } => Ok(None),
             ServerMessage::ChannelAdded { channel } => {
                 self.add_channel(*channel, false);
                 Ok(None)

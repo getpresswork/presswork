@@ -3,6 +3,8 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use crate::RemovedWikiPage;
+
 /// Where a project or a package of an organization is.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -41,11 +43,15 @@ pub struct ItemStateChange {
     pub versions: Vec<String>,
 }
 
-/// The projects and the packages that are not in the lists of an organization.
+/// The projects, the packages, and the pages of the wiki that are not in the lists of an
+/// organization.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct RemovedItems {
     pub projects: Vec<RemovedProject>,
     pub packages: Vec<RemovedPackage>,
+    /// The deleted pages that the person can restore.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pages: Vec<RemovedWikiPage>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -89,6 +95,13 @@ mod tests {
             assert_eq!(serde_json::to_value(state).unwrap(), state.as_str());
         }
         assert_eq!(ItemState::parse("lost"), None);
+    }
+
+    #[test]
+    fn an_older_server_sends_no_pages() {
+        let items: RemovedItems = serde_json::from_str(r#"{"projects":[],"packages":[]}"#).unwrap();
+
+        assert_eq!(items, RemovedItems::default());
     }
 
     #[test]

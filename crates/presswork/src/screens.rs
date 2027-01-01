@@ -2735,6 +2735,7 @@ fn render_archive(app: &mut App) {
             versions: vec!["1.1.0".to_owned(), "1.0.0".to_owned()],
             removal: removal(archived, "2026-11-20T12:00:00Z", "Ann", None),
         }],
+        ..RemovedItems::default()
     };
     let archive = Message::Archive;
     send(app, archive(ArchiveMessage::Open(press.clone())));

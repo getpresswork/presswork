@@ -21,9 +21,9 @@ use crate::{access, documents, links, sessions};
 
 const ANSWER_TIME: Duration = Duration::from_secs(10);
 
-struct Person {
-    id: Uuid,
-    token: String,
+pub(crate) struct Person {
+    pub(crate) id: Uuid,
+    pub(crate) token: String,
 }
 
 async fn person(pool: &PgPool, organization: Uuid, name: &str) -> Person {
@@ -34,16 +34,16 @@ async fn person(pool: &PgPool, organization: Uuid, name: &str) -> Person {
 }
 
 /// An organization with an administrator, an editor, and a freelancer.
-struct Press {
-    database: TestDatabase,
-    organization: Uuid,
-    ann: Person,
-    cat: Person,
-    bob: Person,
+pub(crate) struct Press {
+    pub(crate) database: TestDatabase,
+    pub(crate) organization: Uuid,
+    pub(crate) ann: Person,
+    pub(crate) cat: Person,
+    pub(crate) bob: Person,
 }
 
 impl Press {
-    async fn new() -> Option<Self> {
+    pub(crate) async fn new() -> Option<Self> {
         let database = test_database().await?;
         let pool = &database.pool;
         let organization = create_organization(pool, "Field Press").await.unwrap().id;
@@ -67,7 +67,7 @@ impl Press {
         Some(press)
     }
 
-    async fn call(
+    pub(crate) async fn call(
         &self,
         person: &Person,
         method: &str,
@@ -86,13 +86,19 @@ impl Press {
     }
 
     /// Does a request that must succeed.
-    async fn done(&self, person: &Person, method: &str, path: &str, body: Option<Value>) -> Value {
+    pub(crate) async fn done(
+        &self,
+        person: &Person,
+        method: &str,
+        path: &str,
+        body: Option<Value>,
+    ) -> Value {
         let (status, answer) = self.call(person, method, path, body).await;
         assert!(status.is_success(), "{method} {path}: {status} {answer}");
         answer
     }
 
-    async fn status(
+    pub(crate) async fn status(
         &self,
         person: &Person,
         method: &str,
@@ -108,13 +114,13 @@ impl Press {
         roles.as_array().unwrap().clone()
     }
 
-    async fn role(&self, name: &str) -> String {
+    pub(crate) async fn role(&self, name: &str) -> String {
         let roles = self.roles().await;
         let role = roles.iter().find(|role| role["name"] == name).unwrap();
         id(role)
     }
 
-    async fn give(&self, person: &Person, role: &str) {
+    pub(crate) async fn give(&self, person: &Person, role: &str) {
         let path = self.membership(person);
         let change = json!({ "role": "member", "role_id": role });
         self.done(&self.ann, "PATCH", &path, Some(change)).await;
@@ -127,18 +133,18 @@ impl Press {
         )
     }
 
-    async fn edit(&self, role: &str, edit: Value) {
+    pub(crate) async fn edit(&self, role: &str, edit: Value) {
         let path = format!("/roles/{role}");
         self.done(&self.ann, "PATCH", &path, Some(edit)).await;
     }
 
-    async fn project(&self, name: &str) -> String {
+    pub(crate) async fn project(&self, name: &str) -> String {
         let path = format!("/organizations/{}/projects", self.organization);
         let new = Some(json!({ "name": name }));
         id(&self.done(&self.ann, "POST", &path, new).await)
     }
 
-    async fn document(&self, project: &str) -> String {
+    pub(crate) async fn document(&self, project: &str) -> String {
         let path = format!("/projects/{project}/documents");
         let new = Some(json!({ "path": "main.typ" }));
         id(&self.done(&self.ann, "POST", &path, new).await)
@@ -150,7 +156,7 @@ impl Press {
     }
 
     /// The names in a list that the server gives to the person.
-    async fn names(&self, person: &Person, path: &str, field: &str) -> Vec<String> {
+    pub(crate) async fn names(&self, person: &Person, path: &str, field: &str) -> Vec<String> {
         let list = self.done(person, "GET", path, None).await;
         list.as_array()
             .unwrap()
@@ -160,7 +166,7 @@ impl Press {
     }
 }
 
-fn id(item: &Value) -> String {
+pub(crate) fn id(item: &Value) -> String {
     item["id"].as_str().unwrap().to_owned()
 }
 
@@ -843,14 +849,14 @@ async fn the_activity_list_has_the_roles_and_the_assigned_projects() {
 }
 
 /// The live connection of a person to one server of the press.
-struct Wire {
+pub(crate) struct Wire {
     live: Live,
-    text: TextDocument,
-    document: Uuid,
+    pub(crate) text: TextDocument,
+    pub(crate) document: Uuid,
 }
 
 impl Wire {
-    async fn open(server: &str, person: &Person, document: &str) -> Self {
+    pub(crate) async fn open(server: &str, person: &Person, document: &str) -> Self {
         let mut wire = Self {
             live: Live::connect(server, &person.token).await.unwrap(),
             text: TextDocument::new(),
@@ -868,11 +874,11 @@ impl Wire {
         wire
     }
 
-    async fn say(&mut self, message: &ClientMessage) {
+    pub(crate) async fn say(&mut self, message: &ClientMessage) {
         self.live.send(message).await.unwrap();
     }
 
-    async fn next(&mut self) -> ServerMessage {
+    pub(crate) async fn next(&mut self) -> ServerMessage {
         timeout(ANSWER_TIME, self.live.receive())
             .await
             .expect("the server answered in time")
@@ -881,7 +887,7 @@ impl Wire {
     }
 
     /// Writes a word, and gives the answer of the server.
-    async fn write(&mut self, word: &str) -> ServerMessage {
+    pub(crate) async fn write(&mut self, word: &str) -> ServerMessage {
         let length = self.text.text().len();
         let change = ChangeSet::new(length, [Edit::insert(Position::new(0), word)]).unwrap();
         let data = self.text.apply(&change, None).unwrap();
@@ -895,7 +901,7 @@ impl Wire {
     }
 }
 
-fn code(message: &ServerMessage) -> &str {
+pub(crate) fn code(message: &ServerMessage) -> &str {
     match message {
         ServerMessage::Error { code, .. } => code,
         other => panic!("an error was expected, not {other:?}"),
@@ -903,14 +909,20 @@ fn code(message: &ServerMessage) -> &str {
 }
 
 /// A server that answers the requests and the live connections from the same state.
-async fn running(press: &Press) -> (String, axum::Router) {
+pub(crate) async fn running(press: &Press) -> (String, axum::Router) {
     let library = crate::library::Library::in_memory().unwrap();
     let state = AppState::new(press.database.pool.clone(), library);
     let router = router(state);
     (serve(router.clone()).await, router)
 }
 
-async fn administer(press: &Press, router: &axum::Router, method: &str, path: &str, body: Value) {
+pub(crate) async fn administer(
+    press: &Press,
+    router: &axum::Router,
+    method: &str,
+    path: &str,
+    body: Value,
+) {
     let path = format!("/api/v1{path}");
     let token = Some(press.ann.token.as_str());
     let (status, answer) = send(router.clone(), method, &path, token, Some(body)).await;
