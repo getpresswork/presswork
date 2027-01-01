@@ -123,6 +123,14 @@ impl Dictionaries {
             .map(|(_, dictionary)| dictionary)
     }
 
+    /// A word of one of the languages.
+    #[must_use]
+    pub fn knows(&self, word: &str) -> bool {
+        self.entries
+            .iter()
+            .any(|(_, dictionary)| dictionary.check(word))
+    }
+
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
@@ -132,6 +140,21 @@ impl Dictionaries {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_word_of_any_language_is_known() {
+        let mut dictionaries = Dictionaries::default();
+        assert!(!dictionaries.knows("cats"));
+        dictionaries.insert(
+            "de",
+            Dictionary::new(b"SET UTF-8\n", b"1\nTinte\n").unwrap(),
+        );
+        dictionaries.insert("en-US", english());
+
+        assert!(dictionaries.knows("cats"));
+        assert!(dictionaries.knows("Tinte"));
+        assert!(!dictionaries.knows("ink"));
+    }
 
     const AFF: &str = "SET UTF-8\nTRY aeiostcdgr\n\nSFX S Y 1\nSFX S 0 s .\n";
     const DIC: &str = "3\ncat/S\ndog/S\nStraße\n";
