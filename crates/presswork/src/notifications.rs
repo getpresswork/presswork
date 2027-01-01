@@ -7,7 +7,7 @@ use presswork_ui::icon::Icon;
 use presswork_ui::line::width_of;
 use presswork_ui::widget::scrollable;
 use presswork_ui::widget::text;
-use presswork_ui::{font, font_size, space as gap, style};
+use presswork_ui::{font, font_size, size, space as gap, style};
 
 use crate::i18n::Localizer;
 use crate::tool_header;
@@ -153,17 +153,19 @@ impl Notifications {
                         .size(font_size::SMALL)
                         .style(style::muted)
                         .width(time_width),
-                    text(entry.text.as_str()).size(font_size::SMALL),
+                    text(entry.text.as_str()).size(font_size::SMALL).width(Fill),
                 ]
                 .spacing(gap::S)
                 .into()
             });
-            scrollable(column(rows).spacing(gap::XS)).into()
+            scrollable(column(rows).spacing(gap::XS))
+                .height(Fill)
+                .into()
         };
         container(column![header, body].spacing(gap::S))
             .padding([gap::S, gap::M])
             .width(Fill)
-            .max_height(220.0)
+            .height(size::PANEL)
             .into()
     }
 }

@@ -340,7 +340,7 @@ impl App {
         Task::none()
     }
 
-    pub(super) fn notice_balloon(&self) -> Option<Element<'_, Message>> {
+    pub(super) fn notice_balloon(&self, panels_below: usize) -> Option<Element<'_, Message>> {
         let action = self
             .offers
             .last()
@@ -352,16 +352,18 @@ impl App {
             None => Tone::Warning,
         };
         let words = action.map(|action| self.localizer.text(action.text_id()));
-        Some(notice_bar(self.shown_notice()?, tone, words))
+        Some(notice_bar(self.shown_notice()?, tone, words, panels_below))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use iced_test::simulator;
+    use presswork_ui::size;
 
-    use super::super::send;
+    use super::super::{ISLANDS, NOTICE, send};
     use super::*;
+    use crate::{log_panel, tool_header, toolchain_panel};
 
     const PAGE: &str = "Open the release page";
     const BUNDLE: &str = "Make a support bundle";
@@ -462,6 +464,68 @@ mod tests {
         send(&mut app, Message::NoticeEnds(number));
 
         assert!(shows(&app, PAGE));
+    }
+
+    /// The notice, and the islands with the lower panels, in a window of this height.
+    fn places(app: &App, height: f32) -> [iced::Rectangle; 2] {
+        let size = iced::Size::new(1280.0, height);
+        let mut ui = iced_test::Simulator::with_size(iced::Settings::default(), size, app.view());
+        [NOTICE, ISLANDS].map(|name| ui.find(iced_test::selector::id(name)).unwrap().bounds())
+    }
+
+    #[test]
+    fn a_notice_does_not_cover_the_panels_below_the_text() {
+        let mut app = app();
+        app.notice = Some("The file did not open.".to_owned());
+        let [notice, islands] = places(&app, 800.0);
+        assert!(notice.y + notice.height > islands.y + islands.height - size::PANEL);
+        assert!(notice.x > islands.center_x());
+
+        send(&mut app, Message::Logs(log_panel::Message::Toggle));
+
+        let [notice, islands] = places(&app, 800.0);
+        assert!(notice.y + notice.height < islands.y + islands.height - size::PANEL);
+    }
+
+    #[test]
+    fn all_panels_below_the_text_have_one_height() {
+        let panels = [
+            ("logs", Message::Logs(log_panel::Message::Toggle)),
+            (
+                "toolchains",
+                Message::Toolchains(toolchain_panel::Message::Toggle),
+            ),
+            (
+                "notifications",
+                Message::Notifications(notifications::Message::Toggle),
+            ),
+        ];
+        let tops = panels.map(|(name, toggle)| {
+            let mut app = app();
+            send(&mut app, toggle);
+            let hide = iced_test::selector::id(tool_header::hide_id(name));
+            let mut ui = simulator(app.view());
+            (name, ui.find(hide).unwrap().bounds().y)
+        });
+
+        let (_, first) = tops[0];
+        let are_level = tops.iter().all(|(_, top)| (top - first).abs() < 0.1);
+        assert!(are_level, "{tops:?}");
+    }
+
+    #[test]
+    fn a_notice_shows_in_the_smallest_window_with_two_panels_below_the_text() {
+        let mut app = app();
+        app.notice = Some("The file did not open.".to_owned());
+        send(&mut app, Message::Logs(log_panel::Message::Toggle));
+        send(
+            &mut app,
+            Message::Toolchains(toolchain_panel::Message::Toggle),
+        );
+
+        let [notice, islands] = places(&app, 480.0);
+
+        assert!(notice.y >= islands.y && notice.height > 0.0);
     }
 
     #[test]

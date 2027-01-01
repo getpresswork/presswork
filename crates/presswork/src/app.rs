@@ -223,6 +223,7 @@ const MAIN_WINDOW: Size = Size::new(1280.0, 800.0);
 const PREVIEW_WINDOW: Size = Size::new(720.0, 900.0);
 const COMPACT_STATUS_BAR: f32 = 900.0;
 const ISLANDS: &str = "islands";
+const NOTICE: &str = "notice-card";
 const DURATION_FROM: Widths = Widths {
     alone: 1000.0,
     together: 1200.0,
@@ -6696,15 +6697,15 @@ impl App {
     }
 
     fn whole_window(&self) -> Element<'_, Message> {
-        let mut islands = column![self.main_area()].spacing(size::ISLAND_GAP);
+        let mut below = Vec::new();
         if self.logs.is_open() {
             let colors = ui_theme::colors(&self.theme());
             let logs = self.logs.view(&self.localizer, colors).map(Message::Logs);
-            islands = islands.push(lower("logs", logs));
+            below.push(lower("logs", logs));
         }
         if self.toolchains.is_open() {
             let choice = self.choice();
-            islands = islands.push(lower(
+            below.push(lower(
                 "toolchains",
                 self.toolchains
                     .view(&self.localizer, choice.as_ref(), self.layout())
@@ -6715,29 +6716,36 @@ impl App {
             && let Some(chat) = self.live.as_ref().and_then(LiveSession::chat)
         {
             let chat = self.chat.view(chat, &self.localizer).map(Message::Chat);
-            islands = islands.push(lower("chat", chat));
+            below.push(lower("chat", chat));
         }
         if self.inbox.is_open() && self.live.is_some() {
             let inbox = self.inbox.view(&self.localizer).map(Message::Inbox);
-            islands = islands.push(lower("inbox", inbox));
+            below.push(lower("inbox", inbox));
         }
         if self.notifications.is_open() {
             let list = self.notifications.view(&self.localizer);
-            islands = islands.push(lower("notifications", list.map(Message::Notifications)));
+            below.push(lower("notifications", list.map(Message::Notifications)));
         }
         if self.offline.is_open()
             && let Some(live) = &self.live
         {
-            islands = islands.push(lower(
+            below.push(lower(
                 "offline",
                 self.offline
                     .view(live.connection(), &self.localizer)
                     .map(Message::Offline),
             ));
         }
+        let notice = layer(self.notice_balloon(below.len()));
+        let islands = column![self.main_area()]
+            .extend(below)
+            .spacing(size::ISLAND_GAP);
         let middle = row![
             self.left_strip(),
-            container(islands).id(ISLANDS).width(Fill).height(Fill),
+            stack![
+                container(islands).id(ISLANDS).width(Fill).height(Fill),
+                notice
+            ],
             self.right_strip()
         ];
         column![
@@ -6752,13 +6760,12 @@ impl App {
         set_motion(self.appearance.motion());
         presswork_ui::scale::set_scale(self.scale());
         let content = if self.shows_only_text() {
-            self.text_area()
+            stack![self.text_area(), layer(self.notice_balloon(0))].into()
         } else {
             self.whole_window()
         };
         let layers = stack![
             content,
-            layer(self.notice_balloon()),
             layer(self.menu.map(|menu| self.menu_view(menu))),
             layer(self.dialog()),
         ];
@@ -8091,9 +8098,35 @@ fn surface<'a>(islands: impl Into<Element<'a, Message>>) -> Element<'a, Message>
 }
 
 const BALLOON_WIDTH: f32 = 380.0;
-const BALLOON_BOTTOM: f32 = 40.0;
+/// The height that a lower panel takes from the islands above it.
+const LOWER: f32 = size::PANEL + size::ISLAND_GAP;
+/// The height that a notice with a button and three lines of text needs.
+const NOTICE_ROOM: f32 = 120.0;
 
-fn notice_bar(notice: &str, tone: Tone, action: Option<String>) -> Element<'_, Message> {
+/// The notice stands above the lower panels, because these have buttons at their right end. In
+/// a window without room above the panels, it stands on them.
+fn notice_bar(
+    notice: &str,
+    tone: Tone,
+    action: Option<String>,
+    panels_below: usize,
+) -> Element<'_, Message> {
+    let panels = u8::try_from(panels_below).map_or(0.0, f32::from) * LOWER;
+    let bar = move |room: Size| {
+        let fits = room.height - panels >= NOTICE_ROOM;
+        let below = if fits { panels } else { 0.0 };
+        container(notice_card(notice, tone, action.clone()))
+            .padding(padding::all(gap::L).bottom(gap::L + below))
+            .width(Fill)
+            .height(Fill)
+            .align_x(Horizontal::Right)
+            .align_y(Vertical::Bottom)
+            .into()
+    };
+    responsive(bar).into()
+}
+
+fn notice_card(notice: &str, tone: Tone, action: Option<String>) -> Element<'_, Message> {
     let action = action.map(|words| {
         presswork_ui::widget::small_button(words, style::primary).on_press(Message::NoticeAction)
     });
@@ -8112,19 +8145,10 @@ fn notice_bar(notice: &str, tone: Tone, action: Option<String>) -> Element<'_, M
         .spacing(gap::S),
     )
     .padding([gap::S, gap::M])
+    .id(NOTICE)
     .max_width(BALLOON_WIDTH)
     .style(style::popup);
-    container(entrance(card, Ground::Window))
-        .padding(
-            padding::all(gap::L)
-                .bottom(BALLOON_BOTTOM)
-                .right(size::STRIP + gap::L),
-        )
-        .width(Fill)
-        .height(Fill)
-        .align_x(Horizontal::Right)
-        .align_y(Vertical::Bottom)
-        .into()
+    entrance(card, Ground::Window).into()
 }
 
 fn vim_mode_id(mode: VimMode) -> &'static str {
