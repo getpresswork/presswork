@@ -5397,3 +5397,16 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** A mistake in a printed book had no place. Tickets are only for documents on a server, they need a place in the text, and each open ticket is a problem for an export. Before the next edition, a person must also see all mistakes in one list.
 - **Not in this version:** Readers cannot send a mistake through a web page. A person who cannot change the text of a project cannot change the list, and that person can write a ticket.
 - **Other options:** A mark on a ticket, which needs a server and a place in the text. One list for all books, which hides the book that a person works on. A table on the server, which does not operate for a book on one computer.
+
+## D527. A field waits before it shows a problem, and wide pages stay in the middle
+
+- **Status:** Accepted, 2027-01-01. This adds to D435, D521, and D522. **Origin:** Project owner (the interface is not yet one design). Default (the details).
+- **Decision:**
+  - The problem of a field waits while the person types. It shows after one second without a key, after Enter, or when the person leaves the field. Then it stays until the value is correct. A value that is wrong when the form opens shows its problem at once.
+  - Pages that are wider than the preview or the reader start with their middle in view. After a change of the size, the part in the middle stays in the middle.
+  - The tabs of the editor become soft at the end where more of them continue.
+  - A long title of a page has two lines, and the content starts below it. Before, the second line covered the content.
+  - The form for a new channel in the chat opens with a **+** next to the title of the list. Before, it was always below the list.
+  - The facts about a package are names with values, as for a work in the library.
+- **Reason:** The training videos show each step slowly, and they showed these faults. A correct length, such as "2.5cm", was red from its first key to its last one. A larger page moved to the right, out of the view.
+- **Other options:** A problem only after the person leaves the field, which is too late for a form with a preview. An arrow at the end of the tabs, which needs space and a click.

@@ -97,8 +97,10 @@ Each message about a state is one line with an icon and words (D523). Use `press
 A page has the full width of its island, up to 1240 pixels. It uses `presswork_ui::page::Page`, so the title, the controls, and the content of all pages are at the same places.
 
 - The title is at the left, and its controls are at the right. The control that closes the page is the last one.
+- A title that is too long for one line has two. The controls stay at the first line, and the content starts below the second one.
 - The title of a page about one book is the mark of the book and its name. Use `Page::of_book()`. Do not write the name of the workspace again, because the top bar shows it.
 - The parts of a page are sections with a title. Use `Section`. The distance between two sections is 24 pixels.
+- The facts about one thing, such as a work or a package, are names with values at one place. Use `page::about()` and `page::fact()`.
 - Use the full width. Put the values of a row in columns with `Cells`. A narrow page drops the columns with the least importance first.
 - Details, such as facts, a price, or the members of a team, are on gray at the right of the content. Use `columns()`. In a narrow window, they are below the content.
 - Pages that belong together have one gray sidebar with their names. Use `Sidebar`.
@@ -145,6 +147,8 @@ The lines of a form use `presswork_ui::form`.
 - In a place with less than 440 pixels, the label is above the field, small and muted. Use `stacked()`.
 - A hint is below its field. If the value is wrong, the problem takes the place of the hint. Use `with_note()`.
 - A field for a number or a length has a width of 128 pixels, and its problem is at its side. Use `short()`. The problem must be one line in each language.
+- A problem waits until the person stops for one second, pushes Enter, or goes to the next field (D527). Then it stays until the value is correct. A value that is wrong from the start shows its problem at once.
+- A wrong value without words about it gets only the red edge. Use `checked()`.
 - A form does not move while a person types (D435). A test for each form examines this in English and in Spanish.
 - A problem shows a correct value: "Use 3mm or 0.125in."
 - Use `group()` above the lines of a group.
@@ -160,6 +164,8 @@ The lines of a form use `presswork_ui::form`.
 - A result of a search is a row of the list too. A click opens it, and its other commands are in its menu. A command that persons use often can also have a small icon at the right.
 - The name of the item comes first. Secondary facts are muted, in columns at the right or in a second line.
 - An item that a person can complete has a check box at the start of its row, in all lists. The highlight of the row covers the check box too (D523). Use `task_row::with_check()`. An icon that looks like a check box but does nothing is not permitted.
+- A list does not show a form for a new item all the time. A small **+** next to its title opens the form, and the field for the name gets the cursor.
+- A list that continues at the side becomes soft at that end. Use `soft_edges()`. A name that the edge cuts looks like a fault.
 - If a list asks before it removes an item, the question is in the row. **Cancel** is in the place of the first button (D382).
 
 ## Boards
@@ -201,6 +207,7 @@ A board has one gray column for each state (D295, D523). Both boards, of the tas
 - Each workspace and each command has a Lucide icon. One icon has one meaning.
 - The wheel and the touchpad move the content as far as in GTK applications. The content glides, and it moves on after a swipe (D423). A scroll stays with the pane where it started (D454). With Ctrl (Cmd on macOS), the wheel changes the size of the pages, and on macOS a pinch does the same (D515).
 - The editor shows a scroll bar when the text is higher than the editor (D456).
+- Pages that are wider than their area start with their middle in view. If the size of the pages or of the area changes, the part in the middle stays there. Use `keeps_the_middle()`.
 
 ## Before you change a screen
 
