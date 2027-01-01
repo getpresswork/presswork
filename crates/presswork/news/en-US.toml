@@ -2,6 +2,30 @@
 # `es.toml` has the same news in Spanish.
 
 [[release]]
+version = "1.0.0-alpha.7"
+date = "2027-01-01"
+
+[[release.news]]
+title = "A list for the next edition"
+text = "Write down the mistakes of a printed book, mark what can go into a reprint, and print an errata sheet."
+
+[[release.news]]
+title = "A color for each person and each book"
+text = "Tasks, comments, the history, and Home show a person or a book in the same color."
+
+[[release.news]]
+title = "New projects show at once"
+text = "When a person makes a project on the server, all others see it on Home immediately."
+
+[[release.news]]
+title = "Pages use the full window"
+text = "Details have their own area beside the content, and all forms have the same order of fields and buttons."
+
+[[release.news]]
+title = "Fields wait until you finish"
+text = "A field shows a problem only when you stop, not while you type the value."
+
+[[release]]
 version = "1.0.0-alpha.6"
 date = "2026-12-31"
 

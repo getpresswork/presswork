@@ -2,6 +2,30 @@
 # `en-US.toml` tiene las mismas novedades en inglés.
 
 [[release]]
+version = "1.0.0-alpha.7"
+date = "2027-01-01"
+
+[[release.news]]
+title = "Una lista para la próxima edición"
+text = "Anote los errores de un libro impreso, marque lo que puede ir en una reimpresión e imprima una fe de erratas."
+
+[[release.news]]
+title = "Un color para cada persona y cada libro"
+text = "Las tareas, los comentarios, el historial e Inicio muestran a una persona o un libro siempre en el mismo color."
+
+[[release.news]]
+title = "Los proyectos nuevos aparecen al momento"
+text = "Cuando alguien crea un proyecto en el servidor, los demás lo ven enseguida en Inicio."
+
+[[release.news]]
+title = "Las páginas usan toda la ventana"
+text = "Los detalles tienen su propia zona junto al contenido, y todos los formularios siguen el mismo orden de campos y botones."
+
+[[release.news]]
+title = "Los campos esperan a que termine"
+text = "Un campo muestra un problema solo cuando usted deja de escribir, no mientras escribe el valor."
+
+[[release]]
 version = "1.0.0-alpha.6"
 date = "2026-12-31"
 
