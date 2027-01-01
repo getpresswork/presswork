@@ -187,6 +187,7 @@ krilla = { path = "third-party/krilla/krilla" }
 rappct = { path = "third-party/rappct/rappct" }
 typst-eval = { path = "third-party/typst/typst-eval" }
 typst-html = { path = "third-party/typst/typst-html" }
+typst-ide = { path = "third-party/typst/typst-ide" }
 typst-layout = { path = "third-party/typst/typst-layout" }
 typst-library = { path = "third-party/typst/typst-library" }
 typst-pdf = { path = "third-party/typst/typst-pdf" }

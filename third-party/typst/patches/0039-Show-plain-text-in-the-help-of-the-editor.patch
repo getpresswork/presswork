@@ -1,0 +1,245 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: The Presswork Authors <presswork@localhost>
+Date: Fri, 1 Jan 2027 17:04:18 +0000
+Subject: [PATCH] Show plain text in the help of the editor
+
+The short help of a parameter kept the source of a Typst link, so the help
+for `lang` started with `An #link("https://en.wikipedia.org/...")`. Now the
+text of the link stays and its address goes. A test reads the short help of
+all functions, types, and parameters of the standard library.
+
+The help of a variable with content showed the inner structure of the
+content, which can be hundreds of lines long. Now it shows the start of the
+text. A single long value has no comma at its end.
+
+diff --git a/crates/typst-ide/src/docs.rs b/crates/typst-ide/src/docs.rs
+index 5e82127..f75e39e 100644
+--- a/crates/typst-ide/src/docs.rs
++++ b/crates/typst-ide/src/docs.rs
+@@ -98,7 +98,7 @@ impl Docs {
+     }
+ 
+     /// Extract the first sentence of plain text of a piece of documentation,
+-    /// removing Markdown formatting.
++    /// removing Markdown formatting and the addresses of Typst links.
+     ///
+     /// For doc comments, it's unclear whether they contain plain text,
+     /// Markdown, or Typst, but this is okay-ish for now.
+@@ -109,6 +109,15 @@ impl Docs {
+         let mut link = false;
+         while let Some(c) = s.eat() {
+             match c {
++                '#' if s.eat_if("link(\"") => {
++                    let url = s.eat_until('"');
++                    s.eat_until(')');
++                    s.eat();
++                    // The body of the link is handled like other link text.
++                    if !s.at('[') {
++                        output.push_str(url);
++                    }
++                }
+                 '`' => {
+                     let mut raw = s.eat_until('`');
+                     if (raw.starts_with('{') && raw.ends_with('}'))
+@@ -137,7 +146,8 @@ impl Docs {
+                 '.' => {
+                     output.push('.');
+                     // Avoid stopping on things like `See foo.bar.` or `e.g.`.
+-                    if (s.done() || s.at(char::is_whitespace)) && s.scout(-3) != Some('.')
++                    if (s.done() || s.at(char::is_whitespace) || (link && s.at(']')))
++                        && s.scout(-3) != Some('.')
+                     {
+                         break;
+                     }
+@@ -169,3 +179,80 @@ impl From<Docs> for EcoString {
+         }
+     }
+ }
++
++#[cfg(test)]
++mod tests {
++    use typst::foundations::{Func, ParamInfo, Scope, Value};
++    use typst::{Library, LibraryExt};
++
++    use super::Docs;
++
++    #[track_caller]
++    fn test(docs: &'static str, summary: &str) {
++        assert_eq!(Docs::Native(docs).summary(), summary);
++    }
++
++    #[test]
++    fn test_docs_summary_typst_link() {
++        test(
++            "An #link(\"https://example.org/ISO_639\")[ISO 639 code.]\n\nMore.",
++            "An ISO 639 code.",
++        );
++        test(
++            "Uses #link(\"https://example.org\")[CSL] styles. More.",
++            "Uses CSL styles.",
++        );
++        test("See #link(\"https://example.org/a_b\").", "See https://example.org/a_b.");
++    }
++
++    #[test]
++    fn test_docs_summary_first_sentence_in_link() {
++        test("A #link(\"https://example.org\")[code.] It is short.", "A code.");
++    }
++
++    #[test]
++    fn test_docs_summary_markdown_link() {
++        test("A [link]($text.lang) to *bold* text. More.", "A link to bold text.");
++    }
++
++    /// Collects the summaries of everything that the standard library documents.
++    fn summaries(scope: &Scope, depth: usize, output: &mut Vec<String>) {
++        for (name, binding) in scope.iter() {
++            let value = binding.read();
++            if let Some(docs) = value.docs() {
++                output.push(format!("{name}: {}", Docs::Native(docs).summary()));
++            }
++            if let Value::Func(func) = value {
++                output.extend(params(name, func));
++            }
++            if depth > 0
++                && let Some(inner) = value.scope()
++            {
++                summaries(inner, depth - 1, output);
++            }
++        }
++    }
++
++    fn params(name: &str, func: &Func) -> Vec<String> {
++        func.params()
++            .filter_map(|param| match param {
++                ParamInfo::Native(param) => {
++                    let summary = Docs::Native(param.docs).summary();
++                    Some(format!("{name}({}): {summary}", param.name))
++                }
++                _ => None,
++            })
++            .collect()
++    }
++
++    #[test]
++    fn test_docs_summary_has_no_markup() {
++        let library = Library::default();
++        let mut output = vec![];
++        summaries(library.global.scope(), 2, &mut output);
++        assert!(output.len() > 500, "only {} summaries", output.len());
++        let markup: Vec<_> =
++            output.iter().filter(|summary| summary.contains("#link")).collect();
++        assert!(markup.is_empty(), "{markup:#?}");
++    }
++}
+diff --git a/crates/typst-ide/src/tooltip.rs b/crates/typst-ide/src/tooltip.rs
+index 01bd488..5ab3b37 100644
+--- a/crates/typst-ide/src/tooltip.rs
++++ b/crates/typst-ide/src/tooltip.rs
+@@ -3,7 +3,8 @@ use std::fmt::Write;
+ use ecow::{EcoString, eco_format};
+ use typst::engine::Sink;
+ use typst::foundations::{
+-    AsOutput, Capturer, CastInfo, Func, ParamInfo, Repr, Value, repr,
++    AsOutput, Capturer, CastInfo, Func, ParamInfo, Repr, SequenceElem, StyledElem, Value,
++    repr,
+ };
+ use typst::layout::Length;
+ use typst::syntax::ast::AstNode;
+@@ -103,7 +104,7 @@ fn expr_tooltip(world: &dyn IdeWorld, leaf: &LinkedNode) -> Option<Tooltip> {
+                 write!(pieces.last_mut().unwrap(), " (×{count})").unwrap();
+             }
+         }
+-        pieces.push(value.repr());
++        pieces.push(value_piece(value));
+         last = Some((value, 1));
+     }
+ 
+@@ -117,8 +118,43 @@ fn expr_tooltip(world: &dyn IdeWorld, leaf: &LinkedNode) -> Option<Tooltip> {
+         pieces.push("...".into());
+     }
+ 
+-    let tooltip = repr::pretty_comma_list(&pieces, false);
+-    (!tooltip.is_empty()).then(|| Tooltip::Code(tooltip.into()))
++    // A single value is not a list, so it has no comma at its end.
++    let tooltip = match pieces.as_slice() {
++        [piece] => piece.clone(),
++        _ => repr::pretty_comma_list(&pieces, false).into(),
++    };
++    (!tooltip.is_empty()).then_some(Tooltip::Code(tooltip))
++}
++
++/// The text of a value in a tooltip.
++///
++/// The representation of a sequence or of styled content shows its inner
++/// structure, which can be very long and is not what the author wrote. Such
++/// content shows the start of its text instead.
++fn value_piece(value: &Value) -> EcoString {
++    /// The maximum number of characters of the text.
++    const MAX_CHARS: usize = 80;
++
++    let Value::Content(content) = value else { return value.repr() };
++    let has_structure = content.is::<SequenceElem>() || content.is::<StyledElem>();
++    if !has_structure || content.is_empty() {
++        return value.repr();
++    }
++
++    let plain = content.plain_text();
++    let mut text = EcoString::new();
++    for word in plain.split_whitespace() {
++        if text.chars().count() + word.chars().count() > MAX_CHARS {
++            text.push('…');
++            break;
++        }
++        if !text.is_empty() {
++            text.push(' ');
++        }
++        text.push_str(word);
++    }
++
++    if text.is_empty() { "content".into() } else { eco_format!("[{text}]") }
+ }
+ 
+ /// Tooltips for imports.
+@@ -430,6 +466,41 @@ mod tests {
+         test("#box(..([],))", 7 /*(*/, Side::After).must_be_code("([],)");
+     }
+ 
++    #[test]
++    fn test_tooltip_content_shows_text() {
++        let note = "#let note = [Read *both*\\ pages.]\n#note";
++        test(note, -1, Side::Before).must_be_code("[Read both pages.]");
++        let styled = "#let note = { set text(red); [Stop] }\n#note";
++        test(styled, -1, Side::Before).must_be_code("[Stop]");
++        // Simple content keeps its representation.
++        test("#let note = [Stop]\n#note", -1, Side::Before).must_be_code("[Stop]");
++        test("#let note = strong[Stop]\n#note", -1, Side::Before)
++            .must_be_code("strong(body: [Stop])");
++    }
++
++    #[test]
++    fn test_tooltip_content_without_text() {
++        let breaks = "#let gap = { pagebreak(); v(1cm) }\n#gap";
++        test(breaks, -1, Side::Before).must_be_code("content");
++    }
++
++    #[test]
++    fn test_tooltip_long_content_is_short() {
++        let text = "#let note = [#lorem(200) *end*]\n#note";
++        let Some(Tooltip::Code(code)) = test(text, -1, Side::Before) else {
++            panic!("no tooltip");
++        };
++        assert!(code.starts_with("[Lorem ipsum dolor"), "{code}");
++        assert!(code.ends_with("…]"), "{code}");
++        assert!(code.chars().count() <= 90, "{code}");
++    }
++
++    #[test]
++    fn test_tooltip_param_with_link() {
++        test("#set text(lang: \"en\")", 10 /*l*/, Side::After)
++            .must_be_text("An ISO 639-1/2/3 language code.");
++    }
++
+     #[test]
+     fn test_tooltip_math_function_call() {
+         // Content plus parens

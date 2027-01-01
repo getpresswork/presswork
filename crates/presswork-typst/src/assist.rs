@@ -260,6 +260,28 @@ mod tests {
     }
 
     #[test]
+    fn a_tooltip_shows_the_text_of_a_link_and_not_its_address() {
+        let text = "#set text(lang: \"en\")";
+
+        let tooltip = analysis(text).tooltip(None, text, inside(text, "lang"));
+
+        let about = "An ISO 639-1/2/3 language code.".to_owned();
+        assert_eq!(tooltip, Some(Tooltip::Text(about)));
+    }
+
+    #[test]
+    fn a_tooltip_shows_the_text_of_content_and_not_its_structure() {
+        let text = "#let note = { pagebreak(); [Read *both* pages.] }\n#note";
+
+        let tooltip = analysis(text).tooltip(None, text, text.len() - 1);
+
+        assert_eq!(
+            tooltip,
+            Some(Tooltip::Code("[Read both pages.]".to_owned()))
+        );
+    }
+
+    #[test]
     fn a_tooltip_converts_a_length() {
         let text = "#let gap = 10pt";
 
