@@ -2,7 +2,7 @@
 
 A film of 2 minutes and 57 seconds shows 60 functions of Presswork at work on one real book. In the main part, 20 shots go from the first words of a chapter to the facing pages of the book. A fast part then shows 40 other functions, and the film ends with the name of the next version. The captions and the music carry the film, and there is no voice. Each window is the real application.
 
-A second film compares the official Typst with the Typst of Presswork. Its tools are in the folder `compare`, and `compare/README.md` describes how to make it.
+A second film compares the official Typst with the Typst of Presswork. Its tools are in the folder `compare`, and `compare/README.md` describes how to make it. The training videos in the folder `training` use the recorder and the drawing tools of this film.
 
 ## Make the film
 
@@ -42,6 +42,7 @@ The workflow `Film` makes the film two times on GitHub and keeps it as an artifa
 | `moves.py` | Calculates the soft moves and the view of the camera |
 | `look.py` | Makes the ground, the shadow, the pointer, and the words |
 | `pages.py` | Draws the pages in front of the window, and the leaf that turns |
+| `window.py` | Draws the recorded window with its shadow and the pointer |
 | `draw.py` | Puts all parts in each picture |
 | `check.py` | Examines the finished film |
 | `requirements.txt` | The versions and the digests of Pillow and numpy |
