@@ -179,13 +179,16 @@ If the printed page numbers do not agree with the PDF pages, click the edition a
 ### Find and cite
 
 1. Click **Find in the pages**, type words, and push Enter. The results show each page with all the words, with its printed page number.
-2. Select **Cite** below a result. Presswork opens the Write workspace and puts `@key[p. N]` at the cursor.
+2. Click a result to read its page.
+3. To cite the page, select the quotation mark at the right of the result. Presswork opens the Write workspace and puts `@key[p. N]` at the cursor.
+
+Right-click a result to see its work in the library.
 
 To cite a work without a page, select the work, then **Cite work**.
 
 ### Read a source
 
-Select a work, then **Read**, to open its PDF file. If the work has more than one edition, **Read** opens the standard edition. To read a different edition, click it, then select **Read** below it. From a search result, select **Open the page** to read the text around the words that you found.
+Select a work, then **Read**, to open its PDF file. If the work has more than one edition, **Read** opens the standard edition. To read a different edition, click it, then select **Read** below it. A search result opens its page.
 
 - To go to a page, type its printed page number in the field at the top and push Enter.
 - To find words in the file, type them in **Find in the file** and push Enter. Push Enter again for the next place.

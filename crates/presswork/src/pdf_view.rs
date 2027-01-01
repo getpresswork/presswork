@@ -82,7 +82,7 @@ const SIGN: f32 = 14.0;
 const SIGN_GROUND: Color = Color::from_rgb(1.0, 0.84, 0.1);
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 37] = [
+pub(crate) const TEXT_IDS: [&str; 36] = [
     "reader-scan",
     "reader-recognize",
     "reader-recognize-files",
@@ -94,7 +94,6 @@ pub(crate) const TEXT_IDS: [&str; 37] = [
     "reader-insert-page",
     "reader-no-text",
     "library-read",
-    "library-open-page",
     "reader-back",
     "reader-not-pdf",
     "reader-page-count",

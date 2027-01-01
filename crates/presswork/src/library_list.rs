@@ -1,7 +1,7 @@
 use std::cmp::Reverse;
 
 use iced::alignment::{Horizontal, Vertical};
-use iced::widget::{button, column, container, row, rule, space, tooltip};
+use iced::widget::{button, column, container, row, space, tooltip};
 use iced::{Element, Fill, Theme};
 use presswork_api::{Edition, FileState, SearchHit, Work};
 use presswork_i18n::fold;
@@ -11,18 +11,18 @@ use presswork_ui::line::{Line, line};
 use presswork_ui::rows::Rows;
 use presswork_ui::status::status;
 use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::text;
-use presswork_ui::widget::{scrollable, small_button};
+use presswork_ui::widget::{scrollable, text};
 use presswork_ui::{font, font_size, size, space as gap};
 use uuid::Uuid;
 
 use crate::chrome;
 use crate::i18n::{FluentArgs, Localizer};
 use crate::library_view::Message;
-use crate::right_click::entry;
+use crate::right_click::{self, entry, row_menu};
 
 pub(crate) const LIST: &str = "library-works-list";
 const ROW: f32 = 44.0;
+const CITE: &str = "library-cite";
 const HINT_WIDTH: f32 = 260.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -341,48 +341,65 @@ pub(crate) fn hits<'a>(
     localizer: &Localizer,
 ) -> Element<'a, Message> {
     let rows = hits.iter().map(|hit| hit_row(hit, active, localizer));
-    scrollable(column(rows).spacing(gap::XS).width(Fill))
+    scrollable(column(rows).spacing(gap::XXS).width(Fill))
         .height(Fill)
         .into()
 }
 
+/// A click on the row opens the page.
 fn hit_row<'a>(hit: &'a SearchHit, active: bool, localizer: &Localizer) -> Element<'a, Message> {
     let mut args = FluentArgs::new();
-    args.set("title", hit.title.clone());
     args.set("page", hit.label.clone());
-    let passage = button(
-        column![
-            text(localizer.format("library-hit", &args)).font(font::UI_MEDIUM),
-            text(hit.snippet.as_str())
-                .size(font_size::SMALL)
-                .style(style::muted),
+    let small = |words: String| text(words).size(font_size::SMALL).style(style::muted);
+    let cite = hit.standard.then(|| Message::Cite(hit.clone()));
+    let content = column![
+        row![
+            clipped(line(hit.title.as_str()).font(font::UI_MEDIUM)),
+            small(localizer.format("library-hit-page", &args)),
         ]
-        .spacing(gap::XXS),
-    )
-    .width(Fill)
-    .padding([gap::XS, gap::S])
-    .style(quiet_item(false))
-    .on_press_maybe(active.then_some(Message::Select(hit.work_id)));
-    let cite: Element<'a, Message> = if hit.standard {
-        small_button(localizer.text("library-cite"), style::link)
-            .on_press(Message::Cite(hit.clone()))
-            .into()
-    } else {
-        text(localizer.text("library-other-edition"))
-            .size(font_size::SMALL)
-            .style(style::muted)
-            .into()
-    };
-    let actions = row![
-        small_button(localizer.text("library-open-page"), style::link)
-            .on_press(Message::Read(hit.edition_id, Some(hit.page))),
-        cite,
+        .spacing(gap::S)
+        .align_y(Vertical::Center),
+        row![small(hit.snippet.clone()).width(Fill)]
+            .push(cite.clone().map(|cite| cite_button(cite, localizer)))
+            .spacing(gap::S),
     ]
-    .spacing(gap::XS)
-    .align_y(Vertical::Center);
-    column![passage, actions, rule::horizontal(1).style(style::hairline)]
-        .spacing(gap::XS)
-        .into()
+    .push((!hit.standard).then(|| small(localizer.text("library-other-edition"))))
+    .spacing(gap::XXS);
+    let open = Message::Read(hit.edition_id, Some(hit.page));
+    let passage = button(content)
+        .width(Fill)
+        .padding([gap::XS, gap::S])
+        .style(quiet_item(false))
+        .on_press_maybe(active.then(|| open.clone()));
+    let work = Message::Select(hit.work_id);
+    row_menu(
+        passage,
+        (hit.edition_id, hit.page),
+        localizer,
+        move |words| {
+            let mut entries = vec![right_click::open(words, open.clone())];
+            if let Some(cite) = &cite {
+                entries.push(entry(words, Icon::Quote, "library-cite", cite.clone()));
+            }
+            entries.push(entry(
+                words,
+                Icon::LibraryBig,
+                "library-show-work",
+                work.clone(),
+            ));
+            entries
+        },
+    )
+}
+
+fn cite_button<'a>(message: Message, localizer: &Localizer) -> Element<'a, Message> {
+    let symbol = button(icon(Icon::Quote).size(size::ICON_SMALL))
+        .padding(gap::XXS)
+        .style(style::ghost)
+        .on_press(message);
+    let words = localizer.text("library-cite");
+    let tip = chrome::tip(symbol, words, tooltip::Position::Left);
+    container(tip).id(CITE).into()
 }
 
 #[cfg(test)]

@@ -157,6 +157,7 @@ The lines of a form use `presswork_ui::form`.
 - In a panel, the title, the rows, the fields, and the notes start 12 pixels from the edge. The highlight of a row starts 4 pixels from the edge (D388).
 - On a page, the rows that open something have no line between them. Use `rows()`. Rows with values or buttons have a hairline between them. Use `table()`.
 - The name of the item comes first. Secondary facts are muted, in columns at the right or in a second line.
+- A result of a search is a row of the list too. A click opens it, and its other commands are in its menu. A command that persons use often can also have a small icon at the right.
 - An item that a person can complete has a check box at the start of its row, in all lists. The highlight of the row covers the check box too (D523). Use `task_row::with_check()`. An icon that looks like a check box but does nothing is not permitted.
 - If a list asks before it removes an item, the question is in the row. **Cancel** is in the place of the first button (D382).
 

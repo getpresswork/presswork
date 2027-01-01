@@ -71,7 +71,8 @@ pub(crate) const TEXT_IDS: [&str; 86] = [
     "library-search-placeholder",
     "library-search",
     "library-no-hits",
-    "library-hit",
+    "library-hit-page",
+    "library-show-work",
     "library-cite",
     "library-other-edition",
     "library-try-again",
@@ -82,7 +83,6 @@ pub(crate) const TEXT_IDS: [&str; 86] = [
     "library-has-file",
     "library-cite-work",
     "library-read",
-    "library-open-page",
     "library-copy-key",
     "library-editions",
     "library-edition-plain",
@@ -1662,7 +1662,7 @@ mod tests {
     use presswork_client::Api;
 
     use super::*;
-    use crate::testing::{Route, key_press, right_click, run_task, serve, waits};
+    use crate::testing::{Route, from_menu, key_press, right_click, run_task, serve, waits};
 
     const PRESS: Uuid = Uuid::from_u128(1);
     const NOTES: Uuid = Uuid::from_u128(10);
@@ -2028,16 +2028,17 @@ mod tests {
 
         let _ = view.update(Message::Found(Ok(vec![hit(true)])), &connection());
 
-        assert!(shows(&view, "Field Notes · p. iii"));
         assert!(shows(&view, "The fine grain of the paper"));
-        let messages = clicks(&view, "Cite");
+        let messages = clicks_on(&view, "library-cite");
         assert!(
             matches!(messages.as_slice(), [Message::Cite(cited)] if *cited == hit(true)),
             "{messages:?}"
         );
         let _ = view.update(Message::Found(Ok(vec![hit(false)])), &connection());
         assert!(shows(&view, "Not the standard edition"));
-        assert!(!shows(&view, "Cite"));
+        let localizer = Localizer::english();
+        let cite = selector::id("library-cite");
+        assert!(simulator(view.view(&localizer)).find(cite).is_err());
         let _ = view.update(Message::Found(Ok(Vec::new())), &connection());
         assert!(shows(&view, "No page has all these words."));
     }
@@ -2854,10 +2855,26 @@ mod tests {
         let _ = view.update(Message::Show(Part::Pages), &connection);
         let _ = view.update(Message::Found(Ok(vec![hit(true)])), &connection);
 
-        assert!(matches!(
-            clicks(&view, "Open the page").as_slice(),
-            [Message::Read(NOTES_1455, Some(3))]
-        ));
+        for place in ["Field Notes", "p. iii", "The fine grain of the paper"] {
+            assert!(matches!(
+                clicks(&view, place).as_slice(),
+                [Message::Read(NOTES_1455, Some(3))]
+            ));
+        }
+    }
+
+    #[test]
+    fn the_menu_of_a_result_shows_its_work() {
+        let connection = server();
+        let mut view = loaded();
+        let _ = view.update(Message::Show(Part::Pages), &connection);
+        let _ = view.update(Message::Found(Ok(vec![hit(true)])), &connection);
+
+        let localizer = Localizer::english();
+        let ui = simulator(view.view(&localizer));
+        let asked = from_menu(ui, "The fine grain of the paper", "Show the work");
+
+        assert!(matches!(asked.as_slice(), [Message::Select(NOTES)]));
     }
 
     #[test]
