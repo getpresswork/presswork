@@ -30,6 +30,7 @@ library server-library
 lift lift-result
 live presence
 members admin-members
+next-edition next-edition
 notes server-library-notes
 packages packages
 packages-own packages-own

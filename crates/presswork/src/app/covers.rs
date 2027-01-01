@@ -34,7 +34,7 @@ impl App {
         Some((project.root().to_path_buf(), folder.join(COVER_FILE)))
     }
 
-    fn book_for_cover(&self) -> Cover {
+    pub(super) fn book_for_cover(&self) -> Cover {
         let mut book = self
             .compiled
             .as_ref()

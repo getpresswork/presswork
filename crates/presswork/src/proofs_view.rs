@@ -11,6 +11,7 @@ use presswork_client::Api;
 use presswork_i18n::dates;
 use presswork_typst::{PagedDocument, ProofPage, proof_pages};
 use presswork_ui::confirm::confirms;
+use presswork_ui::icon::Icon;
 use presswork_ui::page::{Section, rows};
 use presswork_ui::reveal::reveal;
 use presswork_ui::skeleton::skeleton;
@@ -26,6 +27,7 @@ use crate::confirm::{self, Asked};
 use crate::i18n::{FluentArgs, Localizer};
 use crate::newest::Newest;
 use crate::publish_view;
+use crate::right_click;
 use crate::server_dialog::{Connection, Problem, problem, problem_text};
 
 const DAYS: [i32; 4] = [7, 14, PROOF_DAYS, 90];
@@ -67,6 +69,8 @@ pub(crate) enum Message {
     Open(Uuid),
     CommentsLoaded(Uuid, Result<Vec<ProofComment>, Problem>),
     Show(Uuid),
+    /// Copies the comment to the list for the next edition.
+    CorrectLater(Uuid),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -246,6 +250,7 @@ impl ProofsView {
                 }
             }
             Message::Show(comment) => self.selected = Some(comment),
+            Message::CorrectLater(_) => {}
         }
         Task::none()
     }
@@ -494,19 +499,29 @@ impl ProofsView {
             text(comment.text.as_str()).size(font_size::SMALL),
         ]
         .spacing(gap::XXS);
-        if !in_preview {
-            return container(words)
+        let id = comment.id;
+        let row: Element<'_, Message> = if in_preview {
+            button(words)
                 .padding([gap::XS, gap::S])
                 .width(Fill)
-                .id(row_id(comment.id))
-                .into();
-        }
-        let row = button(words)
-            .padding([gap::XS, gap::S])
-            .width(Fill)
-            .style(style::list_item(self.selected == Some(comment.id)))
-            .on_press(Message::Show(comment.id));
-        container(row).id(row_id(comment.id)).into()
+                .style(style::list_item(self.selected == Some(id)))
+                .on_press(Message::Show(id))
+                .into()
+        } else {
+            container(words)
+                .padding([gap::XS, gap::S])
+                .width(Fill)
+                .into()
+        };
+        let row = container(row).id(row_id(id));
+        right_click::row_menu(row, id, localizer, move |localizer| {
+            vec![right_click::entry(
+                localizer,
+                Icon::BookCheck,
+                "text-menu-correction",
+                Message::CorrectLater(id),
+            )]
+        })
     }
 }
 

@@ -144,6 +144,8 @@ fn menus(server: &[Item]) -> Vec<(Title, Vec<Entry>)> {
                 Line,
                 Command(Item::LockPages),
                 Command(Item::Tests),
+                Line,
+                Command(Item::Correction),
             ],
         ),
         (

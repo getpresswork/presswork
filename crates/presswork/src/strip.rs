@@ -14,6 +14,7 @@ pub(crate) const INDEX: &str = "strip-index";
 pub(crate) const TESTS: &str = "strip-tests";
 pub(crate) const TICKETS: &str = "strip-tickets";
 pub(crate) const RELATED: &str = "strip-related";
+pub(crate) const CORRECTIONS: &str = "strip-corrections";
 pub(crate) const LOGS: &str = "strip-logs";
 pub(crate) const BRIGHTNESS: &str = "strip-brightness";
 pub(crate) const SETTINGS: &str = "strip-settings";

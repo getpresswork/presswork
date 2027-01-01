@@ -33,6 +33,7 @@ The text of each open ticket has a tint in the editor. The ticket stays on its t
 - Click a ticket to select its text in the editor.
 - Write a reply and click **Reply**.
 - Click **Resolve** (the check mark at the right of the ticket) when the ticket is done. In a resolved ticket, the same place has the button **Open again**.
+- To keep a mistake for the next edition of the book, click **Move to the next edition** (the book with a check mark). Refer to [The next edition](next-edition.md).
 - **Show the resolved tickets** shows the resolved tickets too. They have a check mark.
 
 The tickets of the other persons appear at once.

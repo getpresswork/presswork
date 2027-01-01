@@ -162,7 +162,7 @@ A strip of icons at each edge of the window opens and closes the panels (D275). 
 
 | Strip | Icons at the top | Icons at the bottom |
 | --- | --- | --- |
-| Left | **Files**, **Structure**, **Tickets**, and **Related** | **Logs**, **Light or dark**, and **Settings** |
+| Left | **Files**, **Tickets**, **Next edition**, **Structure**, and **Related** | **Logs**, **Light or dark**, and **Settings** |
 | Right | **Preview**, **Docs**, **Packages**, and **History** | **Chat**, **Inbox**, and **Notifications** |
 
 - The icons at the top show only in the Write workspace. They hide during administration.
@@ -373,6 +373,15 @@ The **Tickets** icon at the left edge opens the tickets panel at the left of the
 - A ticket shows its assignee. To give a ticket to a member, click the ticket and select the member in **Assign to**. Select **Nobody** to remove the assignee (D225).
 - Each ticket shows its number, for example `#12`. Write `#12` in a ticket, in a reply, or in a Typst comment to refer to ticket or task 12. The selected ticket shows **Mentioned in** with the tickets that refer to it. Refer to [Connections](connections.md#numbers-in-milestone-3) (D228).
 - To notify a member about a ticket, write `@` and their name in the ticket or in a reply. After `@`, the panel shows at most five members whose name, or a word of their name, starts with the letters that you typed. Click a member to complete the name (D226).
+
+The **Next edition** icon at the left edge opens the list of things to correct in the next edition (D525). It shows with each project.
+
+- To add an entry, click **+** (**Add a correction**). If words are selected in the editor, the form starts with these words and their page. Only the correction is necessary.
+- The list has one group for a reprint and one for a new edition. The entries are in the order of their pages, and Roman page numbers come first.
+- Click an entry to select its words in the editor and to show their page. The selected entry has the actions **Edit** and **Delete**.
+- The check box marks an entry as corrected. **Hide the corrected ones** hides these entries.
+- **Move to the next edition** on a ticket moves the ticket to the list. **Add to the next edition** on the comment of a reader copies the comment.
+- **Errata sheet** opens a dialog with all entries. A click on a row leaves the entry out. **Save PDF…** makes the sheet, and **Copy** copies the list as text.
 
 The **Related** icon at the left edge opens the Related panel. It shows the tickets, the references in comments, and the citations of the section at the cursor. Refer to [Connections](connections.md#related-panel-in-milestone-3) (D229).
 

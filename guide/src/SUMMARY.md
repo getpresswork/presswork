@@ -21,6 +21,7 @@
 - [Python tests](tests.md)
 - [Export and preflight](export.md)
 - [Make a cover](cover.md)
+- [The next edition](next-edition.md)
 - [Typst versions](typst-versions.md)
 
 # Work as a team

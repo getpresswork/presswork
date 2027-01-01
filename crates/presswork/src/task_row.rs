@@ -1,7 +1,7 @@
 //! The columns that all lists of tasks and tickets share.
 
 use iced::alignment::{Horizontal, Vertical};
-use iced::widget::{button, column, container, row, stack};
+use iced::widget::{Container, button, column, container, row, stack};
 use iced::{Element, Fill, padding};
 use presswork_ui::avatar::{avatar, book};
 use presswork_ui::cells::Cells;
@@ -123,12 +123,22 @@ pub(crate) fn with_check<'a, M: Clone + 'a>(
     is_done: bool,
     toggle: M,
 ) -> Element<'a, M> {
-    let mark = container(checkbox(is_done).on_toggle(move |_| toggle.clone())).id(id);
-    stack![
-        row.into(),
-        container(mark)
-            .padding(padding::left(gap::S))
-            .center_y(Fill)
-    ]
-    .into()
+    let mark = check_mark(id, is_done, toggle).center_y(Fill);
+    stack![row.into(), mark].into()
+}
+
+/// The same for a row with more than one line. The check box is next to the first line.
+pub(crate) fn with_check_at_top<'a, M: Clone + 'a>(
+    row: impl Into<Element<'a, M>>,
+    id: String,
+    is_done: bool,
+    toggle: M,
+) -> Element<'a, M> {
+    let mark = check_mark(id, is_done, toggle).padding(padding::left(gap::S).top(gap::XS));
+    stack![row.into(), mark].into()
+}
+
+fn check_mark<'a, M: Clone + 'a>(id: String, is_done: bool, toggle: M) -> Container<'a, M> {
+    let mark = checkbox(is_done).on_toggle(move |_| toggle.clone());
+    container(container(mark).id(id)).padding(padding::left(gap::S))
 }

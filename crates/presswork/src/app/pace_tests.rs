@@ -25,6 +25,7 @@ use super::tests::{
 use super::*;
 use crate::archive::Message as ArchiveMessage;
 use crate::books::Message as BooksMessage;
+use crate::corrections_panel;
 use crate::menu_bar;
 use crate::pace::{self, ANSWER, FRAME};
 use crate::testing::{Hands, key_press};
@@ -33,6 +34,7 @@ const CHAPTERS: usize = 30;
 const PARAGRAPHS: usize = 30;
 const WORDS: usize = 95;
 const TIMES: usize = 40;
+const CORRECTIONS: usize = 300;
 const HEAD: &str = "#set page(\"a5\", numbering: \"1\")\n\
                     #set par(justify: true, first-line-indent: 1em)\n\
                     #set text(lang: \"en\")\n\
@@ -86,7 +88,21 @@ fn book() -> tempfile::TempDir {
         "[project]\nname = \"The Book\"\n",
     )
     .unwrap();
+    std::fs::write(folder.path().join("next-edition.toml"), corrections()).unwrap();
     folder
+}
+
+fn corrections() -> String {
+    let mut list = String::new();
+    for number in 0..CORRECTIONS {
+        let page = number * 7 % 900 + 1;
+        let _ = writeln!(
+            list,
+            "[[correction]]\nid = \"{number}\"\npage = \"{page}\"\nwords = \"the the\"\n\
+             text = \"Delete one.\"\nfor = \"reprint\"\nby = \"Ann Lee\"\nadded = 2026-11-20\n"
+        );
+    }
+    list
 }
 
 struct Bench {
@@ -140,6 +156,7 @@ impl Bench {
             Message::Logs(log_panel::Message::Toggle),
             Message::ProjectSearch(project_search::Message::Toggle),
             Message::Notifications(notifications::Message::Toggle),
+            Message::Corrections(corrections_panel::Message::Toggle),
         ] {
             let name = format!("open and close: {}", pace::name(&button));
             self.act(&name, ANSWER, |hands, _| hands.does(button.clone()));
@@ -281,6 +298,13 @@ fn each_action_in_a_book_of_three_hundred_pages_is_fast() {
         hands.does(Message::ShowSource(chapter(index)));
     });
     bench.opens_and_closes();
+    bench
+        .hands
+        .does(Message::Corrections(corrections_panel::Message::Toggle));
+    bench.act("mark a correction", ANSWER, |hands, index| {
+        let mark = corrections_panel::Message::Done("7".to_owned(), index % 2 == 0);
+        hands.does(Message::Corrections(mark));
+    });
     bench.compares_the_menu_bar();
 
     assert!(bench.slow.is_empty(), "{}", bench.slow.join("\n"));

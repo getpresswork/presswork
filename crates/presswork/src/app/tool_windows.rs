@@ -8,7 +8,7 @@ use super::{App, Message, hairline};
 use crate::outline_panel;
 use crate::strip;
 
-const HIDDEN: [&str; 11] = [
+const HIDDEN: [&str; 12] = [
     strip::NOTIFICATIONS,
     strip::FILES,
     strip::SEARCH,
@@ -16,6 +16,7 @@ const HIDDEN: [&str; 11] = [
     strip::INDEX,
     strip::TESTS,
     strip::TICKETS,
+    strip::CORRECTIONS,
     strip::RELATED,
     strip::LOGS,
     strip::CHAT,
@@ -27,6 +28,7 @@ pub(super) enum SideTool {
     Files,
     Search,
     Tickets,
+    Corrections,
     Structure,
     Index,
     Tests,
@@ -34,7 +36,12 @@ pub(super) enum SideTool {
 }
 
 const GROUPS: [&[SideTool]; 2] = [
-    &[SideTool::Files, SideTool::Search, SideTool::Tickets],
+    &[
+        SideTool::Files,
+        SideTool::Search,
+        SideTool::Tickets,
+        SideTool::Corrections,
+    ],
     &[
         SideTool::Structure,
         SideTool::Index,
@@ -49,6 +56,7 @@ impl App {
             SideTool::Files => self.file_panel.is_open(),
             SideTool::Search => self.project_search.is_open(),
             SideTool::Tickets => self.tickets.is_open(),
+            SideTool::Corrections => self.beside.corrections.is_open(),
             SideTool::Structure => self.outline.is_open(),
             SideTool::Index => self.index.is_open(),
             SideTool::Tests => self.beside.tests.is_open(),
@@ -61,6 +69,7 @@ impl App {
             SideTool::Files => self.file_panel.toggle(),
             SideTool::Search => self.project_search.toggle(),
             SideTool::Tickets => self.tickets.hide(),
+            SideTool::Corrections => self.beside.corrections.toggle(),
             SideTool::Structure => self.outline.toggle(),
             SideTool::Index => self.index.toggle(),
             SideTool::Tests => self.beside.tests.toggle(),

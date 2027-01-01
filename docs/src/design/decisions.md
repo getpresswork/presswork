@@ -5382,3 +5382,18 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** Each view had its own form for the same thing. The export page alone had a green sentence, an orange sentence, a gray sentence, and a link, with four different starts. The board for books had three controls on each card, and the hint for the date did not fit.
 - **Not in this version:** The boards do not operate with the keyboard. The commands are also in the details and in the menu of a right-click.
 - **Other options:** A colored box around each message, which adds a frame to each page. Colored words with an icon, which keep the unrest.
+
+## D525. Each book has a list for its next edition
+
+- **Status:** Accepted, 2027-01-01. This adds to D464. **Origin:** Project owner (a list for each book, reprint or new edition, an errata sheet, and release 1.0). Default (the details).
+- **Decision:**
+  - The panel **Next edition** keeps the mistakes that a person finds after the book is printed. An entry has the correction, and it can have the page of the printed book and the words.
+  - The list is the file `next-edition.toml` in the project folder. So it also operates for a book on one computer, without a connection, in the history, and in Git. On a server, it is a shared text as all files of the project. An edit changes only the lines of its entry, so two persons can change the list at the same time.
+  - An entry keeps 40 characters before and after its words. Presswork finds the words again after an edit, and it finds their place if a person corrected them.
+  - Each entry is for a reprint or for a new edition. A reprint keeps its pages, so only small corrections can go into it.
+  - A ticket can move to the list, and then it is resolved. A comment of a reader on a proof can go into the list as a copy.
+  - The list is not a problem for the checks before an export, because the mistakes are in the book that is already printed.
+  - The errata sheet is a PDF file with the size of the book, or a text to copy.
+- **Reason:** A mistake in a printed book had no place. Tickets are only for documents on a server, they need a place in the text, and each open ticket is a problem for an export. Before the next edition, a person must also see all mistakes in one list.
+- **Not in this version:** Readers cannot send a mistake through a web page. A person who cannot change the text of a project cannot change the list, and that person can write a ticket.
+- **Other options:** A mark on a ticket, which needs a server and a place in the text. One list for all books, which hides the book that a person works on. A table on the server, which does not operate for a book on one computer.

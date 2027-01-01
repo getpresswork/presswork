@@ -49,11 +49,13 @@ use crate::books::Message as BooksMessage;
 use crate::button_sizes::uneven_neighbors;
 use crate::chat_panel::Message as ChatPanelMessage;
 use crate::claude_panel::Message as ClaudeMessage;
+use crate::corrections_panel::Message as CorrectionMessage;
 use crate::cover_dialog::Message as CoverMessage;
 use crate::date_field::DateText;
 use crate::design_dialog::Message as DesignMessage;
 use crate::docs_view::Message as DocsMessage;
 use crate::draft_view::Message as DraftMessage;
+use crate::errata_dialog::Message as ErrataMessage;
 use crate::file_panel::Message as FileMessage;
 use crate::find_bar::Message as FindMessage;
 use crate::git_packages::GitMessage;
@@ -446,6 +448,7 @@ fn render_screens() {
     render_files(&mut app);
     render_draft(&mut app);
     render_index();
+    render_corrections();
     render_python_tests();
     render_home();
 }
@@ -1713,6 +1716,92 @@ fn render_page_locks(app: &mut App) {
     app.compile_now();
     render(app, "page-locks");
     send(app, Message::Preview(PreviewAction::Thumbnails));
+}
+
+const CORRECTIONS: &str = r#"[[correction]]
+id = "a"
+page = "1"
+words = "the light before the first proof"
+text = "the daylight before the first proof"
+for = "reprint"
+file = "main.typ"
+before = "Hold each sheet to "
+by = "Ann Lee"
+added = 2026-11-20
+
+[[correction]]
+id = "b"
+page = "2"
+words = "a small quantity"
+text = "Give the quantity: 20 grams."
+for = "reprint"
+file = "main.typ"
+by = "Ben Cole"
+added = 2026-11-22
+done = 2026-12-01
+
+[[correction]]
+id = "c"
+page = "xi"
+text = "The name of the mill has two l."
+for = "reprint"
+by = "Ann Lee"
+added = 2026-11-25
+
+[[correction]]
+id = "d"
+page = "3"
+text = "Add a table with the moisture for each season."
+for = "new-edition"
+by = "Ben Cole"
+added = 2026-11-22
+
+[[correction]]
+id = "e"
+text = "New photo for the cover"
+for = "new-edition"
+added = 2026-12-02
+"#;
+
+fn render_corrections() {
+    let main = format!(
+        "#set page(paper: \"a6\", numbering: \"1\")\n#set text(font: \"Libertinus Serif\")\n\
+         #set par(justify: true)\n{}",
+        CHAPTERS.join("#pagebreak()\n")
+    );
+    let book = folder(&[
+        ("presswork.toml", "[project]\nname = \"Field Notes\"\n"),
+        ("main.typ", &main),
+    ]);
+    let mut app = sample_app(None);
+    open_folder(&mut app, book.path());
+    app.compile_now();
+    let list = |app: &mut App, message| send(app, Message::Corrections(message));
+    list(&mut app, CorrectionMessage::Toggle);
+    render(&mut app, "next-edition-empty");
+
+    let file = book.path().join("next-edition.toml");
+    std::fs::write(&file, CORRECTIONS).unwrap();
+    send(&mut app, Message::Focused);
+    list(&mut app, CorrectionMessage::Go("a".to_owned()));
+    render(&mut app, "next-edition");
+
+    let words = "Keep the paper in the press room";
+    let start = main.find(words).unwrap();
+    select(&mut app, start, start + words.len());
+    list(&mut app, CorrectionMessage::Start);
+    render(&mut app, "next-edition-form");
+    list(&mut app, CorrectionMessage::Cancel);
+    list(&mut app, CorrectionMessage::Delete("c".to_owned()));
+    render(&mut app, "next-edition-delete");
+    list(&mut app, CorrectionMessage::Keep);
+
+    list(&mut app, CorrectionMessage::Errata);
+    render(&mut app, "errata");
+    send(&mut app, Message::Errata(ErrataMessage::Close));
+    std::fs::write(&file, "[[correction]]\ntext = \n").unwrap();
+    send(&mut app, Message::Focused);
+    render(&mut app, "next-edition-wrong");
 }
 
 const UNCHECKED: &str = "#set page(paper: \"a6\")\n#set text(font: \"Libertinus Serif\")\n#let draft = true\n\

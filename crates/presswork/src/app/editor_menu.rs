@@ -9,7 +9,7 @@ use super::{App, EDITOR, ListCommand, Message};
 use crate::app::rename::label_at;
 use crate::menu::Item;
 use crate::right_click::entry;
-use crate::{chrome, index_panel, ticket_panel};
+use crate::{chrome, corrections_panel, index_panel, ticket_panel};
 
 /// A longer list hides the other commands. Ctrl+Period shows all corrections.
 const MOST_CORRECTIONS: usize = 5;
@@ -171,6 +171,13 @@ impl App {
                 )
                 .enabled(menu.on_words)
                 .group(),
+            );
+        }
+        if self.project.is_some() {
+            let correction = Message::Corrections(corrections_panel::Message::Start);
+            entries.push(
+                entry(words, Icon::BookCheck, "text-menu-correction", correction)
+                    .enabled(has_selection),
             );
         }
         if self.server_project.is_some() {

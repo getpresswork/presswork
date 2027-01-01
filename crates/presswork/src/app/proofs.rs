@@ -19,6 +19,11 @@ impl App {
         if matches!(message, proofs_view::Message::Make) && self.tried_package().is_some() {
             return self.tell("draft-no-export");
         }
+        if let proofs_view::Message::CorrectLater(id) = message {
+            let proofs = self.proofs.as_ref();
+            let comment = proofs.and_then(|proofs| proofs.comment(id)).cloned();
+            return comment.map_or_else(Task::none, |comment| self.correct_comment_later(&comment));
+        }
         let shown = match &message {
             proofs_view::Message::Show(id) => self
                 .proofs

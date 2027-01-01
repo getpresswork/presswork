@@ -20,6 +20,7 @@ use super::reader_window::ReaderWindow;
 use super::team_packages::TeamSource;
 use super::{App, Message, Pane, Positions};
 use crate::compiler;
+use crate::corrections_panel::CorrectionsPanel;
 use crate::data_file::Checks;
 use crate::files;
 use crate::i18n::{FluentArgs, Localizer};
@@ -80,6 +81,7 @@ pub(super) struct Beside {
     pub(super) pace: Watch,
     pub(super) archiving: Archiving,
     pub(super) drafting: Drafting,
+    pub(super) corrections: CorrectionsPanel,
 }
 
 #[derive(Debug, Default)]

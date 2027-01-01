@@ -8,10 +8,10 @@ use presswork_ui::focus::{self, Step};
 use super::{App, EDITOR, Message, escape_key};
 use crate::table_builder::TableBuilder;
 use crate::{
-    archive, book_details, cover_dialog, design_dialog, draft_view, export_form, file_panel, files,
-    home_view, image_dialog, lift_dialog, lock_dialog, math_builder, menu, new_project,
-    publish_view, rename_dialog, search_everywhere, server_dialog, support_bundle, table_builder,
-    unsaved,
+    archive, book_details, cover_dialog, design_dialog, draft_view, errata_dialog, export_form,
+    file_panel, files, home_view, image_dialog, lift_dialog, lock_dialog, math_builder, menu,
+    new_project, publish_view, rename_dialog, search_everywhere, server_dialog, support_bundle,
+    table_builder, unsaved,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -30,6 +30,7 @@ pub(super) enum Form {
     Rename,
     Lock,
     Lift,
+    Errata,
     News,
     Archive,
     Removal,
@@ -62,6 +63,7 @@ impl Form {
             Self::Rename => Message::Rename(rename_dialog::Message::Cancel),
             Self::Lock => Message::Lock(lock_dialog::Message::Close),
             Self::Lift => Message::Lift(lift_dialog::Message::Cancel),
+            Self::Errata => Message::Errata(errata_dialog::Message::Close),
             Self::News => Message::Home(home_view::Action::CloseNews),
             Self::Archive => Message::Archive(archive::Message::Close),
             Self::Removal => Message::Archive(archive::Message::Cancel),
@@ -91,6 +93,7 @@ impl App {
             (dialogs.rename.is_some(), Form::Rename),
             (dialogs.lock.is_some(), Form::Lock),
             (dialogs.lift.is_some(), Form::Lift),
+            (dialogs.errata.is_some(), Form::Errata),
             (self.home.news.is_some(), Form::News),
             (self.beside.archiving.archive.is_some(), Form::Archive),
             (self.beside.archiving.question.is_some(), Form::Removal),
@@ -144,6 +147,13 @@ impl App {
             ),
             Form::Lock => self.lock_view(),
             Form::Lift => Some(dialogs.lift.as_ref()?.view(localizer).map(Message::Lift)),
+            Form::Errata => Some(
+                dialogs
+                    .errata
+                    .as_ref()?
+                    .view(localizer)
+                    .map(Message::Errata),
+            ),
             Form::News => self.news_view(),
             Form::Archive => self.archive_view(),
             Form::Removal => self.removal_view(),

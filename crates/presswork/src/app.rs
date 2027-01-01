@@ -60,11 +60,13 @@ use crate::chat_panel::{self, ChatPanel};
 use crate::chrome::{self, Controls, Frame};
 use crate::closed_offers::{self, ClosedOffers};
 use crate::compiler::{self, Backend, Compiler, Sources};
+use crate::corrections_panel;
 use crate::cover_dialog::{self, CoverDialog};
 use crate::design_dialog::{self, DesignDialog};
 use crate::docs_view::{self, DocsView};
 use crate::draft_view;
 use crate::editor_tabs::{self, EditorTabs};
+use crate::errata_dialog::{self, ErrataDialog};
 use crate::file_panel::{self, FilePanel};
 use crate::files;
 use crate::files::OpenFile;
@@ -152,6 +154,7 @@ mod book_index;
 mod book_words;
 mod chat;
 mod compiling;
+mod corrections;
 mod covers;
 mod data_files;
 mod details;
@@ -252,6 +255,7 @@ struct Dialogs {
     details: Option<BookDetails>,
     image: Option<ImageDialog>,
     lift: Option<LiftDialog>,
+    errata: Option<ErrataDialog>,
 }
 
 /// What the editor shows at the text: tooltips and completions.
@@ -561,6 +565,8 @@ pub(crate) enum Message {
     Find(find_bar::Message),
     Publish(publish_view::Message),
     Proofs(proofs_view::Message),
+    Corrections(corrections_panel::Message),
+    Errata(errata_dialog::Message),
     Typeset(typeset_view::Message),
     Proofreading(proofreading::Message),
     OpenFolder,
@@ -1179,6 +1185,9 @@ impl App {
     fn ticket_message(&mut self, message: ticket_panel::Message) -> Task<Message> {
         if let ticket_panel::Message::Queued(change) = &message {
             self.queue_change(change.clone());
+        }
+        if let ticket_panel::Message::CorrectLater(id) = message {
+            return self.correct_ticket_later(id);
         }
         if let ticket_panel::Message::Link(link) = message {
             return self.follow_link(link);
@@ -1936,6 +1945,7 @@ impl App {
 
     fn has_side_panel(&self) -> bool {
         self.tickets.is_open()
+            || (self.beside.corrections.is_open() && self.project.is_some())
             || self.outline.is_open()
             || (self.index.is_open() && self.project.is_some())
             || (self.related.is_open() && self.tickets.document().is_some())
@@ -4645,6 +4655,8 @@ impl App {
             Message::Draft(message) => return self.draft_message(message),
             Message::Design(message) => return self.design_message(message),
             Message::Cover(message) => return self.cover_message(message),
+            Message::Corrections(message) => return self.corrections_message(message),
+            Message::Errata(message) => return self.errata_message(message),
             Message::Details(message) => return self.details_message(message),
             Message::Document(message) => return self.document_message(message),
             Message::ShowCheck(check) => return self.show_check(check),
@@ -5783,6 +5795,7 @@ impl App {
         self.numbers.refresh(&self.editor);
         self.related.refresh(&self.editor);
         self.refresh_page_comments();
+        self.follow_corrections();
         if self.project_search.needs_search(self.project.as_ref()) {
             self.search_project();
         }
@@ -6631,6 +6644,7 @@ impl App {
             menu::Item::LockPages => self.open_page_locks(),
             menu::Item::Details => self.open_details(),
             menu::Item::Cover => self.open_cover(),
+            menu::Item::Correction => self.start_correction(),
             menu::Item::Focus => self.toggle_focus(),
             menu::Item::Design => {
                 let text = self.editor.document().buffer().text();
@@ -6841,6 +6855,16 @@ impl App {
                     message: Message::Tickets(ticket_panel::Message::Toggle),
                 });
             }
+            if self.project.is_some() {
+                top.push(Tool {
+                    id: strip::CORRECTIONS,
+                    symbol: Icon::BookCheck,
+                    words: self.localizer.text("corrections-title"),
+                    unread: 0,
+                    open: shows_side && self.beside.corrections.is_open(),
+                    message: Message::Corrections(corrections_panel::Message::Toggle),
+                });
+            }
             top.push(Tool {
                 id: strip::OUTLINE,
                 symbol: Icon::TableOfContents,
@@ -6880,6 +6904,10 @@ impl App {
                 });
             }
         }
+        (top, self.bottom_tools())
+    }
+
+    fn bottom_tools(&self) -> Vec<Tool> {
         let logs = Tool {
             id: strip::LOGS,
             symbol: Icon::ScrollText,
@@ -6904,7 +6932,7 @@ impl App {
             open: false,
             message: Message::MenuItem(menu::Item::Settings),
         };
-        (top, vec![logs, brightness, settings])
+        vec![logs, brightness, settings]
     }
 
     fn right_tools(&self) -> (Vec<Tool>, Vec<Tool>) {
@@ -7110,6 +7138,13 @@ impl App {
         }
         if self.tickets.is_open() {
             side.push(("tickets", self.ticket_area().map(Message::Tickets)));
+        }
+        if self.beside.corrections.is_open() && self.project.is_some() {
+            let list = self
+                .beside
+                .corrections
+                .view(&self.localizer, corrections::today());
+            side.push(("corrections", list.map(Message::Corrections)));
         }
         if let Some(project) = self.project.as_ref().filter(|_| self.file_panel.is_open()) {
             side.push((

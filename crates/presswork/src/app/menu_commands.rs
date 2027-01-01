@@ -32,6 +32,7 @@ impl App {
             | Item::Details
             | Item::Design
             | Item::Cover
+            | Item::Correction
             | Item::LockPages
             | Item::Tests => self.project.is_some(),
             _ => true,

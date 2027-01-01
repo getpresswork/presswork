@@ -39,7 +39,8 @@ const QUOTE_CHARACTERS: usize = 80;
 const HEADING: f32 = size::AVATAR;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 19] = [
+pub(crate) const TEXT_IDS: [&str; 20] = [
+    "tickets-next-edition",
     "tickets-resolved",
     "tickets-elsewhere",
     "tickets-mentioned-in",
@@ -75,6 +76,8 @@ pub(crate) enum Message {
     Reply,
     Replied(Result<Ticket, Problem>),
     SetState(Uuid, TicketState),
+    /// Moves the ticket to the list for the next edition.
+    CorrectLater(Uuid),
     Assign(Uuid, Option<Uuid>),
     Changed(Result<Ticket, Problem>),
     ShowResolved(bool),
@@ -396,13 +399,7 @@ impl TicketPanel {
                 self.replies.remove(&ticket.id);
                 self.changed(ticket);
             }
-            Message::SetState(id, state) => {
-                let change = TicketChange {
-                    state: Some(state),
-                    ..TicketChange::default()
-                };
-                return self.change(id, change, connection);
-            }
+            Message::SetState(id, state) => return self.set_state(id, state, connection),
             Message::Assign(id, assignee) => {
                 let change = TicketChange {
                     assignee_id: assignee.map_or(Patch::Clear, Patch::Set),
@@ -413,11 +410,25 @@ impl TicketPanel {
             Message::Changed(Ok(ticket)) => self.changed(ticket),
             Message::ShowResolved(show) => self.show_resolved = show,
             Message::Start
+            | Message::CorrectLater(_)
             | Message::OpenBacklink(_)
             | Message::OpenElsewhere(..)
             | Message::Link(_) => {}
         }
         Task::none()
+    }
+
+    fn set_state(
+        &mut self,
+        id: Uuid,
+        state: TicketState,
+        connection: &Connection,
+    ) -> Task<Message> {
+        let change = TicketChange {
+            state: Some(state),
+            ..TicketChange::default()
+        };
+        self.change(id, change, connection)
     }
 
     fn field(&mut self, field: Field) -> Option<&mut String> {
@@ -622,12 +633,22 @@ impl TicketPanel {
         let selected = self.selected == Some(ticket.id);
         let next = next_state(ticket.state);
         let end = if selected {
-            tool_header::action(
-                next.icon,
-                localizer.text(next.words),
-                Message::SetState(ticket.id, next.state),
-                state_button(ticket.id),
-            )
+            row![
+                tool_header::action(
+                    Icon::BookCheck,
+                    localizer.text("tickets-next-edition"),
+                    Message::CorrectLater(ticket.id),
+                    "ticket-next-edition",
+                ),
+                tool_header::action(
+                    next.icon,
+                    localizer.text(next.words),
+                    Message::SetState(ticket.id, next.state),
+                    state_button(ticket.id),
+                ),
+            ]
+            .spacing(gap::XS)
+            .into()
         } else {
             signs(ticket, localizer)
         };
@@ -655,6 +676,11 @@ impl TicketPanel {
                         Message::Select(id),
                     ),
                     command(next.icon, next.words, Message::SetState(id, next.state)),
+                    command(
+                        Icon::BookCheck,
+                        "tickets-next-edition",
+                        Message::CorrectLater(id),
+                    ),
                 ]
             })
             .into();
