@@ -5368,3 +5368,17 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** A measurement of 46 pages showed the cause. The median page was 74 percent empty, and 0.32 percent of it had a color. The pages of the administration were 76 to 83 percent empty. After the change, the median page is 69 percent empty. The title of a section was only 2 pixels larger than the text, so all parts of a page had the same weight.
 - **Not in this version:** A person cannot select a color. With more than eight persons, colors occur two times.
 - **Other options:** A tint for the complete window, which the project owner refused before. A color for each workspace, which has no meaning for the reader. Pictures in place of initials, which the server would have to store.
+
+## D523. One look for each message about a state, and one kind of board
+
+- **Status:** Accepted, 2027-01-01. This adds to D521 and D522. It changes the cards of the board for books (D310). **Origin:** Project owner (the interface is not yet one design). Default (the details).
+- **Decision:**
+  - A message about a state is one line with a small icon and words. Only the icon has the color of the status. All views use `presswork_ui::status`. Before, each view made its own message, and most of them colored the full sentence.
+  - The problem of a field, a late date, and a date that is today keep their color.
+  - A task has a check box at the start of its row in all lists, also on **Home**. There, a circle that did nothing was in its place. The highlight of a row covers its check box.
+  - The board for books operates as the board for tasks. Its cards show only facts. A drag changes the stage, and a click opens the details at the right.
+  - The card with open details has the color of a selected row, on both boards.
+  - A book has its colored mark in the archive and in the list for a preview too.
+- **Reason:** Each view had its own form for the same thing. The export page alone had a green sentence, an orange sentence, a gray sentence, and a link, with four different starts. The board for books had three controls on each card, and the hint for the date did not fit.
+- **Not in this version:** The boards do not operate with the keyboard. The commands are also in the details and in the menu of a right-click.
+- **Other options:** A colored box around each message, which adds a frame to each page. Colored words with an icon, which keep the unrest.

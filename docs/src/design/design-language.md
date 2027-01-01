@@ -61,7 +61,26 @@ A view does not set sizes and weights by hand. It uses these functions of `press
 | `text()` | 13 pixels | Body text, labels, and buttons |
 | `list_title()` | 12 pixels, semibold, muted | The line above the rows of a group |
 | `note()` | 12 pixels, muted | A hint, a time, or other secondary text |
-| `problem()` | 12 pixels, danger color | What is wrong. The commands for the next problem find it. |
+| `problem()` | 12 pixels, danger color | What is wrong with the value of a field. The commands for the next problem find it. |
+
+## Messages about a state
+
+Each message about a state is one line with an icon and words (D523). Use `presswork_ui::status`:
+
+| Function | Icon | Use |
+| --- | --- | --- |
+| `status(Tone::Success, …)` | Circle with a check mark, green | Something is done |
+| `status(Tone::Warning, …)` | Triangle, orange | A person should look at this |
+| `status(Tone::Danger, …)` | Circle with a cross, red | Something failed |
+| `status(Tone::Neutral, …)` | Circle with the letter i, gray | An offer or a fact that is not usual |
+| `trouble(…)` | As for danger | What is wrong with a complete page or dialog |
+| `with_symbol(…)` | The icon that you give | A state with its own icon, such as work in progress |
+
+- Only the icon has the color of the status. The words have the color of body text, because a page with full sentences in orange, green, and red is not easy to read.
+- The icon is in the middle of the first line. Messages below each other start at one place.
+- The buttons for a message are at the right end of its line.
+- The problem of a field, a late date, and a date that is today keep their color. They are short, and they are next to their value.
+- Work that runs as usual is a muted text without a color.
 
 ## Heights of controls
 
@@ -136,7 +155,17 @@ The lines of a form use `presswork_ui::form`.
 - In a panel, the title, the rows, the fields, and the notes start 12 pixels from the edge. The highlight of a row starts 4 pixels from the edge (D388).
 - On a page, the rows that open something have no line between them. Use `rows()`. Rows with values or buttons have a hairline between them. Use `table()`.
 - The name of the item comes first. Secondary facts are muted, in columns at the right or in a second line.
+- An item that a person can complete has a check box at the start of its row, in all lists. The highlight of the row covers the check box too (D523). Use `task_row::with_check()`. An icon that looks like a check box but does nothing is not permitted.
 - If a list asks before it removes an item, the question is in the row. **Cancel** is in the place of the first button (D382).
+
+## Boards
+
+A board has one gray column for each state (D295, D523). Both boards, of the tasks and of the books, use `crate::board`.
+
+- The title of a column is the state and the number of its cards. The scroll bar is in the margin, so the cards keep their width.
+- A card shows a name, a date, and the mark of its person or book. Its fields and buttons are in the details.
+- A person drags a card to a different column to change its state. The name of the card moves with the pointer, and the column below it has the soft accent color.
+- A click opens the details of the card at the right, with its fields. That card has the color of a selected row. A right-click shows the same commands.
 
 ## States
 
