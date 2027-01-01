@@ -1,6 +1,7 @@
 //! The chat of an organization.
 
 use iced::Task;
+use iced::widget::operation;
 
 use super::{App, Message, direct_channel};
 use crate::live_session::Chat;
@@ -10,6 +11,14 @@ use crate::{chat_files, chat_panel, log_panel, server_dialog};
 impl App {
     pub(super) fn chat_message(&mut self, message: chat_panel::Message) -> Task<Message> {
         let opening = matches!(message, chat_panel::Message::Toggle) && !self.chat.is_open();
+        if matches!(message, chat_panel::Message::NewChannel) {
+            self.chat.update(message);
+            return if self.chat.asks_for_a_name() {
+                operation::focus(chat_panel::CHANNEL_INPUT)
+            } else {
+                Task::none()
+            };
+        }
         let action = match message {
             chat_panel::Message::Queued(unsent) => {
                 self.queue_change(unsent);

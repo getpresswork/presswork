@@ -1,4 +1,5 @@
 use iced::alignment::Vertical;
+use iced::widget::scrollable::Direction;
 use iced::widget::{button, column, container, row, space};
 use iced::{Element, Fill};
 use jiff::tz::TimeZone;
@@ -7,7 +8,7 @@ use presswork_api::live::{ChatFile, ChatMessage};
 use presswork_i18n::{dates, numbers};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::style::Tone;
-use presswork_ui::widget::{checkbox, dialog_button, scrollable, small_button};
+use presswork_ui::widget::{self, checkbox, dialog_button, scrollable, scrollbar, small_button};
 use presswork_ui::widget::{pick_list, text, text_input};
 use presswork_ui::{font, font_size, line_height, size, space as gap, style};
 use uuid::Uuid;
@@ -21,10 +22,16 @@ use crate::server_dialog::Problem;
 use crate::{right_click, tool_header};
 
 const CHANNELS_WIDTH: f32 = 200.0;
+/// The scroll bar of the channels is in the margin, so their width stays the same.
+const SCROLL_ROOM: f32 = size::SCROLLBAR + 2.0 * gap::XXS;
 const BACK: &str = "chat-thread-back-button";
+const ADD_CHANNEL: &str = "chat-add-channel-button";
+pub(crate) const CHANNEL_INPUT: &str = "chat-channel-name";
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 24] = [
+pub(crate) const TEXT_IDS: [&str; 26] = [
+    "chat-make-channel",
+    "chat-cancel",
     "chat-attach",
     "chat-save-file",
     "chat-leave",
@@ -59,6 +66,8 @@ pub(crate) enum Message {
     Send,
     Select(Uuid),
     ChannelDraft(String),
+    /// Opens or closes the form for a new channel.
+    NewChannel,
     AddChannel,
     Private(bool),
     AddMember(Person),
@@ -109,10 +118,53 @@ pub(crate) struct ChatPanel {
     /// The text that has no answer from the server yet. It stays in the field until then.
     sending: Option<String>,
     refused: Option<String>,
-    channel_draft: String,
+    /// A problem with the channels or with the persons in one.
+    problem: Option<String>,
+    /// The form for a new channel, if it is open.
+    new_channel: Option<NewChannel>,
+    people: Vec<Person>,
+}
+
+#[derive(Debug, Default)]
+struct NewChannel {
+    name: String,
     private: bool,
     problem: Option<String>,
-    people: Vec<Person>,
+}
+
+impl NewChannel {
+    fn view(&self, localizer: &Localizer) -> Element<'_, Message> {
+        let ready = !self.name.trim().is_empty();
+        let form = column![
+            text_input(&localizer.text("chat-new-channel"), &self.name)
+                .id(CHANNEL_INPUT)
+                .on_input(Message::ChannelDraft)
+                .on_submit(Message::AddChannel)
+                .size(font_size::SMALL)
+                .padding([gap::XS, gap::S])
+                .style(style::field),
+            checkbox(self.private)
+                .label(localizer.text("chat-private"))
+                .text_size(font_size::SMALL)
+                .on_toggle(Message::Private),
+        ]
+        .push(self.problem.as_deref().map(widget::problem))
+        .push(
+            row![
+                small_button(localizer.text("chat-make-channel"), style::primary)
+                    .on_press_maybe(ready.then_some(Message::AddChannel)),
+                small_button(localizer.text("chat-cancel"), style::ghost)
+                    .on_press(Message::NewChannel),
+            ]
+            .spacing(gap::XS),
+        )
+        .spacing(gap::S);
+        container(form)
+            .padding(gap::S)
+            .width(Fill)
+            .style(style::card)
+            .into()
+    }
 }
 
 impl ChatPanel {
@@ -153,9 +205,7 @@ impl ChatPanel {
     }
 
     pub(crate) fn channel_made(&mut self) {
-        self.channel_draft.clear();
-        self.private = false;
-        self.problem = None;
+        self.new_channel = None;
     }
 
     pub(crate) fn set_people(&mut self, people: Vec<Person>) {
@@ -166,7 +216,31 @@ impl ChatPanel {
         self.problem = Some(problem);
     }
 
+    /// The server did not make the channel. An open form stays open with the reason.
+    pub(crate) fn channel_refused(&mut self, problem: String) {
+        match &mut self.new_channel {
+            Some(new) => new.problem = Some(problem),
+            None => self.problem = Some(problem),
+        }
+    }
+
+    /// The name field gets the focus when the form opens.
+    pub(crate) fn asks_for_a_name(&self) -> bool {
+        self.new_channel.is_some()
+    }
+
     pub(crate) fn update(&mut self, message: Message) -> Option<Action> {
+        if matches!(
+            message,
+            Message::Select(_)
+                | Message::AddMember(_)
+                | Message::RemoveMember(_)
+                | Message::Leave(_)
+                | Message::Direct(_)
+                | Message::Toggle
+        ) {
+            self.problem = None;
+        }
         match message {
             Message::Toggle => self.open = !self.open,
             Message::Close => self.open = false,
@@ -181,15 +255,31 @@ impl ChatPanel {
             }
             Message::Sent(_) | Message::Queued(_) | Message::Copy(_) => {}
             Message::Select(channel) => return Some(Action::Select(channel)),
-            Message::ChannelDraft(draft) => self.channel_draft = draft,
+            Message::NewChannel => {
+                self.new_channel = match self.new_channel {
+                    Some(_) => None,
+                    None => Some(NewChannel::default()),
+                };
+            }
+            Message::ChannelDraft(draft) => {
+                if let Some(new) = &mut self.new_channel {
+                    new.name = draft;
+                    new.problem = None;
+                }
+            }
             Message::AddChannel => {
-                let name = self.channel_draft.trim();
+                let new = self.new_channel.as_ref()?;
+                let name = new.name.trim();
                 return (!name.is_empty()).then(|| Action::Create {
                     name: name.to_owned(),
-                    private: self.private,
+                    private: new.private,
                 });
             }
-            Message::Private(private) => self.private = private,
+            Message::Private(private) => {
+                if let Some(new) = &mut self.new_channel {
+                    new.private = private;
+                }
+            }
             Message::AddMember(person) => return Some(Action::AddMember(person.id)),
             Message::RemoveMember(person) => return Some(Action::RemoveMember(person.id)),
             Message::Leave(me) => return Some(Action::RemoveMember(me)),
@@ -269,7 +359,7 @@ impl ChatPanel {
             column![
                 header,
                 row![self.channels(chat, localizer), conversation]
-                    .spacing(gap::L)
+                    .spacing(gap::L - SCROLL_ROOM)
                     .height(Fill)
             ]
             .spacing(gap::S),
@@ -361,15 +451,29 @@ impl ChatPanel {
             if shown.is_empty() && !direct {
                 continue;
             }
+            let title = text(localizer.text(title))
+                .size(font_size::CAPTION)
+                .line_height(line_height::CAPTION)
+                .font(font::UI_SEMIBOLD)
+                .style(style::muted);
+            let add = (!direct).then(|| {
+                tool_header::action(
+                    Icon::Plus,
+                    localizer.text("chat-add-channel"),
+                    Message::NewChannel,
+                    ADD_CHANNEL,
+                )
+            });
             list = list.push(
-                text(localizer.text(title))
-                    .size(font_size::CAPTION)
-                    .line_height(line_height::CAPTION)
-                    .font(font::UI_SEMIBOLD)
-                    .style(style::muted),
+                row![container(title).width(Fill)]
+                    .push(add)
+                    .align_y(Vertical::Center),
             );
             for channel in shown {
                 list = list.push(channel_line(chat, channel));
+            }
+            if !direct {
+                list = list.push(self.new_channel.as_ref().map(|new| new.view(localizer)));
             }
         }
         if !self.people.is_empty() {
@@ -383,37 +487,13 @@ impl ChatPanel {
                     .menu_style(style::choices),
             );
         }
-        let ready = !self.channel_draft.trim().is_empty();
-        let mut add = column![
-            text_input(&localizer.text("chat-new-channel"), &self.channel_draft)
-                .on_input(Message::ChannelDraft)
-                .on_submit(Message::AddChannel)
-                .size(font_size::SMALL)
-                .padding([gap::XS + gap::XXS, gap::S])
-                .style(style::field),
-            row![
-                checkbox(self.private)
-                    .label(localizer.text("chat-private"))
-                    .text_size(font_size::SMALL)
-                    .on_toggle(Message::Private),
-                space::horizontal(),
-                small_button(localizer.text("chat-add-channel"), style::secondary)
-                    .padding([gap::XS + gap::XXS, gap::S])
-                    .on_press_maybe(ready.then_some(Message::AddChannel)),
-            ]
-            .align_y(Vertical::Center),
-        ]
-        .spacing(gap::XS);
-        if let Some(problem) = &self.problem {
-            add = add.push(
-                text(problem.as_str())
-                    .size(font_size::SMALL)
-                    .style(style::tone(Tone::Danger)),
-            );
-        }
-        column![scrollable(list).height(Fill), add]
+        let list = scrollable(container(list).width(CHANNELS_WIDTH))
+            .direction(Direction::Vertical(scrollbar()))
+            .height(Fill);
+        column![list]
+            .push(self.problem.as_deref().map(widget::problem))
             .spacing(gap::S)
-            .width(CHANNELS_WIDTH)
+            .width(CHANNELS_WIDTH + SCROLL_ROOM)
             .into()
     }
 
@@ -630,7 +710,7 @@ fn entry<'a>(
 
 #[cfg(test)]
 mod tests {
-    use iced_test::simulator;
+    use iced_test::{selector::id, simulator};
 
     use super::*;
     use crate::i18n::Localizer;
@@ -796,6 +876,7 @@ mod tests {
     #[test]
     fn a_new_channel_needs_a_name_and_the_draft_goes_after_it_is_made() {
         let mut panel = ChatPanel::default();
+        panel.update(Message::NewChannel);
         assert_eq!(panel.update(Message::AddChannel), None);
 
         panel.update(Message::ChannelDraft(" proofs ".to_owned()));
@@ -806,11 +887,10 @@ mod tests {
                 private: false,
             })
         );
-        panel.set_problem("The organization has a channel with this name.".to_owned());
+        panel.channel_refused("The organization has a channel with this name.".to_owned());
         panel.channel_made();
 
-        assert_eq!(panel.update(Message::AddChannel), None);
-        assert_eq!(panel.problem, None);
+        assert!(panel.new_channel.is_none());
         assert_eq!(
             panel.update(Message::Select(Uuid::from_u128(4))),
             Some(Action::Select(Uuid::from_u128(4)))
@@ -863,9 +943,10 @@ mod tests {
         let localizer = Localizer::english();
         let chat = crate::live_session::tests::chat_with_channels();
         let mut panel = ChatPanel::default();
+        panel.update(Message::NewChannel);
         let clicks = |panel: &ChatPanel| {
             let mut ui = simulator(panel.view(&chat, &localizer));
-            ui.click("Add channel").unwrap();
+            ui.click("Add").unwrap();
             ui.into_messages().count()
         };
         assert_eq!(clicks(&panel), 0);
@@ -938,15 +1019,74 @@ mod tests {
     }
 
     #[test]
-    fn a_new_channel_can_be_private_until_it_is_made() {
+    fn the_form_for_a_channel_is_there_only_after_a_click() {
         let localizer = Localizer::english();
         let chat = crate::live_session::tests::chat_with_channels();
         let mut panel = ChatPanel::default();
-        assert!(
-            simulator(panel.view(&chat, &localizer))
-                .find("Private")
-                .is_ok()
-        );
+        let has_form = |panel: &ChatPanel| {
+            let mut ui = simulator(panel.view(&chat, &localizer));
+            ui.find("Private").is_ok()
+        };
+        assert!(!has_form(&panel));
+
+        let mut ui = simulator(panel.view(&chat, &localizer));
+        ui.click(id(ADD_CHANNEL)).unwrap();
+        let clicked: Vec<Message> = ui.into_messages().collect();
+        for message in clicked {
+            panel.update(message);
+        }
+        assert!(has_form(&panel));
+
+        let mut ui = simulator(panel.view(&chat, &localizer));
+        ui.click("Cancel").unwrap();
+        let clicked: Vec<Message> = ui.into_messages().collect();
+        for message in clicked {
+            panel.update(message);
+        }
+        assert!(!has_form(&panel));
+    }
+
+    #[test]
+    fn the_form_for_a_channel_keeps_its_width_when_the_list_scrolls() {
+        let localizer = Localizer::english();
+        let chat = crate::live_session::tests::chat_with_channels();
+        let mut panel = ChatPanel::default();
+        panel.update(Message::NewChannel);
+        let field = |panel: &ChatPanel| {
+            let mut ui = simulator(panel.view(&chat, &localizer));
+            ui.find(id(CHANNEL_INPUT)).unwrap().bounds()
+        };
+        let before = field(&panel);
+
+        panel.channel_refused("The organization has a channel with this name. ".repeat(9));
+
+        assert_eq!(field(&panel), before);
+    }
+
+    #[test]
+    fn a_problem_with_the_name_of_a_channel_goes_when_the_name_changes() {
+        let localizer = Localizer::english();
+        let chat = crate::live_session::tests::chat_with_channels();
+        let mut panel = ChatPanel::default();
+        panel.update(Message::NewChannel);
+        panel.update(Message::ChannelDraft("cover".to_owned()));
+        let problem = "The organization has a channel with this name.";
+        panel.channel_refused(problem.to_owned());
+        let has_problem = |panel: &ChatPanel| {
+            let mut ui = simulator(panel.view(&chat, &localizer));
+            ui.find(problem).is_ok()
+        };
+        assert!(has_problem(&panel));
+
+        panel.update(Message::ChannelDraft("covers".to_owned()));
+
+        assert!(!has_problem(&panel));
+    }
+
+    #[test]
+    fn a_new_channel_can_be_private_until_it_is_made() {
+        let mut panel = ChatPanel::default();
+        panel.update(Message::NewChannel);
         panel.update(Message::ChannelDraft("contracts".to_owned()));
 
         panel.update(Message::Private(true));
@@ -959,6 +1099,7 @@ mod tests {
             })
         );
         panel.channel_made();
+        panel.update(Message::NewChannel);
         panel.update(Message::ChannelDraft("cover".to_owned()));
         assert_eq!(
             panel.update(Message::AddChannel),

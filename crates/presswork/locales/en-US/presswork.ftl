@@ -843,8 +843,10 @@ chat-too-long = { $count ->
     [one] The message is too long. Remove 1 character.
    *[other] The message is too long. Remove { $count } characters.
 }
-chat-new-channel = New channel name
-chat-add-channel = Add channel
+chat-new-channel = Name of the channel
+chat-add-channel = Add a channel
+chat-make-channel = Add
+chat-cancel = Cancel
 chat-private = Private
 chat-members = Members: { $names }
 chat-add-member = Add a person

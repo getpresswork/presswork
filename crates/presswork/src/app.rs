@@ -4512,7 +4512,7 @@ impl App {
             }
             (Err(problem), _) => self
                 .chat
-                .set_problem(server_dialog::problem_text(&problem, &self.localizer)),
+                .channel_refused(server_dialog::problem_text(&problem, &self.localizer)),
             (Ok(_), None) => {}
         }
     }
