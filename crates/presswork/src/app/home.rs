@@ -33,6 +33,9 @@ impl App {
                 self.plan = PlanList::Yours;
                 return self.select_workspace(Workspace::Plan);
             }
+            Action::Books(Err(problem)) if matches!(self.home.books, Some(Ok(_))) => {
+                tracing::warn!(?problem, "The books did not load again");
+            }
             Action::Books(books) => self.home.books = Some(books),
         }
         Task::none()
@@ -51,6 +54,27 @@ impl App {
             |books| Message::Home(Action::Books(books)),
         );
         Task::batch([books, YourTasks::load(connection).map(Message::YourTasks)])
+    }
+
+    /// Loads the projects again, and how the books stand if a person looks at them.
+    pub(super) fn reload_projects(&self) -> Task<Message> {
+        let home = if self.workspace == Workspace::Home {
+            self.load_home()
+        } else {
+            self.reload_books()
+        };
+        let lists = self.server_dialog.refresh().map(Message::Server);
+        Task::batch([lists, home])
+    }
+
+    /// Loads what other persons can have changed before the connection started. The first list
+    /// of a session is not old, so it does not load two times.
+    pub(super) fn catch_up(&self) -> Task<Message> {
+        if matches!(self.server_dialog.shelves(), Shelves::Loading) {
+            Task::none()
+        } else {
+            self.reload_projects()
+        }
     }
 
     /// Loads the data after the first list of the projects, if a person looks at the page.
@@ -112,6 +136,7 @@ impl App {
 #[cfg(test)]
 mod tests {
     use iced_test::simulator;
+    use presswork_api::live::ServerMessage;
     use presswork_api::{Membership, Project, Role};
     use serde_json::json;
     use uuid::Uuid;
@@ -119,10 +144,12 @@ mod tests {
     use super::super::send;
     use super::super::tests::{app, signed_in_at};
     use super::*;
+    use crate::live_session;
     use crate::server_dialog::{self, Listed, Problem, Shelf};
     use crate::testing::{Route, run_task, serve};
 
     const NOTES: Uuid = Uuid::from_u128(2);
+    const ATLAS: Uuid = Uuid::from_u128(3);
 
     fn signed_in(server: &str) -> App {
         let mut app = app();
@@ -167,6 +194,138 @@ mod tests {
                 .find("Nothing waits for you.")
                 .is_ok()
         );
+    }
+
+    /// The requests of Home, with the projects of these names.
+    fn press(names: &[(Uuid, &str)]) -> String {
+        let organization = Uuid::from_u128(1);
+        let membership = Membership {
+            organization_id: organization,
+            name: "Field Press".to_owned(),
+            role: Role::Member,
+            role_name: None,
+            permissions: None,
+        };
+        let projects: Vec<_> = names
+            .iter()
+            .map(|(id, name)| Project {
+                id: *id,
+                organization_id: organization,
+                name: (*name).to_owned(),
+                draft: None,
+            })
+            .collect();
+        let status: Vec<_> = names
+            .iter()
+            .map(|(id, _)| {
+                json!({
+                    "project_id": id,
+                    "stage": "proofs",
+                    "stage_due_date": null,
+                    "tasks": 0,
+                    "tasks_done": 0,
+                    "tasks_late": 0,
+                    "next_task": null,
+                    "open_tickets": 0,
+                    "changed_at": null,
+                    "changed_by": null,
+                })
+            })
+            .collect();
+        let mut routes = vec![
+            Route::json("GET /api/v1/organizations", &json!([membership])),
+            Route::json(
+                &format!("GET /api/v1/organizations/{organization}/projects"),
+                &json!(projects),
+            ),
+            Route::json("GET /api/v1/book-status", &json!(status)),
+            Route::json("GET /api/v1/tasks", &json!([])),
+            Route::json("GET /api/v1/tickets", &json!([])),
+        ];
+        routes.extend(names.iter().map(|(id, _)| {
+            Route::json(&format!("GET /api/v1/projects/{id}/documents"), &json!([]))
+        }));
+        serve(routes)
+    }
+
+    fn lists(names: &[(Uuid, &str)]) -> Message {
+        let shelves = names
+            .iter()
+            .map(|(id, name)| Shelf {
+                organization: "Field Press".to_owned(),
+                project: Project {
+                    id: *id,
+                    organization_id: Uuid::from_u128(1),
+                    name: (*name).to_owned(),
+                    draft: None,
+                },
+                documents: Vec::new(),
+            })
+            .collect();
+        let listed = Listed {
+            memberships: Vec::new(),
+            shelves,
+            me: None,
+        };
+        Message::Server(server_dialog::Message::Loaded(Ok(listed)))
+    }
+
+    fn live(app: &mut App, event: live_session::Event) {
+        for message in run_task(app.update(Message::Live(event))) {
+            send(app, message);
+        }
+    }
+
+    const BOOKS: [(Uuid, &str); 2] = [(NOTES, "Field Notes"), (ATLAS, "Atlas")];
+
+    #[test]
+    fn a_new_project_of_another_person_shows_with_its_stage() {
+        let mut app = signed_in(&press(&BOOKS));
+        send(&mut app, lists(&BOOKS[..1]));
+        send(&mut app, Message::Home(Action::Books(Ok(Vec::new()))));
+
+        live(
+            &mut app,
+            live_session::Event::Received(ServerMessage::ProjectsChanged {
+                organization: Uuid::from_u128(1),
+            }),
+        );
+
+        let mut ui = simulator(app.home_area());
+        assert!(ui.find("Atlas").is_ok());
+        let books = app.home.books.as_ref().unwrap().as_ref().unwrap();
+        assert!(books.iter().any(|book| book.project_id == ATLAS));
+    }
+
+    #[test]
+    fn a_project_that_came_without_a_connection_shows_when_the_connection_is_back() {
+        let mut app = signed_in(&press(&BOOKS));
+        send(&mut app, lists(&BOOKS[..1]));
+
+        live(&mut app, live_session::Event::Disconnected);
+        live(&mut app, live_session::Event::Connected(8));
+
+        assert!(simulator(app.home_area()).find("Atlas").is_ok());
+    }
+
+    #[test]
+    fn the_first_list_of_a_session_does_not_load_two_times() {
+        let mut app = signed_in(&press(&BOOKS));
+
+        live(&mut app, live_session::Event::Connected(7));
+
+        assert!(matches!(app.server_dialog.shelves(), Shelves::Loading));
+    }
+
+    #[test]
+    fn a_failed_request_keeps_how_the_books_stand() {
+        let mut app = signed_in("https://press.example.com");
+        send(&mut app, Message::Home(Action::Books(Ok(Vec::new()))));
+
+        let failed = Err(Problem::Unreachable);
+        send(&mut app, Message::Home(Action::Books(failed)));
+
+        assert!(matches!(app.home.books, Some(Ok(_))));
     }
 
     #[test]

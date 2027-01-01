@@ -482,17 +482,22 @@ pub(crate) fn put(
     )
 }
 
+/// The main file is first. Other persons see the project at once, and a project that they open
+/// without this file gets an empty one.
 fn read_source(source: Source) -> io::Result<Vec<(PathBuf, Content)>> {
-    let root = match source {
-        Source::Files(files) => {
-            return Ok(files
-                .into_iter()
-                .map(|(path, text)| (path, Content::Text(text)))
-                .collect());
-        }
-        Source::Folder(root) => root,
+    let mut files = match source {
+        Source::Files(files) => files
+            .into_iter()
+            .map(|(path, text)| (path, Content::Text(text)))
+            .collect(),
+        Source::Folder(root) => read_folder(&root)?,
     };
-    let project = Project::open(&root).map_err(io::Error::other)?;
+    files.sort_by_key(|(path, _)| path != Path::new(MAIN_FILE));
+    Ok(files)
+}
+
+fn read_folder(root: &Path) -> io::Result<Vec<(PathBuf, Content)>> {
+    let project = Project::open(root).map_err(io::Error::other)?;
     Ok(project
         .files()
         .iter()
@@ -731,6 +736,22 @@ mod tests {
             documents,
         )
         .unwrap()
+    }
+
+    #[test]
+    fn the_main_file_goes_to_the_server_before_all_other_files() {
+        let folder = tempfile::tempdir().unwrap();
+        for file in ["appendix.typ", "main.typ", "press.png"] {
+            fs::write(folder.path().join(file), "ink").unwrap();
+        }
+        let settings = default_manifest("Atlas", Path::new(MAIN_FILE));
+        fs::write(folder.path().join(MANIFEST), settings).unwrap();
+
+        let files = read_source(Source::Folder(folder.path().to_path_buf())).unwrap();
+
+        let paths: Vec<_> = files.iter().map(|(path, _)| path.as_path()).collect();
+        let expected = [MAIN_FILE, "appendix.typ", "press.png", MANIFEST].map(Path::new);
+        assert_eq!(paths, expected);
     }
 
     #[test]

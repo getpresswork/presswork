@@ -72,7 +72,7 @@ An administrator of an organization can make a project:
 - **New project…** has the list **Place**. Select the organization, type the name, and select **Make project**. The project starts with the files of the template.
 - To move a project from this computer to the server, open it. Then select **Put on the server…** in the Presswork menu. Presswork copies the files to a new project on the server and opens it. The folder on this computer stays, but later changes do not go into it.
 
-Members ask an administrator for a new project.
+Members ask an administrator for a new project. The project then shows on the Home tab of all persons who can see it. They do not have to open Home again. If the connection stopped, the project shows when the connection is live again.
 
 ### Archive and delete projects
 

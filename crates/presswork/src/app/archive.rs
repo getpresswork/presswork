@@ -171,8 +171,7 @@ impl App {
     }
 
     pub(super) fn projects_changed(&self, organization: Uuid) -> Task<Message> {
-        let lists = self.server_dialog.refresh().map(Message::Server);
-        Task::batch([lists, self.refresh_archive(organization)])
+        Task::batch([self.reload_projects(), self.refresh_archive(organization)])
     }
 
     fn delete_item(&mut self) -> Task<Message> {

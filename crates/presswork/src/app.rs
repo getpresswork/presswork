@@ -4848,10 +4848,7 @@ impl App {
         self.admin = None;
         self.show_workspace(workspace);
         match workspace {
-            Workspace::Home => Task::batch([
-                self.server_dialog.refresh().map(Message::Server),
-                self.load_home(),
-            ]),
+            Workspace::Home => self.reload_projects(),
             Workspace::Plan => self.load_plan(),
             Workspace::Research => {
                 self.find_sources();
@@ -5101,6 +5098,7 @@ impl App {
             self.flushing = false;
             Task::batch([
                 self.flush_queue(),
+                self.catch_up(),
                 self.list_server_project(None),
                 self.refresh_annotations(None),
                 self.load_price(),

@@ -707,6 +707,7 @@ impl ServerDialog {
         Task::perform(shelves(connection), Message::Loaded)
     }
 
+    /// Finds the main file of a project that had no files when the list came, or makes it.
     fn make(&self, project: Uuid) -> Task<Message> {
         let Some(browse) = &self.browse else {
             return Task::none();
@@ -714,9 +715,14 @@ impl ServerDialog {
         let Connection { api, token, .. } = browse.connection.clone();
         Task::perform(
             async move {
-                api.create_document(&token, project, MAIN_FILE)
-                    .await
-                    .map_err(problem)
+                let documents = api.documents(&token, project).await.map_err(problem)?;
+                match main_document(&documents) {
+                    Some(document) => Ok(document.clone()),
+                    None => api
+                        .create_document(&token, project, MAIN_FILE)
+                        .await
+                        .map_err(problem),
+                }
             },
             Message::Made,
         )
@@ -1526,6 +1532,28 @@ mod tests {
         assert_eq!(
             run_task(dialog.update(Message::OpenProject(NOTES))).len(),
             0
+        );
+    }
+
+    #[test]
+    fn a_project_whose_files_came_after_the_list_keeps_its_main_file() {
+        let base = server();
+        let mut dialog = on(&base);
+        let signed = run_task(dialog.update(Message::SignIn));
+        let [Message::SignedIn(Ok(connection))] = signed.as_slice() else {
+            panic!("{signed:?}");
+        };
+        let _ = dialog.update(Message::SignedIn(Ok(connection.clone())));
+        let mut early = listed();
+        early.shelves[0].documents.clear();
+        let _ = dialog.update(Message::Loaded(Ok(early)));
+
+        // The test server refuses a new file in this project.
+        let found = run_task(dialog.update(Message::OpenProject(NOTES)));
+
+        assert!(
+            matches!(found.as_slice(), [Message::Made(Ok(document))] if *document == main_file(NOTES)),
+            "{found:?}"
         );
     }
 
