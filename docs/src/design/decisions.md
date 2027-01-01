@@ -3272,7 +3272,6 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Not in this version:** Keys for headings. New numbers for the items after a new item. Underlined text.
 - **Other options:** Ctrl+D for the copy of a line, as in JetBrains IDEs. This key already selects the next place of the same text.
 
-
 ## D345. Images in the text
 
 - **Status:** Accepted, 2026-12-23. **Origin:** Default, reviewed by the project owner.
@@ -3286,7 +3285,6 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Not in this version:** A label for the figure. A preview of the image in the dialog. D349 adds the images of the clipboard.
 - **Other options:** Insert the image without a dialog. The description then stays empty in most documents.
 
-
 ## D346. The size of the interface
 
 - **Status:** Accepted, 2026-12-23. **Origin:** Default, reviewed by the project owner.
@@ -3299,7 +3297,6 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Not in this version:** A size for only the text of the editor.
 - **Other options:** Only the size of the text. The buttons and the icons then stay small, and each view needs new measures.
 
-
 ## D347. A high-contrast color scheme
 
 - **Status:** Accepted, 2026-12-23. D362 adds a color for examples in fields. **Origin:** Default, reviewed by the project owner.
@@ -3307,7 +3304,6 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** The chapter about quality promises this theme. Persons with weak eyes need it, and it helps in bright light.
 - **Not in this version:** Presswork does not follow the high-contrast setting of the operating system, because iced does not report it.
 - **Other options:** Stronger colors for all users. The Islands scheme then does not look like the JetBrains IDEs.
-
 
 ## D348. The number of words
 
@@ -5397,6 +5393,33 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** A mistake in a printed book had no place. Tickets are only for documents on a server, they need a place in the text, and each open ticket is a problem for an export. Before the next edition, a person must also see all mistakes in one list.
 - **Not in this version:** Readers cannot send a mistake through a web page. A person who cannot change the text of a project cannot change the list, and that person can write a ticket.
 - **Other options:** A mark on a ticket, which needs a server and a place in the text. One list for all books, which hides the book that a person works on. A table on the server, which does not operate for a book on one computer.
+
+## D526. A wiki for each organization
+
+- **Status:** Draft, 2027-01-01. This adds to D60, D224, D509, and D520. **Origin:** Project owner (team wikis). Default (the details).
+- **Decision:**
+  - Each organization on a server has one wiki. Its pages are in a tree. A page has a title and a text in Typst markup.
+  - The wiki is the page **Wiki** in the workspace **Plan**, after **Books**. The model is the knowledge base of JetBrains YouTrack: the tree at the left, and the page at the right.
+  - A page opens for reading. **Edit** or F4 starts the editor, and Escape or **Done** goes back. Typst draws the text for reading, in the colors of the interface and without the edges of paper.
+  - The text of a page is a document of the live text engine. Live changes, cursors, the persons in the status bar, and the history of the edits are the same as for the texts of a book.
+  - This document has an organization and no project. The table `wiki_pages` adds the title, the page above, and the person who deleted the page.
+  - The pages are in the order of their titles, as the files are. A person drags a page to a different page, or uses **Move** in its menu. A page cannot go below itself.
+  - The wiki has three actions in the permissions: read, write, and delete. Read and write need the switch **See all projects**, because a page can name each book. For all other persons, the wiki is not there.
+  - An administrator, or the person who made a page, deletes it and restores it. All others get no command for it, and the server refuses it.
+  - Only the page goes away. The pages below it show below the next page above. The database keeps their place, so after **Restore** the tree is the same as before. Thus the app has no question about them.
+  - The deleted pages are in the **Archive** of the organization for one year (D509). After this year, the pages below go to the page above for good.
+  - Live protocol 16 sends a message when the list of pages changes. An older server has no wiki, and the page says so. An older client does not get the message.
+- **Reason:**
+  - A document without a project cannot show in a list, a number, a price, a board, or a search of projects, because each of these queries starts from a project. No query needs a new condition.
+  - **Plan** already has the pages for the complete organization, and a person looks for a house rule while planning. **Research** depends on the switch for the library, and its two columns are full.
+  - A wiki with a fixed order needs a place for each page and one more function to set it. Teams find a page by its title.
+- **Not in this version:** Links between pages, books, tasks, tickets, works, and persons. **Mentioned in**. Pages in Search everywhere. Pictures in a page. Text that a person selects while reading, and a click on a link there. Rights for one page. Export of the wiki.
+- **Next:** A page gets a number from the same sequence as tasks and tickets (D228). Then `#12` links to a page in the chat, a task, and a ticket with the code that is there.
+- **Other options:**
+  - A hidden project for each organization. It needs no new table, but each list of projects then has to leave it out. One forgotten place shows it.
+  - Own tables for the text. This is a second text engine.
+  - A seventh workspace. The wiki is one page, and it does not need the full top bar.
+  - A question before a delete about the pages below. A page of a different person could then go away with it.
 
 ## D527. A field waits before it shows a problem, and wide pages stay in the middle
 
