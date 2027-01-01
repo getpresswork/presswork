@@ -8,14 +8,15 @@ use iced::{Element, Fill, Padding, Point, Size};
 
 use crate::arranged::arranged;
 use crate::avatar::large_book;
-use crate::widget::{page_title, scrollable, scrollbar, text, title};
+use crate::widget::{note, page_title, scrollable, scrollbar, text, title};
 use crate::{space, style};
 
 /// On a large screen, the content stops here, so that a person can follow a row with the eye.
 pub const WIDTH: f32 = 1240.0;
 /// The distance between the edge of a page and its content.
 pub const EDGE: f32 = space::XL;
-/// The title is as high as the controls at its right.
+/// A title with one line is as high as the controls at its right.
+#[cfg(test)]
 const HEAD: f32 = 28.0;
 const ROW_EDGE: f32 = space::XS + space::XXS;
 const BELOW_THE_HEAD: Padding = Padding {
@@ -24,6 +25,8 @@ const BELOW_THE_HEAD: Padding = Padding {
     bottom: EDGE,
     left: EDGE,
 };
+/// The width for the name of a fact.
+const FACT_NAME: f32 = 104.0;
 /// The distance between the edge of a row that opens something and its text.
 const IN_A_ROW: f32 = space::S;
 
@@ -40,7 +43,7 @@ impl<'a, Message: 'a> Page<'a, Message> {
     #[must_use]
     pub fn new(words: String) -> Self {
         Self {
-            title: row![page_title(words)]
+            title: row![container(page_title(words)).padding([space::XXS, 0.0])]
                 .spacing(space::S)
                 .align_y(Vertical::Center),
             controls: Vec::new(),
@@ -64,7 +67,7 @@ impl<'a, Message: 'a> Page<'a, Message> {
         let mut page = Self::new(name.to_owned());
         page.title = row![large_book(name), page.title]
             .spacing(space::M)
-            .align_y(Vertical::Center);
+            .align_y(Vertical::Top);
         page
     }
 
@@ -122,8 +125,7 @@ impl<'a, Message: 'a> Page<'a, Message> {
         let title = row![container(self.title).width(Fill)]
             .extend(self.controls)
             .spacing(space::S)
-            .align_y(Vertical::Center)
-            .height(HEAD);
+            .align_y(Vertical::Top);
         let head = column![title]
             .push(self.above)
             .spacing(space::M)
@@ -252,6 +254,25 @@ pub fn rows<'a, Message: 'a>(
     })
 }
 
+/// A fact about a thing: its name at the left, and its value next to it.
+pub fn fact<'a, Message: 'a>(
+    name: String,
+    value: impl Into<Element<'a, Message>>,
+) -> Element<'a, Message> {
+    row![note(name).width(FACT_NAME), container(value).width(Fill)]
+        .spacing(space::S)
+        .align_y(Vertical::Top)
+        .into()
+}
+
+/// Facts below each other. Their values start at one place.
+#[must_use]
+pub fn about<'a, Message: 'a>(
+    facts: impl IntoIterator<Item = Element<'a, Message>>,
+) -> Column<'a, Message> {
+    Column::with_children(facts).spacing(space::XS)
+}
+
 /// A table of names and values. The values are at the right.
 pub fn facts<'a, Message: 'a>(
     facts: impl IntoIterator<Item = (String, Element<'a, Message>)>,
@@ -294,6 +315,49 @@ mod tests {
 
         assert!((title.x - EDGE).abs() < 0.01);
         assert!((1000.0 - EDGE - close.x - close.width - space::M).abs() < 0.01);
+    }
+
+    #[test]
+    fn a_long_title_does_not_cover_the_content() {
+        let long = "Some researches on flame, and on the light of a candle".to_owned();
+        let page = Page::new(long.clone())
+            .control(dialog_button("Close".to_owned(), style::secondary))
+            .push(text("Ann"));
+        let mut ui = drawn(page, 400.0);
+
+        let title = ui.find(long).unwrap().bounds();
+        let close = ui.find("Close").unwrap().bounds();
+        let content = ui.find("Ann").unwrap().bounds();
+
+        assert!(title.height > 40.0, "{title:?}");
+        assert!(title.y + title.height <= content.y, "{content:?}");
+        assert!(title.x + title.width <= close.x, "{close:?}");
+        assert!((close.center_y() - EDGE - HEAD / 2.0).abs() < 0.51);
+    }
+
+    #[test]
+    fn the_name_of_a_fact_is_level_with_the_first_line_of_its_value() {
+        let versions = "0.3.4, 0.3.3, 0.3.2, 0.3.1, 0.3.0, 0.2.9, 0.2.8, 0.2.7";
+        let fact: Element<'static, ()> = fact("Versions".to_owned(), text(versions));
+        let mut ui = Simulator::with_size(iced::Settings::default(), Size::new(240.0, 200.0), fact);
+
+        let name = ui.find("Versions").unwrap().bounds();
+        let value = ui.find(versions).unwrap().bounds();
+
+        assert!(value.height > 2.0 * name.height - 0.01, "{value:?}");
+        assert!((value.y - name.y).abs() < 0.01);
+        assert!((value.x - name.x - FACT_NAME - space::S).abs() < 0.01);
+    }
+
+    #[test]
+    fn the_title_is_level_with_its_controls() {
+        let mut ui = drawn(members(), 1000.0);
+
+        let title = ui.find("Members").unwrap().bounds();
+        let close = ui.find("Close").unwrap().bounds();
+
+        assert!((title.center_y() - close.center_y()).abs() < 0.51);
+        assert!((title.center_y() - EDGE - HEAD / 2.0).abs() < 0.51);
     }
 
     #[test]
