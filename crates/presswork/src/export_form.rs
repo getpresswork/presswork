@@ -1,25 +1,21 @@
 use std::path::{Path, PathBuf};
 
-use iced::widget::{column, container, row, space};
-use iced::{Element, Fill, padding};
+use iced::widget::column;
+use iced::{Element, Fill};
 use presswork_project::{
     Colors, ExportFormat, ExportProfile, Length, Manifest, PDF_ACCESSIBLE, PDF_ARCHIVES,
     PDF_PRINTER, PDF_VERSIONS, PageSize, ProfileChange, ProfileProblem, standard_label,
 };
 use presswork_ui::control::WithKeys as _;
-use presswork_ui::footer::with_footer;
+use presswork_ui::dialog::{self, Dialog, Width};
 use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::{checkbox, dialog, dialog_button, scrollable};
-use presswork_ui::widget::{pick_list, text, text_input};
-use presswork_ui::{font, font_size, line_height, space as gap};
+use presswork_ui::widget::{self, checkbox, note, problem, text};
+use presswork_ui::{font_size, form, space as gap};
 
 use crate::admin_panel::Choice;
 use crate::i18n::{FluentArgs, Localizer};
 
 pub(crate) const NAME_INPUT: &str = "export-form-name";
-const DIALOG_WIDTH: f32 = 600.0;
-const LABEL_WIDTH: f32 = 180.0;
-const FORM_HEIGHT: f32 = 480.0;
 
 #[cfg(test)]
 pub(crate) const TEXT_IDS: [&str; 65] = [
@@ -384,33 +380,12 @@ impl ExportForm {
         } else {
             "export-form-add-title"
         };
-        let buttons = row![
-            space::horizontal(),
-            dialog_button(localizer.text("export-form-cancel"), style::secondary)
-                .on_press(Message::Cancel)
-                .with_keys(),
-            dialog_button(localizer.text("export-form-save"), style::primary)
-                .on_press(Message::Save)
-                .with_keys(),
-        ]
-        .spacing(gap::S);
-        let body = column![
-            text(localizer.text(title))
-                .font(font::UI_SEMIBOLD)
-                .size(font_size::LARGE)
-                .line_height(line_height::LARGE),
-            container(scrollable(self.lines(localizer))).max_height(FORM_HEIGHT),
-        ]
-        .spacing(gap::M);
-        let footer = column![]
-            .push(failure.map(danger))
-            .push(buttons)
-            .spacing(gap::M);
-        let card = container(with_footer(body, footer))
-            .padding(gap::L)
-            .width(DIALOG_WIDTH)
-            .style(style::popup);
-        dialog(card)
+        Dialog::new(localizer.text(title), Width::Form)
+            .scrolls(self.lines(localizer), dialog::SCROLLS)
+            .above_the_buttons(failure.map(problem))
+            .leave(localizer.text("export-form-cancel"), Message::Cancel)
+            .main(localizer.text("export-form-save"), Message::Save)
+            .view()
     }
 
     fn lines<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
@@ -452,16 +427,16 @@ impl ExportForm {
             ExportFormat::Pdf | ExportFormat::Epub => "export-form-output-hint",
             ExportFormat::Png | ExportFormat::Svg => "export-form-output-pages-hint",
         };
-        let mut content = column![
+        let mut content = form::lines([
             lines.line(
                 Field::Name,
                 Some("export-form-name-hint"),
-                lines.input(Field::Name, "", &self.name)
+                lines.input(Field::Name, "", &self.name),
             ),
             lines.line(
                 Field::Format,
                 None,
-                pick(Field::Format, formats, self.format.extension())
+                pick(Field::Format, formats, self.format.extension()),
             ),
             lines.line(
                 Field::Main,
@@ -469,8 +444,7 @@ impl ExportForm {
                 lines.input(Field::Main, &shown_path(&self.main), &self.document),
             ),
             lines.line(Field::Output, Some(output_hint), output.into()),
-        ]
-        .spacing(gap::M);
+        ]);
         match self.format {
             ExportFormat::Pdf => {
                 for line in self.printer_lines(&lines) {
@@ -479,7 +453,7 @@ impl ExportForm {
                 for line in self.standard_lines(&lines) {
                     content = content.push(line);
                 }
-                content = content.push(self.dropped(localizer).map(danger));
+                content = content.push(self.dropped(localizer).map(problem));
             }
             ExportFormat::Png => {
                 content = content.push(lines.line(
@@ -571,9 +545,9 @@ impl ExportForm {
             .into_iter()
             .map(|(name, _, id)| choice(name, lines.localizer.text(id)))
             .collect();
-        column![
-            text(lines.localizer.text("export-form-checks")).font(font::UI_SEMIBOLD),
-            muted(lines.localizer.text("export-form-checks-hint")),
+        form::lines([
+            form::group(lines.localizer.text("export-form-checks")),
+            note(lines.localizer.text("export-form-checks-hint")).into(),
             lines.line(
                 Field::PageSize,
                 Some("export-form-page-size-hint"),
@@ -600,8 +574,7 @@ impl ExportForm {
                 lines.input(Field::ImagePpi, "300", &self.image_ppi),
             ),
             lines.line(Field::Colors, None, pick(Field::Colors, colors, selected)),
-        ]
-        .spacing(gap::M)
+        ])
         .into()
     }
 }
@@ -634,10 +607,9 @@ impl Lines<'_> {
     }
 
     fn input<'a>(&self, field: Field, placeholder: &str, value: &str) -> Element<'a, Message> {
-        let input = text_input(placeholder, value)
+        let input = widget::field(placeholder, value)
             .on_input(move |text| Message::Set(field, text))
             .on_submit(Message::Save)
-            .padding([gap::XS, gap::S])
             .style(style::field_or_error(self.trouble(field).is_none()));
         if field == Field::Name {
             return input.id(NAME_INPUT).into();
@@ -653,19 +625,14 @@ impl Lines<'_> {
         is_on: bool,
         message: fn(bool) -> Message,
     ) -> Element<'a, Message> {
-        row![
-            text(self.localizer.text(label)).width(LABEL_WIDTH),
-            column![
-                checkbox(is_on)
-                    .label(self.localizer.text(words))
-                    .on_toggle(message)
-                    .with_keys(),
-                muted(self.localizer.text(hint)),
-            ]
-            .spacing(gap::XXS)
-            .width(Fill),
-        ]
-        .into()
+        let control = checkbox(is_on)
+            .label(self.localizer.text(words))
+            .on_toggle(message)
+            .with_keys();
+        form::line(
+            self.localizer.text(label),
+            form::with_note(form::check(control), Some(self.localizer.text(hint)), None),
+        )
     }
 
     fn line<'a>(
@@ -678,32 +645,13 @@ impl Lines<'_> {
         args.set("extension", self.extension);
         let trouble = self
             .trouble(field)
-            .map(|id| danger(self.localizer.format(id, &args)));
-        // The problem takes the place of the hint, so that the fields below
-        // stay where they are.
-        let below = trouble.or_else(|| hint.map(|id| muted(self.localizer.text(id))));
-        row![
-            container(text(self.localizer.text(label_id(field))))
-                .padding(padding::top(gap::XS))
-                .width(LABEL_WIDTH),
-            column![control].push(below).spacing(gap::XXS).width(Fill),
-        ]
-        .into()
+            .map(|id| self.localizer.format(id, &args));
+        let hint = hint.map(|id| self.localizer.text(id));
+        form::line(
+            self.localizer.text(label_id(field)),
+            form::with_note(control, hint, trouble),
+        )
     }
-}
-
-fn muted<'a>(words: String) -> Element<'a, Message> {
-    text(words)
-        .size(font_size::SMALL)
-        .style(style::muted)
-        .into()
-}
-
-fn danger<'a>(words: String) -> Element<'a, Message> {
-    let words = text(words)
-        .size(font_size::SMALL)
-        .style(style::tone(Tone::Danger));
-    presswork_ui::focus::problem(words)
 }
 
 fn choice(value: &'static str, name: String) -> Choice<&'static str> {
@@ -719,13 +667,10 @@ fn pick<'a>(
         .iter()
         .find(|choice| choice.value == selected)
         .cloned();
-    pick_list(choices, selected, move |choice| {
+    widget::choice(choices, selected, move |choice| {
         Message::Set(field, choice.value.to_owned())
     })
-    .padding([gap::XS, gap::S])
     .width(Fill)
-    .style(style::choice)
-    .menu_style(style::choices)
     .with_keys()
 }
 
@@ -965,8 +910,8 @@ mod tests {
                 "0",
                 "Write a whole number from 1 to 65535.",
             ),
-            (Field::PageSize, "a5", "Write it as 148mm x 210mm."),
-            (Field::Bleed, "wide", "Write it as 3mm or 0.125in."),
+            (Field::PageSize, "a5", "Use 148mm x 210mm."),
+            (Field::Bleed, "wide", "Use 3mm or 0.125in."),
         ] {
             let mut form = edit(0);
             set(&mut form, field, text);
@@ -1113,24 +1058,27 @@ mod tests {
     }
     #[test]
     fn a_wrong_value_does_not_move_the_fields_below() {
-        let localizer = Localizer::english();
-        let place = |form: &ExportForm| {
-            let mut ui = simulator(form.view(&localizer, None));
-            ui.find("Lowest image resolution").unwrap().bounds()
-        };
-        let mut form = edit(0);
-        let before = place(&form);
+        for localizer in [Localizer::english(), Localizer::spanish()] {
+            let place = |form: &ExportForm| {
+                let mut ui = simulator(form.view(&localizer, None));
+                ui.find(localizer.text("export-form-image-ppi"))
+                    .unwrap()
+                    .bounds()
+            };
+            let mut form = edit(0);
+            let before = place(&form);
 
-        for (field, text) in [
-            (Field::Main, "../cover.typ"),
-            (Field::Icc, "../press.icc"),
-            (Field::PageSize, "wide"),
-            (Field::Bleed, "3"),
-            (Field::SafeMargin, "3"),
-            (Field::Ink, "9"),
-        ] {
-            set(&mut form, field, text);
-            assert_eq!(place(&form), before, "{field:?}");
+            for (field, text) in [
+                (Field::Main, "../cover.typ"),
+                (Field::Icc, "../press.icc"),
+                (Field::PageSize, "wide"),
+                (Field::Bleed, "3"),
+                (Field::SafeMargin, "3"),
+                (Field::Ink, "9"),
+            ] {
+                set(&mut form, field, text);
+                assert_eq!(place(&form), before, "{field:?}");
+            }
         }
     }
 }

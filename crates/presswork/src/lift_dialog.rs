@@ -14,12 +14,14 @@ use presswork_lift::{Check, Form};
 use presswork_typst::DocExample;
 use presswork_ui::confirm::confirms;
 use presswork_ui::control::WithKeys as _;
-use presswork_ui::footer::with_footer;
+use presswork_ui::dialog::{Dialog, Width};
 use presswork_ui::icon::Icon;
 use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::{checkbox, dialog_button, scrollable, text, text_input};
-use presswork_ui::{font, font_size, line_height, space as gap};
+use presswork_ui::widget::{
+    checkbox, dialog_button, field, problem, scrollable, small_field, text,
+};
+use presswork_ui::{font_size, space as gap};
 use uuid::Uuid;
 
 use crate::chrome;
@@ -28,8 +30,6 @@ use crate::i18n::{FluentArgs, Localizer};
 use crate::pdf_frame::Cutout;
 use crate::server_dialog::{Problem, problem_text};
 
-const WIDTH: f32 = 1040.0;
-const LOCKED_WIDTH: f32 = 460.0;
 const PANE_HEIGHT: f32 = 440.0;
 const PLACE_WIDTH: f32 = 128.0;
 /// The parts of the pane that the table and the list of the doubtful cells get.
@@ -385,11 +385,8 @@ impl LiftDialog {
     }
 
     pub(crate) fn view(&self, localizer: &Localizer) -> Element<'_, Message> {
-        let title = text(localizer.text("lift-title"))
-            .font(font::UI_SEMIBOLD)
-            .size(font_size::LARGE)
-            .line_height(line_height::LARGE);
-        let card = match &self.cutout {
+        let words = localizer.text("lift-title");
+        match &self.cutout {
             Some(cutout) if !self.is_locked() => {
                 let panes = row![
                     pane(
@@ -400,24 +397,19 @@ impl LiftDialog {
                 ]
                 .spacing(gap::M)
                 .height(PANE_HEIGHT);
-                container(with_footer(
-                    column![title, panes].spacing(gap::M),
-                    self.footer(localizer),
-                ))
-                .max_width(WIDTH)
+                let wrong = self.insert_problem.map(|id| problem(localizer.text(id)));
+                let dialog = Dialog::new(words, Width::Full)
+                    .push(panes)
+                    .above_the_buttons(Some(self.choices(localizer)))
+                    .above_the_buttons(wrong)
+                    .leave(localizer.text("lift-close"), Message::Cancel);
+                self.with_buttons(dialog, localizer).view()
             }
-            _ => container(with_footer(
-                column![title, self.locked(localizer)].spacing(gap::M),
-                row![
-                    space::horizontal(),
-                    dialog_button(localizer.text("lift-close"), style::secondary)
-                        .on_press(Message::Cancel)
-                        .with_keys(),
-                ],
-            ))
-            .max_width(LOCKED_WIDTH),
-        };
-        presswork_ui::widget::dialog(card.padding(gap::L).style(style::popup))
+            _ => Dialog::new(words, Width::Question)
+                .push(self.locked(localizer))
+                .leave(localizer.text("lift-close"), Message::Cancel)
+                .view(),
+        }
     }
 
     fn locked<'a>(&self, localizer: &Localizer) -> Element<'a, Message> {
@@ -442,19 +434,17 @@ impl LiftDialog {
     }
 
     fn ask<'a>(&self, localizer: &Localizer) -> Element<'a, Message> {
-        let field = row![
-            text_input(&localizer.text("price-reason"), &self.reason)
+        let reason = row![
+            field(&localizer.text("price-reason"), &self.reason)
                 .on_input(Message::Reason)
-                .on_submit(Message::Ask)
-                .padding([gap::XS, gap::S])
-                .style(style::field),
+                .on_submit(Message::Ask),
             dialog_button(localizer.text("price-ask"), style::primary)
                 .on_press(Message::Ask)
                 .with_keys(),
         ]
         .spacing(gap::S)
         .align_y(Vertical::Center);
-        column![text(localizer.text("lift-not-permitted-ask")), field]
+        column![text(localizer.text("lift-not-permitted-ask")), reason]
             .push(
                 self.ask_problem
                     .as_ref()
@@ -516,53 +506,32 @@ impl LiftDialog {
         }
     }
 
-    fn footer(&self, localizer: &Localizer) -> Element<'_, Message> {
-        let button = |id: &str| dialog_button(localizer.text(id), style::secondary);
-        let mut buttons = row![
-            space::horizontal(),
-            button("lift-close").on_press(Message::Cancel).with_keys()
-        ]
-        .spacing(gap::S)
-        .align_y(Vertical::Center);
+    fn with_buttons<'a>(
+        &self,
+        dialog: Dialog<'a, Message>,
+        localizer: &Localizer,
+    ) -> Dialog<'a, Message> {
+        let words = |id: &str| localizer.text(id);
         let quick = Message::Read(TableReader::Quick);
         match &self.step {
             Step::Before | Step::Reads => {
                 let is_ready = matches!(self.step, Step::Before) && self.access.is_some();
-                buttons = buttons.push(
-                    dialog_button(localizer.text("lift-read"), style::primary)
-                        .on_press_maybe(is_ready.then_some(quick))
-                        .with_keys(),
-                );
+                dialog.main(words("lift-read"), is_ready.then_some(quick))
             }
             Step::Failed(failure) => {
                 let again = match failure.as_ref() {
                     Failure::State(lifted) => again(lifted, localizer),
                     Failure::Server(_) => None,
                 };
-                buttons = buttons
-                    .push(again)
-                    .push(button("lift-retry").on_press(quick).with_keys());
+                with_again(dialog, again).other(words("lift-retry"), quick)
             }
             Step::Done(table) => {
-                buttons = buttons
-                    .push(again(&table.lifted, localizer))
-                    .push(confirms(button("lift-copy").on_press(Message::Copy)))
-                    .push(
-                        dialog_button(localizer.text("lift-insert"), style::primary)
-                            .on_press(Message::Insert)
-                            .with_keys(),
-                    );
+                let copy = dialog_button(words("lift-copy"), style::secondary);
+                with_again(dialog, again(&table.lifted, localizer))
+                    .push_button(confirms(copy.on_press(Message::Copy)))
+                    .main(words("lift-insert"), Message::Insert)
             }
         }
-        column![]
-            .push(self.choices(localizer))
-            .push(
-                self.insert_problem
-                    .map(|id| small(localizer.text(id), Tone::Danger)),
-            )
-            .push(buttons)
-            .spacing(gap::M)
-            .into()
     }
 
     /// The row is there from the start, so that the buttons stay at their place.
@@ -692,13 +661,10 @@ fn doubtful<'a>(
             .size(font_size::SMALL)
             .style(style::muted)
             .width(PLACE_WIDTH),
-        text_input("", words)
+        small_field("", words)
             .id(cell_id(row, column))
             .on_input(move |words| Message::Cell(row, column, words))
-            .on_submit(Message::Correct(row, column))
-            .size(font_size::SMALL)
-            .padding([gap::XS, gap::S])
-            .style(style::field),
+            .on_submit(Message::Correct(row, column)),
         chrome::tip(
             iced::widget::button(presswork_ui::icon::icon(Icon::Check))
                 .padding(gap::XS)
@@ -712,6 +678,16 @@ fn doubtful<'a>(
     .spacing(gap::S)
     .align_y(Vertical::Center)
     .into()
+}
+
+fn with_again<'a>(
+    dialog: Dialog<'a, Message>,
+    again: Option<Element<'a, Message>>,
+) -> Dialog<'a, Message> {
+    match again {
+        Some(again) => dialog.push_button(again),
+        None => dialog,
+    }
 }
 
 /// The button for the stronger reader, with its estimated cost.

@@ -1,17 +1,16 @@
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use iced::widget::{button, column, container, row, space};
+use iced::widget::{button, column, container, row};
 use iced::{Element, Fill};
 use jiff::civil::Date;
 use presswork_api::{NewTask, TaskTemplate, TemplateStep};
 use presswork_i18n::dates;
 use presswork_project::Template;
 use presswork_ui::control::WithKeys as _;
-use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::dialog_button;
-use presswork_ui::widget::{pick_list, text, text_input};
-use presswork_ui::{font, font_size, line_height, size, space as gap};
+use presswork_ui::dialog::{self, Dialog, Width};
+use presswork_ui::widget::{self, note, text};
+use presswork_ui::{font, font_size, form, space as gap, style};
 use uuid::Uuid;
 
 use crate::date_field::{DateText, NotADate};
@@ -265,7 +264,7 @@ impl NewProject {
         let hint = if let Some(folder) = &self.folder {
             let mut args = FluentArgs::new();
             args.set("folder", folder_text(folder));
-            note(localizer.format("new-project-hint-here", &args))
+            note(localizer.format("new-project-hint-here", &args)).into()
         } else if shares {
             label(localizer, "share-hint")
         } else if on_server {
@@ -273,61 +272,43 @@ impl NewProject {
         } else {
             label(localizer, "new-project-hint")
         };
-        let templates = (!shares).then(|| self.templates_view(localizer));
         let places = self.places(localizer);
         let place = (places.len() > 1).then(|| {
             let current = places
                 .iter()
                 .find(|place| place.organization == self.organization)
                 .cloned();
-            column![
-                label(localizer, "new-project-place"),
-                pick_list(places, current, Message::Place)
+            form::stacked(
+                localizer.text("new-project-place"),
+                widget::choice(places, current, Message::Place)
                     .width(Fill)
-                    .padding([gap::XS + gap::XXS, gap::S])
-                    .style(style::choice)
-                    .menu_style(style::choices)
                     .with_keys(),
-            ]
-            .spacing(gap::XS)
+            )
         });
         let name = on_server.then(|| {
-            column![
-                label(localizer, "new-project-name"),
-                text_input("", &self.name)
+            form::stacked(
+                localizer.text("new-project-name"),
+                widget::field("", &self.name)
                     .on_input(Message::Name)
-                    .on_submit(Message::Make)
-                    .padding([gap::XS + gap::XXS, gap::S])
-                    .style(style::field),
-            ]
-            .spacing(gap::XS)
+                    .on_submit(Message::Make),
+            )
         });
         let tasks = on_server.then(|| self.tasks_view(localizer));
-        let problem = self.problem.as_ref().map(|problem| {
-            text(problem)
-                .size(font_size::SMALL)
-                .style(style::tone(Tone::Danger))
-        });
-        let card = container(
-            column![
-                text(localizer.text(heading))
-                    .font(font::UI_SEMIBOLD)
-                    .size(font_size::LARGE)
-                    .line_height(line_height::LARGE)
-            ]
-            .push(templates)
-            .push(place)
-            .push(name)
-            .push(tasks)
+        let (make, action) = (self.main_words(), self.main_action());
+        let leave = (!self.busy).then_some(Message::Cancel);
+        let mut dialog = Dialog::new(localizer.text(heading), Width::Question);
+        if !shares {
+            dialog = dialog.rows(self.templates_view(localizer), dialog::SCROLLS);
+        }
+        dialog
+            .push_maybe(place)
+            .push_maybe(name)
+            .push_maybe(tasks)
             .push(hint)
-            .push(problem)
-            .push(self.buttons_view(localizer))
-            .spacing(gap::M),
-        )
-        .padding(gap::L)
-        .width(size::DIALOG)
-        .style(style::popup);
-        presswork_ui::widget::dialog(card)
+            .above_the_buttons(self.problem.as_ref().map(widget::problem))
+            .leave(localizer.text("new-project-cancel"), leave)
+            .main(localizer.text(make), action)
+            .view()
     }
 
     fn templates_view<'a>(&self, localizer: &Localizer) -> Element<'a, Message> {
@@ -344,7 +325,7 @@ impl NewProject {
             templates = templates.push(
                 button(label)
                     .width(Fill)
-                    .padding([gap::S, gap::M])
+                    .padding(gap::S)
                     .style(style::list_item(template == self.template))
                     .on_press(Message::Choose(template))
                     .with_keys(),
@@ -355,34 +336,27 @@ impl NewProject {
 
     fn tasks_view(&self, localizer: &Localizer) -> Element<'_, Message> {
         let selected = self.plan.clone().unwrap_or_else(|| no_plan(localizer));
-        let plan = column![
-            label(localizer, "new-project-tasks"),
-            pick_list(self.plans(localizer), Some(selected), Message::Plan)
+        let plan = form::stacked(
+            localizer.text("new-project-tasks"),
+            widget::choice(self.plans(localizer), Some(selected), Message::Plan)
                 .width(Fill)
-                .padding([gap::XS + gap::XXS, gap::S])
-                .style(style::choice)
-                .menu_style(style::choices)
                 .with_keys(),
-        ]
-        .spacing(gap::XS)
-        .width(Fill);
+        );
         // The field stays in its place without tasks, so the buttons below do not move.
         let region = localizer.region();
-        let mut field = text_input(&dates::form(localizer), &self.publication.text(region))
+        let mut field = widget::field(&dates::form(localizer), &self.publication.text(region))
             .on_submit(Message::Make)
-            .padding([gap::XS + gap::XXS, gap::S])
             .style(style::field_or_error(self.publication().is_ok()));
         if self.plan.is_some() {
             field = field.on_input(move |text| Message::Publication(DateText::typed(region, text)));
         }
-        let publication = column![label(localizer, "templates-publication"), field]
-            .spacing(gap::XS)
-            .width(PUBLICATION_WIDTH);
+        let publication = form::stacked(localizer.text("templates-publication"), field);
+        let publication = container(publication).width(PUBLICATION_WIDTH);
         row![plan, publication].spacing(gap::M).into()
     }
 
-    fn buttons_view<'a>(&self, localizer: &Localizer) -> Element<'a, Message> {
-        let id = if self.folder.is_some() {
+    fn main_words(&self) -> &'static str {
+        if self.folder.is_some() {
             "new-project-make"
         } else if self.organization.is_none() {
             "new-project-folder"
@@ -392,19 +366,7 @@ impl NewProject {
             "share-put"
         } else {
             "new-project-make"
-        };
-        let make = dialog_button(localizer.text(id), style::primary)
-            .on_press_maybe(self.main_action())
-            .with_keys();
-        row![
-            space::horizontal(),
-            dialog_button(localizer.text("new-project-cancel"), style::secondary)
-                .on_press_maybe((!self.busy).then_some(Message::Cancel))
-                .with_keys(),
-            make,
-        ]
-        .spacing(gap::S)
-        .into()
+        }
     }
 }
 
@@ -416,14 +378,7 @@ fn no_plan(localizer: &Localizer) -> Plan {
 }
 
 fn label<'a>(localizer: &Localizer, id: &str) -> Element<'a, Message> {
-    note(localizer.text(id))
-}
-
-fn note<'a>(words: String) -> Element<'a, Message> {
-    text(words)
-        .size(font_size::SMALL)
-        .style(style::muted)
-        .into()
+    note(localizer.text(id)).into()
 }
 
 fn text_ids(template: Template) -> (&'static str, &'static str) {

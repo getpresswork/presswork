@@ -2,24 +2,20 @@ use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::ops::Range;
 use std::sync::Arc;
 
-use iced::alignment::Vertical;
 use iced::widget::text_editor::{self, Content};
-use iced::widget::{button, column, container, image, row, space, tooltip};
+use iced::widget::{button, column, container, image, row, tooltip};
 use iced::{Element, Fill, Font, Task};
 use presswork_typst::{DocExample, MATH_FAMILY, equation, equation_at, is_code, is_math};
 use presswork_ui::control::WithKeys as _;
-use presswork_ui::footer::with_footer;
-use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::text;
-use presswork_ui::widget::{checkbox, dialog_button, scrollable};
-use presswork_ui::{font, font_size, line_height, space as gap};
+use presswork_ui::dialog::{Dialog, Width};
+use presswork_ui::widget::{checkbox, note, problem, scrollable, tab, text};
+use presswork_ui::{font, font_size, space as gap, style};
 
 use crate::chrome;
 use crate::examples::{Examples, Rendered};
 use crate::i18n::Localizer;
 use crate::right_click;
 
-const DIALOG_WIDTH: f32 = 620.0;
 const FIELD_HEIGHT: f32 = 72.0;
 const PALETTE_HEIGHT: f32 = 132.0;
 const PREVIEW_HEIGHT: f32 = 130.0;
@@ -338,55 +334,29 @@ impl MathBuilder {
                 .style(style::area_or_error(correct || self.content.is_empty())),
             &self.content,
         );
-        let buttons = row![
-            checkbox(self.block)
-                .label(localizer.text("math-block"))
-                .text_size(font_size::SMALL)
-                .on_toggle(Message::Block)
-                .with_keys(),
-            space::horizontal(),
-            dialog_button(localizer.text("math-cancel"), style::secondary)
-                .on_press(Message::Cancel)
-                .with_keys(),
-            dialog_button(localizer.text(save), style::primary)
-                .on_press_maybe(correct.then_some(Message::Save))
-                .with_keys(),
-        ]
-        .align_y(Vertical::Center)
-        .spacing(gap::S);
-        let body = column![
-            text(localizer.text(title))
-                .font(font::UI_SEMIBOLD)
-                .size(font_size::LARGE)
-                .line_height(line_height::LARGE),
-            text(localizer.text("math-hint"))
-                .size(font_size::SMALL)
-                .style(style::muted),
-            field,
-            self.palette(localizer),
-            self.preview(localizer),
-        ]
-        .spacing(gap::M);
-        let mut footer = column![].spacing(gap::M);
-        if self.changed {
-            footer = footer.push(
-                text(localizer.text("math-changed"))
-                    .size(font_size::SMALL)
-                    .style(style::tone(Tone::Danger)),
-            );
-        }
-        let card = container(with_footer(body, footer.push(buttons)))
-            .padding(gap::L)
-            .width(DIALOG_WIDTH)
-            .style(style::popup);
-        presswork_ui::widget::dialog(card)
+        let block = checkbox(self.block)
+            .label(localizer.text("math-block"))
+            .text_size(font_size::SMALL)
+            .on_toggle(Message::Block)
+            .with_keys();
+        let changed = self
+            .changed
+            .then(|| problem(localizer.text("math-changed")));
+        Dialog::new(localizer.text(title), Width::Wide)
+            .about(localizer.text("math-hint"))
+            .push(field)
+            .push(self.palette(localizer))
+            .push(self.preview(localizer))
+            .above_the_buttons(changed)
+            .beside_the_buttons(block)
+            .leave(localizer.text("math-cancel"), Message::Cancel)
+            .main(localizer.text(save), correct.then_some(Message::Save))
+            .view()
     }
 
     fn palette(&self, localizer: &Localizer) -> Element<'_, Message> {
         let groups = row(GROUPS.iter().enumerate().map(|(index, (name, _))| {
-            button(text(localizer.text(name)).size(font_size::SMALL))
-                .padding([gap::XS, gap::S])
-                .style(style::tab(index == self.group))
+            tab(localizer.text(name), index == self.group)
                 .on_press(Message::Group(index))
                 .with_keys()
         }))
@@ -414,10 +384,7 @@ impl MathBuilder {
 
     fn preview(&self, localizer: &Localizer) -> Element<'_, Message> {
         let content: Element<'_, Message> = if self.failed {
-            text(localizer.text("math-no-preview"))
-                .size(font_size::SMALL)
-                .style(style::muted)
-                .into()
+            note(localizer.text("math-no-preview")).into()
         } else {
             let pages = self
                 .shown

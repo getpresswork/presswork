@@ -18,4 +18,3 @@ pub const AVATAR: f32 = 20.0;
 pub const WINDOW_BUTTON: f32 = 46.0;
 pub const RESIZE_EDGE: f32 = 6.0;
 pub const MENU: f32 = 248.0;
-pub const DIALOG: f32 = 420.0;

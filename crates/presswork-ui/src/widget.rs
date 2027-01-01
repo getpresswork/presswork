@@ -2,13 +2,17 @@ use std::borrow::Borrow;
 
 use iced::widget::scrollable::{Direction, Scrollbar};
 use iced::widget::text::IntoFragment;
-use iced::widget::{Button, Checkbox, PickList, Scrollable, Text, button, container, opaque};
+use iced::widget::{Button, Checkbox, PickList, Scrollable, Text, button};
 use iced::{Element, Theme};
 
-use crate::entrance::{Ground, entrance};
-pub use crate::field::text_input;
-use crate::movable::movable;
-use crate::{focus, font_size, line_height, size, space, style};
+pub use crate::field::{TextInput, text_input};
+use crate::style::Tone;
+use crate::{focus, font, font_size, line_height, size, space, style};
+
+/// With a line of text, a control has a height of 28 pixels in a dialog or a page, and 24
+/// pixels in a panel, a list, or a row of tools.
+const LARGE_CONTROL: [f32; 2] = [space::XS + space::XXS, space::S];
+const SMALL_CONTROL: [f32; 2] = [space::XS, space::S];
 
 pub type Look = fn(&Theme, button::Status) -> button::Style;
 
@@ -30,17 +34,112 @@ where
     PickList::new(options, selected, on_selected).text_line_height(line_height::BODY)
 }
 
+/// The title of a page, of a section of it, or of a dialog.
+#[must_use]
+pub fn title<'a>(words: String) -> Text<'a> {
+    text(words)
+        .font(font::UI_SEMIBOLD)
+        .size(font_size::LARGE)
+        .line_height(line_height::LARGE)
+}
+
+/// The title of a part of a dialog, a form, or a panel.
+#[must_use]
+pub fn group_title<'a>(words: String) -> Text<'a> {
+    text(words).font(font::UI_SEMIBOLD)
+}
+
+/// The title above rows of the same kind.
+#[must_use]
+pub fn list_title<'a>(words: String) -> Text<'a> {
+    text(words)
+        .font(font::UI_SEMIBOLD)
+        .size(font_size::SMALL)
+        .style(style::muted)
+}
+
+/// A hint, a time, or another text of less importance.
+pub fn note<'a>(words: impl IntoFragment<'a>) -> Text<'a> {
+    text(words).size(font_size::SMALL).style(style::muted)
+}
+
+/// A text about something that is wrong. [`focus::Step::Problem`] finds it.
+pub fn problem<'a, Message: 'a>(words: impl IntoFragment<'a>) -> Element<'a, Message> {
+    let words = text(words)
+        .size(font_size::SMALL)
+        .style(style::tone(Tone::Danger));
+    focus::problem(words)
+}
+
+/// A field in a dialog or a page, as high as a [`dialog_button`].
+pub fn field<'a, Message: Clone>(placeholder: &str, value: &str) -> TextInput<'a, Message> {
+    text_input(placeholder, value)
+        .padding(LARGE_CONTROL)
+        .style(style::field)
+}
+
+/// A field in a panel, a list, or a row of tools, as high as a [`small_button`].
+pub fn small_field<'a, Message: Clone>(placeholder: &str, value: &str) -> TextInput<'a, Message> {
+    text_input(placeholder, value)
+        .size(font_size::SMALL)
+        .padding(SMALL_CONTROL)
+        .style(style::field)
+}
+
+/// A list to choose from in a dialog or a page, as high as a [`field`].
+pub fn choice<'a, T, L, V, Message>(
+    options: L,
+    selected: Option<V>,
+    on_selected: impl Fn(T) -> Message + 'a,
+) -> PickList<'a, T, L, V, Message>
+where
+    T: ToString + PartialEq + Clone + 'a,
+    L: Borrow<[T]> + 'a,
+    V: Borrow<T> + 'a,
+    Message: Clone,
+{
+    pick_list(options, selected, on_selected)
+        .padding(LARGE_CONTROL)
+        .style(style::choice)
+        .menu_style(style::choices)
+}
+
+/// A list to choose from in a panel, a list, or a row of tools, as high as a [`small_field`].
+pub fn small_choice<'a, T, L, V, Message>(
+    options: L,
+    selected: Option<V>,
+    on_selected: impl Fn(T) -> Message + 'a,
+) -> PickList<'a, T, L, V, Message>
+where
+    T: ToString + PartialEq + Clone + 'a,
+    L: Borrow<[T]> + 'a,
+    V: Borrow<T> + 'a,
+    Message: Clone,
+{
+    choice(options, selected, on_selected)
+        .text_size(font_size::SMALL)
+        .padding(SMALL_CONTROL)
+}
+
+/// One of a few choices next to each other, such as the views of a list.
+#[must_use]
+pub fn tab<'a, Message>(words: String, is_selected: bool) -> Button<'a, Message> {
+    button(text(words).size(font_size::SMALL))
+        .padding(SMALL_CONTROL)
+        .style(style::tab(is_selected))
+}
+
 #[must_use]
 pub fn dialog_button<'a, Message>(words: String, look: Look) -> Button<'a, Message> {
     button(text(words))
-        .padding([space::XS + space::XXS, space::M])
+        .padding([LARGE_CONTROL[0], space::M])
         .style(look)
 }
 
 #[must_use]
 pub fn small_button<'a, Message>(words: String, look: Look) -> Button<'a, Message> {
     button(text(words).size(font_size::SMALL))
-        .padding([space::XS, space::S])
+        .padding(SMALL_CONTROL)
         .style(look)
 }
 
@@ -49,16 +148,6 @@ pub fn checkbox<'a, Message>(checked: bool) -> Checkbox<'a, Message> {
     iced::widget::checkbox(checked)
         .text_line_height(line_height::BODY)
         .style(style::check)
-}
-
-/// A card on the scrim. A person can move it, as [`movable`] describes.
-#[track_caller]
-pub fn dialog<'a, Message: 'a>(card: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
-    opaque(
-        container(movable(entrance(card, Ground::Dialog)).padding(space::L))
-            .id(focus::DIALOG)
-            .style(style::scrim),
-    )
 }
 
 pub fn scrollable<'a, Message: 'a>(
@@ -85,7 +174,6 @@ mod tests {
     use iced_test::simulator;
 
     use super::*;
-    use crate::testing::Page;
 
     #[derive(Debug, Clone, PartialEq)]
     enum Message {
@@ -103,21 +191,39 @@ mod tests {
         }
     }
 
+    fn heights(controls: [Element<'static, Message>; 4]) -> Vec<f32> {
+        let names = ["0", "1", "2", "3"];
+        let controls = controls.into_iter().zip(names);
+        let controls =
+            controls.map(|(control, name)| iced::widget::container(control).id(name).into());
+        let mut ui = simulator(iced::widget::row(controls));
+        names
+            .map(|name| ui.find(id(name)).unwrap().bounds().height)
+            .to_vec()
+    }
+
     #[test]
-    fn a_field_and_a_small_button_with_the_same_padding_have_one_height() {
-        let field = container(
-            text_input::<Message>("", "Ink")
-                .size(font_size::SMALL)
-                .padding([space::XS, space::S]),
-        )
-        .id("field");
-        let button = container(small_button("Add".to_owned(), style::secondary)).id("button");
-        let mut ui = simulator(iced::widget::row![field, button]);
+    fn the_controls_of_a_dialog_have_one_height() {
+        let heights = heights([
+            field("", "Ink").into(),
+            choice(["Ink"], Some("Ink"), |_| Message::Pressed).into(),
+            dialog_button("Save".to_owned(), style::primary).into(),
+            crate::form::tabs(tab("Ink".to_owned(), true)),
+        ]);
 
-        let [field, button] =
-            ["field", "button"].map(|name| ui.find(id(name)).unwrap().bounds().height);
+        assert_eq!(heights, [28.0; 4]);
+    }
 
-        assert!((field - button).abs() < 0.01, "{field} {button}");
+    #[test]
+    fn the_controls_of_a_panel_have_one_height() {
+        let heights = heights([
+            small_field("", "Ink").into(),
+            small_choice(["Ink"], Some("Ink"), |_| Message::Pressed).into(),
+            small_button("Save".to_owned(), style::secondary).into(),
+            tab("Ink".to_owned(), false).into(),
+        ]);
+
+        assert_eq!(heights, [24.0; 4]);
     }
 
     #[test]
@@ -130,18 +236,6 @@ mod tests {
         };
 
         assert!(edge(40) + size::SCROLLBAR <= edge(1));
-    }
-
-    #[test]
-    fn the_focus_goes_to_the_field_of_a_dialog() {
-        let field = text_input::<Message>("", "Ink")
-            .id("field")
-            .on_input(|_| Message::Pressed);
-        let mut page = Page::new(dialog(field));
-
-        page.operate(focus::step(focus::Step::First));
-
-        assert_eq!(page.focused(&["field"]), "field");
     }
 
     #[test]

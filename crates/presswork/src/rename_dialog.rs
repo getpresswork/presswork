@@ -1,19 +1,14 @@
 use std::collections::BTreeSet;
 
 use iced::Element;
-use iced::alignment::Vertical;
-use iced::widget::{column, container, row, space};
 use presswork_typst::is_label_name;
-use presswork_ui::control::WithKeys as _;
-use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::{dialog, dialog_button};
-use presswork_ui::widget::{text, text_input};
-use presswork_ui::{font, font_size, line_height, space as gap};
+use presswork_ui::dialog::{Dialog, Width};
+use presswork_ui::widget::field;
+use presswork_ui::{font, form, style};
 
 use crate::i18n::{FluentArgs, Localizer};
 
 pub(crate) const NAME_INPUT: &str = "rename-name";
-const DIALOG_WIDTH: f32 = 420.0;
 
 #[cfg(test)]
 pub(crate) const TEXT_IDS: [&str; 10] = [
@@ -100,50 +95,31 @@ impl RenameDialog {
         args.set("name", self.old.clone());
         args.set("places", self.places);
         args.set("files", self.files);
-        let title = text(localizer.format("rename-title", &args))
-            .font(font::UI_SEMIBOLD)
-            .size(font_size::LARGE)
-            .line_height(line_height::LARGE);
-        let field = text_input("", &self.name)
+        let places = localizer.format("rename-places", &args);
+        let wrong = match self.fault() {
+            None => None,
+            Some(Fault::NotValid) => Some(localizer.text("rename-not-valid")),
+            Some(Fault::End) => Some(localizer.text("rename-end")),
+            Some(Fault::Taken) => {
+                let mut args = FluentArgs::new();
+                args.set("name", self.name.trim().to_owned());
+                Some(localizer.format("rename-taken", &args))
+            }
+        };
+        let input = field("", &self.name)
             .id(NAME_INPUT)
             .on_input(Message::Name)
             .on_submit(Message::Save)
             .font(font::MONO)
-            .padding([gap::XS + gap::XXS, gap::S])
-            .style(style::field);
-        let (note, tone) = match self.fault() {
-            None => (localizer.format("rename-places", &args), Tone::Neutral),
-            Some(Fault::NotValid) => (localizer.text("rename-not-valid"), Tone::Danger),
-            Some(Fault::End) => (localizer.text("rename-end"), Tone::Danger),
-            Some(Fault::Taken) => {
-                args.set("name", self.name.trim().to_owned());
-                (localizer.format("rename-taken", &args), Tone::Danger)
-            }
-        };
-        let buttons = row![
-            space::horizontal(),
-            dialog_button(localizer.text("rename-cancel"), style::secondary)
-                .on_press(Message::Cancel)
-                .with_keys(),
-            dialog_button(localizer.text("rename-save"), style::primary)
-                .on_press_maybe(self.names().map(|_| Message::Save))
-                .with_keys(),
-        ]
-        .spacing(gap::S)
-        .align_y(Vertical::Center);
-        let content = column![
-            title,
-            field,
-            text(note).size(font_size::SMALL).style(style::tone(tone)),
-            buttons,
-        ]
-        .spacing(gap::M);
-        dialog(
-            container(content)
-                .padding(gap::L)
-                .width(DIALOG_WIDTH)
-                .style(style::popup),
-        )
+            .style(style::field_or_error(wrong.is_none()));
+        Dialog::new(localizer.format("rename-title", &args), Width::Question)
+            .push(form::with_note(input, Some(places), wrong))
+            .leave(localizer.text("rename-cancel"), Message::Cancel)
+            .main(
+                localizer.text("rename-save"),
+                self.names().map(|_| Message::Save),
+            )
+            .view()
     }
 }
 

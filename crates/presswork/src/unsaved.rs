@@ -1,13 +1,10 @@
 use iced::keyboard::{self, key};
-use iced::widget::{column, container, row, space};
 use iced::{Element, Event, event, window};
-use presswork_ui::control::WithKeys as _;
+use presswork_ui::dialog::{Dialog, Width};
 use presswork_ui::widget::text;
-use presswork_ui::{font, font_size, line_height, size, space as gap, style};
 
 use crate::app::Message;
 use crate::i18n::{FluentArgs, Localizer};
-use presswork_ui::widget::{Look, dialog_button};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Answer {
@@ -19,37 +16,21 @@ pub(crate) enum Answer {
 pub(crate) fn view<'a>(localizer: &Localizer, file: &str) -> Element<'a, Message> {
     let mut args = FluentArgs::new();
     args.set("file", file.to_owned());
-    let buttons = row![
-        space::horizontal(),
-        answer(
+    Dialog::new(localizer.format("unsaved-title", &args), Width::Question)
+        .push(text(localizer.text("unsaved-body")))
+        .leave(
             localizer.text("unsaved-cancel"),
-            Answer::Cancel,
-            style::secondary
-        ),
-        answer(
+            Message::Unsaved(Answer::Cancel),
+        )
+        .other(
             localizer.text("unsaved-discard"),
-            Answer::Discard,
-            style::secondary
-        ),
-        answer(localizer.text("unsaved-save"), Answer::Save, style::primary),
-    ]
-    .spacing(gap::S);
-    let card = container(
-        column![
-            text(localizer.format("unsaved-title", &args))
-                .font(font::UI_SEMIBOLD)
-                .size(font_size::LARGE)
-                .line_height(line_height::LARGE),
-            text(localizer.text("unsaved-body")).style(style::muted),
-            space().height(gap::XS),
-            buttons,
-        ]
-        .spacing(gap::S),
-    )
-    .padding(gap::L)
-    .width(size::DIALOG)
-    .style(style::popup);
-    presswork_ui::widget::dialog(card)
+            Message::Unsaved(Answer::Discard),
+        )
+        .main(
+            localizer.text("unsaved-save"),
+            Message::Unsaved(Answer::Save),
+        )
+        .view()
 }
 
 pub(crate) fn dialog_key(
@@ -67,12 +48,6 @@ pub(crate) fn dialog_key(
         }
         _ => None,
     }
-}
-
-fn answer<'a>(words: String, answer: Answer, look: Look) -> Element<'a, Message> {
-    dialog_button(words, look)
-        .on_press(Message::Unsaved(answer))
-        .with_keys()
 }
 
 #[cfg(test)]

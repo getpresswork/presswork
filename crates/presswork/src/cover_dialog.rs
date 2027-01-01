@@ -1,20 +1,17 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use iced::alignment::Vertical;
 use iced::futures::channel::oneshot;
 use iced::widget::text_editor::{self, Content};
 use iced::widget::{column, container, image, row, space};
-use iced::{ContentFit, Element, Fill, Task, padding};
+use iced::{ContentFit, Element, Fill, Padding, Task};
 use presswork_i18n::numbers;
 use presswork_project::Length;
 use presswork_typst::{Cover, CoverField, PageImage, cover_picture};
 use presswork_ui::control::WithKeys as _;
-use presswork_ui::footer::with_footer;
-use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::{dialog, dialog_button, scrollable};
-use presswork_ui::widget::{pick_list, text, text_input};
-use presswork_ui::{font, font_size, line_height, space as gap};
+use presswork_ui::dialog::{self, Dialog, Width};
+use presswork_ui::widget::{self, note, scrollable, text};
+use presswork_ui::{form, space as gap, style};
 
 use crate::admin_panel::Choice;
 use crate::files::display_path;
@@ -22,11 +19,9 @@ use crate::i18n::{FluentArgs, Localizer};
 use crate::right_click;
 
 pub(crate) const TITLE_INPUT: &str = "cover-title-input";
-const DIALOG_WIDTH: f32 = 940.0;
-const FORM_WIDTH: f32 = 440.0;
-const LABEL_WIDTH: f32 = 130.0;
-const VALUE_WIDTH: f32 = 128.0;
-const FORM_HEIGHT: f32 = 480.0;
+/// The scroll bar stands in this free part at the right of the form.
+const BAR: f32 = gap::M;
+const FORM_WIDTH: f32 = 460.0;
 const BLURB_HEIGHT: f32 = 110.0;
 const PICTURE_HEIGHT: f32 = 340.0;
 const PIXEL_PER_PT: f32 = 1.5;
@@ -284,75 +279,55 @@ impl CoverDialog {
     pub(crate) fn view(&self, localizer: &Localizer) -> Element<'_, Message> {
         let mut args = FluentArgs::new();
         args.set("file", display_path(&self.file));
-        let buttons = row![
-            space::horizontal(),
-            dialog_button(localizer.text("cover-cancel"), style::secondary)
-                .on_press(Message::Cancel)
-                .with_keys(),
-            dialog_button(localizer.text("cover-save"), style::primary)
-                .on_press(Message::Save)
-                .with_keys(),
+        let form = container(self.form(localizer)).padding(Padding::ZERO.right(BAR));
+        let parts = row![
+            container(scrollable(form))
+                .width(FORM_WIDTH)
+                .max_height(dialog::SCROLLS),
+            self.preview(localizer),
         ]
-        .spacing(gap::S);
-        let body = column![
-            text(localizer.text("cover-dialog-title"))
-                .font(font::UI_SEMIBOLD)
-                .size(font_size::LARGE)
-                .line_height(line_height::LARGE),
-            muted(localizer.format("cover-dialog-hint", &args)),
-            row![
-                container(scrollable(self.form(localizer)))
-                    .width(FORM_WIDTH)
-                    .max_height(FORM_HEIGHT),
-                self.preview(localizer),
-            ]
-            .spacing(gap::L),
-        ]
-        .spacing(gap::M);
-        let card = container(with_footer(body, buttons))
-            .padding(gap::L)
-            .width(DIALOG_WIDTH)
-            .style(style::popup);
-        dialog(card)
+        .spacing(gap::L);
+        Dialog::new(localizer.text("cover-dialog-title"), Width::Full)
+            .about(localizer.format("cover-dialog-hint", &args))
+            .push(parts)
+            .leave(localizer.text("cover-cancel"), Message::Cancel)
+            .main(localizer.text("cover-save"), Message::Save)
+            .view()
     }
 
     fn form(&self, localizer: &Localizer) -> Element<'_, Message> {
         let problems = self.cover.problems();
         let line = |field, hint| self.line(field, hint, &problems, localizer);
-        let blurb = labelled(
-            localizer.text("cover-blurb"),
-            column![right_click::text_area(
-                iced::widget::text_editor(&self.blurb)
-                    .on_action(Message::Blurb)
-                    .height(BLURB_HEIGHT)
-                    .padding(gap::S)
-                    .style(style::area_or_error(!problems.contains(&CoverField::Blurb))),
-                &self.blurb
-            ),]
-            .push(if problems.contains(&CoverField::Blurb) {
-                danger(localizer.text("cover-problem-blurb"))
-            } else {
-                muted(localizer.text("cover-blurb-hint"))
-            })
-            .spacing(gap::XXS)
-            .into(),
+        let blurb = right_click::text_area(
+            iced::widget::text_editor(&self.blurb)
+                .on_action(Message::Blurb)
+                .height(BLURB_HEIGHT)
+                .padding(gap::S)
+                .style(style::area_or_error(!problems.contains(&CoverField::Blurb))),
+            &self.blurb,
         );
-        column![
+        let wrong = problems
+            .contains(&CoverField::Blurb)
+            .then(|| localizer.text("cover-problem-blurb"));
+        let blurb = form::line(
+            localizer.text("cover-blurb"),
+            form::with_note(blurb, Some(localizer.text("cover-blurb-hint")), wrong),
+        );
+        form::lines([
             line(CoverField::Title, None),
             line(CoverField::Subtitle, None),
             line(CoverField::Author, None),
             blurb,
             line(CoverField::Isbn, Some("cover-isbn-hint")),
             line(CoverField::Price, Some("cover-price-hint")),
-            labelled(localizer.text("cover-colors"), self.colors(localizer)),
+            form::line(localizer.text("cover-colors"), self.colors(localizer)),
             line(CoverField::Width, None),
             line(CoverField::Height, None),
             line(CoverField::Bleed, None),
-            labelled(localizer.text("cover-paper"), self.papers(localizer)),
+            form::line(localizer.text("cover-paper"), self.papers(localizer)),
             line(CoverField::Sheet, Some("cover-sheet-hint")),
             line(CoverField::Extra, Some("cover-extra-hint")),
-        ]
-        .spacing(gap::S)
+        ])
         .into()
     }
 
@@ -365,36 +340,26 @@ impl CoverDialog {
     ) -> Element<'a, Message> {
         let is_wrong = problems.contains(&field) && (self.tried || field != CoverField::Title);
         let (label, placeholder, value, problem) = self.field(field);
-        let input = text_input(placeholder, value)
+        let input = widget::field(placeholder, value)
             .on_input(move |text| Message::Set(field, text))
             .on_submit(Message::Save)
-            .padding([gap::XS, gap::S])
             .style(style::field_or_error(!is_wrong));
         let input = if field == CoverField::Title {
             input.id(TITLE_INPUT)
         } else {
             input
         };
-        let trouble = is_wrong.then(|| danger(localizer.text(problem)));
-        // The problem takes the place of the hint, or it is at the side of a
-        // short field. So the fields below stay where they are.
+        let wrong = is_wrong.then(|| localizer.text(problem));
         let is_short = matches!(
             field,
             CoverField::Width | CoverField::Height | CoverField::Bleed
         );
-        let control: Element<'a, Message> = if is_short {
-            row![input.width(VALUE_WIDTH)]
-                .push(trouble)
-                .spacing(gap::S)
-                .align_y(Vertical::Center)
-                .into()
+        let control = if is_short {
+            form::short(input, wrong)
         } else {
-            column![input]
-                .push(trouble.or_else(|| hint.map(|id| muted(localizer.text(id)))))
-                .spacing(gap::XXS)
-                .into()
+            form::with_note(input, hint.map(|id| localizer.text(id)), wrong)
         };
-        labelled(localizer.text(label), control)
+        form::line(localizer.text(label), control)
     }
 
     fn field(&self, field: CoverField) -> (&'static str, &'static str, &str, &'static str) {
@@ -434,12 +399,9 @@ impl CoverDialog {
             .iter()
             .find(|choice| (PAPERS[choice.value].1, PAPERS[choice.value].2) == now)
             .cloned();
-        pick_list(choices, selected, |choice| Message::Paper(choice.value))
+        widget::choice(choices, selected, |choice| Message::Paper(choice.value))
             .placeholder(localizer.text("cover-paper-own"))
-            .padding([gap::XS, gap::S])
             .width(Fill)
-            .style(style::choice)
-            .menu_style(style::choices)
             .with_keys()
     }
 
@@ -457,12 +419,9 @@ impl CoverDialog {
             .iter()
             .find(|choice| (COLORS[choice.value].1, COLORS[choice.value].2) == now)
             .cloned();
-        pick_list(choices, selected, |choice| Message::Colors(choice.value))
+        widget::choice(choices, selected, |choice| Message::Colors(choice.value))
             .placeholder(localizer.text("cover-colors-own"))
-            .padding([gap::XS, gap::S])
             .width(Fill)
-            .style(style::choice)
-            .menu_style(style::choices)
             .with_keys()
     }
 
@@ -477,7 +436,7 @@ impl CoverDialog {
         let mut facts =
             column![container(picture).max_height(PICTURE_HEIGHT).center_x(Fill)].spacing(gap::S);
         if self.failed {
-            facts = facts.push(danger(localizer.text("cover-problem-file")));
+            facts = facts.push(widget::problem(localizer.text("cover-problem-file")));
         }
         if let Some(width) = self.cover.spine_millimeters() {
             let mut args = FluentArgs::new();
@@ -487,7 +446,7 @@ impl CoverDialog {
         let mut args = FluentArgs::new();
         args.set("pages", self.cover.pages);
         facts
-            .push(muted(localizer.format("cover-pages", &args)))
+            .push(note(localizer.format("cover-pages", &args)))
             .width(Fill)
             .into()
     }
@@ -495,31 +454,6 @@ impl CoverDialog {
 
 fn handle(picture: PageImage) -> image::Handle {
     image::Handle::from_rgba(picture.width, picture.height, picture.rgba)
-}
-
-fn labelled(label: String, control: Element<'_, Message>) -> Element<'_, Message> {
-    row![
-        container(text(label))
-            .padding(padding::top(gap::XS))
-            .width(LABEL_WIDTH),
-        container(control).width(Fill)
-    ]
-    .align_y(Vertical::Top)
-    .into()
-}
-
-fn muted<'a>(words: String) -> Element<'a, Message> {
-    text(words)
-        .size(font_size::SMALL)
-        .style(style::muted)
-        .into()
-}
-
-fn danger<'a>(words: String) -> Element<'a, Message> {
-    let words = text(words)
-        .size(font_size::SMALL)
-        .style(style::tone(Tone::Danger));
-    presswork_ui::focus::problem(words)
 }
 
 #[cfg(test)]
@@ -610,7 +544,7 @@ mod tests {
                 "19.99",
                 "The price code has five digits.",
             ),
-            (CoverField::Width, "wide", "Write it as 3mm or 0.125in."),
+            (CoverField::Width, "wide", "Use 3mm or 0.125in."),
         ] {
             let before = dialog.place(field).clone();
             set(&mut dialog, field, text);
@@ -733,30 +667,31 @@ mod tests {
 
         let title = width("Paper and Ink");
 
-        assert!(title > VALUE_WIDTH);
+        assert!(title > form::SHORT);
         for value in ["A Small Handbook", "Ann Field"] {
             assert!((width(value) - title).abs() < 0.1, "{value}");
         }
-        assert!((width("150mm") - VALUE_WIDTH).abs() < 0.1);
+        assert!((width("150mm") - form::SHORT).abs() < 0.1);
     }
 
     #[test]
     fn a_wrong_value_does_not_move_the_fields_below() {
-        let localizer = Localizer::english();
-        let place = |dialog: &CoverDialog| {
-            let mut ui = simulator(dialog.view(&localizer));
-            ui.find("Paper").unwrap().bounds()
-        };
-        let mut dialog = dialog(None).unwrap();
-        let before = place(&dialog);
+        for localizer in [Localizer::english(), Localizer::spanish()] {
+            let place = |dialog: &CoverDialog| {
+                let mut ui = simulator(dialog.view(&localizer));
+                ui.find(localizer.text("cover-paper")).unwrap().bounds()
+            };
+            let mut dialog = dialog(None).unwrap();
+            let before = place(&dialog);
 
-        for (field, text) in [
-            (CoverField::Isbn, "123"),
-            (CoverField::Price, "19.99"),
-            (CoverField::Width, "wide"),
-        ] {
-            set(&mut dialog, field, text);
-            assert_eq!(place(&dialog), before, "{field:?}");
+            for (field, text) in [
+                (CoverField::Isbn, "123"),
+                (CoverField::Price, "19.99"),
+                (CoverField::Width, "wide"),
+            ] {
+                set(&mut dialog, field, text);
+                assert_eq!(place(&dialog), before, "{field:?}");
+            }
         }
     }
 }

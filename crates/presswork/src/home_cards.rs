@@ -9,13 +9,14 @@ use iced::{Color, Element, Fill, Padding, border};
 use jiff::civil::Date;
 use presswork_api::{AssignedTask, AssignedTicket};
 use presswork_i18n::dates;
-use presswork_ui::control::WithKeys as _;
+use presswork_ui::control::WithKeys;
+use presswork_ui::dialog::{Dialog, Width};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::line::{line, width_of};
 use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::{dialog, dialog_button, scrollable, text};
-use presswork_ui::{font, font_size, line_height, radius, size, space as gap};
+use presswork_ui::widget::{scrollable, text};
+use presswork_ui::{font, font_size, line_height, radius, size, space as gap, widget};
 
 use crate::app::Message;
 use crate::home_view::Action;
@@ -36,9 +37,7 @@ const BANNER: f32 = 72.0;
 const BLUE: Color = Color::from_rgb8(0x38, 0x71, 0xe1);
 const PICTURE_WIDTH: f32 = 221.0;
 const PICTURE: &[u8] = include_bytes!("../splash/news.png");
-const DIALOG_WIDTH: f32 = 620.0;
-const DIALOG_HEIGHT: f32 = 320.0;
-const VERSIONS_WIDTH: f32 = 150.0;
+const NEWS_HEIGHT: f32 = 320.0;
 
 #[cfg(test)]
 pub(crate) const TEXT_IDS: [&str; 7] = [
@@ -291,7 +290,7 @@ fn banner<'a>(localizer: &Localizer, release: &Release, today: Date) -> Element<
     .into()
 }
 
-/// The news of each version: the versions on the left, and the news of one of them.
+/// The news of each version: the versions on the left, and the date and the news of one of them.
 pub(crate) fn news_dialog<'a>(
     localizer: &Localizer,
     releases: &'static [Release],
@@ -299,57 +298,33 @@ pub(crate) fn news_dialog<'a>(
     today: Date,
 ) -> Element<'a, Message> {
     let versions = releases.iter().enumerate().map(|(index, release)| {
-        button(
-            column![
-                text(release_name::number(localizer, &release.version)),
-                text(dates::day(localizer, release.date, today))
-                    .size(font_size::SMALL)
-                    .style(style::muted)
-            ]
-            .spacing(gap::XXS),
-        )
-        .width(Fill)
-        .padding([gap::XS, gap::S])
-        .style(style::list_item(index == shown))
-        .on_press(Message::Home(Action::ShowRelease(index)))
-        .into()
+        button(text(release_name::number(localizer, &release.version)))
+            .width(Fill)
+            .padding([gap::XS, gap::S])
+            .style(style::list_item(index == shown))
+            .on_press(Message::Home(Action::ShowRelease(index)))
+            .with_keys()
     });
     let news = releases.get(shown).into_iter().flat_map(|release| {
-        release.news.iter().map(|news| {
+        let date = widget::note(dates::day(localizer, release.date, today)).into();
+        std::iter::once(date).chain(release.news.iter().map(|news| {
             column![
                 text(&news.title).font(font::UI_SEMIBOLD),
                 text(&news.text).style(style::muted)
             ]
             .spacing(gap::XXS)
             .into()
-        })
+        }))
     });
-    let content = row![
-        scrollable(column(versions)).width(VERSIONS_WIDTH),
-        scrollable(column(news).spacing(gap::M).width(Fill)).width(Fill)
-    ]
-    .spacing(gap::L)
-    .height(DIALOG_HEIGHT);
-    let card = column![
-        text(localizer.text("home-news"))
-            .font(font::UI_SEMIBOLD)
-            .size(font_size::LARGE)
-            .line_height(line_height::LARGE),
-        content,
-        row![
-            space::horizontal(),
-            dialog_button(localizer.text("home-news-close"), style::primary)
-                .on_press(Message::Home(Action::CloseNews))
-                .with_keys()
-        ]
-    ]
-    .spacing(gap::L);
-    dialog(
-        container(card)
-            .width(DIALOG_WIDTH)
-            .padding(gap::XL)
-            .style(style::popup),
-    )
+    let versions = scrollable(column(versions)).height(NEWS_HEIGHT);
+    let news = scrollable(column(news).spacing(gap::M).width(Fill)).height(NEWS_HEIGHT);
+    Dialog::new(localizer.text("home-news"), Width::Wide)
+        .list_and_content(versions, news)
+        .leave(
+            localizer.text("home-news-close"),
+            Message::Home(Action::CloseNews),
+        )
+        .view()
 }
 
 #[cfg(test)]
@@ -549,5 +524,26 @@ mod tests {
         ));
         let mut ui = simulator(view(1));
         assert!(ui.find(releases[1].news[0].title.as_str()).is_ok());
+    }
+
+    #[test]
+    fn each_version_has_one_line_in_the_list() {
+        for localizer in [Localizer::english(), Localizer::spanish()] {
+            let releases = releases(localizer.language());
+            let mut ui = simulator(news_dialog(&localizer, releases, 0, TODAY));
+            let tops: Vec<f32> = releases
+                .iter()
+                .map(|release| {
+                    let number = release_name::number(&localizer, &release.version);
+                    ui.find(number).unwrap().bounds().y
+                })
+                .collect();
+
+            let steps: Vec<f32> = tops.windows(2).map(|pair| pair[1] - pair[0]).collect();
+            assert!(
+                steps.iter().all(|step| (step - size::ROW).abs() < 0.01),
+                "{steps:?}"
+            );
+        }
     }
 }

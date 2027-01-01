@@ -1,16 +1,15 @@
 use std::fmt;
 
-use iced::widget::{button, column, container, row, space};
+use iced::widget::{button, row};
 use iced::{Element, Task};
 use presswork_api::{Document, IN_PROGRESS, Me, Membership, PackageDraft, Project, Role};
 use presswork_client::{Api, ClientError};
 use presswork_ui::control::WithKeys as _;
+use presswork_ui::dialog::{Dialog, Width};
 use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::{text, text_input};
-use presswork_ui::{font, font_size, line_height, size, space as gap};
+use presswork_ui::widget::{self, dialog_button, field, text};
+use presswork_ui::{font_size, form, space as gap};
 use uuid::Uuid;
-
-use presswork_ui::widget::dialog_button;
 
 use crate::i18n::{FluentArgs, Localizer};
 use crate::invite_link::{InviteLink, Kind};
@@ -744,29 +743,13 @@ impl ServerDialog {
     }
 
     pub(crate) fn view<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
-        let content = match &self.browse {
+        match &self.browse {
             Some(browse) => self.signed_in_view(browse, localizer),
             None => self.form_view(localizer),
-        };
-        let card = container(content)
-            .padding(gap::L)
-            .width(size::DIALOG)
-            .style(style::popup);
-        presswork_ui::widget::dialog(card)
+        }
     }
 
     fn form_view<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
-        let label = |id: &str| {
-            text(localizer.text(id))
-                .size(font_size::SMALL)
-                .style(style::muted)
-        };
-        let field = |value: &str, placeholder: &str| {
-            text_input(placeholder, value)
-                .padding([gap::XS + gap::XXS, gap::S])
-                .style(style::field)
-                .on_submit(Message::SignIn)
-        };
         let (title_id, password_id, submit_id) = match self.mode {
             Mode::SignIn => ("server-title", "server-password", "server-sign-in"),
             Mode::Invite => ("server-invite-title", "server-password", "server-join"),
@@ -781,100 +764,82 @@ impl ServerDialog {
                 "server-send-reset",
             ),
         };
-        let is_wrong = self.problem == Some(Problem::Address);
-        let mut form = column![
-            title(localizer.text(title_id)),
-            column![
-                label("server-address"),
-                field(&self.address, &localizer.text("server-address-placeholder"))
-                    .style(style::field_or_error(!is_wrong))
-                    .on_input(Message::Address)
-            ]
-            .push(is_wrong.then(|| self.problem_view(localizer)).flatten())
-            .spacing(gap::XS),
-        ]
-        .spacing(gap::M);
-        form = match self.mode {
-            Mode::SignIn | Mode::Forgot => form.push(
-                column![
-                    label("server-email"),
-                    field(&self.email, "").on_input(Message::Email)
-                ]
-                .spacing(gap::XS),
-            ),
-            Mode::Invite | Mode::Reset => {
-                let token_id = if self.mode == Mode::Invite {
-                    "server-invite-token"
-                } else {
-                    "server-reset-token"
-                };
-                form.push(
-                    column![
-                        label(token_id),
-                        field(&self.token, "").on_input(Message::Token)
-                    ]
-                    .spacing(gap::XS),
-                )
-            }
+        let words = |id: &str| localizer.text(id);
+        let input = |value: &str, placeholder: &str, change: fn(String) -> Message| {
+            field(placeholder, value)
+                .on_input(change)
+                .on_submit(Message::SignIn)
         };
-        if self.mode == Mode::Invite {
-            form = form.push(
-                column![
-                    label("server-name"),
-                    field(&self.name, "").on_input(Message::Name)
-                ]
-                .spacing(gap::XS),
-            );
-        }
-        let mut password = column![
-            label(password_id),
-            field(&self.password, "")
-                .secure(true)
-                .on_input(Message::Password)
-        ]
-        .spacing(gap::XS);
-        if self.mode != Mode::SignIn {
-            let hint = if self.mode == Mode::Invite {
-                "server-invite-hint"
-            } else {
-                "server-password-hint"
-            };
-            password = password.push(label(hint));
-        }
+        let is_wrong = self.problem == Some(Problem::Address);
+        let address = input(
+            &self.address,
+            &words("server-address-placeholder"),
+            Message::Address,
+        )
+        .style(style::field_or_error(!is_wrong));
+        let mut dialog = Dialog::new(words(title_id), Width::Question)
+            .push(form::stacked(words("server-address"), address));
+        dialog = match self.mode {
+            Mode::SignIn | Mode::Forgot => dialog.push(form::stacked(
+                words("server-email"),
+                input(&self.email, "", Message::Email),
+            )),
+            Mode::Invite => dialog
+                .push(form::stacked(
+                    words("server-invite-token"),
+                    input(&self.token, "", Message::Token),
+                ))
+                .push(form::stacked(
+                    words("server-name"),
+                    input(&self.name, "", Message::Name),
+                )),
+            Mode::Reset => dialog.push(form::stacked(
+                words("server-reset-token"),
+                input(&self.token, "", Message::Token),
+            )),
+        };
+        let hint = match self.mode {
+            Mode::SignIn | Mode::Forgot => None,
+            Mode::Invite => Some(words("server-invite-hint")),
+            Mode::Reset => Some(words("server-password-hint")),
+        };
         if self.mode != Mode::Forgot {
-            form = form.push(password);
+            let password = input(&self.password, "", Message::Password).secure(true);
+            dialog = dialog.push(form::stacked(
+                words(password_id),
+                form::with_note(password, hint, None),
+            ));
         }
-        if self.asks_for_code() {
-            form = form.push(self.code_view(localizer));
-        }
-        if let Some(note) = self.note {
-            form = form.push(note_view(note, localizer));
-        }
-        form = form.push(self.problem_view(localizer));
-        form.push(self.buttons_view(submit_id, localizer)).into()
+        let code = self.asks_for_code().then(|| self.code_view(localizer));
+        let submit = match (self.signing_in, self.mode) {
+            (true, Mode::SignIn) => "server-signing-in",
+            (true, _) => "server-busy",
+            (false, _) => submit_id,
+        };
+        dialog
+            .push_maybe(code)
+            .push_maybe(self.note.map(|note| note_view(note, localizer)))
+            .push(self.links(localizer))
+            .above_the_buttons(self.problem_view(localizer))
+            .leave(words("server-cancel"), Message::Close)
+            .main(words(submit), self.ready().then_some(Message::SignIn))
+            .view()
     }
 
     fn code_view<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
-        let label = |id: &str| {
-            text(localizer.text(id))
-                .size(font_size::SMALL)
-                .style(style::muted)
-        };
-        column![
-            label("server-code"),
-            text_input("", &self.code)
-                .id(CODE_INPUT)
-                .padding([gap::XS + gap::XXS, gap::S])
-                .style(style::field)
-                .on_input(Message::Code)
-                .on_submit(Message::SignIn),
-            label("server-code-hint"),
-        ]
-        .spacing(gap::XS)
-        .into()
+        let code = field("", &self.code)
+            .id(CODE_INPUT)
+            .on_input(Message::Code)
+            .on_submit(Message::SignIn);
+        let hint = localizer.text("server-code-hint");
+        form::stacked(
+            localizer.text("server-code"),
+            form::with_note(code, Some(hint), None),
+        )
     }
 
-    fn buttons_view<'a>(&self, submit_id: &str, localizer: &Localizer) -> Element<'a, Message> {
+    /// The other ways to a session.
+    fn links<'a>(&self, localizer: &Localizer) -> Element<'a, Message> {
         let modes: Vec<(Mode, &str)> = match self.mode {
             Mode::SignIn => vec![
                 (Mode::Invite, "server-have-invite"),
@@ -883,37 +848,17 @@ impl ServerDialog {
             ],
             Mode::Invite | Mode::Reset | Mode::Forgot => vec![(Mode::SignIn, "server-back")],
         };
-        let mut links = row![].spacing(gap::S);
+        let mut links = row![].spacing(gap::L);
         for (mode, id) in modes {
             links = links.push(
                 button(text(localizer.text(id)).size(font_size::SMALL))
-                    .padding([gap::XXS, gap::XS])
+                    .padding(0)
                     .style(style::link)
                     .on_press(Message::Mode(mode))
                     .with_keys(),
             );
         }
-        let submit = match (self.signing_in, self.mode) {
-            (true, Mode::SignIn) => "server-signing-in",
-            (true, _) => "server-busy",
-            (false, _) => submit_id,
-        };
-        column![
-            links.wrap(),
-            row![
-                space::horizontal(),
-                dialog_button(localizer.text("server-cancel"), style::secondary)
-                    .on_press(Message::Close)
-                    .with_keys(),
-                dialog_button(localizer.text(submit), style::primary)
-                    .on_press_maybe(self.ready().then_some(Message::SignIn))
-                    .with_keys(),
-            ]
-            .spacing(gap::S)
-            .align_y(iced::alignment::Vertical::Center),
-        ]
-        .spacing(gap::S)
-        .into()
+        links.wrap().into()
     }
 
     fn signed_in_view<'a>(&self, browse: &Browse, localizer: &Localizer) -> Element<'a, Message> {
@@ -923,23 +868,15 @@ impl ServerDialog {
             server_host(browse.connection.api.server()).to_owned(),
         );
         args.set("user", browse.connection.user_name.clone());
-        let buttons = row![
-            dialog_button(localizer.text("server-sign-out"), style::secondary)
-                .on_press(Message::SignOut)
-                .with_keys(),
-            space::horizontal(),
-            dialog_button(localizer.text("server-close"), style::secondary)
-                .on_press(Message::Close)
-                .with_keys(),
-        ];
-        column![
-            title(localizer.text("server-signed-in-title")),
-            text(localizer.format("server-signed-in", &args)),
-        ]
-        .push(self.problem_view(localizer))
-        .push(buttons)
-        .spacing(gap::M)
-        .into()
+        let sign_out = dialog_button(localizer.text("server-sign-out"), style::secondary)
+            .on_press(Message::SignOut)
+            .with_keys();
+        Dialog::new(localizer.text("server-signed-in-title"), Width::Question)
+            .push(text(localizer.format("server-signed-in", &args)))
+            .above_the_buttons(self.problem_view(localizer))
+            .beside_the_buttons(sign_out)
+            .leave(localizer.text("server-close"), Message::Close)
+            .view()
     }
 
     pub(crate) fn add_shelf(&mut self, made: Shelf) {
@@ -956,12 +893,9 @@ impl ServerDialog {
     }
 
     fn problem_view<'a>(&self, localizer: &Localizer) -> Option<Element<'a, Message>> {
-        self.problem.as_ref().map(|problem| {
-            text(problem_text(problem, localizer))
-                .size(font_size::SMALL)
-                .style(style::tone(Tone::Danger))
-                .into()
-        })
+        self.problem
+            .as_ref()
+            .map(|problem| widget::problem(problem_text(problem, localizer)))
     }
 }
 
@@ -985,14 +919,6 @@ pub(crate) fn server_host(server: &str) -> &str {
         .or_else(|| server.strip_prefix("http://"))
         .unwrap_or(server);
     host.trim_end_matches('/')
-}
-
-fn title<'a>(words: String) -> Element<'a, Message> {
-    text(words)
-        .font(font::UI_SEMIBOLD)
-        .size(font_size::LARGE)
-        .line_height(line_height::LARGE)
-        .into()
 }
 
 async fn shelves(connection: Connection) -> Result<Listed, Problem> {

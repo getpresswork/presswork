@@ -4,17 +4,17 @@ use iced::advanced::widget::operate;
 use iced::alignment::Vertical;
 use iced::widget::scrollable::Direction;
 use iced::widget::text::Wrapping;
-use iced::widget::{Id, button, column, container, operation, row, space, tooltip};
+use iced::widget::{Id, button, column, container, operation, row, tooltip};
 use iced::{Element, Task};
 use presswork_typst::{CellAlign, Table, TableCell, TableColumn, is_code, table_at};
 use presswork_ui::control::WithKeys as _;
+use presswork_ui::dialog::{Dialog, Width};
 use presswork_ui::focus::{Step, focused, step};
-use presswork_ui::footer::with_footer;
 use presswork_ui::icon::{Icon, icon};
-use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::{checkbox, dialog_button, scrollable, scrollbar, small_button};
-use presswork_ui::widget::{text, text_input};
-use presswork_ui::{font, font_size, line_height, size, space as gap};
+use presswork_ui::widget::{
+    checkbox, problem, scrollable, scrollbar, small_button, text, text_input,
+};
+use presswork_ui::{font, font_size, size, space as gap, style};
 
 use crate::chrome;
 use crate::i18n::Localizer;
@@ -22,7 +22,6 @@ use crate::i18n::Localizer;
 const COLUMNS: usize = 3;
 const ROWS: usize = 3;
 const CELL_WIDTH: f32 = 160.0;
-const BUILDER_WIDTH: f32 = 720.0;
 const GRID_HEIGHT: f32 = 360.0;
 
 #[cfg(test)]
@@ -242,40 +241,20 @@ impl TableBuilder {
         } else {
             "table-hint"
         };
-        let body = column![
-            text(localizer.text(title))
-                .font(font::UI_SEMIBOLD)
-                .size(font_size::LARGE)
-                .line_height(line_height::LARGE),
-            text(localizer.text(hint))
-                .size(font_size::SMALL)
-                .style(style::muted),
-            container(self.grid(localizer)).max_height(GRID_HEIGHT),
-        ]
-        .spacing(gap::M);
-        let mut footer = column![self.tools(localizer)].spacing(gap::M);
-        if self.changed {
-            footer = footer.push(
-                text(localizer.text("table-changed"))
-                    .size(font_size::SMALL)
-                    .style(style::tone(Tone::Danger)),
-            );
-        }
-        let buttons = row![
-            space::horizontal(),
-            dialog_button(localizer.text("table-cancel"), style::secondary)
-                .on_press(Message::Cancel)
-                .with_keys(),
-            dialog_button(localizer.text(save), style::primary)
-                .on_press_maybe(self.has_correct_widths().then_some(Message::Save))
-                .with_keys(),
-        ]
-        .spacing(gap::S);
-        let card = container(with_footer(body, footer.push(buttons)))
-            .padding(gap::L)
-            .max_width(BUILDER_WIDTH)
-            .style(style::popup);
-        presswork_ui::widget::dialog(card)
+        let changed = self
+            .changed
+            .then(|| problem(localizer.text("table-changed")));
+        Dialog::new(localizer.text(title), Width::Wide)
+            .about(localizer.text(hint))
+            .push(container(self.grid(localizer)).max_height(GRID_HEIGHT))
+            .above_the_buttons(Some(self.tools(localizer)))
+            .above_the_buttons(changed)
+            .leave(localizer.text("table-cancel"), Message::Cancel)
+            .main(
+                localizer.text(save),
+                self.has_correct_widths().then_some(Message::Save),
+            )
+            .view()
     }
 
     fn has_correct_widths(&self) -> bool {

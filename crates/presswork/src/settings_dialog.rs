@@ -1,14 +1,14 @@
 use iced::alignment::Vertical;
-use iced::widget::{button, column, container, row, space, tooltip};
-use iced::{Center, Element, Fill};
+use iced::widget::{button, column, container, row, tooltip};
+use iced::{Element, Fill};
 use presswork_i18n::{fold, numbers};
 use presswork_ui::control::WithKeys as _;
+use presswork_ui::dialog::{Dialog, Width};
 use presswork_ui::icon::icon;
 use presswork_ui::number_field::number_field;
 use presswork_ui::theme::Scheme;
-use presswork_ui::widget::{checkbox, dialog_button, small_button};
-use presswork_ui::widget::{text, text_input};
-use presswork_ui::{font, font_size, line_height, size, space as gap, style};
+use presswork_ui::widget::{checkbox, field, group_title, note, small_button, tab, text};
+use presswork_ui::{font_size, form, size, space as gap, style};
 
 use crate::app::Message as AppMessage;
 use crate::appearance::{Appearance, Brightness, Scale};
@@ -17,9 +17,6 @@ use crate::i18n::{FluentArgs, Language, Localizer};
 use crate::menu::Item;
 use crate::release_name;
 
-const LABEL_WIDTH: f32 = 120.0;
-const TREE_WIDTH: f32 = 150.0;
-const WIDTH: f32 = 640.0;
 const PAGE_HEIGHT: f32 = 260.0;
 const SIZE_WIDTH: f32 = 64.0;
 pub(crate) const SEARCH: &str = "settings-search";
@@ -155,54 +152,32 @@ impl SettingsDialog {
             shown.first().copied()
         };
         let tree = column(shown.iter().map(|section| {
-            button(text(localizer.text(section.text_id())).size(font_size::SMALL))
+            button(text(localizer.text(section.text_id())))
                 .width(Fill)
                 .padding([gap::XS, gap::S])
                 .style(style::list_item(Some(*section) == current))
                 .on_press(AppMessage::Settings(Message::Section(*section)))
                 .with_keys()
         }))
-        .spacing(gap::XXS)
-        .width(TREE_WIDTH);
+        .spacing(gap::XXS);
         let page = current.map_or_else(
-            || {
-                text(localizer.text("settings-nothing"))
-                    .size(font_size::SMALL)
-                    .style(style::muted)
-                    .into()
-            },
+            || note(localizer.text("settings-nothing")).into(),
             |section| page(section, localizer, appearance, dictionaries),
         );
-        let search = text_input(&localizer.text("settings-search"), &self.query)
+        let search = field(&localizer.text("settings-search"), &self.query)
             .id(SEARCH)
-            .on_input(|query| AppMessage::Settings(Message::Query(query)))
-            .size(font_size::SMALL)
-            .padding([gap::XS, gap::S])
-            .style(style::field);
-        let content = column![
-            text(localizer.text("settings-title"))
-                .font(font::UI_SEMIBOLD)
-                .size(font_size::LARGE)
-                .line_height(line_height::LARGE),
-            search,
-            row![tree, container(page).width(Fill).height(PAGE_HEIGHT)].spacing(gap::L),
-            row![
-                text(release_name::title(localizer, env!("CARGO_PKG_VERSION")))
-                    .size(font_size::SMALL)
-                    .style(style::muted),
-                space::horizontal(),
-                dialog_button(localizer.text("settings-close"), style::secondary)
-                    .on_press(AppMessage::MenuItem(Item::Settings))
-                    .with_keys(),
-            ]
-            .align_y(Center),
-        ]
-        .spacing(gap::M);
-        let card = container(content)
-            .padding(gap::L)
-            .width(WIDTH)
-            .style(style::popup);
-        presswork_ui::widget::dialog(card)
+            .on_input(|query| AppMessage::Settings(Message::Query(query)));
+        let version = release_name::title(localizer, env!("CARGO_PKG_VERSION"));
+        let page = container(page).width(Fill).height(PAGE_HEIGHT);
+        Dialog::new(localizer.text("settings-title"), Width::Wide)
+            .push(search)
+            .list_and_content(tree, page)
+            .beside_the_buttons(note(version))
+            .leave(
+                localizer.text("settings-close"),
+                AppMessage::MenuItem(Item::Settings),
+            )
+            .view()
     }
 }
 
@@ -213,25 +188,23 @@ fn page<'a>(
     dictionaries: &[String],
 ) -> Element<'a, AppMessage> {
     let choice = |item: Item, selected: bool| -> Element<'a, AppMessage> {
-        button(text(localizer.text(item.text_id())).size(font_size::SMALL))
-            .padding([gap::XS, gap::S])
-            .style(style::tab(selected))
+        tab(localizer.text(item.text_id()), selected)
             .on_press(AppMessage::MenuItem(item))
             .with_keys()
     };
     let check = |item: Item, on: bool| {
-        checkbox(on)
-            .label(localizer.text(item.text_id()))
-            .text_size(font_size::SMALL)
-            .on_toggle(move |_| AppMessage::MenuItem(item))
-            .with_keys()
+        form::check(
+            checkbox(on)
+                .label(localizer.text(item.text_id()))
+                .on_toggle(move |_| AppMessage::MenuItem(item))
+                .with_keys(),
+        )
     };
     let lines: Vec<Element<'a, AppMessage>> = match section {
         Section::Appearance => {
             let schemes = row(Scheme::ALL
                 .map(|scheme| choice(Item::Scheme(scheme), scheme == appearance.scheme())))
-            .spacing(gap::XS)
-            .wrap();
+            .spacing(gap::XS);
             let brightness = row(Brightness::ALL.map(|brightness| {
                 choice(
                     Item::Brightness(brightness),
@@ -244,15 +217,21 @@ fn page<'a>(
             }))
             .spacing(gap::XS);
             vec![
-                line(localizer.text("settings-language"), languages),
-                line(localizer.text("settings-colors"), schemes),
-                line(localizer.text("settings-brightness"), brightness),
-                line(
+                form::line(localizer.text("settings-language"), form::tabs(languages)),
+                form::line(
+                    localizer.text("settings-colors"),
+                    form::tabs(schemes.wrap()),
+                ),
+                form::line(
+                    localizer.text("settings-brightness"),
+                    form::tabs(brightness),
+                ),
+                form::line(
                     localizer.text("settings-scale"),
                     size_row(localizer, appearance),
                 ),
-                line(String::new(), check(Item::Motion, appearance.motion())),
-                line(
+                form::line(String::new(), check(Item::Motion, appearance.motion())),
+                form::line(
                     String::new(),
                     check(Item::BusyNotice, appearance.busy_notice()),
                 ),
@@ -288,8 +267,8 @@ fn page<'a>(
         }
     };
     column![
-        text(localizer.text(section.text_id())).font(font::UI_SEMIBOLD),
-        column(lines).spacing(gap::M),
+        group_title(localizer.text(section.text_id())),
+        form::lines(lines),
     ]
     .spacing(gap::M)
     .into()
@@ -340,21 +319,10 @@ fn size_row<'a>(localizer: &Localizer, appearance: &Appearance) -> Element<'a, A
     .into()
 }
 
-fn line<'a>(label: String, control: impl Into<Element<'a, AppMessage>>) -> Element<'a, AppMessage> {
-    row![
-        text(label)
-            .size(font_size::SMALL)
-            .style(style::muted)
-            .width(LABEL_WIDTH),
-        control.into(),
-    ]
-    .align_y(Vertical::Center)
-    .into()
-}
-
 #[cfg(test)]
 mod tests {
     use iced_test::simulator;
+    use presswork_ui::font;
 
     use super::*;
 

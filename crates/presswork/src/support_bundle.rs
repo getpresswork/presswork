@@ -2,16 +2,12 @@ use std::cmp::Reverse;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
-use iced::widget::{column, container, row, space};
+use iced::widget::{column, container};
 use iced::{Element, Fill, Task, window};
 use presswork_i18n::numbers;
-use presswork_ui::control::WithKeys as _;
-use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::text;
-use presswork_ui::{font, font_size, line_height, size, space as gap};
-
-use presswork_ui::widget::dialog_button;
-use presswork_ui::widget::scrollable;
+use presswork_ui::dialog::{Dialog, Width};
+use presswork_ui::widget::{list_title, note, problem, scrollable, text};
+use presswork_ui::{font, font_size, space as gap, style};
 use rfd::AsyncFileDialog;
 
 use crate::i18n::{FluentArgs, Localizer};
@@ -279,71 +275,37 @@ impl SupportDialog {
     }
 
     pub(crate) fn view<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
-        let mut logs = column![
-            text(localizer.text("support-logs"))
-                .font(font::UI_SEMIBOLD)
-                .size(font_size::SMALL)
-        ]
-        .spacing(gap::XXS);
-        if self.bundle.logs.is_empty() {
-            logs = logs.push(
-                text(localizer.text("support-no-logs"))
-                    .size(font_size::SMALL)
-                    .style(style::muted),
-            );
-        }
-        for (name, content) in &self.bundle.logs {
-            logs = logs.push(
-                text(format!(
-                    "{name} · {}",
-                    numbers::size(localizer, content.len() as u64)
-                ))
-                .size(font_size::SMALL)
-                .style(style::muted),
-            );
-        }
-        let mut content = column![
-            text(localizer.text("support-title"))
-                .font(font::UI_SEMIBOLD)
-                .size(font_size::LARGE)
-                .line_height(line_height::LARGE),
-            text(localizer.text("support-intro")).size(font_size::SMALL),
-            container(scrollable(
-                text(&self.bundle.summary)
-                    .font(font::MONO)
-                    .size(font_size::SMALL)
-            ))
+        let logs: Vec<Element<'a, Message>> = if self.bundle.logs.is_empty() {
+            vec![note(localizer.text("support-no-logs")).into()]
+        } else {
+            let line = |(name, content): &(String, String)| {
+                let size = numbers::size(localizer, content.len() as u64);
+                note(format!("{name} · {size}")).into()
+            };
+            self.bundle.logs.iter().map(line).collect()
+        };
+        let logs = column![list_title(localizer.text("support-logs"))]
+            .extend(logs)
+            .spacing(gap::XXS);
+        let summary = text(&self.bundle.summary)
+            .font(font::MONO)
+            .size(font_size::SMALL);
+        let summary = container(scrollable(summary))
             .max_height(PREVIEW_HEIGHT)
             .width(Fill)
             .padding(gap::S)
-            .style(style::card),
-            logs,
-        ]
-        .spacing(gap::M);
-        if self.problem {
-            content = content.push(
-                text(localizer.text("support-failed"))
-                    .size(font_size::SMALL)
-                    .style(style::tone(Tone::Danger)),
-            );
-        }
-        content = content.push(
-            row![
-                space::horizontal(),
-                dialog_button(localizer.text("support-cancel"), style::secondary)
-                    .on_press(Message::Cancel)
-                    .with_keys(),
-                dialog_button(localizer.text("support-save"), style::primary)
-                    .on_press(Message::Save)
-                    .with_keys(),
-            ]
-            .spacing(gap::S),
-        );
-        let card = container(content)
-            .padding(gap::L)
-            .width(size::DIALOG)
-            .style(style::popup);
-        presswork_ui::widget::dialog(card)
+            .style(style::card);
+        let failed = self
+            .problem
+            .then(|| problem(localizer.text("support-failed")));
+        Dialog::new(localizer.text("support-title"), Width::Form)
+            .about(localizer.text("support-intro"))
+            .push(summary)
+            .push(logs)
+            .above_the_buttons(failed)
+            .leave(localizer.text("support-cancel"), Message::Cancel)
+            .main(localizer.text("support-save"), Message::Save)
+            .view()
     }
 }
 

@@ -1,24 +1,15 @@
 use std::ops::Range;
 
-use iced::alignment::{Horizontal, Vertical};
-use iced::widget::{Id, column, container, opaque, row, space};
-use iced::{Element, Fill, Length};
+use iced::widget::Id;
+use iced::{Element, Fill};
 use presswork_typst::{DesignField, DesignValue, RUNNING_HEADS, page_design, with_page_design};
 use presswork_ui::control::WithKeys as _;
-use presswork_ui::entrance::{Ground, entrance};
-use presswork_ui::footer::with_footer;
-use presswork_ui::movable::movable;
-use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::{checkbox, dialog_button, scrollable};
-use presswork_ui::widget::{pick_list, text, text_input};
-use presswork_ui::{focus, font, font_size, line_height, space as gap};
+use presswork_ui::dialog::{self, Dialog, Width};
+use presswork_ui::widget::{self, checkbox, note};
+use presswork_ui::{form, style};
 
 use crate::i18n::Localizer;
 
-const DIALOG_WIDTH: f32 = 560.0;
-const LABEL_WIDTH: f32 = 200.0;
-const VALUE_WIDTH: f32 = 128.0;
-const FORM_HEIGHT: f32 = 480.0;
 const PAPERS: [&str; 14] = [
     "a3",
     "a4",
@@ -150,94 +141,52 @@ impl DesignDialog {
     }
 
     pub(crate) fn view(&self, localizer: &Localizer) -> Element<'_, Message> {
-        let mut form = column![].spacing(gap::S);
+        let mut form = form::lines([]);
         for entry in &self.entries {
             if let Some(section) = section_id(entry.field) {
-                form = form.push(text(localizer.text(section)).font(font::UI_SEMIBOLD));
+                form = form.push(form::group(localizer.text(section)));
             }
             form = form.push(self.line(entry, localizer));
         }
-        let buttons = row![
-            space::horizontal(),
-            dialog_button(localizer.text("design-cancel"), style::secondary)
-                .on_press(Message::Cancel)
-                .with_keys(),
-            dialog_button(localizer.text("design-apply"), style::secondary)
-                .on_press(Message::Apply)
-                .with_keys(),
-            dialog_button(localizer.text("design-save"), style::primary)
-                .on_press(Message::Save)
-                .with_keys(),
-        ]
-        .spacing(gap::S);
-        let body = column![
-            text(localizer.text("design-title"))
-                .font(font::UI_SEMIBOLD)
-                .size(font_size::LARGE)
-                .line_height(line_height::LARGE),
-            text(localizer.text("design-hint"))
-                .size(font_size::SMALL)
-                .style(style::muted),
-            container(scrollable(form)).max_height(FORM_HEIGHT),
-        ]
-        .spacing(gap::M);
-        let card = container(with_footer(body, buttons))
-            .padding(gap::L)
-            .width(DIALOG_WIDTH)
-            .style(style::popup);
-        let card = movable(entrance(card, Ground::Dialog))
-            .align_x(Horizontal::Left)
-            .padding(gap::XL);
-        opaque(container(card).id(focus::DIALOG))
+        Dialog::new(localizer.text("design-title"), Width::Form)
+            .about(localizer.text("design-hint"))
+            .scrolls(form, dialog::SCROLLS)
+            .leave(localizer.text("design-cancel"), Message::Cancel)
+            .other(localizer.text("design-apply"), Message::Apply)
+            .main(localizer.text("design-save"), Message::Save)
+            .aside()
+            .view()
     }
 
     fn line<'a>(&'a self, entry: &'a Entry, localizer: &Localizer) -> Element<'a, Message> {
         let field = entry.field;
-        let mut width = Fill;
         let control: Element<'a, Message> = match (&entry.original, field) {
-            (DesignValue::Code, _) => text(localizer.text("design-code"))
-                .size(font_size::SMALL)
-                .style(style::muted)
-                .into(),
+            (DesignValue::Code, _) => form::check(note(localizer.text("design-code"))),
             (_, DesignField::Paper) => choice(field, &self.papers, &entry.text),
             (_, DesignField::Font) => choice(field, &self.fonts, &entry.text),
             (_, DesignField::RunningHead) => head_choice(&entry.text, localizer),
-            (original, DesignField::Justify) => checkbox(entry.text == "true")
-                .label(localizer.text("design-justify-on"))
-                .on_toggle(move |on| Message::Set(field, switched(original, on).to_owned()))
-                .with_keys(),
+            (original, DesignField::Justify) => form::check(
+                checkbox(entry.text == "true")
+                    .label(localizer.text("design-justify-on"))
+                    .on_toggle(move |on| Message::Set(field, switched(original, on).to_owned()))
+                    .with_keys(),
+            ),
             _ if has_problem(field) => {
-                width = Length::Fixed(VALUE_WIDTH);
-                input(entry)
+                let wrong = (!entry.is_correct()).then(|| localizer.text(problem_id(field)));
+                form::short(input(entry), wrong)
             }
             _ => input(entry),
         };
-        // The problem is at the side of the field, so that the fields below
-        // stay where they are.
-        let problem = (!entry.is_correct()).then(|| {
-            let words = text(localizer.text(problem_id(field)))
-                .size(font_size::SMALL)
-                .style(style::tone(Tone::Danger));
-            focus::problem(words)
-        });
-        row![
-            text(localizer.text(label_id(field))).width(LABEL_WIDTH),
-            container(control).width(width)
-        ]
-        .push(problem)
-        .spacing(gap::S)
-        .align_y(Vertical::Center)
-        .into()
+        form::line(localizer.text(label_id(field)), control)
     }
 }
 
 fn input(entry: &Entry) -> Element<'_, Message> {
     let field = entry.field;
-    text_input(default_value(field), &entry.text)
+    widget::field(default_value(field), &entry.text)
         .id(field_id(field))
         .on_input(move |text| Message::Set(field, text))
         .on_submit(Message::Save)
-        .padding([gap::XS, gap::S])
         .style(style::field_or_error(entry.is_correct()))
         .into()
 }
@@ -278,13 +227,10 @@ fn head_choice<'a>(text: &str, localizer: &Localizer) -> Element<'a, Message> {
         })
         .collect();
     let selected = heads.iter().find(|head| head.value == text).cloned();
-    pick_list(heads, selected, |head| {
+    widget::choice(heads, selected, |head| {
         Message::Set(DesignField::RunningHead, head.value.to_owned())
     })
-    .padding([gap::XS, gap::S])
     .width(Fill)
-    .style(style::choice)
-    .menu_style(style::choices)
     .with_keys()
 }
 
@@ -298,12 +244,9 @@ fn head_label_id(value: &str) -> &'static str {
 
 fn choice<'a>(field: DesignField, choices: &'a [String], text: &str) -> Element<'a, Message> {
     let selected = (!text.is_empty()).then(|| text.to_owned());
-    pick_list(choices, selected, move |text| Message::Set(field, text))
+    widget::choice(choices, selected, move |text| Message::Set(field, text))
         .placeholder(default_value(field))
-        .padding([gap::XS, gap::S])
         .width(Fill)
-        .style(style::choice)
-        .menu_style(style::choices)
         .with_keys()
 }
 
@@ -498,8 +441,8 @@ mod tests {
     #[test]
     fn a_wrong_value_shows_what_to_write() {
         for (field, words) in [
-            (DesignField::TextSize, "Write it as 11pt or 0.65em."),
-            (DesignField::MarginTop, "Write it as 2cm or 10%."),
+            (DesignField::TextSize, "Use 11pt or 0.65em."),
+            (DesignField::MarginTop, "Use 2cm or 10%."),
             (DesignField::Columns, "Write 1 or more."),
         ] {
             let mut dialog = dialog(BOOK);
@@ -561,17 +504,18 @@ mod tests {
     }
     #[test]
     fn a_wrong_value_does_not_move_the_fields_below() {
-        let localizer = Localizer::english();
-        let place = |dialog: &DesignDialog| {
-            let mut ui = simulator(dialog.view(&localizer));
-            ui.find("Columns").unwrap().bounds()
-        };
-        let mut dialog = dialog(BOOK);
-        let before = place(&dialog);
+        for localizer in [Localizer::english(), Localizer::spanish()] {
+            let place = |dialog: &DesignDialog| {
+                let mut ui = simulator(dialog.view(&localizer));
+                ui.find(localizer.text("design-columns")).unwrap().bounds()
+            };
+            let mut dialog = dialog(BOOK);
+            let before = place(&dialog);
 
-        set(&mut dialog, DesignField::MarginTop, "wide");
+            set(&mut dialog, DesignField::MarginTop, "wide");
 
-        assert!(!dialog.is_correct());
-        assert_eq!(place(&dialog), before);
+            assert!(!dialog.is_correct());
+            assert_eq!(place(&dialog), before);
+        }
     }
 }

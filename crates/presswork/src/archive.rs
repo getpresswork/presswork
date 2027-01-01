@@ -3,27 +3,25 @@
 use std::path::PathBuf;
 
 use iced::alignment::Vertical;
-use iced::widget::{Column, Row, button, column, container, row, space};
+use iced::widget::{Column, button, column, container, row};
 use iced::{Element, Fill};
 use jiff::tz::TimeZone;
 use jiff::{Timestamp, ToSpan as _};
 use presswork_api::{ItemState, ItemStateChange, Removal, RemovedItems};
 use presswork_i18n::dates;
 use presswork_ui::context_menu::Entry;
-use presswork_ui::control::WithKeys as _;
+use presswork_ui::dialog::{Dialog, Width};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::line::line;
 use presswork_ui::skeleton::skeleton;
-use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::{Look, dialog, dialog_button, scrollable, small_button, text};
-use presswork_ui::{font, font_size, line_height, size, space as gap};
+use presswork_ui::widget::{list_title, problem, small_button, text};
+use presswork_ui::{font, font_size, size, space as gap, style};
 use uuid::Uuid;
 
 use crate::i18n::{FluentArgs, Localizer};
 use crate::right_click;
 use crate::server_dialog::{Organization, Problem, problem_text};
 
-const WIDTH: f32 = 620.0;
 const HEIGHT: f32 = 320.0;
 const ROW_HEIGHT: f32 = 42.0;
 const SKELETON_ROWS: usize = 5;
@@ -145,36 +143,25 @@ impl Archive {
                 .padding([gap::XS, gap::S])
                 .gap(gap::XXS)
                 .view(),
-            List::Failed(problem) => note(list_problem(problem, localizer), Tone::Danger),
+            List::Failed(wrong) => container(problem(list_problem(wrong, localizer)))
+                .padding([0.0, gap::S])
+                .into(),
             List::Loaded(items) if items.projects.is_empty() && items.packages.is_empty() => {
                 container(text(localizer.text("archive-empty")).style(style::muted))
                     .center(Fill)
                     .into()
             }
-            List::Loaded(items) => scrollable(self.groups(items, localizer)).into(),
+            List::Loaded(items) => self.groups(items, localizer).into(),
         };
-        let problem = self
+        let wrong = self
             .problem
             .as_ref()
-            .map(|problem| note(problem_text(problem, localizer), Tone::Danger));
-        let close = dialog_button(localizer.text("archive-close"), style::primary)
-            .on_press(Message::Close)
-            .with_keys();
-        let foot = row![container(problem).width(Fill), close]
-            .spacing(gap::S)
-            .align_y(Vertical::Center);
-        let card = column![
-            title(localizer.format("archive-title", &args)),
-            container(list).width(Fill).height(HEIGHT),
-            foot
-        ]
-        .spacing(gap::L);
-        dialog(
-            container(card)
-                .width(WIDTH)
-                .padding(gap::XL)
-                .style(style::popup),
-        )
+            .map(|wrong| problem(problem_text(wrong, localizer)));
+        Dialog::new(localizer.format("archive-title", &args), Width::Form)
+            .rows(container(list).width(Fill).height(HEIGHT), HEIGHT)
+            .above_the_buttons(wrong)
+            .leave(localizer.text("archive-close"), Message::Close)
+            .view()
     }
 
     fn groups<'a>(
@@ -219,13 +206,7 @@ impl Archive {
                 return None;
             }
             shown.sort_by_key(|shown| std::cmp::Reverse(shown.removal.at));
-            let title = container(
-                text(localizer.text(id))
-                    .font(font::UI_SEMIBOLD)
-                    .size(font_size::SMALL)
-                    .style(style::muted),
-            )
-            .padding([0.0, gap::S]);
+            let title = container(list_title(localizer.text(id))).padding([0.0, gap::S]);
             let rows = shown.into_iter().map(|shown| self.row(shown, localizer));
             Some(column![title].extend(rows).spacing(gap::XXS).into())
         });
@@ -310,21 +291,6 @@ fn removal_text(removal: &Removal, localizer: &Localizer) -> String {
     }
 }
 
-fn note<'a>(words: String, tone: Tone) -> Element<'a, Message> {
-    text(words)
-        .size(font_size::SMALL)
-        .style(style::tone(tone))
-        .into()
-}
-
-fn title<'a>(words: String) -> Element<'a, Message> {
-    text(words)
-        .font(font::UI_SEMIBOLD)
-        .size(font_size::LARGE)
-        .line_height(line_height::LARGE)
-        .into()
-}
-
 /// The small command at the end of the title of a list.
 pub(crate) fn open_button<'a>(
     localizer: &Localizer,
@@ -390,30 +356,11 @@ impl Question {
                 args.set("folder", crate::files::folder_text(folder));
             }
         }
-        let answer = |id: &str, message, look: Look| -> Element<'a, Message> {
-            dialog_button(localizer.text(id), look)
-                .on_press(message)
-                .with_keys()
-        };
-        let buttons: Row<'a, Message> = row![
-            space::horizontal(),
-            answer("archive-delete-cancel", Message::Cancel, style::secondary),
-            answer(confirm_id, Message::Confirm, style::danger),
-        ]
-        .spacing(gap::S);
-        let card = column![
-            title(localizer.format(title_id, &args)),
-            text(localizer.format(body_id, &args)).style(style::muted),
-            space().height(gap::XS),
-            buttons,
-        ]
-        .spacing(gap::S);
-        dialog(
-            container(card)
-                .padding(gap::L)
-                .width(size::DIALOG)
-                .style(style::popup),
-        )
+        Dialog::new(localizer.format(title_id, &args), Width::Question)
+            .push(text(localizer.format(body_id, &args)))
+            .leave(localizer.text("archive-delete-cancel"), Message::Cancel)
+            .deletes(localizer.text(confirm_id), Message::Confirm)
+            .view()
     }
 }
 

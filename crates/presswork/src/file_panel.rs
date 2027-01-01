@@ -3,17 +3,17 @@ use std::path::{Path, PathBuf};
 
 use iced::alignment::Vertical;
 use iced::keyboard::{self, key};
-use iced::widget::{button, column, container, row, space, tooltip};
+use iced::widget::{button, column, container, row, tooltip};
 use iced::{Color, Element, Event, Fill, Padding, event, padding, window};
 use presswork_project::MANIFEST;
 use presswork_ui::color::Colors;
 use presswork_ui::context_menu::{self, context_menu};
-use presswork_ui::control::WithKeys as _;
+use presswork_ui::dialog::{Dialog, Width};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::line::line;
 use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::{text, text_input};
-use presswork_ui::{font, font_size, line_height, size, space as gap, theme as ui_theme};
+use presswork_ui::widget::{scrollable, text, text_input};
+use presswork_ui::{font_size, size, space as gap, theme as ui_theme};
 
 use crate::chrome;
 use crate::files::display_path;
@@ -21,8 +21,6 @@ use crate::i18n::{FluentArgs, Localizer};
 use crate::right_click::{entry, path_entries};
 use crate::tool_header;
 use crate::window_places::Folds;
-use presswork_ui::widget::Look;
-use presswork_ui::widget::scrollable;
 
 pub(crate) const LIST: &str = "files-list";
 pub(crate) const ACTIVE: &str = "files-active";
@@ -327,36 +325,17 @@ pub(crate) fn delete_view<'a>(
     };
     let mut args = FluentArgs::new();
     args.set("file", display_path(path));
-    let buttons = row![
-        space::horizontal(),
-        dialog_button(
-            localizer.text("files-cancel"),
-            Message::Cancel,
-            style::secondary
-        ),
-        dialog_button(
-            localizer.text("files-delete-confirm"),
-            Message::ConfirmDelete,
-            style::danger
-        ),
-    ]
-    .spacing(gap::S);
-    let card = container(
-        column![
-            text(localizer.format("files-delete-title", &args))
-                .font(font::UI_SEMIBOLD)
-                .size(font_size::LARGE)
-                .line_height(line_height::LARGE),
-            text(localizer.text(body)).style(style::muted),
-            space().height(gap::XS),
-            buttons,
-        ]
-        .spacing(gap::S),
+    Dialog::new(
+        localizer.format("files-delete-title", &args),
+        Width::Question,
     )
-    .padding(gap::L)
-    .width(size::DIALOG)
-    .style(style::popup);
-    presswork_ui::widget::dialog(card)
+    .push(text(localizer.text(body)))
+    .leave(localizer.text("files-cancel"), Message::Cancel)
+    .deletes(
+        localizer.text("files-delete-confirm"),
+        Message::ConfirmDelete,
+    )
+    .view()
 }
 
 pub(crate) fn panel_key(
@@ -470,12 +449,6 @@ fn icon_button<'a>(
         None => button.into(),
     };
     container(button).id(id).into()
-}
-
-fn dialog_button<'a>(words: String, message: Message, look: Look) -> Element<'a, Message> {
-    presswork_ui::widget::dialog_button(words, look)
-        .on_press(message)
-        .with_keys()
 }
 
 fn tree(files: &[PathBuf]) -> Vec<Entry<'_>> {

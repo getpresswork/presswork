@@ -1,17 +1,17 @@
 use iced::Element;
 use iced::alignment::Vertical;
-use iced::widget::{button, column, container, row, space};
+use iced::widget::{button, column, row};
 use presswork_typst::PageNames;
 use presswork_ui::control::WithKeys as _;
+use presswork_ui::dialog::{Dialog, Width};
 use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::{dialog, dialog_button, small_button, text, text_input};
-use presswork_ui::{font, font_size, line_height, space as gap};
+use presswork_ui::widget::{dialog_button, field, small_button, text};
+use presswork_ui::{font, font_size, form, space as gap};
 
 use crate::i18n::{FluentArgs, Localizer};
 use crate::page_lock::PageLocks;
 
 const PAGES_INPUT: &str = "lock-pages";
-const DIALOG_WIDTH: f32 = 460.0;
 
 #[cfg(test)]
 pub(crate) const TEXT_IDS: [&str; 17] = [
@@ -77,19 +77,13 @@ impl LockDialog {
         can_undo: bool,
         localizer: &Localizer,
     ) -> Element<'a, Message> {
-        let small = |words: String| text(words).size(font_size::SMALL);
         let valid = self.pages(locks).is_some();
-        let title = text(localizer.text("lock-title"))
-            .font(font::UI_SEMIBOLD)
-            .size(font_size::LARGE)
-            .line_height(line_height::LARGE);
-        let field = text_input("1-48, 52", &self.pages)
+        let field = field("1-48, 52", &self.pages)
             .id(PAGES_INPUT)
             .on_input(Message::Pages)
             .on_submit_maybe(valid.then_some(Message::Lock))
             .font(font::MONO)
-            .padding([gap::XS + gap::XXS, gap::S])
-            .style(style::field);
+            .style(style::field_or_error(valid));
         let ready = |message| valid.then_some(message);
         let choose = row![
             field,
@@ -102,28 +96,24 @@ impl LockDialog {
         ]
         .spacing(gap::S)
         .align_y(Vertical::Center);
-        let hint = if valid {
-            small(localizer.text("lock-hint")).style(style::muted)
-        } else {
+        let wrong = (!valid).then(|| {
             let mut args = FluentArgs::new();
             let last = locks.page_count().saturating_sub(1);
             args.set("first", locks.names().name(0));
             args.set("last", locks.names().name(last));
-            small(localizer.format("lock-not-valid", &args)).style(style::tone(Tone::Danger))
-        };
+            localizer.format("lock-not-valid", &args)
+        });
         let locked = locks.locked();
         let state = if locked.is_empty() {
             localizer.text("lock-none")
         } else {
             pages_text("lock-pages", &locked, locks.names(), localizer)
         };
-        let mut content = column![
-            title,
-            small(localizer.text("lock-note")).style(style::muted),
-            column![choose, hint].spacing(gap::XS),
-            small(state),
-        ]
-        .spacing(gap::M);
+        let hint = Some(localizer.text("lock-hint"));
+        let mut dialog = Dialog::new(localizer.text("lock-title"), Width::Question)
+            .about(localizer.text("lock-note"))
+            .push(form::with_note(choose, hint, wrong))
+            .push(text(state));
         let changed = locks.changed();
         if !changed.is_empty() {
             let undo = can_undo.then(|| {
@@ -131,7 +121,7 @@ impl LockDialog {
                     .on_press(Message::Undo)
                     .with_keys()
             });
-            content = content.push(
+            dialog = dialog.push(
                 column![
                     pages_line(
                         "lock-changed",
@@ -154,7 +144,7 @@ impl LockDialog {
         let edited = locks.edited();
         if !edited.is_empty() {
             let tone = Tone::Neutral;
-            content = content.push(pages_line(
+            dialog = dialog.push(pages_line(
                 "lock-edited",
                 edited,
                 tone,
@@ -162,18 +152,9 @@ impl LockDialog {
                 localizer,
             ));
         }
-        content = content.push(row![
-            space::horizontal(),
-            dialog_button(localizer.text("lock-close"), style::secondary)
-                .on_press(Message::Close)
-                .with_keys(),
-        ]);
-        dialog(
-            container(content)
-                .padding(gap::L)
-                .width(DIALOG_WIDTH)
-                .style(style::popup),
-        )
+        dialog
+            .leave(localizer.text("lock-close"), Message::Close)
+            .view()
     }
 }
 

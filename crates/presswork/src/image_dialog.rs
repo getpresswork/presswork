@@ -1,14 +1,12 @@
 use std::path::{Path, PathBuf};
 
-use iced::alignment::Vertical;
-use iced::widget::{button, column, container, row, space};
-use iced::{Element, Fill, Task, padding, window};
+use iced::widget::row;
+use iced::{Element, Task, window};
 use presswork_typst::PlacedImage;
 use presswork_ui::control::WithKeys as _;
-use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::{dialog, dialog_button};
-use presswork_ui::widget::{text, text_input};
-use presswork_ui::{font, font_size, line_height, space as gap};
+use presswork_ui::dialog::{self, Dialog};
+use presswork_ui::widget::{field, problem, tab, text};
+use presswork_ui::{font, font_size, form, space as gap, style};
 use rfd::AsyncFileDialog;
 
 use crate::clipboard_image::Pasted;
@@ -19,8 +17,6 @@ use crate::system_dialog;
 pub(crate) const CAPTION_INPUT: &str = "image-caption";
 const EXTENSIONS: [&str; 6] = ["gif", "jpeg", "jpg", "png", "svg", "webp"];
 const PASTED_NAME: &str = "pasted-image.png";
-const DIALOG_WIDTH: f32 = 520.0;
-const LABEL_WIDTH: f32 = 130.0;
 
 #[cfg(test)]
 pub(crate) const TEXT_IDS: [&str; 13] = [
@@ -167,86 +163,49 @@ impl ImageDialog {
 
     pub(crate) fn view(&self, localizer: &Localizer) -> Element<'_, Message> {
         let name = self.name();
-        let small = |words: String| text(words).size(font_size::SMALL);
         let is_ready = self.is_ready();
-        let field = |value: &str, is_right: bool, change: fn(String) -> Message| {
-            text_input("", value)
+        let input = |value: &str, is_right: bool, change: fn(String) -> Message| {
+            field("", value)
                 .on_input(change)
                 .on_submit(Message::Insert)
-                .padding([gap::XS, gap::S])
                 .style(style::field_or_error(is_right))
         };
-        let problem = (!is_ready).then(|| {
-            small(localizer.text("image-caption-problem")).style(style::tone(Tone::Danger))
-        });
-        let caption = column![
-            field(&self.caption, is_ready, Message::Caption).id(CAPTION_INPUT),
-            small(localizer.text("image-caption-hint")).style(style::muted),
-        ]
-        .push(problem)
-        .spacing(gap::XXS);
-        let alt = column![
-            field(&self.alt, true, Message::Alt),
-            small(localizer.text("image-alt-hint")).style(style::muted),
-        ]
-        .spacing(gap::XXS);
+        let caption = form::with_note(
+            input(&self.caption, is_ready, Message::Caption).id(CAPTION_INPUT),
+            Some(localizer.text("image-caption-hint")),
+            (!is_ready).then(|| localizer.text("image-caption-problem")),
+        );
+        let alt = form::with_note(
+            input(&self.alt, true, Message::Alt),
+            Some(localizer.text("image-alt-hint")),
+            None,
+        );
         let widths = row(Width::ALL.into_iter().map(|width| {
             let words = match width {
                 Width::Automatic => localizer.text("image-width-automatic"),
                 width => width.code().to_owned(),
             };
-            button(small(words))
-                .padding([gap::XXS, gap::S])
-                .style(style::tab(width == self.width))
+            tab(words, width == self.width)
                 .on_press(Message::Width(width))
                 .with_keys()
         }))
         .spacing(gap::XS);
-        let failure = self
-            .failure
-            .clone()
-            .map(|words| small(words).style(style::tone(Tone::Danger)));
-        let buttons = row![
-            space::horizontal(),
-            dialog_button(localizer.text("image-cancel"), style::secondary)
-                .on_press(Message::Cancel)
-                .with_keys(),
-            dialog_button(localizer.text("image-insert"), style::primary)
-                .on_press_maybe(is_ready.then_some(Message::Insert))
-                .with_keys(),
-        ]
-        .spacing(gap::S);
-        let card = container(
-            column![
-                text(localizer.text("image-title"))
-                    .font(font::UI_SEMIBOLD)
-                    .size(font_size::LARGE)
-                    .line_height(line_height::LARGE),
-                text(name).font(font::MONO).size(font_size::SMALL),
-                labelled(localizer.text("image-caption"), caption.into()),
-                labelled(localizer.text("image-alt"), alt.into()),
-                labelled(localizer.text("image-width"), widths.into()),
-            ]
-            .push(failure)
-            .push(buttons)
-            .spacing(gap::M),
-        )
-        .padding(gap::L)
-        .width(DIALOG_WIDTH)
-        .style(style::popup);
-        dialog(card)
+        let lines = form::lines([
+            form::line(localizer.text("image-caption"), caption),
+            form::line(localizer.text("image-alt"), alt),
+            form::line(localizer.text("image-width"), widths),
+        ]);
+        Dialog::new(localizer.text("image-title"), dialog::Width::Form)
+            .push(text(name).font(font::MONO).size(font_size::SMALL))
+            .push(lines)
+            .above_the_buttons(self.failure.clone().map(problem))
+            .leave(localizer.text("image-cancel"), Message::Cancel)
+            .main(
+                localizer.text("image-insert"),
+                is_ready.then_some(Message::Insert),
+            )
+            .view()
     }
-}
-
-fn labelled(label: String, control: Element<'_, Message>) -> Element<'_, Message> {
-    row![
-        container(text(label))
-            .padding(padding::top(gap::XS))
-            .width(LABEL_WIDTH),
-        container(control).width(Fill)
-    ]
-    .align_y(Vertical::Top)
-    .into()
 }
 
 #[cfg(test)]

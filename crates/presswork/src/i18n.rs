@@ -24,6 +24,11 @@ impl Localizer {
     pub(crate) fn english() -> Self {
         Self::new(Language::English)
     }
+
+    #[cfg(test)]
+    pub(crate) fn spanish() -> Self {
+        Self::new(Language::Spanish)
+    }
 }
 
 impl Deref for Localizer {

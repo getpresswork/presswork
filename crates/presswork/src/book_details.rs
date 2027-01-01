@@ -1,23 +1,15 @@
-use iced::alignment::Vertical;
+use iced::Element;
 use iced::widget::text_editor::{self, Content};
-use iced::widget::{column, container, row, space};
-use iced::{Element, Fill, padding};
 use presswork_i18n::dates;
 use presswork_project::{Publication, PublicationProblem};
-use presswork_ui::control::WithKeys as _;
-use presswork_ui::footer::with_footer;
-use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::{dialog, dialog_button, scrollable};
-use presswork_ui::widget::{text, text_input};
-use presswork_ui::{font, font_size, line_height, space as gap};
+use presswork_ui::dialog::{self, Dialog, Width};
+use presswork_ui::widget::{self, problem};
+use presswork_ui::{form, space as gap, style};
 
 use crate::i18n::{FluentArgs, Localizer, Region};
 use crate::right_click;
 
 pub(crate) const PUBLISHER_INPUT: &str = "book-details-publisher";
-const DIALOG_WIDTH: f32 = 560.0;
-const LABEL_WIDTH: f32 = 170.0;
-const FORM_HEIGHT: f32 = 480.0;
 const DESCRIPTION_HEIGHT: f32 = 110.0;
 
 #[cfg(test)]
@@ -143,7 +135,7 @@ impl BookDetails {
 
     pub(crate) fn view(&self, localizer: &Localizer) -> Element<'_, Message> {
         let problems = self.publication().problems();
-        let problem = |field: Field| {
+        let wrong = |field: Field| {
             let found = problems
                 .iter()
                 .find(|problem| field_of(**problem) == field)
@@ -154,24 +146,21 @@ impl BookDetails {
                 })
             })
         };
-        let line = |field, value| line(field, value, problem(field), localizer);
-        let description = labelled(
-            localizer.text("book-details-description"),
-            column![
-                right_click::text_area(
-                    iced::widget::text_editor(&self.description)
-                        .on_action(Message::Description)
-                        .height(DESCRIPTION_HEIGHT)
-                        .padding(gap::S)
-                        .style(style::area_or_error(true)),
-                    &self.description
-                ),
-                muted(localizer.text("book-details-description-hint")),
-            ]
-            .spacing(gap::XXS)
-            .into(),
+        let line = |field, value| line(field, value, wrong(field), localizer);
+        let description = right_click::text_area(
+            iced::widget::text_editor(&self.description)
+                .on_action(Message::Description)
+                .height(DESCRIPTION_HEIGHT)
+                .padding(gap::S)
+                .style(style::area_or_error(true)),
+            &self.description,
         );
-        let form = column![
+        let hint = localizer.text("book-details-description-hint");
+        let description = form::line(
+            localizer.text("book-details-description"),
+            form::with_note(description, Some(hint), None),
+        );
+        let form = form::lines([
             line(Field::Publisher, &self.publisher),
             line(Field::Isbn, &self.isbn),
             line(Field::EbookIsbn, &self.ebook_isbn),
@@ -179,43 +168,21 @@ impl BookDetails {
             line(Field::Subjects, &self.subjects),
             description,
             line(Field::Rights, &self.rights),
-        ]
-        .spacing(gap::S);
-        let buttons = row![
-            space::horizontal(),
-            dialog_button(localizer.text("book-details-cancel"), style::secondary)
-                .on_press(Message::Cancel)
-                .with_keys(),
-            dialog_button(localizer.text("book-details-save"), style::primary)
-                .on_press(Message::Save)
-                .with_keys(),
-        ]
-        .spacing(gap::S);
-        let body = column![
-            text(localizer.text("book-details-title"))
-                .font(font::UI_SEMIBOLD)
-                .size(font_size::LARGE)
-                .line_height(line_height::LARGE),
-            muted(localizer.text("book-details-hint")),
-            container(scrollable(form)).max_height(FORM_HEIGHT),
-        ]
-        .spacing(gap::M);
-        let footer = column![]
-            .push(self.failure.clone().map(danger))
-            .push(buttons)
-            .spacing(gap::M);
-        let card = container(with_footer(body, footer))
-            .padding(gap::L)
-            .width(DIALOG_WIDTH)
-            .style(style::popup);
-        dialog(card)
+        ]);
+        Dialog::new(localizer.text("book-details-title"), Width::Form)
+            .about(localizer.text("book-details-hint"))
+            .scrolls(form, dialog::SCROLLS)
+            .above_the_buttons(self.failure.clone().map(problem))
+            .leave(localizer.text("book-details-cancel"), Message::Cancel)
+            .main(localizer.text("book-details-save"), Message::Save)
+            .view()
     }
 }
 
 fn line<'a>(
     field: Field,
     value: &str,
-    problem: Option<String>,
+    wrong: Option<String>,
     localizer: &Localizer,
 ) -> Element<'a, Message> {
     let date = dates::part_in_field(localizer.region(), "2027-12-24");
@@ -243,52 +210,17 @@ fn line<'a>(
         ),
         Field::Rights => ("book-details-rights", "© 2027 Ann Field", None),
     };
-    let input = text_input(placeholder, value)
+    let input = widget::field(placeholder, value)
         .on_input(move |text| Message::Set(field, text))
         .on_submit(Message::Save)
-        .padding([gap::XS, gap::S])
-        .style(style::field_or_error(problem.is_none()));
+        .style(style::field_or_error(wrong.is_none()));
     let input = if field == Field::Publisher {
         input.id(PUBLISHER_INPUT)
     } else {
         input
     };
-    labelled(
-        localizer.text(label),
-        column![input]
-            .push(
-                problem
-                    .map(danger)
-                    .or_else(|| hint.map(|id| muted(localizer.text(id)))),
-            )
-            .spacing(gap::XXS)
-            .into(),
-    )
-}
-
-fn labelled(label: String, control: Element<'_, Message>) -> Element<'_, Message> {
-    row![
-        container(text(label))
-            .padding(padding::top(gap::XS))
-            .width(LABEL_WIDTH),
-        container(control).width(Fill)
-    ]
-    .align_y(Vertical::Top)
-    .into()
-}
-
-fn muted<'a>(words: String) -> Element<'a, Message> {
-    text(words)
-        .size(font_size::SMALL)
-        .style(style::muted)
-        .into()
-}
-
-fn danger<'a>(words: String) -> Element<'a, Message> {
-    let words = text(words)
-        .size(font_size::SMALL)
-        .style(style::tone(Tone::Danger));
-    presswork_ui::focus::problem(words)
+    let hint = hint.map(|id| localizer.text(id));
+    form::line(localizer.text(label), form::with_note(input, hint, wrong))
 }
 
 fn field_of(problem: PublicationProblem) -> Field {
@@ -423,21 +355,24 @@ mod tests {
     }
     #[test]
     fn a_wrong_value_does_not_move_the_fields_below() {
-        let localizer = Localizer::english();
-        let place = |details: &BookDetails| {
-            let mut ui = simulator(details.view(&localizer));
-            ui.find("Rights").unwrap().bounds()
-        };
-        let mut details = open(&Publication::default());
-        let before = place(&details);
+        for localizer in [Localizer::english(), Localizer::spanish()] {
+            let place = |details: &BookDetails| {
+                let mut ui = simulator(details.view(&localizer));
+                ui.find(localizer.text("book-details-rights"))
+                    .unwrap()
+                    .bounds()
+            };
+            let mut details = open(&Publication::default());
+            let before = place(&details);
 
-        for (field, text) in [
-            (Field::Isbn, "123"),
-            (Field::EbookIsbn, "123"),
-            (Field::Published, "2026-13-45"),
-        ] {
-            set(&mut details, field, text);
-            assert_eq!(place(&details), before, "{field:?}");
+            for (field, text) in [
+                (Field::Isbn, "123"),
+                (Field::EbookIsbn, "123"),
+                (Field::Published, "2026-13-45"),
+            ] {
+                set(&mut details, field, text);
+                assert_eq!(place(&details), before, "{field:?}");
+            }
         }
     }
 }

@@ -2,14 +2,14 @@
 //! try it (D510).
 
 use iced::alignment::Vertical;
-use iced::widget::{Column, button, column, container, row, rule, space};
+use iced::widget::{Column, button, column, container, row, rule};
 use iced::{Element, Fill};
 use presswork_api::TeamPackage;
-use presswork_ui::control::WithKeys as _;
+use presswork_ui::dialog::{Dialog, Width};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::line::line;
 use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::{dialog, dialog_button, scrollable, text, text_input};
+use presswork_ui::widget::{dialog_button, text, text_input};
 use presswork_ui::{font, font_size, line_height, size, space as gap};
 
 use crate::i18n::{FluentArgs, Localizer};
@@ -162,28 +162,20 @@ pub(crate) fn books_view<'a>(
     let mut args = FluentArgs::new();
     args.set("package", package.to_owned());
     let list: Element<'a, Message> = if books.is_empty() {
-        text(localizer.text("draft-books-none"))
-            .style(style::muted)
+        container(text(localizer.text("draft-books-none")).style(style::muted))
+            .padding([0.0, gap::S])
             .into()
     } else {
         let rows = books.into_iter().map(|book| book_row(book, localizer));
-        scrollable(Column::with_children(rows).spacing(gap::XXS)).into()
+        Column::with_children(rows).spacing(gap::XXS).into()
     };
-    let close = dialog_button(localizer.text("draft-books-cancel"), style::secondary)
-        .on_press(Message::CloseBooks)
-        .with_keys();
-    let card = column![
-        heading(localizer.format("draft-books-title", &args)),
-        container(list).width(Fill).max_height(LIST_HEIGHT),
-        row![space::horizontal(), close],
-    ]
-    .spacing(gap::L);
-    dialog(
-        container(card)
-            .width(size::DIALOG)
-            .padding(gap::L)
-            .style(style::popup),
+    Dialog::new(
+        localizer.format("draft-books-title", &args),
+        Width::Question,
     )
+    .rows(list, LIST_HEIGHT)
+    .leave(localizer.text("draft-books-cancel"), Message::CloseBooks)
+    .view()
 }
 
 fn book_row<'a>(book: Book, localizer: &Localizer) -> Element<'a, Message> {
