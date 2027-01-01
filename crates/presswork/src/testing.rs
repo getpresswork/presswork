@@ -297,8 +297,10 @@ impl Hands {
     }
 
     fn run(&mut self, task: Task<app::Message>) {
-        for operation in ready_operations(task) {
-            self.operate(operation);
+        for action in ready_actions(task) {
+            if let iced_runtime::Action::Widget(operation) = action {
+                self.operate(operation);
+            }
         }
     }
 
@@ -430,17 +432,13 @@ fn next_ready<S: Stream + Unpin>(stream: &mut S) -> Option<S::Item> {
     }
 }
 
-/// The work for the widgets that a task has now. The task can have more work after the widgets
-/// did a part of it. The rest of the task does not run.
-pub(crate) fn ready_operations<T: Send + 'static>(
+/// The actions that a task has now. The task can have more of them after the widgets did a
+/// part of the work. The rest of the task does not run.
+pub(crate) fn ready_actions<T: Send + 'static>(
     task: Task<T>,
-) -> impl Iterator<Item = Box<dyn Operation>> {
+) -> impl Iterator<Item = iced_runtime::Action<T>> {
     let mut actions = iced_runtime::task::into_stream(task);
-    let ready = std::iter::from_fn(move || next_ready(actions.as_mut()?));
-    ready.filter_map(|action| match action {
-        iced_runtime::Action::Widget(operation) => Some(operation),
-        _ => None,
-    })
+    std::iter::from_fn(move || next_ready(actions.as_mut()?))
 }
 
 #[test]

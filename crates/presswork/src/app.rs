@@ -161,7 +161,7 @@ mod data_files;
 mod details;
 mod documents;
 mod drafts;
-mod editor_menu;
+pub(crate) mod editor_menu;
 mod export_checks;
 mod focus;
 mod forms;
@@ -5504,16 +5504,9 @@ impl App {
         self.is_late()
     }
 
-    /// The text of all pages. Each line ends with a space.
     #[cfg(test)]
-    pub(crate) fn words_on_the_pages(&self) -> String {
-        let layout = self
-            .pages_analysis
-            .as_ref()
-            .and_then(Analysis::layout)
-            .unwrap_or_default();
-        let lines = layout.pages.iter().flat_map(|page| &page.lines);
-        lines.flat_map(|line| [line.text.as_str(), " "]).collect()
+    pub(crate) fn layout_of_the_pages(&self) -> Option<presswork_typst::Layout> {
+        self.pages_analysis.as_ref().and_then(Analysis::layout)
     }
 
     /// Does the work of the timer that saves the text. Returns `true` if it saved all files.

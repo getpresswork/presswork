@@ -25,6 +25,7 @@ use presswork_ui::wheel::TOUCHPAD;
 use presswork_ui::{font, font_size};
 use serde::{Deserialize, Serialize};
 
+use crate::app::editor_menu::TextMenuMessage;
 use crate::app::{App, Message, resize, send};
 use crate::cover_dialog::Message as CoverMessage;
 use crate::file_panel::Message as FilesMessage;
@@ -35,8 +36,10 @@ use crate::library_view::Message as LibraryMessage;
 use crate::menu;
 use crate::project_search::Message as SearchMessage;
 use crate::repair_search;
-use crate::testing::{load_fonts, ready_operations, run_actions, run_task, runtime};
+use crate::testing::{load_fonts, ready_actions, run_actions, run_task, runtime};
 use crate::typeset_view::Message as TypesetMessage;
+
+mod places;
 
 const LEAD: Duration = Duration::from_secs(60);
 const MARK_REST: Duration = Duration::from_millis(1600);
@@ -44,6 +47,10 @@ const SETTLE: usize = 4;
 const TIP_WAIT: Duration = Duration::from_millis(600);
 pub(crate) const PREVIEW_PAGES: &str = "preview-pages";
 const CLICK: u64 = 90;
+/// The space above the page after a scroll to it.
+const PAGE_MARGIN: f32 = 12.0;
+/// The spelling check runs when a person stops for this time.
+const SPELLING_REST: Duration = Duration::from_millis(600);
 /// The pixels for each point of a page that the film shows alone.
 const PAGE_SCALE: f32 = 2.6;
 const BEND: f32 = 0.12;
@@ -318,6 +325,18 @@ pub(crate) enum Target {
         y: f32,
     },
     Words(String),
+    /// Words of the open file in the editor.
+    InText(String),
+    /// The place after some words of the open file.
+    AfterText(String),
+    /// The empty line at the end of the open file.
+    EmptyLine,
+    /// Words of one line on the pages that the preview shows.
+    OnPages(String),
+    /// The control on the right of a label.
+    Control(String),
+    /// The row of the open list that gives this value.
+    Choice(&'static str),
     /// A distance from the center of the words.
     Near {
         words: String,
@@ -341,8 +360,18 @@ pub(crate) enum Step {
         by: f32,
         length: Duration,
     },
+    ScrollToPage {
+        page: usize,
+        length: Duration,
+    },
     Press,
     Release,
+    /// The mark of a click, without the click.
+    Touch(bool),
+    /// The two clicks of a double-click. The widgets measure the time between them with the
+    /// real clock, so they come together.
+    PressTwice,
+    RightClick,
     Colleague(Errand),
     /// The pages wait, or they come again.
     Hold(bool),
@@ -433,6 +462,13 @@ impl Script {
         self.step(Step::Scroll { by, length }).wait(milliseconds)
     }
 
+    /// The preview shows a part of this page before. The pointer is on the pages.
+    pub(crate) fn scrolls_to_page(self, page: usize, milliseconds: u64) -> Self {
+        let length = Duration::from_millis(milliseconds);
+        self.step(Step::ScrollToPage { page, length })
+            .wait(milliseconds)
+    }
+
     pub(crate) fn moves(self, to: Target, milliseconds: u64) -> Self {
         let length = Duration::from_millis(milliseconds);
         self.step(Step::Move { to, length }).wait(milliseconds)
@@ -460,8 +496,22 @@ impl Script {
         self.press().wait(CLICK).release()
     }
 
+    pub(crate) fn double_click(self) -> Self {
+        let first = self.step(Step::Touch(true)).wait(CLICK);
+        let second = first.step(Step::Touch(false)).wait(CLICK);
+        second.step(Step::PressTwice).wait(CLICK).release()
+    }
+
+    pub(crate) fn right_click(self) -> Self {
+        let pressed = self.step(Step::Touch(true)).step(Step::RightClick);
+        pressed.wait(CLICK).step(Step::Touch(false))
+    }
+
     pub(crate) fn types(self, text: &str, pace: u64) -> Self {
-        self.strikes(text, pace, Step::Key)
+        self.strikes(text, pace, |character| match character {
+            '\t' => Step::Shortcut(Named::Tab.into(), keyboard::Modifiers::empty()),
+            _ => Step::Key(character),
+        })
     }
 
     pub(crate) fn colleague_stands_after(self, words: &'static str) -> Self {
@@ -654,6 +704,10 @@ struct Recorder {
     travel: Option<Travel>,
     mouse: Mouse,
     wrong_since: Option<Duration>,
+    /// The time of the last step or picture.
+    now: Duration,
+    /// The time of the next spelling check.
+    spelling_at: Option<Duration>,
     /// The pages do not show the last edits.
     holds: bool,
     work: Work,
@@ -698,6 +752,8 @@ impl Recorder {
             start: Duration::ZERO,
             notes: Notes::default(),
             wrong_since: None,
+            now: Duration::ZERO,
+            spelling_at: Some(Duration::ZERO),
             holds: false,
             work: Work::default(),
             pointer: None,
@@ -780,6 +836,7 @@ impl Recorder {
     fn compile(&mut self) {
         self.app.compile_now();
         self.app.forget_compile_time();
+        self.spelling_at = Some(self.now + SPELLING_REST);
     }
 
     fn pass_on(&mut self, message: Message) {
@@ -803,11 +860,20 @@ impl Recorder {
                     self.app.draw_cover(self.cover_pages);
                 }
             }
+            // The script gives the answer of the network.
+            Message::Library(LibraryMessage::LookUp) => send(&mut self.app, message),
+            message if self.reel.works_alone && has_an_answer(&message) => {
+                self.run_to_the_end(message);
+            }
             message if self.reel.works_alone => {
                 let runtime = runtime();
                 let _inside = runtime.enter();
-                for operation in ready_operations(self.app.update(message)) {
-                    self.operate_to_the_end(operation);
+                for action in ready_actions(self.app.update(message)) {
+                    match action {
+                        Action::Widget(operation) => self.operate_to_the_end(operation),
+                        Action::Output(answer) => self.pass_on(answer),
+                        _ => {}
+                    }
                 }
             }
             message => send(&mut self.app, message),
@@ -861,7 +927,16 @@ impl Recorder {
                     done: 0.0,
                 });
             }
+            Step::ScrollToPage { page, length } => {
+                let way = self.way_to_page(page - 1);
+                let way = way.unwrap_or_else(|| panic!("{}: No page {page}", self.place));
+                let by = (way - PAGE_MARGIN).round();
+                self.perform(at, Step::Scroll { by, length });
+            }
             Step::Move { to, length } => {
+                if self.reel.works_alone {
+                    self.mouse.tips = false;
+                }
                 let to = self.place_of(&to);
                 self.travel = Some(Travel {
                     from: self.pointer.unwrap_or(to),
@@ -883,15 +958,21 @@ impl Recorder {
             }
             Step::Press => {
                 self.mouse.held = true;
-                self.events(&[Event::Mouse(mouse::Event::ButtonPressed(
-                    mouse::Button::Left,
-                ))]);
+                self.events(&[pressed(mouse::Button::Left)]);
             }
             Step::Release => {
                 self.mouse.held = false;
-                self.events(&[Event::Mouse(mouse::Event::ButtonReleased(
-                    mouse::Button::Left,
-                ))]);
+                self.events(&[released(mouse::Button::Left)]);
+            }
+            Step::Touch(held) => self.mouse.held = held,
+            Step::PressTwice => {
+                self.mouse.held = true;
+                // The editor measures the time between the clicks with a real clock.
+                self.events(&[pressed, released, pressed].map(|event| event(mouse::Button::Left)));
+            }
+            Step::RightClick => {
+                self.events(&[pressed(mouse::Button::Right)]);
+                self.events(&[released(mouse::Button::Right)]);
             }
             Step::Colleague(errand) => {
                 self.work.typed |= matches!(errand, Errand::Type(_));
@@ -910,7 +991,9 @@ impl Recorder {
             }
             Step::ShowTip => {
                 // The widget measures its delay with the real clock.
-                std::thread::sleep(TIP_WAIT);
+                if !self.rehearses {
+                    thread::sleep(TIP_WAIT);
+                }
                 (self.mouse.tips, self.stale) = (true, true);
             }
             Step::Shortcut(key, held) => self.strike(&key, held),
@@ -939,7 +1022,7 @@ impl Recorder {
                 let _ = self.area_of(&thing);
             }
             Step::Expect(Sight::OnThePages(words)) => {
-                let shown = self.app.words_on_the_pages();
+                let shown = self.words_on_pages();
                 assert!(
                     shown.contains(&words),
                     "{}: The pages do not show \u{201c}{words}\u{201d}",
@@ -981,6 +1064,7 @@ impl Recorder {
     }
 
     fn advance(&mut self, time: Duration) {
+        self.now = time;
         self.turn_wheel(time);
         let Some(travel) = self.travel else {
             return;
@@ -1015,10 +1099,19 @@ impl Recorder {
     }
 
     fn place_of(&mut self, target: &Target) -> Point {
-        self.area_of(target).center()
+        let area = self.area_of(target);
+        // The pointer does not cover the words that it shows.
+        if matches!(target, Target::OnPages(_)) {
+            return Point::new(area.center_x(), area.y + area.height);
+        }
+        area.center()
     }
 
     fn area_of(&mut self, target: &Target) -> Rectangle {
+        // The questions to the widgets lose the reports that the application did not get.
+        if self.reel.works_alone && self.stale {
+            self.settle(self.clock.after(self.now));
+        }
         let window = self.reel.window.size();
         let found = match target {
             Target::Window { x, y } => {
@@ -1034,6 +1127,15 @@ impl Recorder {
                 Rectangle::new(area.position() + way, Size::ZERO)
             }),
             Target::Words(words) => self.find(|candidate| words_in(&candidate, |all| all == words)),
+            Target::InText(words) => self.area_in_text(words),
+            Target::AfterText(words) => self.area_in_text(words).map(|area| {
+                let end = Point::new(area.x + area.width + 1.0, area.center_y());
+                Rectangle::new(end, Size::ZERO)
+            }),
+            Target::EmptyLine => self.area_of_the_empty_line(),
+            Target::OnPages(words) => self.area_on_pages(words),
+            Target::Control(label) => self.area_of_control(label),
+            Target::Choice(value) => self.area_of_choice(value),
         };
         found.unwrap_or_else(|| panic!("{}: The window does not show {target:?}", self.place))
     }
@@ -1122,7 +1224,12 @@ impl Recorder {
 
     /// Does the work that the application does at its own time.
     fn works_until(&mut self, time: Duration) {
-        if self.reel.works_alone && self.app.saves_at(self.clock.after(time)) {
+        if !self.reel.works_alone {
+            return;
+        }
+        self.stale |= self.app.saves_at(self.clock.after(time));
+        if self.spelling_at.take_if(|at| *at <= time).is_some() {
+            self.app.proofread_now();
             self.stale = true;
         }
     }
@@ -1176,6 +1283,14 @@ impl Recorder {
             held: self.mouse.held,
         })
     }
+}
+
+fn pressed(button: mouse::Button) -> Event {
+    Event::Mouse(mouse::Event::ButtonPressed(button))
+}
+
+fn released(button: mouse::Button) -> Event {
+    Event::Mouse(mouse::Event::ButtonReleased(button))
 }
 
 fn redraw(now: Instant) -> Event {
@@ -1246,6 +1361,14 @@ fn changes_the_text(message: &Message) -> bool {
             | Message::ProjectSearch(SearchMessage::ReplaceAll)
             | Message::MenuItem(menu::Item::Format)
             | Message::Typeset(TypesetMessage::Repair(repair_search::Message::Use))
+    )
+}
+
+/// The application calculates something in the background, and then shows it.
+fn has_an_answer(message: &Message) -> bool {
+    matches!(
+        message,
+        Message::TextMenu(TextMenuMessage::Open) | Message::Complete(CompletionEvent::Correct)
     )
 }
 
