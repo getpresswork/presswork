@@ -1,6 +1,6 @@
 use iced::alignment::Vertical;
 use iced::widget::scrollable::Direction;
-use iced::widget::{button, column, container, row, space};
+use iced::widget::{button, column, container, row, space, tooltip};
 use iced::{Element, Fill};
 use jiff::tz::TimeZone;
 use presswork_api::MAX_CHAT_CHARACTERS;
@@ -19,13 +19,14 @@ use crate::linked_text::{TextLink, linked_text};
 use crate::live_session::Chat;
 use crate::offline_queue::Unsent;
 use crate::server_dialog::Problem;
-use crate::{right_click, tool_header};
+use crate::{chrome, right_click, tool_header};
 
 const CHANNELS_WIDTH: f32 = 200.0;
 /// The scroll bar of the channels is in the margin, so their width stays the same.
 const SCROLL_ROOM: f32 = size::SCROLLBAR + 2.0 * gap::XXS;
 const BACK: &str = "chat-thread-back-button";
 const ADD_CHANNEL: &str = "chat-add-channel-button";
+const ATTACH: &str = "chat-attach-button";
 pub(crate) const CHANNEL_INPUT: &str = "chat-channel-name";
 
 #[cfg(test)]
@@ -325,18 +326,17 @@ impl ChatPanel {
         } else {
             "chat-placeholder"
         };
+        let attach = button(icon(Icon::Paperclip).size(size::ICON))
+            .padding(gap::XS + gap::XXS + 1.0)
+            .style(style::ghost)
+            .on_press(Message::Attach);
+        let attach = chrome::tip(
+            attach,
+            localizer.text("chat-attach"),
+            tooltip::Position::Top,
+        );
         let input = row![
-            button(
-                row![
-                    icon(Icon::Paperclip).size(size::ICON_SMALL),
-                    text(localizer.text("chat-attach")).size(font_size::SMALL),
-                ]
-                .spacing(gap::XS)
-                .align_y(Vertical::Center),
-            )
-            .padding([gap::XS + gap::XXS, gap::S])
-            .style(style::secondary)
-            .on_press(Message::Attach),
+            container(attach).id(ATTACH),
             text_input(&localizer.text(placeholder), &self.draft)
                 .on_input(Message::Draft)
                 .on_submit(Message::Send)
@@ -464,6 +464,9 @@ impl ChatPanel {
                     ADD_CHANNEL,
                 )
             });
+            if direct && !chat.channels().is_empty() {
+                list = list.push(space().height(gap::S));
+            }
             list = list.push(
                 row![container(title).width(Fill)]
                     .push(add)
