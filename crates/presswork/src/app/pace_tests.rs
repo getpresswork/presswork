@@ -30,6 +30,7 @@ use crate::corrections_panel;
 use crate::menu_bar;
 use crate::pace::{self, ANSWER, FRAME};
 use crate::testing::{Hands, key_press};
+use crate::wiki::Message as WikiMessage;
 
 const CHAPTERS: usize = 30;
 const PARAGRAPHS: usize = 30;
@@ -443,6 +444,88 @@ fn the_board_of_a_large_press_is_fast() {
     bench.hands.frame(vec![release()]);
 
     assert!(bench.slow.is_empty(), "{}", bench.slow.join("\n"));
+}
+
+#[test]
+#[ignore = "a performance limit, which the CI job Performance checks in a release build"]
+fn the_wiki_of_a_large_press_is_fast() {
+    let id = |number: usize| uuid::Uuid::from_u128(1_000 + u128::try_from(number).unwrap());
+    let page = |number: usize| presswork_api::WikiPage {
+        id: id(number),
+        parent: (number % 20 != 0).then(|| id(number - number % 20)),
+        title: format!("Page {number}"),
+        created_by: None,
+        changed_at: jiff::Timestamp::UNIX_EPOCH,
+        changed_by_name: Some("Ann Lee".to_owned()),
+    };
+    let wiki = Message::Wiki;
+    let pages: Vec<_> = (0..600).map(page).collect();
+    let loaded = WikiMessage::Loaded(super::wiki::tests::PRESS, Ok(pages));
+    let mut app = super::wiki::tests::app(true);
+    send(&mut app, Message::ShowPlan(PlanList::Wiki));
+    let mut bench = Bench {
+        hands: Hands::on(app),
+        slow: Vec::new(),
+    };
+    bench.hands.redraw();
+
+    bench.act("show a wiki of 600 pages", ANSWER, |hands, _| {
+        hands.does(wiki(loaded.clone()));
+    });
+    bench.act("open a page of the wiki", ANSWER, |hands, index| {
+        hands.does(wiki(WikiMessage::Open(id(20 * (index % 30)))));
+    });
+    bench.hands.does(wiki(WikiMessage::Open(id(1))));
+    bench.hands.tell(Message::Live(subscribed_to(
+        id(1),
+        &"A rule for the press. ".repeat(900),
+    )));
+    bench.act(
+        "start and close the editor of a page",
+        ANSWER,
+        |hands, _| {
+            hands.press(Named::F4, Modifiers::empty());
+            hands.redraw();
+        },
+    );
+    bench.hands.does(wiki(WikiMessage::Edit(id(1))));
+    bench.act("write in a page of the wiki", FRAME, |hands, _| {
+        hands.types("a");
+        hands.redraw();
+    });
+    assert!(
+        bench
+            .hands
+            .app
+            .live
+            .as_ref()
+            .unwrap()
+            .text(id(1))
+            .unwrap()
+            .0
+            .contains("aaaa")
+    );
+    bench.hands.moves_to(Point::new(120.0, 300.0));
+    bench.hands.frame(vec![press()]);
+    bench.act("drag a page over the tree", FRAME, |hands, index| {
+        hands.moves_to(Point::new(120.0, 310.0 + pixels(index) * 8.0));
+    });
+    bench.hands.frame(vec![release()]);
+
+    assert!(bench.slow.is_empty(), "{}", bench.slow.join("\n"));
+}
+
+fn subscribed_to(document: uuid::Uuid, text: &str) -> live_session::Event {
+    let mut server = TextDocument::new();
+    let change = ChangeSet::new(0, [Edit::insert(Position::new(0), text)]).unwrap();
+    server.apply(&change, None).unwrap();
+    live_session::Event::Received(ServerMessage::Subscribed {
+        document,
+        version: server.version(),
+        data: server
+            .updates_since(&TextDocument::new().version())
+            .unwrap(),
+    })
 }
 
 /// A person at another computer.
