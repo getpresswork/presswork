@@ -26,6 +26,7 @@ use crate::panes::{Edge, Message as PanesMessage};
 
 mod book;
 mod design;
+mod export;
 mod layout;
 mod pictures;
 mod proof;
@@ -125,7 +126,7 @@ macro_rules! lessons {
 }
 
 lessons!(
-    start, write, pictures, sources, design, layout, together, tasks, proof, versions
+    start, write, pictures, sources, design, layout, together, tasks, proof, versions, export
 );
 
 impl Series {
