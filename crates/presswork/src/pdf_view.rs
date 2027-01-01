@@ -15,6 +15,7 @@ use iced::{
 };
 use presswork_api::{Edition, PageArea, PageRange};
 use presswork_i18n::numbers;
+use presswork_language::{Dictionaries, joined_lines};
 use presswork_library::page_labels;
 use presswork_ocr::{Area, Destination, Link, Ocrs, PageImage, PageText, PdfReader, Target};
 use presswork_typst::markup_text;
@@ -301,6 +302,7 @@ pub(crate) struct PdfView {
     recognition: Recognition,
     recognizing: Option<usize>,
     recognized: HashSet<usize>,
+    dictionaries: Arc<Dictionaries>,
 }
 
 impl PdfView {
@@ -389,6 +391,7 @@ impl PdfView {
             is_local: false,
             engine: None,
             recognition: Recognition::Missing,
+            dictionaries: Arc::default(),
             recognizing: None,
             recognized: HashSet::new(),
         }
@@ -436,6 +439,11 @@ impl PdfView {
     pub(crate) fn set_engine(&mut self, engine: Arc<Ocrs>) -> Task<Message> {
         self.engine = Some(engine);
         self.recognize()
+    }
+
+    /// The words that decide if a hyphen at the end of a line stays.
+    pub(crate) fn set_dictionaries(&mut self, dictionaries: Arc<Dictionaries>) {
+        self.dictionaries = dictionaries;
     }
 
     pub(crate) fn set_recognition(&mut self, recognition: Recognition) {
@@ -522,30 +530,27 @@ impl PdfView {
     }
 
     pub(crate) fn insertion(&self) -> Option<Insertion> {
-        let words = self.selected_text();
-        if !words.is_empty() {
+        let selected = self.selected_paragraphs();
+        if !selected.is_empty() {
             return Some(Insertion {
-                text: markup_text(&words),
+                text: in_markup(&selected),
                 is_page: false,
                 starts_paragraph: false,
             });
         }
         let page = self.current_page();
-        let found = self.texts.get(&page)?.paragraphs();
+        let text = self.texts.get(&page)?;
+        let found = text.paragraphs();
         if found.paragraphs.is_empty() {
             return None;
         }
-        let paragraphs: Vec<String> = found
-            .paragraphs
-            .iter()
-            .map(|paragraph| markup_text(paragraph))
-            .collect();
+        let paragraphs = self.joined(&found.paragraphs, text);
         Some(Insertion {
             text: format!(
                 "// {}, p. {}\n{}\n",
                 self.title,
                 self.label(page),
-                paragraphs.join("\n\n")
+                in_markup(&paragraphs)
             ),
             is_page: true,
             starts_paragraph: !found.continues,
@@ -623,9 +628,9 @@ impl PdfView {
             Message::Find => self.find(),
             Message::NextMatch => self.step(1),
             Message::PreviousMatch => self.step(-1),
-            Message::Copy => match self.selected_text() {
-                words if words.is_empty() => Task::none(),
-                words => iced::clipboard::write(words),
+            Message::Copy => match self.selected_paragraphs() {
+                paragraphs if paragraphs.is_empty() => Task::none(),
+                paragraphs => iced::clipboard::write(paragraphs.join("\n\n")),
             },
             Message::CopyText(words) => iced::clipboard::write(words),
             Message::Highlight => self.mark(false),
@@ -1259,13 +1264,36 @@ impl PdfView {
             })
     }
 
+    /// The selected words in one line.
     fn selected_text(&self) -> String {
         self.selection
             .and_then(|chosen| {
                 let text = self.texts.get(&chosen.page)?;
-                Some(text.selected(chosen.from, chosen.to))
+                let lines = text.selected(chosen.from, chosen.to);
+                Some(joined_lines(lines, text.text(), |word| {
+                    self.dictionaries.knows(word)
+                }))
             })
             .unwrap_or_default()
+    }
+
+    fn selected_paragraphs(&self) -> Vec<String> {
+        self.selection
+            .and_then(|chosen| {
+                let text = self.texts.get(&chosen.page)?;
+                Some(self.joined(&text.selected_paragraphs(chosen.from, chosen.to), text))
+            })
+            .unwrap_or_default()
+    }
+
+    /// Each paragraph in one line.
+    fn joined(&self, paragraphs: &[String], page: &PageText) -> Vec<String> {
+        let knows = |word: &str| self.dictionaries.knows(word);
+        paragraphs
+            .iter()
+            .map(|lines| joined_lines(lines, page.text(), knows))
+            .filter(|paragraph| !paragraph.is_empty())
+            .collect()
     }
 
     fn find(&mut self) -> Task<Message> {
@@ -2180,6 +2208,14 @@ fn window_density() -> Task<Message> {
     window::oldest()
         .and_then(window::scale_factor)
         .map(move |density| Message::Density(density * scale))
+}
+
+fn in_markup(paragraphs: &[String]) -> String {
+    let paragraphs: Vec<String> = paragraphs
+        .iter()
+        .map(|paragraph| markup_text(paragraph))
+        .collect();
+    paragraphs.join("\n\n")
 }
 
 fn quotation(words: &str, citation: &str) -> String {

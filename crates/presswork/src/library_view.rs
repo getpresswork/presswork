@@ -1,5 +1,6 @@
 use std::cell::Cell;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use iced::alignment::Vertical;
 use iced::widget::{
@@ -9,6 +10,7 @@ use iced::widget::{
 use iced::{Element, Fill, Size, Task, padding, window};
 use presswork_api::{AnnotationNotice, Edition, LabelStyle, NewWork, SearchHit, Work};
 use presswork_client::ClientError;
+use presswork_language::Dictionaries;
 use presswork_library::{Identifier, Import, ImportFormat, import, propose_key};
 use presswork_typst::QuotedText;
 use presswork_ui::entrance::{Ground, entrance};
@@ -792,6 +794,12 @@ impl LibraryView {
 
     pub(crate) fn reader_title(&self) -> Option<&str> {
         self.reader.as_ref().map(PdfView::title)
+    }
+
+    pub(crate) fn set_dictionaries(&mut self, dictionaries: Arc<Dictionaries>) {
+        if let Some(reader) = &mut self.reader {
+            reader.set_dictionaries(dictionaries);
+        }
     }
 
     pub(crate) fn insertion(&self) -> Option<Insertion> {

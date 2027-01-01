@@ -2346,6 +2346,9 @@ impl App {
     fn library_message(&mut self, message: library_view::Message) -> Task<Message> {
         if let library_view::Message::Gone = &message {
             return self.tell("library-source-gone");
+        if let Some(library) = &mut self.library {
+            library.set_dictionaries(self.proofreader.dictionaries());
+        }
         }
         if let library_view::Message::Cite(hit) = &message {
             return self.cite(&format!("@{}[p. {}]", hit.key, hit.label));

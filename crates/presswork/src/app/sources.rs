@@ -108,6 +108,9 @@ impl App {
     }
 
     pub(super) fn source_message(&mut self, message: pdf_view::Message) -> Task<Message> {
+        if let Some(source) = &mut self.beside.source {
+            source.set_dictionaries(self.proofreader.dictionaries());
+        }
         match message {
             pdf_view::Message::Insert => return self.insert_from_source(Reader::Project),
             pdf_view::Message::Lift => return self.start_lift(Reader::Project),

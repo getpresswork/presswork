@@ -243,7 +243,7 @@ mod tests {
 
         let text = text_of_lines(lines.into_iter().map(Vec::into_iter));
 
-        assert_eq!(text.selected(0, 2), "I a m");
+        assert_eq!(text.selected(0, 2), "I a\nm");
         assert_eq!(text.areas(0, 1).len(), 1);
         assert_eq!(text.nearest(21.0, 22.0), Some(1));
         assert_eq!(pixel(1700).to_bits(), 1700.0_f32.to_bits());

@@ -1,4 +1,6 @@
-use crate::reader::{Area, flowing};
+use std::ops::Range;
+
+use crate::reader::Area;
 
 const SMALLEST_INDENT: f32 = 0.5;
 const LARGEST_GAP: f32 = 1.45;
@@ -8,11 +10,13 @@ const LONGEST_NUMBER: usize = 6;
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PageParagraphs {
     pub continues: bool,
+    /// Each paragraph has the line breaks of the page.
     pub paragraphs: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Line {
+    pub(crate) range: Range<usize>,
     pub(crate) text: String,
     pub(crate) area: Area,
 }
@@ -28,28 +32,14 @@ pub(crate) fn paragraphs(mut lines: Vec<Line>) -> PageParagraphs {
     let Some(first) = lines.first() else {
         return PageParagraphs::default();
     };
-    let left = middle(lines.iter().map(|line| line.area.x).collect());
-    let size = middle(lines.iter().map(|line| line.area.height).collect());
-    let gap = middle(
-        lines
-            .windows(2)
-            .map(|pair| pair[1].area.y - pair[0].area.y)
-            .filter(|gap| *gap > 0.0)
-            .collect(),
-    );
+    let (left, size) = (left(&lines), size(&lines));
     let is_indented = |line: &Line| line.area.x - left > SMALLEST_INDENT * size;
     let has_indents = lines.iter().skip(1).any(is_indented);
     let continues = first.text.trim().starts_with(char::is_lowercase)
         || (has_indents && !is_indented(first) && is_near(first.area.height, size));
 
     let mut found: Vec<String> = Vec::new();
-    for (place, line) in lines.iter().enumerate() {
-        let above = place.checked_sub(1).map(|above| &lines[above]);
-        let starts = above.is_none_or(|above| {
-            is_indented(line)
-                || line.area.y - above.area.y > LARGEST_GAP * gap
-                || !is_near(line.area.height, above.area.height)
-        });
+    for (line, starts) in lines.iter().zip(starts(&lines)) {
         match found.last_mut() {
             Some(paragraph) if !starts => {
                 paragraph.push('\n');
@@ -60,8 +50,40 @@ pub(crate) fn paragraphs(mut lines: Vec<Line>) -> PageParagraphs {
     }
     PageParagraphs {
         continues,
-        paragraphs: found.iter().map(|text| flowing(text)).collect(),
+        paragraphs: found,
     }
+}
+
+/// The lines that start a paragraph, from their places on the page.
+pub(crate) fn starts(lines: &[Line]) -> Vec<bool> {
+    let (left, size) = (left(lines), size(lines));
+    let gap = middle(
+        lines
+            .windows(2)
+            .map(|pair| pair[1].area.y - pair[0].area.y)
+            .filter(|gap| *gap > 0.0)
+            .collect(),
+    );
+    let differs = |above: &Line, line: &Line| {
+        line.area.x - left > SMALLEST_INDENT * size
+            || line.area.y - above.area.y > LARGEST_GAP * gap
+            || !is_near(line.area.height, above.area.height)
+    };
+    (0..lines.len())
+        .map(|place| {
+            place
+                .checked_sub(1)
+                .is_none_or(|above| differs(&lines[above], &lines[place]))
+        })
+        .collect()
+}
+
+fn left(lines: &[Line]) -> f32 {
+    middle(lines.iter().map(|line| line.area.x).collect())
+}
+
+fn size(lines: &[Line]) -> f32 {
+    middle(lines.iter().map(|line| line.area.height).collect())
 }
 
 fn is_near(one: f32, other: f32) -> bool {
@@ -87,6 +109,7 @@ mod tests {
 
     fn line(text: &str, x: f32, y: f32) -> Line {
         Line {
+            range: 0..text.len(),
             text: text.to_owned(),
             area: Area {
                 x,
@@ -121,7 +144,7 @@ mod tests {
             found.paragraphs,
             [
                 "goes on from the page before.",
-                "Good books start with good paper, and the ink follows the grain.",
+                "Good books start with good pa-\nper, and the ink follows\nthe grain.",
                 "Black ink is not one color.",
             ]
         );
@@ -139,7 +162,7 @@ mod tests {
         assert!(!found.continues);
         assert_eq!(
             found.paragraphs,
-            ["One line and its end.", "A new paragraph with two lines."]
+            ["One line\nand its end.", "A new paragraph\nwith two lines."]
         );
     }
 
@@ -155,7 +178,7 @@ mod tests {
 
         assert_eq!(
             found.paragraphs,
-            ["On paper", "Good books start with good paper."]
+            ["On paper", "Good books start\nwith good paper."]
         );
     }
 

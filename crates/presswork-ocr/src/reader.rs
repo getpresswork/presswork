@@ -11,7 +11,7 @@ use presswork_api::PageRange;
 
 use crate::labels::label_ranges;
 use crate::links::{Destinations, Entry, Link};
-use crate::paragraphs::{Line, PageParagraphs, paragraphs};
+use crate::paragraphs::{Line, PageParagraphs, paragraphs, starts};
 use crate::render::draw_page;
 use crate::text_layer::{ReadError, open, read_page};
 
@@ -201,16 +201,56 @@ impl PageText {
     }
 
     #[must_use]
-    pub fn selected(&self, from: usize, to: usize) -> String {
-        let (first, last) = (from.min(to), from.max(to));
-        let (Some(first), Some(last)) = (self.letters.get(first), self.letters.get(last)) else {
-            return String::new();
+    pub fn selected(&self, from: usize, to: usize) -> &str {
+        self.range(from, to)
+            .and_then(|range| self.text.get(range))
+            .unwrap_or_default()
+    }
+
+    /// All text of the page, with its line breaks.
+    #[must_use]
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+
+    /// The paragraphs between two letters. Each one has the line breaks of the page.
+    #[must_use]
+    pub fn selected_paragraphs(&self, from: usize, to: usize) -> Vec<String> {
+        let Some(range) = self.range(from, to) else {
+            return Vec::new();
         };
-        flowing(&self.text[first.range.start..last.range.end])
+        let lines = self.lines();
+        let starts = starts(&lines);
+        let mut found: Vec<String> = Vec::new();
+        for (line, starts) in lines.iter().zip(starts) {
+            let inside = line.range.start.max(range.start)..line.range.end.min(range.end);
+            let words = self.text.get(inside).unwrap_or_default();
+            if words.trim().is_empty() {
+                continue;
+            }
+            match found.last_mut() {
+                Some(paragraph) if !starts => {
+                    paragraph.push('\n');
+                    paragraph.push_str(words);
+                }
+                _ => found.push(words.to_owned()),
+            }
+        }
+        found
+    }
+
+    fn range(&self, from: usize, to: usize) -> Option<Range<usize>> {
+        let first = self.letters.get(from.min(to))?;
+        let last = self.letters.get(from.max(to))?;
+        Some(first.range.start..last.range.end)
     }
 
     #[must_use]
     pub fn paragraphs(&self) -> PageParagraphs {
+        paragraphs(self.lines())
+    }
+
+    fn lines(&self) -> Vec<Line> {
         let mut lines: Vec<(Range<usize>, Area)> = Vec::new();
         for letter in &self.letters {
             match lines.last_mut() {
@@ -221,15 +261,14 @@ impl PageText {
                 _ => lines.push((letter.range.clone(), letter.area)),
             }
         }
-        paragraphs(
-            lines
-                .into_iter()
-                .map(|(range, area)| Line {
-                    text: self.text.get(range).unwrap_or_default().to_owned(),
-                    area,
-                })
-                .collect(),
-        )
+        lines
+            .into_iter()
+            .map(|(range, area)| Line {
+                text: self.text.get(range.clone()).unwrap_or_default().to_owned(),
+                range,
+                area,
+            })
+            .collect()
     }
 
     #[must_use]
@@ -299,20 +338,6 @@ fn folded(text: &str) -> Vec<(usize, char)> {
         }
     }
     letters
-}
-
-pub(crate) fn flowing(text: &str) -> String {
-    let mut joined = String::with_capacity(text.len());
-    for line in text.lines().map(str::trim).filter(|line| !line.is_empty()) {
-        let goes_on = line.starts_with(char::is_lowercase);
-        if goes_on && joined.ends_with('-') {
-            joined.pop();
-        } else if !joined.is_empty() {
-            joined.push(' ');
-        }
-        joined.push_str(line);
-    }
-    joined
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -519,11 +544,28 @@ mod tests {
 
         assert_eq!(
             text.selected(0, last),
-            "Good books start with good paper. Test each sheet."
+            "Good books start with good pa-\nper. Test each sheet."
         );
         assert_eq!(text.selected(last, 0), text.selected(0, last));
         assert_eq!(text.areas(0, last).len(), 2);
         assert_eq!(text.selected(0, 9999), "");
+    }
+
+    #[test]
+    fn a_selection_has_the_paragraphs_of_the_page() {
+        let page = "BT /F1 12 Tf 72 770 Td (A well-) Tj 0 -14 Td (known book has) Tj \
+            0 -14 Td (two parts.) Tj 12 -14 Td (The first part is) Tj -12 -14 Td (short.) Tj ET";
+        let reader = PdfReader::open(pdf(&[page.to_owned()])).unwrap();
+        let text = text_of(&reader, 0);
+        let from = text.find("known")[0].0;
+        let to = text.find("first")[0].1;
+
+        assert_eq!(
+            text.selected_paragraphs(from, to),
+            ["known book has\ntwo parts.", "The first"]
+        );
+        assert_eq!(text.selected_paragraphs(to, from).len(), 2);
+        assert_eq!(text.selected_paragraphs(0, 9999), Vec::<String>::new());
     }
 
     fn table() -> PageText {
@@ -572,7 +614,7 @@ mod tests {
         assert!(!found.continues);
         assert_eq!(
             found.paragraphs,
-            ["Good books start with good paper. Test each sheet."]
+            ["Good books start with good pa-\nper. Test each sheet."]
         );
     }
 
@@ -587,7 +629,7 @@ mod tests {
 
         let found = text.find("with good  Paper");
         assert_eq!(found.len(), 1);
-        assert_eq!(text.selected(found[0].0, found[0].1), "with good paper");
+        assert_eq!(text.selected(found[0].0, found[0].1), "with\ngood paper");
         assert_eq!(text.find("good paper").len(), 2);
         assert_eq!(text.find("ink").len(), 0);
         assert_eq!(text.find("  ").len(), 0);
