@@ -23,6 +23,7 @@ use presswork_ui::confirm::confirms;
 use presswork_ui::context_menu::{Entry, context_menu};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::line::line;
+use presswork_ui::middle::keeps_the_middle;
 use presswork_ui::number_field::number_field;
 use presswork_ui::scale::scale;
 use presswork_ui::skeleton::skeleton;
@@ -1898,7 +1899,7 @@ impl PdfView {
         .on_scroll(|viewport| Message::Scrolled(viewport.into()))
         .width(Fill)
         .height(Fill);
-        zoom_area(pages, Message::ZoomBy)
+        zoom_area(keeps_the_middle(pages), Message::ZoomBy)
     }
 
     fn page_entries(&self, page: usize, spot: Spot, localizer: &Localizer) -> Vec<Entry<Message>> {

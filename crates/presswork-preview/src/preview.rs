@@ -19,6 +19,7 @@ use presswork_typst::{
 use presswork_ui::color::LIGHT;
 use presswork_ui::context_menu::{Entry, context_menu};
 use presswork_ui::icon::{Icon, icon};
+use presswork_ui::middle::keeps_the_middle;
 use presswork_ui::number_field::number_field;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{scrollable, scrollbar, small_button, text};
@@ -1511,7 +1512,9 @@ impl Preview {
                 on_action(Action::ShowProblem),
             )
         });
-        let pages = zoom_area(pages, move |factor| on_action(Action::ZoomBy(factor)));
+        let pages = zoom_area(keeps_the_middle(pages), move |factor| {
+            on_action(Action::ZoomBy(factor))
+        });
         let pages = stack![pages].push(problem);
         let (strip, line): (Element<'a, Message>, Element<'a, Message>) = if self.thumbnails {
             (
