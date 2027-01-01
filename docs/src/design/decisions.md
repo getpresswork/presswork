@@ -5340,3 +5340,17 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** More than 100 requests name a project or show a list, and one request without the check shows a confidential title. A test sends each request of the interface description that names a project, as a person who must not see it. A new request is part of this test without more work.
 - **Not in this version:** A different standard role. More than one role for a person. Roles for teams in an organization.
 - **Other options:** A check in each request without the views. Each new list then needs the same condition again, and a test finds a missing one only for the lists that it knows.
+
+## D521. One design language, with one form for all dialogs
+
+- **Status:** Accepted, 2027-01-01. This adds to D275, D388, D402, D435, and D508. **Origin:** Project owner (the interface is good in many places, but it still looks like parts that do not belong together). Default (the details).
+- **Decision:**
+  - The new page [Design language](design-language.md) has the principles, the tokens, the parts, and the rules for the look of Presswork. It is the place for each new rule of this kind.
+  - All dialogs use `presswork_ui::dialog::Dialog`. It has four widths: 420, 560, 720, and 960 pixels. The distances, the title, and the order of the buttons are the same in all of them.
+  - Only the button for the purpose of a dialog has the accent color or the danger color. **Close** and **Cancel** are neutral.
+  - All forms in dialogs use `presswork_ui::form`. The label is at the left with one width. In a narrow dialog, it is above the field.
+  - The functions `title()`, `group_title()`, `list_title()`, `note()`, and `problem()` are the levels of text. A control is 28 pixels high in a dialog or a page, and 24 pixels high in a panel or a list.
+  - A hint keeps its height while a problem shows in its place. In Spanish, some hints have two lines and their problems have one, and the fields below moved.
+- **Reason:** The dialogs of 19 files built their own frames, with ten widths, two distances to the edge, and labels of five widths. Each one was correct alone. Together they did not look like one program, and each new dialog copied a different one.
+- **Not in this version:** The pages and the panels still set some sizes by hand. They change to the same parts in the next steps.
+- **Other options:** Only a written guide, without shared parts. The dialogs then become different again with time.

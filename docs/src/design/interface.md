@@ -152,67 +152,9 @@ So each action has one origin, and you can use all functions with the keyboard.
 
 The interface follows the Islands theme of the JetBrains development tools (D275). Pages and text get the most space. Tools stay small and quiet until you use them.
 
-- The `presswork-ui` crate contains the design tokens: colors, type sizes, spacing, radii, and shadows. Widgets use only tokens. They do not use literal values.
+- The `presswork-ui` crate contains the design tokens and the shared parts: dialogs, forms, fields, buttons, and lists. The [design language](design-language.md) describes them, and it has the rules for their use.
 - Presswork has four color schemes: Islands, Adwaita, Cyanotype, and High contrast (D347, D469). Each has a light theme and a dark theme. Presswork follows the light or dark mode of the operating system.
 - Presswork includes its interface fonts and its icons. So the interface looks the same on all platforms.
-
-### Design tokens
-
-| Token | Values |
-| --- | --- |
-| Interface font | Inter: regular, medium, and semibold |
-| Font for code and data | JetBrains Mono NL: regular, bold, and italic. These faces have no ligatures. |
-| Icons | Lucide, as an icon font |
-| Accent color | Islands: #3871E1 for fills, and #2F5EB9 (light) or #71A1FE (dark) for text. Adwaita: #1C71D8 for fills, and #1A5FB4 (light) or #83B6F0 (dark) for text. Cyanotype: #155680 (light) or #9FCBD9 (dark) for fills, and #14517B (light) or #8DCDE8 (dark) for text. |
-| Type sizes | 11, 12, 13, 15, 18, and 24 pixels. Body text is 13 pixels. |
-| Line heights | 14 pixels for text of 11 pixels, 16 for 12 and 13, 20 for 15, and 24 for 18 |
-| Spacing | 2, 4, 8, 12, 16, 24, and 32 pixels |
-| Radii | 4, 6, and 10 pixels. The corners of the islands have a radius of 10 pixels. |
-| Icon sizes | 12, 14, 16, and 28 pixels |
-| Bars | Top bar: 38 pixels. First line of an island: 32 pixels. Status bar: 34 pixels. The two bars go to the edge of the islands, so their content is in the middle of the part that you see. Icon strips: 40 pixels wide, with buttons of 28 pixels. Window buttons: 46 pixels wide. Resize edges: 6 pixels. Scrollbars: a round handle of 6 pixels, without a track. |
-| Panes | Side panels: 260 pixels wide. The list of the Typeset workspace: 340 pixels wide. The editor and the right pane have equal widths. A person can change these sizes (D455). |
-
-### Color roles
-
-| Role | Use |
-| --- | --- |
-| Page | The background of the text, of the pages, and of the workspaces |
-| Panel | The background of the panels next to the text, such as Files, Structure, Chat, and the inbox. In High contrast, it is the same as the page. |
-| Chrome | The background of the window, with the top bar and the status bar |
-| Raised | The background of fields, menus, and dialogs |
-| Rule | Lines of 1 pixel between areas |
-| Ink | Body text |
-| Muted ink | Labels, times, and secondary text |
-| Faint ink | Disabled items only |
-| Accent | Links, icons that need attention, and the focus. A tint of it is the background of the selected text in a field. |
-| Soft accent and accent line | The background of the selected tab or list item, and the line around the selected tab |
-| Accent fill | The background of the primary button, of badges, and of sliders |
-| Danger, warning, success, and info | Status only |
-| Close | The close button of the window when the pointer is on it, with a white symbol. It is #C42B1C in all themes, as on Windows 11. |
-
-### Rules
-
-- Use the accent color only for the selected item, the focus, and the primary action. Do not use it as decoration.
-- Use the status colors only for status. The icon of a file shows the kind of the file with a color of the source text (D499).
-- The window has the chrome color. Each area is an island on it, with round corners and a gap of 6 pixels around it. The text and the pages have the page color. The panels next to them have the panel color (D499).
-- Do not put a rule between two islands. In an island, use one rule of 1 pixel between two areas.
-- The titles, the tabs, and the toolbars of adjacent islands are at one height (D388).
-- In a panel, the title, the rows, the fields, and the notes start 12 pixels from the edge. The highlight of a row starts 4 pixels from the edge (D388).
-- A field and the button next to it have one height, with 8 pixels between them (D388).
-- Buttons next to each other have one height. Use `widget::dialog_button()` for the main actions, and `widget::small_button()` in lists and panels. A test measures the buttons of all screens (D508).
-- The buttons of a dialog are always in view, also in the smallest window. The form above them scrolls (D402).
-- A person can drag a dialog, the page design form, and the search at each part without a control. The card stays in the window, and it opens at its usual place the next time. Use `widget::dialog()`, or put `movable()` around the card (D450).
-- A pressed button has a stronger color than a button under the pointer, in each theme. Colored text on it takes the ink color, so that you can read it.
-- A button that copies shows a check mark in place of its content for 1.5 seconds. The size of the button does not change. Put `confirms()` around each button that copies (D451).
-- The wheel and the touchpad move the content as far as in GTK applications. The content glides, and it moves on after a swipe (D423). A scroll stays with the pane where it started (D454). With Ctrl (Cmd on macOS), the wheel changes the size of the pages, and on macOS a pinch does the same (D515).
-- The editor shows a scroll bar when the text is higher than the editor (D456).
-- A form does not move while you type (D435). The problem of a field takes the place of its hint, or stands at the side of a short field.
-- Show one dialog at a time. A question hides an open form, and the form comes back after the answer (D411).
-- While data loads, show the skeleton: grey bars with the height of the rows that come. Do not show a sentence. The items next to it do not move when the data comes (D411).
-- Use a badge only for an unusual state. Show a usual state as plain text, or do not show it (D411).
-- A click on each part of a row selects the row. Do not put a colored line at the left of a row (D411).
-- Show times, areas, file names, and data in JetBrains Mono.
-- Each workspace and each command has a Lucide icon.
 
 ## Icon strips
 

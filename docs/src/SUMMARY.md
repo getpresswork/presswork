@@ -26,6 +26,7 @@
 - [Tasks and schedules](design/schedules.md)
 - [Contacts and contracts](design/contacts.md)
 - [Interface](design/interface.md)
+- [Design language](design/design-language.md)
 - [Security](design/security.md)
 - [Quality](design/quality.md)
 - [Delivery](design/delivery.md)
