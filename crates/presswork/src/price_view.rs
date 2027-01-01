@@ -1,5 +1,5 @@
 use iced::alignment::Vertical;
-use iced::widget::{column, container, row, rule, space};
+use iced::widget::{column, container, row};
 use iced::{Element, Fill};
 use jiff::Timestamp;
 use jiff::civil::{Date, date};
@@ -9,10 +9,11 @@ use presswork_i18n::{dates, numbers};
 use presswork_price::{Binding, Book, CHECKED, Currency, Ink, Printer, Refusal, sides};
 use presswork_project::Publication;
 use presswork_ui::control::WithKeys as _;
+use presswork_ui::page::{Section, table};
 use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::{pick_list, small_button, text, text_input};
-use presswork_ui::{font, font_size, line_height, space as gap};
+use presswork_ui::widget::{pick_list, problem, small_button, text, text_input};
+use presswork_ui::{font, font_size, space as gap};
 use uuid::Uuid;
 
 use crate::admin_panel::Choice;
@@ -156,7 +157,7 @@ impl PriceView {
         project: Option<Uuid>,
         localizer: &Localizer,
     ) -> Element<'a, Message> {
-        let choices = row![
+        let choices = column![
             pick(
                 Binding::ALL.map(|value| (value, binding_id(value))),
                 edition.binding,
@@ -177,14 +178,7 @@ impl PriceView {
             ),
         ]
         .spacing(gap::S);
-        let rows = Printer::ALL.map(|printer| {
-            column![
-                rule::horizontal(1).style(style::hairline),
-                price(printer, edition, pages, localizer),
-            ]
-            .spacing(gap::S)
-            .into()
-        });
+        let rows = Printer::ALL.map(|printer| price(printer, edition, pages, localizer));
         let until = project
             .and_then(|project| self.access(project))
             .and_then(|access| match access {
@@ -192,13 +186,12 @@ impl PriceView {
                 _ => None,
             })
             .map(|until| until_text(until, localizer));
-        column![title(localizer), choices]
-            .push(self.trouble.clone().map(|words| small(words, Tone::Danger)))
-            .push(column(rows).spacing(gap::S))
+        Section::new(localizer.text("price-title"))
+            .push(choices)
+            .push_maybe(self.trouble.clone().map(problem))
+            .push(table(rows))
             .push(muted(basis(pages, localizer)))
-            .push(until.map(muted))
-            .spacing(gap::M)
-            .width(Fill)
+            .push_maybe(until.map(muted))
             .into()
     }
 
@@ -211,34 +204,20 @@ impl PriceView {
             Some(Access::Known(state)) if state.requested => muted(localizer.text("price-asked")),
             Some(Access::Known(_)) => column![
                 muted(localizer.text("price-locked")),
-                row![
-                    text_input(&localizer.text("price-reason"), &self.reason)
-                        .on_input(Message::Reason)
-                        .on_submit(Message::Ask)
-                        .padding([gap::XS, gap::S])
-                        .style(style::field),
-                    small_button(localizer.text("price-ask"), style::secondary)
-                        .on_press(Message::Ask),
-                ]
-                .spacing(gap::S)
-                .align_y(Vertical::Center),
+                text_input(&localizer.text("price-reason"), &self.reason)
+                    .on_input(Message::Reason)
+                    .on_submit(Message::Ask)
+                    .padding([gap::XS, gap::S])
+                    .style(style::field),
+                small_button(localizer.text("price-ask"), style::secondary).on_press(Message::Ask),
             ]
             .spacing(gap::S)
             .into(),
         };
-        column![title(localizer), body]
-            .spacing(gap::M)
-            .width(Fill)
+        Section::new(localizer.text("price-title"))
+            .push(body)
             .into()
     }
-}
-
-fn title<'a>(localizer: &Localizer) -> Element<'a, Message> {
-    text(localizer.text("price-title"))
-        .font(font::UI_SEMIBOLD)
-        .size(font_size::TITLE)
-        .line_height(line_height::TITLE)
-        .into()
 }
 
 fn pick<'a, T: Copy + PartialEq + 'a, const N: usize>(
@@ -289,7 +268,7 @@ fn price<'a>(
             .into(),
         Ok((pages, Err(refusal))) => muted(refusal_text(refusal, pages.count, localizer)),
     };
-    row![text(name(printer)), space::horizontal(), result]
+    row![text(name(printer)), container(result).align_right(Fill)]
         .spacing(gap::M)
         .align_y(Vertical::Center)
         .into()

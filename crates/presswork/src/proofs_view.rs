@@ -3,23 +3,24 @@ use std::sync::Arc;
 use iced::advanced::widget::{Id, operate};
 use iced::alignment::Vertical;
 use iced::futures::channel::oneshot;
-use iced::widget::{button, column, container, row, rule};
-use iced::{Element, Fill, Task};
+use iced::widget::{button, column, container, row};
+use iced::{Element, Fill, Padding, Task};
 use jiff::tz::TimeZone;
 use presswork_api::{NewProof, PROOF_DAYS, Proof, ProofComment};
 use presswork_client::Api;
 use presswork_i18n::dates;
 use presswork_typst::{PagedDocument, ProofPage, proof_pages};
 use presswork_ui::confirm::confirms;
+use presswork_ui::page::{Section, rows};
 use presswork_ui::reveal::reveal;
 use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::{dialog_button, small_button};
-use presswork_ui::widget::{text, text_input};
-use presswork_ui::{font, font_size, line_height, space as gap};
+use presswork_ui::widget::{dialog_button, note, small_button, text, text_input};
+use presswork_ui::{font, font_size, space as gap, widget};
 use uuid::Uuid;
 
 use crate::admin_panel::{Choice, choose};
+use crate::author::byline;
 use crate::confirm::{self, Asked};
 use crate::i18n::{FluentArgs, Localizer};
 use crate::newest::Newest;
@@ -29,9 +30,8 @@ use crate::server_dialog::{Connection, Problem, problem, problem_text};
 const DAYS: [i32; 4] = [7, 14, PROOF_DAYS, 90];
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 20] = [
+pub(crate) const TEXT_IDS: [&str; 19] = [
     "proofs-title",
-    "proofs-of-project",
     "proofs-note",
     "proofs-name",
     "proofs-open-for",
@@ -130,6 +130,10 @@ impl ProofsView {
             asked: Asked::default(),
             zone: TimeZone::system(),
         }
+    }
+
+    pub(crate) fn name(&self) -> &str {
+        &self.name
     }
 
     pub(crate) fn project(&self) -> Uuid {
@@ -295,53 +299,41 @@ impl ProofsView {
         &'a self,
         localizer: &Localizer,
         can_make: bool,
+        other_project: bool,
     ) -> Element<'a, Message> {
-        let muted = |words: String| text(words).size(font_size::SMALL).style(style::muted);
-        let of_project = (!can_make && !self.name.is_empty()).then(|| {
-            let mut args = FluentArgs::new();
-            args.set("name", self.name.clone());
-            text(localizer.format("proofs-of-project", &args)).font(font::UI_SEMIBOLD)
-        });
-        let mut content = column![
-            text(localizer.text("proofs-title"))
-                .font(font::UI_SEMIBOLD)
-                .size(font_size::TITLE)
-                .line_height(line_height::TITLE),
-        ]
-        .push(of_project)
-        .push(muted(localizer.text("proofs-note")))
-        .push(can_make.then(|| self.form(localizer)))
-        .spacing(gap::M);
-        if self.sending {
-            content = content.push(muted(localizer.text("proofs-sending")));
-        }
-        if let Some(trouble) = &self.trouble {
-            content = content.push(
-                text(trouble_text(trouble, localizer))
-                    .size(font_size::SMALL)
-                    .style(style::tone(Tone::Danger)),
-            );
-        }
-        if let Some(link) = &self.link {
-            content = content.push(Self::link_box(link, localizer));
-        }
-        content = match self.proofs.as_deref() {
-            None if self.trouble.is_none() => content.push(skeleton(3).lines(2).view()),
-            None => content,
-            Some([]) => content.push(muted(localizer.text("proofs-empty"))),
-            Some(proofs) => {
-                let rows = proofs.iter().map(|proof| {
-                    column![
-                        rule::horizontal(1).style(style::hairline),
-                        self.proof_row(proof, localizer, can_make),
-                    ]
-                    .spacing(gap::S)
-                    .into()
-                });
-                content.push(column(rows).spacing(gap::S))
-            }
+        let mut args = FluentArgs::new();
+        args.set("project", self.name.clone());
+        let title = if other_project {
+            localizer.format("proofs-title-of", &args)
+        } else {
+            localizer.text("proofs-title")
         };
-        content.width(Fill).into()
+        let section = Section::new(title)
+            .push(note(localizer.text("proofs-note")))
+            .push_maybe(can_make.then(|| self.form(localizer)))
+            .push_maybe(self.sending.then(|| note(localizer.text("proofs-sending"))))
+            .push_maybe(
+                self.trouble
+                    .as_ref()
+                    .map(|trouble| widget::problem(trouble_text(trouble, localizer))),
+            )
+            .push_maybe(
+                self.link
+                    .as_ref()
+                    .map(|link| Self::link_box(link, localizer)),
+            );
+        match self.proofs.as_deref() {
+            None if self.trouble.is_none() => section.push(skeleton(3).lines(2).view()),
+            None => section,
+            Some([]) => section.push(note(localizer.text("proofs-empty"))),
+            Some(proofs) => {
+                let proofs = proofs
+                    .iter()
+                    .map(|proof| self.proof_row(proof, localizer, can_make));
+                section.push(rows(proofs))
+            }
+        }
+        .into()
     }
 
     fn form<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
@@ -475,7 +467,8 @@ impl ProofsView {
             .comments
             .iter()
             .map(|comment| self.comment_row(comment, localizer, in_preview));
-        column![heading, column(list).spacing(gap::XXS)]
+        let below = Padding::ZERO.bottom(gap::M);
+        column![heading, column(list).spacing(gap::XS).padding(below)]
             .spacing(gap::XS)
             .into()
     }
@@ -495,20 +488,8 @@ impl ProofsView {
             &self.zone,
         );
         let words = column![
-            row![
-                text(comment.author_name.as_str())
-                    .font(font::UI_SEMIBOLD)
-                    .size(font_size::SMALL),
-                text(localizer.format("proofs-page", &args))
-                    .size(font_size::SMALL)
-                    .style(style::muted),
-                text(time)
-                    .size(font_size::CAPTION)
-                    .line_height(line_height::CAPTION)
-                    .style(style::muted),
-            ]
-            .spacing(gap::S)
-            .align_y(Vertical::Center),
+            byline(None, &comment.author_name, time)
+                .push(note(localizer.format("proofs-page", &args))),
             text(comment.text.as_str()).size(font_size::SMALL),
         ]
         .spacing(gap::XXS);
@@ -674,7 +655,9 @@ mod tests {
 
     fn shows(view: &ProofsView, words: &str) -> bool {
         let localizer = Localizer::english();
-        simulator(view.view(&localizer, true)).find(words).is_ok()
+        simulator(view.view(&localizer, true, false))
+            .find(words)
+            .is_ok()
     }
 
     fn made() -> Route {
@@ -753,7 +736,7 @@ mod tests {
     #[test]
     fn the_list_shows_the_state_and_the_comments_of_each_proof() {
         let mut view = view();
-        assert!(waits(view.view(&Localizer::english(), true)));
+        assert!(waits(view.view(&Localizer::english(), true, false)));
         let _ = view.update(Message::Loaded(Ok(vec![proof(true)])), &connection(), None);
         let day = dates::day_of(
             &Localizer::english(),
@@ -770,7 +753,7 @@ mod tests {
         assert!(shows(&view, "Cleo"));
         assert!(shows(&view, "Page 2"));
         let localizer = Localizer::english();
-        let mut ui = simulator(view.view(&localizer, true));
+        let mut ui = simulator(view.view(&localizer, true, false));
         ui.click("A wide space.").unwrap();
         let messages: Vec<Message> = ui.into_messages().collect();
         assert!(
@@ -834,7 +817,7 @@ mod tests {
         let _ = view.update(Message::Loaded(Ok(vec![proof(true)])), &connection(), None);
         let localizer = Localizer::english();
 
-        let mut ui = simulator(view.view(&localizer, true));
+        let mut ui = simulator(view.view(&localizer, true, false));
         ui.click("First proof").unwrap();
 
         let messages: Vec<Message> = ui.into_messages().collect();
@@ -850,7 +833,7 @@ mod tests {
         let _ = view.update(Message::Loaded(Ok(vec![proof(true)])), &connection(), None);
         let localizer = Localizer::english();
 
-        let mut ui = simulator(view.view(&localizer, true));
+        let mut ui = simulator(view.view(&localizer, true, false));
         ui.click("Close the link").unwrap();
 
         let messages: Vec<Message> = ui.into_messages().collect();
@@ -863,11 +846,12 @@ mod tests {
     #[test]
     fn proofs_of_a_different_project_show_its_name() {
         let localizer = Localizer::english();
-        let name = "Project: Field Notes";
+        let name = "Proof links of Field Notes";
         let view = view();
 
         assert!(!shows(&view, name));
-        assert!(simulator(view.view(&localizer, false)).find(name).is_ok());
+        let mut ui = simulator(view.view(&localizer, false, true));
+        assert!(ui.find(name).is_ok());
     }
 
     #[test]

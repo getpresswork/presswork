@@ -1,5 +1,5 @@
 use iced::alignment::Vertical;
-use iced::widget::{column, image, row};
+use iced::widget::{Column, column, container, image, row};
 use iced::{Element, Fill, Task};
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
@@ -8,11 +8,12 @@ use presswork_api::{RecoveryCodes, TwoFactorSetup};
 use presswork_client::ClientError;
 use presswork_i18n::dates;
 use presswork_ui::confirm::confirms;
+use presswork_ui::dialog::Width;
+use presswork_ui::page::table;
 use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::small_button;
-use presswork_ui::widget::{pick_list, text, text_input};
-use presswork_ui::{font, font_size, space as gap};
+use presswork_ui::widget::{choice, dialog_button, field, note, problem, small_button, text};
+use presswork_ui::{font, form, space as gap};
 use uuid::Uuid;
 
 use crate::admin_panel::Choice;
@@ -23,6 +24,7 @@ use crate::server_dialog::{self, Connection, Problem};
 const MIN_PASSWORD_CHARACTERS: usize = 12;
 const QR_SCALE: usize = 4;
 const QR_QUIET: usize = 4;
+const CODE_WIDTH: f32 = 240.0;
 
 #[cfg(test)]
 pub(crate) const TEXT_IDS: [&str; 54] = [
@@ -531,117 +533,77 @@ impl AccountPanel {
         &self,
         sessions: &'a [Session],
         localizer: &Localizer,
-    ) -> iced::widget::Column<'a, Message> {
-        let mut list = column![
-            text(localizer.text("account-sessions-note"))
-                .size(font_size::SMALL)
-                .style(style::muted)
-        ]
-        .spacing(gap::S);
-        for session in sessions {
-            let mut name = row![text(&session.device).font(font::UI_SEMIBOLD)].spacing(gap::S);
-            if session.current {
-                name = name.push(
-                    text(localizer.text("account-this-device"))
-                        .size(font_size::SMALL)
-                        .style(style::tone(Tone::Accent)),
-                );
-            }
+    ) -> Column<'a, Message> {
+        let rows = sessions.iter().map(|session| {
+            let name = row![text(&session.device).font(font::UI_SEMIBOLD)]
+                .push(
+                    session
+                        .current
+                        .then(|| note(localizer.text("account-this-device"))),
+                )
+                .spacing(gap::S);
             let mut args = FluentArgs::new();
             args.set("created", self.time(session.created_at, localizer));
             args.set("used", self.time(session.last_used_at, localizer));
-            let mut line = row![
-                column![
-                    name,
-                    text(localizer.format("account-session-line", &args))
-                        .size(font_size::SMALL)
-                        .style(style::muted),
-                ]
-                .width(Fill)
-            ]
-            .spacing(gap::S)
-            .align_y(Vertical::Center);
-            if !session.current {
-                line = line.push(
-                    small_button(localizer.text("account-session-end"), style::secondary)
-                        .on_press(Message::End(session.id)),
-                );
-            }
-            list = list.push(line);
-        }
-        list.push(sign_out_button(localizer))
-    }
-
-    fn password_view<'a>(&self, localizer: &Localizer) -> iced::widget::Column<'a, Message> {
-        let change = small_button(localizer.text("account-password-change"), style::primary)
-            .on_press_maybe(self.password_ready().then_some(Message::Change));
-        let mut form = column![
-            text(localizer.text("account-password-note"))
-                .size(font_size::SMALL)
-                .style(style::muted),
-            password_field(
-                &localizer.text("account-password-current"),
-                &self.current,
-                Message::Current
-            ),
-            password_field(
-                &localizer.text("account-password-new"),
-                &self.password,
-                Message::Password
-            ),
-            password_field(
-                &localizer.text("account-password-repeat"),
-                &self.repeat,
-                Message::Repeat
-            ),
+            let end = (!session.current).then(|| {
+                small_button(localizer.text("account-session-end"), style::secondary)
+                    .on_press(Message::End(session.id))
+            });
+            let facts = note(localizer.format("account-session-line", &args));
+            row![column![name, facts].spacing(gap::XXS).width(Fill)]
+                .push(end)
+                .spacing(gap::S)
+                .align_y(Vertical::Center)
+                .into()
+        });
+        column![
+            note(localizer.text("account-sessions-note")),
+            table(rows),
+            sign_out_button(localizer)
         ]
-        .spacing(gap::S);
-        if !self.repeat.is_empty() && self.password != self.repeat {
-            form = form.push(
-                text(localizer.text("account-password-different"))
-                    .size(font_size::SMALL)
-                    .style(style::tone(Tone::Danger)),
-            );
-        }
-        form = form.push(change);
-        match self.password_state {
-            Some(PasswordState::Changed) => {
-                form = form.push(
-                    text(localizer.text("account-password-changed"))
-                        .size(font_size::SMALL)
-                        .style(style::tone(Tone::Accent)),
-                );
-            }
-            Some(PasswordState::Wrong) => {
-                form = form.push(
-                    text(localizer.text("account-password-wrong"))
-                        .size(font_size::SMALL)
-                        .style(style::tone(Tone::Danger)),
-                );
-            }
-            Some(PasswordState::Changing) | None => {}
-        }
-        form
     }
 
-    fn two_factor_view<'a>(
-        &'a self,
-        on: bool,
-        localizer: &Localizer,
-    ) -> iced::widget::Column<'a, Message> {
-        let note = |id: &str| {
-            text(localizer.text(id))
-                .size(font_size::SMALL)
-                .style(style::muted)
+    fn password_view<'a>(&self, localizer: &Localizer) -> Column<'a, Message> {
+        let change = dialog_button(localizer.text("account-password-change"), style::primary)
+            .on_press_maybe(self.password_ready().then_some(Message::Change));
+        let is_different = !self.repeat.is_empty() && self.password != self.repeat;
+        let result: Option<Element<'a, Message>> = match self.password_state {
+            Some(PasswordState::Changed) => Some(
+                note(localizer.text("account-password-changed"))
+                    .style(style::tone(Tone::Success))
+                    .into(),
+            ),
+            Some(PasswordState::Wrong) => Some(problem(localizer.text("account-password-wrong"))),
+            _ if is_different => Some(problem(localizer.text("account-password-different"))),
+            Some(PasswordState::Changing) | None => None,
         };
-        let code_field = text_input(
+        let line = |id: &str, value: &str, on_input: fn(String) -> Message| {
+            form::line(localizer.text(id), password_field(value, on_input))
+        };
+        let lines = form::lines([
+            line("account-password-current", &self.current, Message::Current),
+            line("account-password-new", &self.password, Message::Password),
+            line("account-password-repeat", &self.repeat, Message::Repeat),
+        ]);
+        let end = row![change]
+            .push(result)
+            .spacing(gap::M)
+            .align_y(Vertical::Center);
+        column![
+            note(localizer.text("account-password-note")),
+            form_of(lines),
+            end
+        ]
+    }
+
+    fn two_factor_view<'a>(&'a self, on: bool, localizer: &Localizer) -> Column<'a, Message> {
+        let note = |id: &str| note(localizer.text(id));
+        let code_field = field(
             &localizer.text("account-two-factor-code"),
             &self.two_factor_code,
         )
         .on_input(Message::TwoFactorCode)
-        .padding([gap::XS + gap::XXS, gap::S])
-        .style(style::field)
-        .width(Fill);
+        .width(CODE_WIDTH);
         let ready = !self.two_factor_code.trim().is_empty() && !self.two_factor_busy;
         let mut page = column![note("account-two-factor-note")].spacing(gap::S);
         if let Some(recovery) = &self.recovery_codes {
@@ -651,7 +613,7 @@ impl AccountPanel {
             }
             page = page.push(
                 column![
-                    text(localizer.text("account-recovery-note")).size(font_size::SMALL),
+                    text(localizer.text("account-recovery-note")),
                     codes,
                     confirms(
                         small_button(localizer.text("account-recovery-copy"), style::secondary)
@@ -668,7 +630,7 @@ impl AccountPanel {
                     note("account-two-factor-off-note"),
                     row![
                         code_field.on_submit(Message::TurnOffTwoFactor),
-                        small_button(
+                        dialog_button(
                             localizer.text("account-two-factor-turn-off"),
                             style::secondary
                         )
@@ -682,7 +644,7 @@ impl AccountPanel {
         }
         let Some(pending) = &self.setup else {
             return page.push(
-                small_button(localizer.text("account-two-factor-set-up"), style::primary)
+                dialog_button(localizer.text("account-two-factor-set-up"), style::primary)
                     .on_press(Message::StartTwoFactor),
             );
         };
@@ -694,7 +656,7 @@ impl AccountPanel {
             setup
                 .push(
                     row![
-                        text(localizer.text("account-two-factor-key")).size(font_size::SMALL),
+                        text(localizer.text("account-two-factor-key")),
                         text(grouped_key(&pending.setup.secret)).font(font::MONO),
                     ]
                     .spacing(gap::S)
@@ -703,9 +665,9 @@ impl AccountPanel {
                 .push(
                     row![
                         code_field.on_submit(Message::TurnOnTwoFactor),
-                        small_button(localizer.text("account-two-factor-turn-on"), style::primary)
+                        dialog_button(localizer.text("account-two-factor-turn-on"), style::primary)
                             .on_press_maybe(ready.then_some(Message::TurnOnTwoFactor)),
-                        small_button(
+                        dialog_button(
                             localizer.text("account-two-factor-cancel"),
                             style::secondary
                         )
@@ -721,61 +683,45 @@ impl AccountPanel {
         &'a self,
         tokens: &'a [AccessToken],
         localizer: &Localizer,
-    ) -> iced::widget::Column<'a, Message> {
+    ) -> Column<'a, Message> {
         let choices: Vec<Choice<Expiry>> = Expiry::ALL
             .iter()
             .map(|expiry| expiry.choice(localizer))
             .collect();
-        let make = small_button(localizer.text("account-token-make"), style::primary)
+        let create = dialog_button(localizer.text("account-token-make"), style::primary)
             .on_press_maybe((!self.name.trim().is_empty()).then_some(Message::Make));
-        let mut list = column![
-            text(localizer.text("account-tokens-note"))
-                .size(font_size::SMALL)
-                .style(style::muted),
-            row![
-                text_input(&localizer.text("account-token-name"), &self.name)
-                    .on_input(Message::Name)
-                    .on_submit(Message::Make)
-                    .padding([gap::XS + gap::XXS, gap::S])
-                    .style(style::field)
-                    .width(Fill),
-                pick_list(
-                    choices,
-                    Some(self.expiry.choice(localizer)),
-                    Message::Expiry
-                ),
-                make,
-            ]
+        let name = field(&localizer.text("account-token-name"), &self.name)
+            .on_input(Message::Name)
+            .on_submit(Message::Make);
+        let end = Some(self.expiry.choice(localizer));
+        let new = row![name, choice(choices, end, Message::Expiry), create]
             .spacing(gap::S)
-            .align_y(Vertical::Center),
-        ]
-        .spacing(gap::S);
-        if let Some(made) = &self.made {
+            .align_y(Vertical::Center);
+        let made = self.made.as_ref().map(|made| {
             let mut args = FluentArgs::new();
             args.set("name", made.access_token.name.clone());
-            list = list.push(
-                column![
-                    text(localizer.format("account-token-made", &args)).size(font_size::SMALL),
-                    row![
-                        text(made.token.clone()).font(font::MONO).width(Fill),
-                        confirms(
-                            small_button(localizer.text("members-copy"), style::secondary)
-                                .on_press(Message::Copy)
-                        ),
-                    ]
-                    .spacing(gap::S)
-                    .align_y(Vertical::Center),
+            let copy = small_button(localizer.text("members-copy"), style::secondary);
+            column![
+                text(localizer.format("account-token-made", &args)),
+                row![
+                    text(made.token.clone()).font(font::MONO).width(Fill),
+                    confirms(copy.on_press(Message::Copy)),
                 ]
-                .spacing(gap::XS),
-            );
-        }
-        if tokens.is_empty() {
-            list = list.push(text(localizer.text("account-no-tokens")).style(style::muted));
-        }
-        for access_token in tokens {
-            list = list.push(self.token_row(access_token, localizer));
-        }
-        list
+                .spacing(gap::S)
+                .align_y(Vertical::Center),
+            ]
+            .spacing(gap::XS)
+        });
+        let list: Element<'a, Message> = if tokens.is_empty() {
+            text(localizer.text("account-no-tokens"))
+                .style(style::muted)
+                .into()
+        } else {
+            table(tokens.iter().map(|token| self.token_row(token, localizer)))
+        };
+        column![note(localizer.text("account-tokens-note")), new]
+            .push(made)
+            .push(list)
     }
 
     fn token_row<'a>(
@@ -822,10 +768,9 @@ impl AccountPanel {
         row![
             column![
                 text(&access_token.name).font(font::UI_SEMIBOLD),
-                text(localizer.format("account-token-line", &args))
-                    .size(font_size::SMALL)
-                    .style(style::muted),
+                note(localizer.format("account-token-line", &args)),
             ]
+            .spacing(gap::XXS)
             .width(Fill),
             revoke,
         ]
@@ -835,10 +780,7 @@ impl AccountPanel {
     }
 }
 
-fn email_view<'a>(
-    setting: Option<SummaryEmail>,
-    localizer: &Localizer,
-) -> iced::widget::Column<'a, Message> {
+fn email_view<'a>(setting: Option<SummaryEmail>, localizer: &Localizer) -> Column<'a, Message> {
     let Some(setting) = setting else {
         return column![text(localizer.text("account-summary-old-server")).style(style::muted)];
     };
@@ -846,22 +788,21 @@ fn email_view<'a>(
         .iter()
         .map(|choice| summary_choice(*choice, localizer))
         .collect();
+    let choices = choice(
+        choices,
+        Some(summary_choice(setting, localizer)),
+        |choice: Choice<SummaryEmail>| Message::Summary(choice.value),
+    );
+    let label = localizer.text("account-summary-label");
     column![
-        text(localizer.text("account-summary-note"))
-            .size(font_size::SMALL)
-            .style(style::muted),
-        row![
-            text(localizer.text("account-summary-label")).width(Fill),
-            pick_list(
-                choices,
-                Some(summary_choice(setting, localizer)),
-                |choice: Choice<SummaryEmail>| Message::Summary(choice.value)
-            ),
-        ]
-        .spacing(gap::S)
-        .align_y(Vertical::Center),
+        note(localizer.text("account-summary-note")),
+        form_of(form::line(label, choices)),
     ]
-    .spacing(gap::S)
+}
+
+/// A form on a page is not wider than a form in a dialog.
+fn form_of<'a>(lines: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
+    container(lines).max_width(Width::Form.pixels()).into()
 }
 
 fn grouped_key(secret: &str) -> String {
@@ -899,25 +840,16 @@ fn qr_image(content: &str) -> Option<image::Handle> {
     Some(image::Handle::from_rgba(side, side, pixels))
 }
 
-fn password_field<'a>(
-    placeholder: &str,
-    value: &str,
-    on_input: fn(String) -> Message,
-) -> Element<'a, Message> {
-    text_input(placeholder, value)
+fn password_field<'a>(value: &str, on_input: fn(String) -> Message) -> Element<'a, Message> {
+    field("", value)
         .secure(true)
         .on_input(on_input)
         .on_submit(Message::Change)
-        .padding([gap::XS + gap::XXS, gap::S])
-        .style(style::field)
         .into()
 }
 
-fn problem_text<'a>(problem: &Problem, localizer: &Localizer) -> Element<'a, Message> {
-    text(server_dialog::problem_text(problem, localizer))
-        .size(font_size::SMALL)
-        .style(style::tone(Tone::Danger))
-        .into()
+fn problem_text<'a>(trouble: &Problem, localizer: &Localizer) -> Element<'a, Message> {
+    problem(server_dialog::problem_text(trouble, localizer))
 }
 
 fn sign_out_button<'a>(localizer: &Localizer) -> Element<'a, Message> {

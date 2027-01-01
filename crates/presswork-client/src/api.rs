@@ -3905,6 +3905,7 @@ mod tests {
                         let mut answered = annotation("", true);
                         answered.replies.push(presswork_api::AnnotationReply {
                             id: MAIN,
+                            author_id: None,
                             author_name: "Bob".to_owned(),
                             text: new.text,
                             own: true,

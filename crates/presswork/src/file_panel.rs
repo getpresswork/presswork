@@ -528,7 +528,7 @@ fn is_image(path: &Path) -> bool {
     })
 }
 
-fn file_icon(path: &Path) -> Icon {
+pub(crate) fn file_icon(path: &Path) -> Icon {
     if is_image(path) {
         Icon::FileImage
     } else {

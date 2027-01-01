@@ -404,6 +404,19 @@ pub fn card(theme: &Theme) -> container::Style {
     }
 }
 
+/// A part of a page on the ground of the panels, such as a column of a board.
+#[must_use]
+pub fn area(theme: &Theme) -> container::Style {
+    container::Style {
+        background: Some(colors(theme).panel.into()),
+        border: Border {
+            radius: radius::MEDIUM.into(),
+            ..Border::default()
+        },
+        ..container::Style::default()
+    }
+}
+
 /// A card that is one button.
 #[must_use]
 pub fn card_button(theme: &Theme, status: button::Status) -> button::Style {

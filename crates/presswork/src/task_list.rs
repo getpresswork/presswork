@@ -1,6 +1,6 @@
-use iced::alignment::{Horizontal, Vertical};
+use iced::alignment::Vertical;
 use iced::widget::{Button, button, column, container, row, space};
-use iced::{Element, Fill, Length, Point, Task, Theme, padding};
+use iced::{Element, Fill, Point, Task, Theme, padding};
 use jiff::ToSpan;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
@@ -8,17 +8,18 @@ use presswork_api::{
     Comment, Member, NewTask, Patch, Task as ProjectTask, TaskChange, TaskState, Ticket,
 };
 use presswork_i18n::dates;
+use presswork_ui::avatar::avatar;
 use presswork_ui::context_menu::context_menu;
 use presswork_ui::icon::Icon;
-use presswork_ui::line::{line, width_of};
-use presswork_ui::skeleton::skeleton;
-use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::{checkbox, dialog_button, scrollable, small_button};
-use presswork_ui::widget::{text, text_input};
-use presswork_ui::{font, font_size, line_height, space as gap};
+use presswork_ui::page::{Page, Section, rows};
+use presswork_ui::skeleton::{Mark, skeleton};
+use presswork_ui::style;
+use presswork_ui::widget::{self, dialog_button, scrollable, small_button, text, text_input};
+use presswork_ui::{font, font_size, size, space as gap};
 use uuid::Uuid;
 
 use crate::admin_panel::{Choice, choose};
+use crate::author::author;
 use crate::date_field::{DateText, with_example};
 use crate::i18n::{FluentArgs, Localizer};
 use crate::linked_text::{TextLink, linked_text};
@@ -27,6 +28,8 @@ use crate::newest::Newest;
 use crate::offline_queue::{self, Change, Sent, Unsent};
 use crate::right_click;
 use crate::server_dialog::{Account, Connection, Problem, problem, problem_text};
+use crate::task_row::{self, Owner, TaskRow};
+use crate::tool_header;
 use crate::your_tasks::due_text;
 
 mod board;
@@ -42,14 +45,17 @@ use templates::Templates;
 pub(crate) use templates::{Message as TemplatesMessage, Selected};
 use text_form::TextForm;
 
-pub(crate) const LIST_WIDTH: f32 = 640.0;
 const DATE_WIDTH: f32 = 120.0;
-const NUMBER_WIDTH: f32 = 36.0;
-const ASSIGNEE_WIDTH: f32 = 88.0;
-const DUE_WIDTH: f32 = 148.0;
+const DETAILS_WIDTH: f32 = 340.0;
+const LABEL_WIDTH: f32 = 88.0;
+/// The name of the panel with the open task.
+const DETAILS: &str = "task";
+
+/// The details of a task have place for this number of comments while they load.
+const WAITING_COMMENTS: usize = 6;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 41] = [
+pub(crate) const TEXT_IDS: [&str; 40] = [
     "tasks-templates",
     "tasks-start-template",
     "tasks-change-text",
@@ -77,14 +83,13 @@ pub(crate) const TEXT_IDS: [&str; 41] = [
     "tasks-comment-count",
     "tasks-comment-placeholder",
     "tasks-comment",
-    "tasks-title",
     "tasks-empty",
     "tasks-placeholder",
     "tasks-add",
     "tasks-in-progress",
     "tasks-to-do",
     "tasks-done",
-    "tasks-close",
+    "tasks-number",
     "tasks-assign",
     "tasks-nobody",
     "tasks-state",
@@ -92,6 +97,34 @@ pub(crate) const TEXT_IDS: [&str; 41] = [
     "tasks-due-set",
     "tasks-due-invalid",
 ];
+
+/// A page, and the panels at its sides.
+pub(crate) struct Parts<'a, Message> {
+    pub(crate) before: Option<Element<'a, Message>>,
+    pub(crate) page: Element<'a, Message>,
+    pub(crate) beside: Option<Element<'a, Message>>,
+}
+
+impl<'a, A: 'a> Parts<'a, A> {
+    pub(crate) fn map<B: 'a>(self, message: impl Fn(A) -> B + Copy + 'a) -> Parts<'a, B> {
+        Parts {
+            before: self.before.map(|panel| panel.map(message)),
+            page: self.page.map(message),
+            beside: self.beside.map(|panel| panel.map(message)),
+        }
+    }
+}
+
+#[cfg(test)]
+impl<'a, M: 'a> From<Parts<'a, M>> for Element<'a, M> {
+    fn from(parts: Parts<'a, M>) -> Self {
+        row![]
+            .push(parts.before)
+            .push(container(parts.page).width(Fill))
+            .push(parts.beside)
+            .into()
+    }
+}
 
 #[derive(Debug, Clone)]
 pub(crate) enum Message {
@@ -696,77 +729,67 @@ impl TaskList {
         &'a self,
         localizer: &Localizer,
         tickets: Vec<(String, &'a Ticket)>,
-    ) -> Element<'a, Message> {
-        if let Some(page) = &self.templates {
-            let page = page.view(localizer).map(Message::Templates);
-            return in_page(page, Length::Fixed(templates::WIDTH));
+    ) -> Parts<'a, Message> {
+        if let Some(templates) = &self.templates {
+            return templates.view(localizer).map(Message::Templates);
         }
-        let mut args = FluentArgs::new();
-        args.set("project", self.name.clone());
+        Parts {
+            before: None,
+            page: self.page(localizer, tickets),
+            beside: self.details_panel(localizer),
+        }
+    }
+
+    fn page<'a>(
+        &'a self,
+        localizer: &Localizer,
+        tickets: Vec<(String, &'a Ticket)>,
+    ) -> Element<'a, Message> {
         let ready = !self.draft.trim().is_empty();
         let add = row![
-            text_input(&localizer.text("tasks-placeholder"), &self.draft)
+            widget::field(&localizer.text("tasks-placeholder"), &self.draft)
                 .on_input(Message::Draft)
-                .on_submit(Message::Add)
-                .padding([gap::XS + gap::XXS, gap::S])
-                .style(style::field),
+                .on_submit(Message::Add),
             dialog_button(localizer.text("tasks-add"), style::primary)
                 .on_press_maybe(ready.then_some(Message::Add)),
         ]
         .spacing(gap::S)
         .align_y(Vertical::Center);
-        let mut content = column![
-            row![
-                text(localizer.format("tasks-title", &args))
-                    .font(font::UI_SEMIBOLD)
-                    .size(font_size::TITLE)
-                    .line_height(line_height::TITLE),
-                space::horizontal(),
-                self.templates_button("tasks-templates", style::link, localizer)
-                    .map(|button| button.padding([gap::XXS, gap::S])),
-                self.layouts(localizer),
-            ]
-            .spacing(gap::S)
-            .align_y(Vertical::Center),
-            add,
-        ]
-        .spacing(gap::M);
-        if let Some(problem) = &self.problem {
-            content = content.push(
-                text(problem_text(problem, localizer))
-                    .size(font_size::SMALL)
-                    .style(style::tone(Tone::Danger)),
-            );
+        let trouble = self
+            .problem
+            .as_ref()
+            .map(|problem| widget::problem(problem_text(problem, localizer)));
+        let mut page = Page::of_book(&self.name);
+        if let Some(templates) = self.templates_button("tasks-templates", style::link, localizer) {
+            page = page.control(templates);
         }
-        let list: Element<'a, Message> = match &self.tasks {
-            None if self.problem.is_some() => column![].into(),
-            None => skeleton(6)
-                .padding([gap::XS + gap::XXS, gap::S])
-                .gap(0.0)
+        let page = page
+            .control(self.layouts(localizer))
+            .above(add)
+            .above_maybe(trouble);
+        let Some(tasks) = &self.tasks else {
+            let waits = self.problem.is_none();
+            return page.push_maybe(waits.then(waiting)).view();
+        };
+        if tasks.is_empty() {
+            let start = self.templates_button("tasks-start-template", style::secondary, localizer);
+            let empty = column![text(localizer.text("tasks-empty")).style(style::muted)]
+                .push(start)
+                .spacing(gap::M);
+            let last = task_row::last_width([]);
+            return page
+                .push(empty)
+                .push_maybe(tickets::group(tickets, last, localizer))
+                .view();
+        }
+        match self.board.layout {
+            Layout::List => self.entries(page, tasks, tickets, localizer).view(),
+            Layout::Board => page.push(self.board_view(tasks, localizer)).still().view(),
+            Layout::Calendar => page
+                .push(self.calendar_view(tasks, localizer))
+                .still()
                 .view(),
-            Some(tasks) if tasks.is_empty() => scrollable(
-                column![
-                    text(localizer.text("tasks-empty")).style(style::muted),
-                    self.templates_button("tasks-start-template", style::secondary, localizer),
-                    tickets::group(tickets, DUE_WIDTH, localizer),
-                ]
-                .spacing(gap::M),
-            )
-            .height(Fill)
-            .into(),
-            Some(tasks) => match self.board.layout {
-                Layout::List => scrollable(self.entries(tasks, tickets, localizer))
-                    .height(Fill)
-                    .into(),
-                Layout::Board => self.board_view(tasks, localizer),
-                Layout::Calendar => self.calendar_view(tasks, localizer),
-            },
-        };
-        let width = match self.board.layout {
-            Layout::List => Length::Fixed(LIST_WIDTH),
-            Layout::Board | Layout::Calendar => Fill,
-        };
-        in_page(content.push(list).into(), width)
+        }
     }
 
     fn templates_button<'a>(
@@ -781,49 +804,62 @@ impl TaskList {
 
     fn entries<'a>(
         &'a self,
+        page: Page<'a, Message>,
         tasks: &'a [ProjectTask],
         tickets: Vec<(String, &'a Ticket)>,
         localizer: &Localizer,
-    ) -> Element<'a, Message> {
+    ) -> Page<'a, Message> {
         let (done, open): (Vec<&ProjectTask>, Vec<&ProjectTask>) =
             tasks.iter().partition(|task| task.state == TaskState::Done);
-        let due_width = self.due_width(localizer);
-        let entry = |task| self.entry(task, due_width, localizer);
-        let mut list =
-            column(open.into_iter().map(entry)).push(tickets::group(tickets, due_width, localizer));
-        if !done.is_empty() {
-            list = list
-                .push(group_title("tasks-done", localizer))
-                .extend(done.into_iter().map(entry));
-        }
-        list.into()
-    }
-
-    /// The dates of some languages are much longer than the English ones.
-    fn due_width(&self, localizer: &Localizer) -> f32 {
-        self.tasks
+        let dates = tasks
             .iter()
-            .flatten()
-            .filter_map(|task| due_text(task, self.today, localizer))
-            .map(|(words, _)| width_of(&words, font_size::SMALL, font::UI).ceil())
-            .fold(DUE_WIDTH, f32::max)
+            .filter_map(|task| due_text(task, self.today, localizer));
+        let last = task_row::last_width(dates.map(|(words, _)| words));
+        let entry = |task| self.entry(task, last, localizer);
+        let done = (!done.is_empty()).then(|| {
+            Section::new(localizer.text("tasks-done")).push(rows(done.into_iter().map(entry)))
+        });
+        page.push_maybe((!open.is_empty()).then(|| rows(open.into_iter().map(entry))))
+            .push_maybe(tickets::group(tickets, last, localizer))
+            .push_maybe(done)
     }
 
     fn entry<'a>(
         &'a self,
         task: &'a ProjectTask,
-        due_width: f32,
+        last: f32,
         localizer: &Localizer,
     ) -> Element<'a, Message> {
-        let line = self.line(task, due_width, localizer);
-        let line = self.with_menu(line, task, localizer);
-        if self.editing != Some(task.id) {
-            return container(line).padding([gap::XXS, gap::S]).into();
+        let mut facts = Vec::new();
+        if task.comment_count > 0 {
+            let mut args = FluentArgs::new();
+            args.set("count", task.comment_count);
+            facts.push(localizer.format("tasks-comment-count", &args));
         }
-        container(column![line, self.details(task, localizer)].spacing(gap::S))
-            .padding(padding::all(gap::XXS).horizontal(gap::S).bottom(gap::S))
-            .style(style::card)
-            .into()
+        facts.extend(checklist::progress(task, localizer));
+        let id = task.id;
+        let row = TaskRow {
+            id,
+            title: &task.title,
+            facts,
+            state: (task.state == TaskState::InProgress)
+                .then(|| localizer.text("tasks-in-progress")),
+            number: task.number,
+            owner: self
+                .assignee(task)
+                .map(|person| Owner::Person(person.id, &person.name)),
+            last: due_text(task, self.today, localizer),
+            is_done: task.state == TaskState::Done,
+            is_selected: self.is_open(id),
+        };
+        let row = row.view(last, Message::Toggle(id), Message::Edit(id));
+        self.with_menu(row, task, localizer)
+    }
+
+    fn assignee(&self, task: &ProjectTask) -> Option<&Member> {
+        self.members
+            .iter()
+            .find(|member| Some(member.id) == task.assignee_id)
     }
 
     fn with_menu<'a>(
@@ -853,81 +889,6 @@ impl TaskList {
         .into()
     }
 
-    fn line<'a>(
-        &'a self,
-        task: &'a ProjectTask,
-        due_width: f32,
-        localizer: &Localizer,
-    ) -> Element<'a, Message> {
-        let id = task.id;
-        let mut parts = row![text(task.title.as_str()).width(Fill)]
-            .spacing(gap::M)
-            .align_y(Vertical::Center);
-        if task.comment_count > 0 {
-            let mut args = FluentArgs::new();
-            args.set("count", task.comment_count);
-            parts = parts.push(
-                text(localizer.format("tasks-comment-count", &args))
-                    .size(font_size::SMALL)
-                    .style(style::muted),
-            );
-        }
-        if let Some(words) = checklist::progress(task, localizer) {
-            parts = parts.push(text(words).size(font_size::SMALL).style(style::muted));
-        }
-        if task.state == TaskState::InProgress {
-            parts = parts.push(
-                text(localizer.text("tasks-in-progress"))
-                    .size(font_size::SMALL)
-                    .style(style::tone(Tone::Info)),
-            );
-        }
-        let number = (task.number > 0).then(|| {
-            text(format!("#{}", task.number))
-                .size(font_size::SMALL)
-                .style(style::muted)
-        });
-        let assignee = self
-            .members
-            .iter()
-            .find(|member| Some(member.id) == task.assignee_id)
-            .map(|member| {
-                line(member.name.as_str())
-                    .size(font_size::SMALL)
-                    .font(font::UI_MEDIUM)
-                    .width(Fill)
-            });
-        let due = due_text(task, self.today, localizer).map(|(words, tone)| {
-            line(words)
-                .size(font_size::SMALL)
-                .font(font::UI)
-                .style(style::tone(tone))
-        });
-        // A column keeps its width without a value, so the values of all tasks are in line.
-        let parts = parts
-            .push(container(column![].push(number)).width(NUMBER_WIDTH))
-            .push(container(column![].push(assignee)).width(ASSIGNEE_WIDTH))
-            .push(
-                container(column![].push(due))
-                    .width(due_width)
-                    .align_x(Horizontal::Right),
-            );
-        row![
-            container(
-                checkbox(task.state == TaskState::Done).on_toggle(move |_| Message::Toggle(id)),
-            )
-            .id(done_id(id)),
-            button(parts)
-                .padding([gap::XS, gap::S])
-                .width(Fill)
-                .style(style::list_item(false))
-                .on_press(Message::Edit(id)),
-        ]
-        .spacing(gap::XS)
-        .align_y(Vertical::Center)
-        .into()
-    }
-
     fn people(&self, localizer: &Localizer) -> Vec<Choice<Option<Uuid>>> {
         std::iter::once(Choice {
             value: None,
@@ -938,6 +899,34 @@ impl TaskList {
             name: member.name.clone(),
         }))
         .collect()
+    }
+
+    /// The open task, in the panel beside the page.
+    fn details_panel<'a>(&'a self, localizer: &Localizer) -> Option<Element<'a, Message>> {
+        let task = self.editing.and_then(|id| self.task(id))?;
+        let mut args = FluentArgs::new();
+        args.set("number", task.number);
+        let title = if task.number > 0 {
+            localizer.format("tasks-number", &args)
+        } else {
+            String::new()
+        };
+        let header = tool_header::view(
+            localizer,
+            DETAILS,
+            title,
+            Vec::new(),
+            Message::Edit(task.id),
+        );
+        let header = container(header)
+            .padding(padding::horizontal(gap::M))
+            .center_y(size::HEADER)
+            .width(Fill);
+        let details = container(self.details(task, localizer))
+            .padding(padding::all(gap::M).top(gap::XS))
+            .width(Fill);
+        let panel = column![header, scrollable(details).height(Fill)].width(DETAILS_WIDTH);
+        Some(panel.into())
     }
 
     fn details<'a>(&'a self, task: &'a ProjectTask, localizer: &Localizer) -> Element<'a, Message> {
@@ -962,40 +951,41 @@ impl TaskList {
             .iter()
             .find(|choice| choice.value == task.state)
             .cloned();
-        let fields = row![
-            field(
-                localizer.text("tasks-assign"),
-                choose(people, person, move |choice| {
-                    Message::Assign(id, choice.value)
-                }),
-            ),
-            field(
-                localizer.text("tasks-state"),
-                choose(states, state, move |choice| {
-                    Message::SetState(id, choice.value)
-                }),
-            ),
-            field(localizer.text("tasks-due"), self.due_field(localizer)),
+        let mark = self
+            .assignee(task)
+            .map(|person| avatar(&person.name, Some(person.id.as_u128())));
+        let assignee = choose(people, person, move |choice| {
+            Message::Assign(id, choice.value)
+        });
+        let assignee = row![]
+            .push(mark)
+            .push(assignee)
+            .spacing(gap::S)
+            .align_y(Vertical::Center);
+        let state = choose(states, state, move |choice| {
+            Message::SetState(id, choice.value)
+        });
+        let invalid = self
+            .due_invalid
+            .then(|| widget::problem(with_example(localizer, "tasks-due-invalid")));
+        let due = column![self.due_field(localizer)]
+            .push(invalid)
+            .spacing(gap::XS);
+        let fields = column![
+            field(localizer.text("tasks-assign"), assignee.into()),
+            field(localizer.text("tasks-state"), state),
+            field(localizer.text("tasks-due"), due.into()),
         ]
+        .spacing(gap::S);
+        column![
+            widget::title(task.title.as_str()),
+            fields,
+            self.words(task, localizer)
+        ]
+        .push(self.checklist_view(task, localizer))
+        .push(self.discussion(task, localizer))
         .spacing(gap::L)
-        .wrap()
-        .vertical_spacing(gap::S);
-        let mut details = column![fields].spacing(gap::S);
-        if self.due_invalid {
-            details = details.push(
-                text(with_example(localizer, "tasks-due-invalid"))
-                    .size(font_size::SMALL)
-                    .style(style::tone(Tone::Danger)),
-            );
-        }
-        details
-            .push(self.words(task, localizer))
-            .push(
-                self.checklist_view(task, localizer)
-                    .map(|items| container(items).padding(padding::top(gap::XS))),
-            )
-            .push(container(self.discussion(localizer)).padding(padding::top(gap::XS)))
-            .into()
+        .into()
     }
 
     fn words<'a>(&'a self, task: &'a ProjectTask, localizer: &Localizer) -> Element<'a, Message> {
@@ -1015,15 +1005,16 @@ impl TaskList {
         };
         let buttons = if self.deleting {
             row![
-                button("tasks-keep", style::secondary).on_press(Message::Keep),
-                space().width(Fill),
                 button("tasks-confirm-delete", style::danger)
                     .on_press(Message::ConfirmDelete(task.id)),
+                space().width(Fill),
+                button("tasks-keep", style::secondary).on_press(Message::Keep),
             ]
         } else {
             row![
                 button("tasks-change-text", style::secondary)
-                    .on_press(Message::ChangeText(task.id))
+                    .on_press(Message::ChangeText(task.id)),
+                space().width(Fill),
             ]
             .push(
                 self.may_delete(task)
@@ -1067,7 +1058,7 @@ impl TaskList {
         column![typed, shortcuts].spacing(gap::XXS).into()
     }
 
-    fn discussion<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
+    fn discussion<'a>(&'a self, task: &ProjectTask, localizer: &Localizer) -> Element<'a, Message> {
         let mut section = column![
             text(localizer.text("tasks-comments"))
                 .size(font_size::SMALL)
@@ -1081,7 +1072,10 @@ impl TaskList {
                     .into();
             }
             Comments::Loading => {
-                section = section.push(skeleton(2).lines(2).view());
+                let count = usize::try_from(task.comment_count).unwrap_or(0);
+                for _ in 0..count.min(WAITING_COMMENTS) {
+                    section = section.push(waiting_comment());
+                }
             }
             Comments::Loaded(comments) => {
                 for comment in comments {
@@ -1117,42 +1111,40 @@ impl TaskList {
     }
 
     fn comment<'a>(&self, comment: &'a Comment, localizer: &Localizer) -> Element<'a, Message> {
-        let time = dates::day_and_time(
-            localizer,
+        let author = author(
+            comment.author_id,
+            &comment.author_name,
             comment.created_at,
+            localizer,
             jiff::Timestamp::now(),
             &self.zone,
         );
         column![
-            row![
-                text(comment.author_name.as_str())
-                    .size(font_size::SMALL)
-                    .font(font::UI_SEMIBOLD),
-                text(time)
-                    .size(font_size::CAPTION)
-                    .line_height(line_height::CAPTION)
-                    .style(style::muted),
-            ]
-            .spacing(gap::S)
-            .align_y(Vertical::Center),
+            author,
             linked_text(&comment.text, font_size::SMALL, Message::Link),
         ]
-        .spacing(gap::XXS)
+        .spacing(gap::XS)
         .into()
     }
 }
 
-fn in_page(content: Element<'_, Message>, width: Length) -> Element<'_, Message> {
-    container(container(content).width(width))
-        .center_x(Fill)
-        .padding(gap::XL)
-        .height(Fill)
-        .style(style::page)
-        .into()
+/// The number of comments is known before their words, so the field below them keeps its place.
+fn waiting_comment<'a>() -> Element<'a, Message> {
+    column![
+        container(skeleton(1).view()).center_y(size::AVATAR),
+        skeleton(1).view(),
+    ]
+    .spacing(gap::XS)
+    .into()
 }
 
-fn done_id(task: Uuid) -> String {
-    format!("task-done-{task}")
+/// The place of the rows while they load.
+fn waiting<'a>() -> Element<'a, Message> {
+    skeleton(6)
+        .mark(Mark::CheckBox)
+        .padding([gap::XS + gap::XXS, 0.0])
+        .gap(0.0)
+        .view()
 }
 
 fn muted<'a>(words: String) -> Element<'a, Message> {
@@ -1162,32 +1154,27 @@ fn muted<'a>(words: String) -> Element<'a, Message> {
         .into()
 }
 
+/// A narrow panel has less room for the labels than a dialog.
 fn field(label: String, control: Element<'_, Message>) -> Element<'_, Message> {
-    column![
-        text(label).size(font_size::SMALL).style(style::muted),
-        control
-    ]
-    .spacing(gap::XXS)
-    .into()
-}
-
-fn group_title<'a>(id: &str, localizer: &Localizer) -> Element<'a, Message> {
-    let title = text(localizer.text(id))
-        .font(font::UI_SEMIBOLD)
-        .size(font_size::SMALL)
-        .style(style::muted);
-    container(title).padding(gap::S).into()
+    let label = container(text(label).style(style::muted)).padding(padding::top(gap::XS));
+    row![label.width(LABEL_WIDTH), container(control).width(Fill)]
+        .align_y(Vertical::Top)
+        .into()
 }
 
 #[cfg(test)]
 mod tests {
+    use iced::Size;
     use iced::widget::text_editor;
+    use iced_test::selector::id;
     use iced_test::simulator;
     use jiff::Timestamp;
     use jiff::civil::{Weekday, date};
     use presswork_api::{Task as ProjectTask, TaskState};
     use presswork_client::Api;
     use uuid::Uuid;
+
+    use presswork_ui::line::width_of;
 
     use super::*;
     use crate::i18n::Localizer;
@@ -1242,17 +1229,30 @@ mod tests {
         list
     }
 
+    /// The window is wide, so the rows show all their columns.
     fn shows(list: &TaskList, words: &str) -> bool {
         let localizer = Localizer::english();
-        simulator(list.view(&localizer, Vec::new()))
-            .find(words)
-            .is_ok()
+        let wide = Size::new(1600.0, 900.0);
+        iced_test::Simulator::with_size(
+            iced::Settings::default(),
+            wide,
+            list.view(&localizer, Vec::new()),
+        )
+        .find(words)
+        .is_ok()
     }
 
     fn clicks(list: &TaskList, label: &str) -> Vec<Message> {
         let localizer = Localizer::english();
         let mut ui = simulator(list.view(&localizer, Vec::new()));
         ui.click(label).unwrap();
+        ui.into_messages().collect()
+    }
+
+    fn clicks_on(list: &TaskList, name: &str) -> Vec<Message> {
+        let localizer = Localizer::english();
+        let mut ui = simulator(list.view(&localizer, Vec::new()));
+        ui.click(id(name.to_owned())).unwrap();
         ui.into_messages().collect()
     }
 
@@ -1275,7 +1275,7 @@ mod tests {
         let list = loaded();
 
         for words in [
-            "Tasks · Field Notes",
+            "Field Notes",
             "Proof the cover",
             "Order the paper",
             "Due November 23",
@@ -1380,7 +1380,8 @@ mod tests {
 
         let localizer = Localizer::english();
         let mut ui = simulator(list.view(&localizer, Vec::new()));
-        ui.click(iced_test::selector::id(done_id(COVER))).unwrap();
+        ui.click(iced_test::selector::id(task_row::done_id(COVER)))
+            .unwrap();
         let messages: Vec<Message> = ui.into_messages().collect();
         assert!(
             matches!(messages.as_slice(), [Message::Toggle(COVER)]),
@@ -1710,6 +1711,27 @@ mod tests {
     }
 
     #[test]
+    fn the_field_for_a_comment_keeps_its_place_when_the_comments_load() {
+        for count in 0..3_u128 {
+            let mut list = loaded();
+            let mut cover = task(COVER, "Proof the cover", TaskState::ToDo);
+            cover.comment_count = i64::try_from(count).unwrap();
+            list.changed(cover);
+            let _ = list.update(Message::Edit(COVER), &connection());
+            let before = bounds(&list, "Comment");
+            assert_eq!(
+                waits(list.view(&Localizer::english(), Vec::new())),
+                count > 0
+            );
+
+            let comments = (0..count).map(|id| comment(id, "Bob", "Nine.")).collect();
+            let _ = list.update(Message::CommentsLoaded(COVER, Ok(comments)), &connection());
+
+            assert_eq!(bounds(&list, "Comment"), before);
+        }
+    }
+
+    #[test]
     fn a_new_comment_goes_to_the_server_and_shows_one_time() {
         let sent = comment(3, "Ann", "Nine.");
         let server = serve(vec![
@@ -1721,7 +1743,6 @@ mod tests {
         ]);
         let mut list = loaded();
         let _ = list.update(Message::Edit(COVER), &connection());
-        assert!(waits(list.view(&Localizer::english(), Vec::new())));
         let _ = list.update(
             Message::CommentsLoaded(COVER, Ok(Vec::new())),
             &connection(),
@@ -1996,7 +2017,8 @@ mod tests {
             "Done",
             "Proof the cover",
             "Order the paper",
-            "#3 · Bob",
+            "#3",
+            "B",
         ] {
             assert!(shows(&list, words), "{words} is not on the board");
         }
@@ -2049,7 +2071,7 @@ mod tests {
         let localizer = Localizer::english();
         let mut ui = simulator(list.view(&localizer, Vec::new()));
         let number = ui.find("26").unwrap().bounds();
-        ui.point_at(Point::new(number.x - gap::S - gap::XXS, number.y));
+        ui.point_at(Point::new(number.x - gap::S - 0.5, number.y));
         let _ = ui.simulate([iced::Event::Mouse(iced::mouse::Event::ButtonReleased(
             iced::mouse::Button::Left,
         ))]);
@@ -2167,7 +2189,7 @@ mod tests {
         assert!(list.is_open(COVER));
         assert_eq!(list.state_of(COVER), Some(TaskState::ToDo));
         assert!(shows(&list, "Assign to"));
-        let messages = clicks(&list, "Close");
+        let messages = clicks_on(&list, &tool_header::hide_id(DETAILS));
         send_all(&mut list, messages);
         assert!(!shows(&list, "Assign to"));
     }
@@ -2179,15 +2201,13 @@ mod tests {
         for message in [Message::Show(Layout::Calendar), Message::Edit(COVER)] {
             let _ = list.update(message, &connection());
         }
-        // The calendar of the next month does not show the title a second time.
-        let messages = clicks(&list, "Next");
-        send_all(&mut list, messages);
         let mut ui = simulator(list.view(&localizer, Vec::new()));
 
-        let [title, close] =
-            ["Proof the cover", "Close"].map(|words| ui.find(words).unwrap().bounds().center_y());
+        let title = ui.find("Task 3").unwrap().bounds();
+        let close = id(tool_header::hide_id(DETAILS));
+        let close = ui.find(close).unwrap().bounds();
 
-        assert_eq!(close, title);
+        assert!((close.center_y() - title.center_y()).abs() < 1.0);
     }
 
     #[test]
@@ -2476,12 +2496,12 @@ mod tests {
         let first = bounds(&list, "Delete");
         let _ = list.update(Message::Delete, &connection());
 
-        let second = bounds(&list, "Delete the task and its comments");
+        let confirm = bounds(&list, "Delete the task and its comments");
+        let keep = bounds(&list, "Keep the task");
 
-        assert!(
-            second.x > first.x + 2.0 * first.width,
-            "{first:?} {second:?}"
-        );
+        assert!(confirm.x + confirm.width + 2.0 * gap::S < first.x);
+        assert!(keep.x <= first.x);
+        assert!(keep.x + keep.width >= first.x + first.width - 0.5);
     }
 
     #[test]

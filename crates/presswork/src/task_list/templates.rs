@@ -1,36 +1,42 @@
 //! The page with the templates: a person selects one and adds its tasks to the project.
 
-use iced::alignment::Vertical;
+use iced::alignment::{Horizontal, Vertical};
 use iced::widget::text_editor::{self, Content};
-use iced::widget::{button, column, container, row, space};
-use iced::{Element, Fill, FillPortion, Task};
+use iced::widget::{column, container, row};
+use iced::{Element, Fill, Task};
 use jiff::civil::Date;
 use presswork_api::{NewTask, NewTaskTemplate, Task as ProjectTask, TaskTemplate, TemplateStep};
 use presswork_client::ClientError;
 use presswork_i18n::dates;
+use presswork_ui::cells::Cells;
 use presswork_ui::icon::Icon;
+use presswork_ui::page::{Page, table};
+use presswork_ui::sidebar::{self, Sidebar};
 use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::{dialog_button, scrollable, small_button, text, text_input};
-use presswork_ui::{font, font_size, space as gap};
+use presswork_ui::widget::{self, dialog_button, field, note, text};
+use presswork_ui::{form, space as gap};
 use uuid::Uuid;
 
+use super::Parts;
 use crate::date_field::{DateText, with_example};
 use crate::i18n::{FluentArgs, Localizer};
 use crate::right_click;
 use crate::server_dialog::{Connection, Problem, problem, problem_text};
 use crate::task_plan::{self, PlanError, Ready};
 
-pub(super) const WIDTH: f32 = 860.0;
 const FORM_HEIGHT: f32 = 320.0;
 const DATE_WIDTH: f32 = 140.0;
+const ITEMS_WIDTH: f32 = 120.0;
+const WHEN_WIDTH: f32 = 220.0;
 const TAKEN: &str = "templates-taken";
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 23] = [
+pub(crate) const TEXT_IDS: [&str; 24] = [
     "templates-title",
     "templates-back",
     "templates-ready",
+    "templates-own",
     "templates-publication",
     "templates-publication-note",
     "templates-use",
@@ -380,86 +386,87 @@ impl Templates {
         )
     }
 
-    pub(crate) fn view<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
-        let header = row![
-            text(localizer.text("templates-title"))
-                .font(font::UI_SEMIBOLD)
-                .size(font_size::TITLE)
-                .line_height(presswork_ui::line_height::TITLE),
-            space::horizontal(),
-            small_button(localizer.text("templates-back"), style::secondary)
-                .on_press(Message::Close),
-        ]
-        .align_y(Vertical::Center);
+    pub(crate) fn view<'a>(&'a self, localizer: &Localizer) -> Parts<'a, Message> {
+        let back = dialog_button(localizer.text("templates-back"), style::secondary)
+            .on_press(Message::Close);
         if self.state == State::OldServer {
-            return column![header, note(localizer.text("templates-old-server"))]
-                .spacing(gap::M)
-                .into();
+            let page = Page::new(localizer.text("templates-title"))
+                .control(back)
+                .push(note(localizer.text("templates-old-server")));
+            return Parts {
+                before: None,
+                page: page.view(),
+                beside: None,
+            };
         }
-        let right = match &self.form {
+        let page = match &self.form {
             Some(form) => self.form_view(form, localizer),
             None => self.template_view(localizer),
         };
-        column![
-            header,
-            row![
-                container(self.names(localizer)).width(FillPortion(2)),
-                container(right).width(FillPortion(5)),
-            ]
-            .spacing(gap::XL)
-        ]
-        .spacing(gap::M)
-        .into()
+        Parts {
+            before: Some(self.names(localizer)),
+            page: page.control(back).view(),
+            beside: None,
+        }
     }
 
     fn names<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
-        let mut names = column![].spacing(gap::XXS);
+        let mut names = Sidebar::new(localizer.text("templates-title"));
+        if self.administers {
+            let is_new = self
+                .form
+                .as_ref()
+                .is_some_and(|form| form.template.is_none());
+            names = names
+                .item(
+                    Some(Icon::Plus),
+                    localizer.text("templates-new"),
+                    is_new,
+                    Message::New,
+                )
+                .item(
+                    Some(Icon::ListChecks),
+                    localizer.text("templates-from-project"),
+                    false,
+                    Message::FromProject,
+                );
+        }
+        names = names.group(localizer.text("templates-ready"));
+        for known in &self.ready {
+            names = names.row(self.name(Selected::Ready(known.ready), &known.name));
+        }
+        // The number of these rows is not known at first, so they are the last ones.
         match &self.own {
-            Some(own) => {
+            Some(own) if !own.is_empty() => {
+                names = names.group(localizer.text("templates-own"));
                 for own in own {
-                    names = names.push(self.own_name(own, localizer));
+                    names = names.row(self.own_name(own, localizer));
                 }
             }
-            None if self.problem.is_none() => names = names.push(skeleton(2).view()),
-            None => {}
+            None if self.problem.is_none() => {
+                let waits = skeleton(2)
+                    .padding([gap::XS + gap::XXS, 0.0])
+                    .gap(0.0)
+                    .view();
+                names = names.group(localizer.text("templates-own")).push(waits);
+            }
+            _ => {}
         }
-        names = names.push(
-            container(
-                text(localizer.text("templates-ready"))
-                    .font(font::UI_SEMIBOLD)
-                    .size(font_size::SMALL)
-                    .style(style::muted),
-            )
-            .padding([gap::S, gap::S]),
-        );
-        for known in &self.ready {
-            names = names.push(self.name(Selected::Ready(known.ready), &known.name));
-        }
-        if self.administers {
-            names = names
-                .push(space().height(gap::S))
-                .push(link(localizer, "templates-new", Message::New))
-                .push(link(
-                    localizer,
-                    "templates-from-project",
-                    Message::FromProject,
-                ));
-        }
-        scrollable(names).height(Fill).into()
+        names.view()
     }
 
-    fn name<'a>(&self, selected: Selected, name: &'a str) -> Element<'a, Message> {
+    fn name<'a>(&self, selected: Selected, name: &str) -> Element<'a, Message> {
         let is_selected = self.selected == selected
             && self
                 .form
                 .as_ref()
                 .is_none_or(|form| form.template.is_some());
-        button(text(name))
-            .width(Fill)
-            .padding([gap::XS, gap::S])
-            .style(style::list_item(is_selected))
-            .on_press(Message::Select(selected))
-            .into()
+        sidebar::item(
+            None,
+            name.to_owned(),
+            is_selected,
+            Message::Select(selected),
+        )
     }
 
     fn own_name<'a>(&self, own: &'a TaskTemplate, localizer: &Localizer) -> Element<'a, Message> {
@@ -482,47 +489,43 @@ impl Templates {
         })
     }
 
-    fn template_view<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
+    fn template_view<'a>(&'a self, localizer: &Localizer) -> Page<'a, Message> {
         let steps = self.steps();
         let publication = self.publication.date().unwrap_or_default();
         let region = localizer.region();
-        let field = column![
-            label(localizer, "templates-publication"),
-            text_input(&dates::form(localizer), &self.publication.text(region))
-                .on_input(move |text| Message::Publication(DateText::typed(region, text)))
-                .on_submit(Message::Use)
-                .width(DATE_WIDTH)
-                .padding([gap::XS, gap::S])
-                .style(style::field),
-            if self.invalid {
-                danger(with_example(localizer, "tasks-due-invalid"))
-            } else {
-                note(localizer.text("templates-publication-note"))
-            },
-        ]
-        .spacing(gap::XS);
-        let rows = steps
-            .iter()
-            .map(|step| self.step(step, publication, localizer));
         let mut args = FluentArgs::new();
         args.set("count", steps.len());
         let add = dialog_button(localizer.format("templates-use", &args), style::primary)
             .on_press_maybe(
                 (!steps.is_empty() && self.state != State::Busy).then_some(Message::Use),
             );
-        column![
-            field,
-            scrollable(column(rows).spacing(gap::XS)).height(Fill),
-        ]
-        .push(self.trouble(localizer))
-        .push(
-            row![add, space::horizontal()]
-                .extend(self.commands(localizer))
-                .spacing(gap::S)
-                .align_y(Vertical::Center),
-        )
-        .spacing(gap::M)
-        .into()
+        let date = field(&dates::form(localizer), &self.publication.text(region))
+            .on_input(move |text| Message::Publication(DateText::typed(region, text)))
+            .on_submit(Message::Use)
+            .width(DATE_WIDTH);
+        let date = row![date, add].spacing(gap::S).align_y(Vertical::Center);
+        let about = if self.invalid {
+            widget::problem(with_example(localizer, "tasks-due-invalid"))
+        } else {
+            note(localizer.text("templates-publication-note")).into()
+        };
+        let date = form::line(
+            localizer.text("templates-publication"),
+            column![date, about].spacing(gap::XS),
+        );
+        let rows = steps
+            .iter()
+            .map(|step| self.step(step, publication, localizer));
+        let name = self
+            .template(self.selected)
+            .map_or_else(String::new, |(name, _)| name.to_owned());
+        let mut page = Page::new(name);
+        for command in self.commands(localizer) {
+            page = page.control(command);
+        }
+        page.above(date)
+            .above_maybe(self.trouble(localizer))
+            .push(table(rows))
     }
 
     fn step<'a>(
@@ -531,21 +534,18 @@ impl Templates {
         publication: Option<Date>,
         localizer: &Localizer,
     ) -> Element<'a, Message> {
-        let mut line = row![text(step.title.as_str()).width(Fill)]
-            .spacing(gap::M)
-            .align_y(Vertical::Center);
-        if !step.checklist.is_empty() {
+        let items = (!step.checklist.is_empty()).then(|| {
             let mut args = FluentArgs::new();
             args.set("count", step.checklist.len());
-            line = line.push(note(localizer.format("templates-items", &args)));
-        }
+            note(localizer.format("templates-items", &args))
+        });
         let when = match (task_plan::due_date(step, publication), step.days_before) {
             (Some(date), _) => {
-                let words = dates::day(localizer, date, self.today);
+                let words = note(dates::day(localizer, date, self.today));
                 if date < self.today {
-                    danger(words)
+                    words.style(style::tone(Tone::Danger))
                 } else {
-                    note(words)
+                    words
                 }
             }
             (None, Some(days)) => {
@@ -555,7 +555,11 @@ impl Templates {
             }
             (None, None) => note(localizer.text("tasks-no-date")),
         };
-        line.push(when).into()
+        let when = container(when).width(Fill).align_x(Horizontal::Right);
+        Cells::new(text(step.title.as_str()))
+            .cell(ITEMS_WIDTH, 0, column![].push(items))
+            .cell(WHEN_WIDTH, 1, when)
+            .into()
     }
 
     fn commands<'a>(&self, localizer: &Localizer) -> Vec<Element<'a, Message>> {
@@ -586,76 +590,55 @@ impl Templates {
         }
     }
 
-    fn form_view<'a>(&'a self, form: &'a Form, localizer: &Localizer) -> Element<'a, Message> {
+    fn form_view<'a>(&'a self, form: &'a Form, localizer: &Localizer) -> Page<'a, Message> {
         let state = match &form.steps {
             Ok(steps) => {
                 let mut args = FluentArgs::new();
                 args.set("count", steps.len());
-                note(localizer.format("templates-count", &args))
+                note(localizer.format("templates-count", &args)).into()
             }
-            Err(error) => danger(error.text(localizer)),
+            Err(error) => widget::problem(error.text(localizer)),
         };
         let ready = self.state != State::Busy && form.change().is_some();
-        column![
-            label(localizer, "templates-name"),
-            text_input("", &form.name)
-                .on_input(Message::Name)
-                .padding([gap::XS, gap::S])
-                .style(style::field),
-            space().height(gap::XS),
-            label(localizer, "templates-tasks"),
-            right_click::text_area(
-                iced::widget::text_editor(&form.content)
-                    .on_action(Message::Text)
-                    .height(FORM_HEIGHT)
-                    .padding(gap::S)
-                    .style(style::area_or_error(form.steps.is_ok())),
-                &form.content,
-            ),
-            note(localizer.text("templates-tasks-note")),
+        let title = if form.template.is_some() {
+            form.name.clone()
+        } else {
+            localizer.text("templates-new")
+        };
+        let text = right_click::text_area(
+            iced::widget::text_editor(&form.content)
+                .on_action(Message::Text)
+                .height(FORM_HEIGHT)
+                .padding(gap::S)
+                .style(style::area_or_error(form.steps.is_ok())),
+            &form.content,
+        );
+        let end = row![
+            container(state).width(Fill),
+            dialog_button(localizer.text("templates-cancel"), style::secondary)
+                .on_press_maybe((self.state != State::Busy).then_some(Message::Cancel)),
+            dialog_button(localizer.text("templates-save"), style::primary)
+                .on_press_maybe(ready.then_some(Message::Save)),
         ]
-        .push(self.trouble(localizer))
-        .push(
-            row![
-                container(state).width(Fill),
-                dialog_button(localizer.text("templates-cancel"), style::secondary)
-                    .on_press_maybe((self.state != State::Busy).then_some(Message::Cancel)),
-                dialog_button(localizer.text("templates-save"), style::primary)
-                    .on_press_maybe(ready.then_some(Message::Save)),
-            ]
-            .spacing(gap::S)
-            .align_y(Vertical::Center),
-        )
-        .spacing(gap::XS)
-        .into()
+        .spacing(gap::S)
+        .align_y(Vertical::Center);
+        let lines = form::lines([
+            form::line(
+                localizer.text("templates-name"),
+                field("", &form.name).on_input(Message::Name),
+            ),
+            form::line(
+                localizer.text("templates-tasks"),
+                column![text, note(localizer.text("templates-tasks-note")), end].spacing(gap::S),
+            ),
+        ]);
+        Page::new(title)
+            .push(lines)
+            .push_maybe(self.trouble(localizer))
     }
 
     fn trouble<'a>(&self, localizer: &Localizer) -> Option<Element<'a, Message>> {
         let problem = self.problem.as_ref()?;
-        Some(danger(problem_text(problem, localizer)))
+        Some(widget::problem(problem_text(problem, localizer)))
     }
-}
-
-fn note<'a>(words: String) -> Element<'a, Message> {
-    text(words)
-        .size(font_size::SMALL)
-        .style(style::muted)
-        .into()
-}
-
-fn danger<'a>(words: String) -> Element<'a, Message> {
-    text(words)
-        .size(font_size::SMALL)
-        .style(style::tone(Tone::Danger))
-        .into()
-}
-
-fn label<'a>(localizer: &Localizer, id: &str) -> Element<'a, Message> {
-    text(localizer.text(id)).size(font_size::SMALL).into()
-}
-
-fn link<'a>(localizer: &Localizer, id: &str, message: Message) -> Element<'a, Message> {
-    small_button(localizer.text(id), style::link)
-        .on_press(message)
-        .into()
 }

@@ -4,8 +4,9 @@ use iced::{Element, Fill, Task};
 use jiff::tz::TimeZone;
 use presswork_api::{Notification, NotificationKind, PermissionAnswer};
 use presswork_i18n::dates;
+use presswork_ui::avatar::large_avatar;
 use presswork_ui::icon::Icon;
-use presswork_ui::skeleton::skeleton;
+use presswork_ui::skeleton::{Mark, skeleton};
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{scrollable, small_button, text};
 use presswork_ui::{font, font_size, line_height, size, space as gap};
@@ -273,6 +274,7 @@ impl InboxPanel {
             None if self.problem.is_some() => column![].into(),
             None => skeleton(5)
                 .lines(2)
+                .mark(Mark::Person)
                 .padding([gap::XS, gap::S])
                 .gap(gap::XS)
                 .view(),
@@ -350,7 +352,9 @@ impl InboxPanel {
         if !notification.excerpt.is_empty() {
             lines = lines.push(text(notification.excerpt.as_str()).size(font_size::SMALL));
         }
-        let row = button(lines)
+        let person = notification.actor_id.map(|id| id.as_u128());
+        let content = row![large_avatar(&notification.actor_name, person), lines].spacing(gap::M);
+        let row = button(content)
             .padding([gap::XS, gap::S])
             .width(Fill)
             .style(style::list_item(false))
@@ -399,7 +403,8 @@ impl InboxPanel {
             });
             row(buttons).spacing(gap::S).into()
         };
-        let around = iced::Padding::from([gap::XXS, gap::S]);
+        let in_line_with_the_text = gap::S + size::AVATAR_LARGE + gap::M;
+        let around = iced::Padding::from([gap::XXS, gap::S]).left(in_line_with_the_text);
         Some(container(body).padding(around).into())
     }
 
@@ -676,10 +681,10 @@ mod tests {
         let localizer = Localizer::english();
         let mut ui = simulator(panel.view(&localizer));
 
-        let [title, row] =
-            ["Inbox", "Bob gave a ticket to you"].map(|words| ui.find(words).unwrap().bounds().x);
+        let [title, mark] = ["Inbox", "B"].map(|words| ui.find(words).unwrap().bounds());
 
-        assert_eq!(row, title);
+        let circle = mark.center_x() - size::AVATAR_LARGE / 2.0;
+        assert!((circle - title.x).abs() < 1.0, "{title:?} {mark:?}");
     }
 
     #[test]

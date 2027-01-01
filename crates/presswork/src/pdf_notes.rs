@@ -15,9 +15,10 @@ use presswork_ui::reveal::reveal;
 use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{checkbox, scrollable, small_button, text, text_input};
-use presswork_ui::{font, font_size, line_height, size, space as gap};
+use presswork_ui::{font_size, size, space as gap};
 use uuid::Uuid;
 
+use crate::author::byline;
 use crate::chrome;
 use crate::confirm::{self, Asked};
 use crate::i18n::{FluentArgs, Localizer};
@@ -508,7 +509,12 @@ impl Notes {
         let mut args = FluentArgs::new();
         args.set("page", page.to_owned());
         let about = row![
-            author(&note.author_name, note.created_at, localizer),
+            author(
+                note.author_id,
+                &note.author_name,
+                note.created_at,
+                localizer
+            ),
             space::horizontal(),
         ]
         .push((!note.shared).then(|| {
@@ -559,7 +565,12 @@ impl Notes {
     ) -> Element<'a, Message> {
         let delete = Message::DeleteReply(note, reply.id);
         let about = row![
-            author(&reply.author_name, reply.created_at, localizer),
+            author(
+                reply.author_id,
+                &reply.author_name,
+                reply.created_at,
+                localizer
+            ),
             space::horizontal(),
         ]
         .push(reply.own.then(|| {
@@ -677,14 +688,19 @@ pub(crate) fn card<'a, M: 'a>(
     if note.note.is_empty() && note.replies.is_empty() {
         return None;
     }
-    let part = |name: &'a str, at: Timestamp, words: &str| {
+    let part = |person: Option<Uuid>, name: &'a str, at: Timestamp, words: &str| {
         column![
-            author(name, at, localizer),
+            author(person, name, at, localizer),
             text(shortened(words, CARD_CHARACTERS))
         ]
         .spacing(gap::XXS)
     };
-    let mut card = column![part(&note.author_name, note.created_at, &note.note)];
+    let mut card = column![part(
+        note.author_id,
+        &note.author_name,
+        note.created_at,
+        &note.note
+    )];
     let hidden = note.replies.len().saturating_sub(CARD_REPLIES);
     if hidden > 0 {
         let mut args = FluentArgs::new();
@@ -692,7 +708,12 @@ pub(crate) fn card<'a, M: 'a>(
         card = card.push(muted(localizer.format("notes-more-replies", &args)));
     }
     for reply in &note.replies[hidden..] {
-        card = card.push(part(&reply.author_name, reply.created_at, &reply.text));
+        card = card.push(part(
+            reply.author_id,
+            &reply.author_name,
+            reply.created_at,
+            &reply.text,
+        ));
     }
     Some(
         container(card.spacing(gap::S))
@@ -740,18 +761,14 @@ fn muted<'a, M: 'a>(words: String) -> Element<'a, M> {
         .into()
 }
 
-fn author<'a, M: 'a>(name: &'a str, at: Timestamp, localizer: &Localizer) -> Element<'a, M> {
+fn author<'a, M: 'a>(
+    person: Option<Uuid>,
+    name: &'a str,
+    at: Timestamp,
+    localizer: &Localizer,
+) -> Element<'a, M> {
     let time = dates::day_and_time(localizer, at, Timestamp::now(), &TimeZone::system());
-    row![
-        text(name).size(font_size::SMALL).font(font::UI_SEMIBOLD),
-        text(time)
-            .size(font_size::CAPTION)
-            .line_height(line_height::CAPTION)
-            .style(style::muted),
-    ]
-    .spacing(gap::XS)
-    .align_y(Vertical::Center)
-    .into()
+    byline(person, name, time).into()
 }
 
 /// Puts the parts below a note in line with its text.
@@ -983,6 +1000,7 @@ mod tests {
 
     fn reply(id: u128, words: &str, own: bool) -> AnnotationReply {
         AnnotationReply {
+            author_id: None,
             id: Uuid::from_u128(id),
             author_name: if own { "Ann" } else { "Bob" }.to_owned(),
             text: words.to_owned(),

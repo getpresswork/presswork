@@ -11,8 +11,8 @@ use presswork_typst::{OwnPackage, PackageName, own_packages};
 use presswork_ui::confirm::confirms;
 use presswork_ui::context_menu::{Entry, context_menu};
 use presswork_ui::icon::Icon;
-use presswork_ui::widget::{dialog_button, text};
-use presswork_ui::{font, font_size, line_height, space as gap, style};
+use presswork_ui::widget::{dialog_button, page_title, text};
+use presswork_ui::{font_size, space as gap, style};
 
 use crate::archive::{Message as ArchiveMessage, Question};
 use crate::chrome;
@@ -150,14 +150,9 @@ impl Own {
         localizer: &Localizer,
         publish: Option<Element<'a, Message>>,
     ) -> Element<'a, Message> {
-        let mut title = row![
-            text(self.name())
-                .font(font::UI_SEMIBOLD)
-                .size(font_size::TITLE)
-                .line_height(line_height::TITLE)
-        ]
-        .spacing(gap::S)
-        .align_y(Vertical::Center);
+        let mut title = row![page_title(self.name())]
+            .spacing(gap::S)
+            .align_y(Vertical::Center);
         let mut known = Vec::new();
         let description: Option<Element<'a, Message>> = match &self.package {
             Ok(package) => {

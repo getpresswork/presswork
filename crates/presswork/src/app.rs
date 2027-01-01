@@ -34,14 +34,16 @@ use presswork_typst::{
     Analysis, Diagnostic, Jump, LabelKind, LabelTarget, Output, PageLayout, PagePoint, Problem,
     Program, Refinements, Severity, SourceCheck, SourceRange,
 };
+use presswork_ui::columns::columns;
 use presswork_ui::entrance::{Ground, entrance, set_motion};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::island::{self, island};
 use presswork_ui::line::width_of;
+use presswork_ui::page::Page;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::theme::{self as ui_theme, Mode};
 use presswork_ui::widget::{dialog_button, text};
-use presswork_ui::{font, font_size, line_height, size, space as gap};
+use presswork_ui::{font, font_size, size, space as gap};
 
 use crate::account_panel;
 use crate::admin_panel::{self, AdminPanel};
@@ -4938,22 +4940,32 @@ impl App {
         Task::batch([task, open])
     }
 
+    /// The page of the plan in its island, with the panels at its sides.
     fn plan_area(&self) -> Option<Element<'_, Message>> {
         let yours = self.shows_your_tasks();
-        let list = if self.shows_books() {
-            self.books.view(&self.localizer).map(Message::Books)
+        let (before, list, beside) = if self.shows_books() {
+            let books = self.books.view(&self.localizer).map(Message::Books);
+            (None, books, None)
         } else if yours {
-            self.your_tasks
-                .view(&self.localizer)
-                .map(Message::YourTasks)
+            let tasks = self.your_tasks.view(&self.localizer);
+            (None, tasks.map(Message::YourTasks), None)
         } else {
-            self.tasks
-                .as_ref()?
-                .view(&self.localizer, self.project_tickets())
-                .map(Message::Tasks)
+            let tasks = self.tasks.as_ref()?;
+            let parts = tasks.view(&self.localizer, self.project_tickets());
+            let parts = parts.map(Message::Tasks);
+            (parts.before, parts.page, parts.beside)
+        };
+        let framed = |page| {
+            let beside = beside.map(|panel| island::panel(entrance(panel, Ground::Panel)));
+            row![]
+                .push(before.map(island::panel))
+                .push(island(page))
+                .push(beside)
+                .spacing(size::ISLAND_GAP)
+                .into()
         };
         if self.live.is_none() {
-            return Some(list);
+            return Some(framed(list));
         }
         let shown = if self.shows_books() {
             PlanList::Books
@@ -4963,9 +4975,7 @@ impl App {
             PlanList::Project
         };
         let tab = |name: &str, plan: PlanList| {
-            button(text(self.localizer.text(name)).size(font_size::SMALL))
-                .padding([gap::XXS, gap::S])
-                .style(style::tab(shown == plan))
+            presswork_ui::widget::tab(self.localizer.text(name), shown == plan)
                 .on_press(Message::ShowPlan(plan))
         };
         let tabs = container(
@@ -4981,7 +4991,7 @@ impl App {
         .padding([0.0, gap::M])
         .center_y(size::HEADER)
         .width(Fill);
-        Some(column![tabs, hairline(), list].into())
+        Some(framed(column![tabs, hairline(), list].into()))
     }
 
     fn task_message(&mut self, message: task_list::Message) -> Task<Message> {
@@ -5299,9 +5309,6 @@ impl App {
         args.set("pin", pin_text(&pin));
         let install = toolchain_panel::Message::InstallPinned(pin);
         let content = column![
-            icon(Icon::Package)
-                .size(size::ICON_LARGE)
-                .style(style::muted),
             text(self.localizer.format("preview-needs-typst", &args))
                 .style(style::muted)
                 .width(DESCRIPTION_WIDTH)
@@ -7192,7 +7199,7 @@ impl App {
 
     fn workspace_area(&self) -> Element<'_, Message> {
         if let Some(admin) = &self.admin {
-            return island(admin.view(&self.localizer).map(Message::Admin));
+            return admin.view(&self.localizer).map(Message::Admin);
         }
         let workspace = self.workspace;
         if workspace == Workspace::Home {
@@ -7201,7 +7208,7 @@ impl App {
         if workspace == Workspace::Plan
             && let Some(plan) = self.plan_area()
         {
-            return island(plan);
+            return plan;
         }
         if workspace == Workspace::Research
             && let Some(library) = &self.library
@@ -7211,7 +7218,7 @@ impl App {
             } else {
                 library.view(&self.localizer)
             };
-            return island(content.map(Message::Library));
+            return content.map(Message::Library);
         }
         if workspace == Workspace::Publish {
             return island(self.publish_area());
@@ -7243,20 +7250,14 @@ impl App {
         {
             return island(page);
         }
-        let content = column![
-            text(self.localizer.text(workspace.text_id()))
-                .font(font::UI_SEMIBOLD)
-                .size(font_size::TITLE)
-                .line_height(line_height::TITLE),
-            text(self.localizer.text(workspace.description_id())),
-            presswork_ui::widget::small_button(
-                self.localizer.text("menu-connect"),
-                style::secondary
-            )
-            .on_press(Message::MenuItem(menu::Item::Connect)),
-        ]
-        .spacing(gap::M);
-        island(container(content).padding(gap::XL).width(Fill).height(Fill))
+        let connect = presswork_ui::widget::dialog_button(
+            self.localizer.text("menu-connect"),
+            style::secondary,
+        );
+        let page = Page::new(self.localizer.text(workspace.text_id()))
+            .push(text(self.localizer.text(workspace.description_id())))
+            .push(connect.on_press(Message::MenuItem(menu::Item::Connect)));
+        island(page.view())
     }
 
     fn editor_title(&self) -> String {
@@ -7387,15 +7388,17 @@ impl App {
         let draft = self.draft_area();
         let is_book = draft.is_none();
         let proofs = self.proofs.as_ref().filter(|_| is_book).map(|proofs| {
+            let can_make = self.can_make_proofs();
+            let other_project = !can_make && self.project.is_some();
             proofs
-                .view(&self.localizer, self.can_make_proofs())
+                .view(&self.localizer, can_make, other_project)
                 .map(Message::Proofs)
         });
         let Some(project) = &self.project else {
-            return proofs.map_or_else(
-                || publish_view::no_project(&self.localizer).map(Message::Publish),
-                |proofs| publish_view::page([proofs]),
-            );
+            return match proofs {
+                Some(proofs) => self.publish_page().push(proofs).view(),
+                None => publish_view::no_project(&self.localizer).map(Message::Publish),
+            };
         };
         let (profiles, from_manifest) = export_profiles(project);
         let pinned = match self.compiler.backend() {
@@ -7410,14 +7413,42 @@ impl App {
                 &project.manifest().main,
                 from_manifest,
                 pinned.as_deref(),
-                is_book,
             )
             .map(Message::Publish);
-        let ready = self.readiness_area();
-        let waiting = self.waiting_exports();
-        let price = self.price_area().filter(|_| is_book);
-        let sections = draft.into_iter().chain(ready).chain(waiting);
-        publish_view::page(sections.chain([export]).chain(price).chain(proofs))
+        let content = column![]
+            .push(draft)
+            .push(self.readiness_area())
+            .push(self.waiting_exports())
+            .push(export)
+            .push(proofs)
+            .spacing(gap::XL);
+        let mut page = self.publish_page();
+        if is_book {
+            for (words, message) in [
+                ("book-details-open", publish_view::Message::Details),
+                ("publish-cover", publish_view::Message::Cover),
+            ] {
+                let words = self.localizer.text(words);
+                let button = presswork_ui::widget::dialog_button(words, style::secondary);
+                page = page.control(button.on_press(Message::Publish(message)));
+            }
+        }
+        match self.price_area().filter(|_| is_book) {
+            Some(price) => page.push(columns(content, price)).view(),
+            None => page.push(content).view(),
+        }
+    }
+
+    fn page_of_the_book(&self) -> Page<'_, Message> {
+        let of_server = || self.proofs.as_ref().map(ProofsView::name);
+        let name = (self.project.as_ref())
+            .map(|project| project.manifest().name.as_str())
+            .or_else(of_server);
+        Page::of_book(name.unwrap_or_default())
+    }
+
+    fn publish_page(&self) -> Page<'_, Message> {
+        self.page_of_the_book().named(publish_view::PAGE)
     }
 
     fn location(&self) -> String {
@@ -13120,8 +13151,8 @@ mod tests {
         send(&mut app, Message::SelectWorkspace(Workspace::Plan));
         let mut ui = simulator(app.view());
 
-        let description = app.localizer.text(Workspace::Plan.description_id());
-        assert!(ui.find(description).is_ok());
+        let words = app.localizer.text("local-open-project");
+        assert!(ui.find(words).is_ok());
         ui.click("Connect to a server\u{2026}").unwrap();
         assert!(
             ui.into_messages()
@@ -15102,7 +15133,11 @@ mod tests {
             &mut app,
             Message::Inbox(inbox_panel::Message::Open(uuid::Uuid::from_u128(93))),
         );
-        assert!(simulator(app.view()).find("Tasks · Spring List").is_ok());
+        assert!(
+            simulator(app.view())
+                .find(crate::testing::title("Spring List"))
+                .is_ok()
+        );
         send(
             &mut app,
             Message::Tasks(task_list::Message::Loaded(Ok(vec![presswork_api::Task {
@@ -15149,7 +15184,11 @@ mod tests {
             ),
         );
         assert_eq!(app.workspace, Workspace::Plan);
-        assert!(simulator(app.view()).find("Tasks · Spring List").is_ok());
+        assert!(
+            simulator(app.view())
+                .find(crate::testing::title("Spring List"))
+                .is_ok()
+        );
         send(
             &mut app,
             Message::Tasks(task_list::Message::Loaded(Ok(vec![cover]))),
@@ -15222,11 +15261,19 @@ mod tests {
             &mut app,
             Message::YourTasks(your_tasks::Message::Open(cover)),
         );
-        assert!(simulator(app.view()).find("Tasks · Spring List").is_ok());
+        assert!(
+            simulator(app.view())
+                .find(crate::testing::title("Spring List"))
+                .is_ok()
+        );
 
         send(&mut app, Message::Server(server_dialog::Message::SignOut));
 
-        assert!(simulator(app.view()).find("Tasks · Spring List").is_err());
+        assert!(
+            simulator(app.view())
+                .find(crate::testing::title("Spring List"))
+                .is_err()
+        );
     }
 
     #[test]
@@ -15234,7 +15281,11 @@ mod tests {
         let mut app = app();
         let _receiver = open_with_chat(&mut app);
         send(&mut app, Message::SelectWorkspace(Workspace::Plan));
-        assert!(simulator(app.view()).find("Tasks · Field Notes").is_ok());
+        assert!(
+            simulator(app.view())
+                .find(crate::testing::title("Field Notes"))
+                .is_ok()
+        );
 
         let mut ui = simulator(app.view());
         ui.click("Your tasks").unwrap();
@@ -15244,14 +15295,18 @@ mod tests {
         }
         your_tasks_arrive(&mut app);
 
-        assert!(simulator(app.view()).find("Spring List · #7").is_ok());
+        assert!(simulator(app.view()).find("Spring List").is_ok());
         let mut ui = simulator(app.view());
         ui.click("Project tasks").unwrap();
         let messages: Vec<Message> = ui.into_messages().collect();
         for message in messages {
             send(&mut app, message);
         }
-        assert!(simulator(app.view()).find("Tasks · Field Notes").is_ok());
+        assert!(
+            simulator(app.view())
+                .find(crate::testing::title("Field Notes"))
+                .is_ok()
+        );
     }
 
     #[test]
@@ -15267,7 +15322,11 @@ mod tests {
             &mut app,
             Message::YourTasks(your_tasks::Message::Open(cover.id)),
         );
-        assert!(simulator(app.view()).find("Tasks · Spring List").is_ok());
+        assert!(
+            simulator(app.view())
+                .find(crate::testing::title("Spring List"))
+                .is_ok()
+        );
         send(
             &mut app,
             Message::Tasks(task_list::Message::Loaded(Ok(vec![cover]))),
@@ -16178,7 +16237,11 @@ mod tests {
         let _receiver = open_with_chat(&mut app);
 
         send(&mut app, Message::SelectWorkspace(Workspace::Plan));
-        assert!(simulator(app.view()).find("Tasks · Field Notes").is_ok());
+        assert!(
+            simulator(app.view())
+                .find(crate::testing::title("Field Notes"))
+                .is_ok()
+        );
         assert!(crate::testing::waits(app.view()));
         let task = presswork_api::Task {
             id: uuid::Uuid::from_u128(5),
@@ -16273,7 +16336,8 @@ mod tests {
         let _ = app.open_proof(uuid::Uuid::from_u128(99), &proof_notice());
 
         assert!(simulator(app.view()).find("main.pdf").is_ok());
-        assert!(simulator(app.view()).find("Project: Spring List").is_ok());
+        let name = "Proof links of Spring List";
+        assert!(simulator(app.view()).find(name).is_ok());
         assert!(simulator(app.view()).find("Make a link").is_err());
         publish(&mut app);
         assert!(app.proofs.is_none());
@@ -16287,7 +16351,8 @@ mod tests {
 
         let _ = app.open_proof(uuid::Uuid::from_u128(99), &proof_notice());
 
-        assert!(simulator(app.view()).find("Project: Spring List").is_ok());
+        let name = crate::testing::title("Spring List");
+        assert!(simulator(app.view()).find(name).is_ok());
         assert!(simulator(app.view()).find("Add profile").is_err());
     }
 

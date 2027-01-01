@@ -15,6 +15,8 @@ pub const ICON_SMALL: f32 = 12.0;
 pub const ICON_STRIP: f32 = 16.0;
 pub const ICON_LARGE: f32 = 28.0;
 pub const AVATAR: f32 = 20.0;
+/// The mark of a person or a book in a row with two lines.
+pub const AVATAR_LARGE: f32 = 28.0;
 pub const WINDOW_BUTTON: f32 = 46.0;
 pub const RESIZE_EDGE: f32 = 6.0;
 pub const MENU: f32 = 248.0;

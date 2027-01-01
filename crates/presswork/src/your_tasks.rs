@@ -1,8 +1,6 @@
 use std::cmp::Ordering;
 
-use iced::alignment::Vertical;
-use iced::widget::{button, column, container, row, space};
-use iced::{Element, Fill, Padding, Task};
+use iced::{Element, Task};
 use jiff::civil::Date;
 use presswork_api::{
     AssignedTask, AssignedTicket, Task as ProjectTask, TaskChange, TaskState, Ticket, TicketChange,
@@ -11,19 +9,18 @@ use presswork_api::{
 use presswork_i18n::dates;
 use presswork_ui::context_menu::Entry;
 use presswork_ui::icon::Icon;
-use presswork_ui::line::line;
-use presswork_ui::skeleton::skeleton;
+use presswork_ui::page::{Page, Section, rows};
+use presswork_ui::skeleton::{Mark, skeleton};
+use presswork_ui::space as gap;
 use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::text;
-use presswork_ui::widget::{checkbox, scrollable};
-use presswork_ui::{font, font_size, line_height, space as gap};
+use presswork_ui::widget::{self, note, text};
 use uuid::Uuid;
 
 use crate::i18n::{FluentArgs, Localizer};
 use crate::offline_queue::{self, Change, Sent, Unsent};
 use crate::right_click;
 use crate::server_dialog::{Connection, Problem, problem, problem_text};
-use crate::task_list::LIST_WIDTH;
+use crate::task_row::{self, Owner, TaskRow};
 
 #[cfg(test)]
 pub(crate) const TEXT_IDS: [&str; 10] = [
@@ -262,131 +259,74 @@ impl YourTasks {
     }
 
     pub(crate) fn view<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
-        let mut content = column![
-            text(localizer.text("your-tasks-title"))
-                .font(font::UI_SEMIBOLD)
-                .size(font_size::TITLE)
-                .line_height(line_height::TITLE),
-        ]
-        .spacing(gap::M);
-        if let Some(problem) = &self.problem {
-            let words = match problem {
+        let mut page = Page::new(localizer.text("your-tasks-title"));
+        if let Some(trouble) = &self.problem {
+            page = page.above(widget::problem(match trouble {
                 Problem::Status(404 | 405) => localizer.text("your-tasks-old-server"),
                 other => problem_text(other, localizer),
+            }));
+        }
+        let Some(assigned) = &self.assigned else {
+            let waits = self.problem.is_none();
+            return page.push_maybe(waits.then(waiting)).view();
+        };
+        if assigned.lacks_tickets {
+            let words = note(localizer.text("your-tasks-no-ticket-list"));
+            page = page.above(words.style(style::tone(Tone::Warning)));
+        }
+        let Assigned { tasks, tickets, .. } = assigned;
+        if tasks.is_empty() && tickets.is_empty() {
+            let words = if assigned.lacks_tickets {
+                "your-tasks-no-tasks"
+            } else {
+                "your-tasks-empty"
             };
-            content = content.push(
-                text(words)
-                    .size(font_size::SMALL)
-                    .style(style::tone(Tone::Danger)),
-            );
+            let words = text(localizer.text(words)).style(style::muted);
+            return page.push(words).view();
         }
-        let lacks_tickets = self
-            .assigned
-            .as_ref()
-            .is_some_and(|assigned| assigned.lacks_tickets);
-        if lacks_tickets {
-            content = content.push(
-                text(localizer.text("your-tasks-no-ticket-list"))
-                    .size(font_size::SMALL)
-                    .style(style::tone(Tone::Warning)),
-            );
-        }
-        match &self.assigned {
-            None if self.problem.is_some() => {}
-            None => {
-                let rows = skeleton(6)
-                    .lines(2)
-                    .padding([gap::XS, gap::S])
-                    .gap(gap::XXS);
-                content = content.push(rows.view());
-            }
-            Some(Assigned { tasks, tickets, .. }) if tasks.is_empty() && tickets.is_empty() => {
-                let words = if lacks_tickets {
-                    "your-tasks-no-tasks"
-                } else {
-                    "your-tasks-empty"
-                };
-                content = content.push(text(localizer.text(words)).style(style::muted));
-            }
-            Some(Assigned { tasks, tickets, .. }) => {
-                let several = self.several_organizations();
-                let mut list = column(
-                    tasks
-                        .iter()
-                        .map(|assigned| self.entry(assigned, several, localizer)),
-                )
-                .spacing(gap::XXS);
-                if !tickets.is_empty() {
-                    let title = text(localizer.text("your-tasks-tickets")).font(font::UI_SEMIBOLD);
-                    let above = if tasks.is_empty() { 0.0 } else { gap::M };
-                    list = list
-                        .push(
-                            container(title).padding(Padding::default().top(above).bottom(gap::XS)),
-                        )
-                        .extend(
-                            tickets
-                                .iter()
-                                .map(|assigned| ticket_entry(assigned, several, localizer)),
-                        );
-                }
-                content = content.push(scrollable(list).height(Fill));
-            }
-        }
-        container(content.width(LIST_WIDTH))
-            .center_x(Fill)
-            .padding(gap::XL)
-            .height(Fill)
-            .style(style::page)
-            .into()
+        let several = self.several_organizations();
+        let last = self.last_width(localizer);
+        let to_do = tasks
+            .iter()
+            .map(|assigned| self.entry(assigned, several, last, localizer));
+        let open = tickets
+            .iter()
+            .map(|assigned| ticket_entry(assigned, several, last, localizer));
+        let to_do = (!tasks.is_empty()).then(|| rows(to_do));
+        let open = (!tickets.is_empty())
+            .then(|| Section::new(localizer.text("your-tasks-tickets")).push(rows(open)));
+        page.push_maybe(to_do).push_maybe(open).view()
+    }
+
+    fn last_width(&self, localizer: &Localizer) -> f32 {
+        let tasks = self.assigned.iter().flat_map(|assigned| &assigned.tasks);
+        let dates = tasks.filter_map(|assigned| due_text(&assigned.task, self.today, localizer));
+        task_row::last_width(dates.map(|(words, _)| words))
     }
 
     fn entry<'a>(
         &self,
         assigned: &'a AssignedTask,
         several: bool,
+        last: f32,
         localizer: &Localizer,
     ) -> Element<'a, Message> {
         let task = &assigned.task;
         let id = task.id;
-        let mut place = assigned.project_name.clone();
-        if several {
-            place = format!("{} · {place}", assigned.organization_name);
-        }
-        if task.number > 0 {
-            place = format!("{place} · #{}", task.number);
-        }
-        let mut line = row![
-            column![
-                text(task.title.as_str()),
-                text(place).size(font_size::SMALL).style(style::muted),
-            ]
-            .spacing(gap::XXS)
-            .width(Fill),
-        ]
-        .spacing(gap::M)
-        .align_y(Vertical::Center);
-        if task.state == TaskState::InProgress {
-            line = line.push(
-                text(localizer.text("tasks-in-progress"))
-                    .size(font_size::SMALL)
-                    .style(style::tone(Tone::Info)),
-            );
-        }
-        if let Some((words, tone)) = due_text(task, self.today, localizer) {
-            line = line.push(text(words).size(font_size::SMALL).style(style::tone(tone)));
-        }
-        let row = row![
-            checkbox(task.state == TaskState::Done).on_toggle(move |_| Message::Toggle(id)),
-            button(line)
-                .padding([gap::XS, gap::S])
-                .width(Fill)
-                .style(style::list_item(false))
-                .on_press(Message::Open(id)),
-            space::horizontal().width(gap::S),
-        ]
-        .spacing(gap::XS)
-        .align_y(Vertical::Center);
+        let organization = several.then_some(assigned.organization_name.as_str());
         let is_done = task.state == TaskState::Done;
+        let row = TaskRow {
+            id,
+            title: &task.title,
+            state: (task.state == TaskState::InProgress)
+                .then(|| localizer.text("tasks-in-progress")),
+            number: task.number,
+            owner: Some(Owner::book(&assigned.project_name, organization)),
+            last: due_text(task, self.today, localizer),
+            is_done,
+            ..TaskRow::default()
+        };
+        let row = row.view(last, Message::Toggle(id), Message::Open(id));
         right_click::row_menu(row, id, localizer, move |localizer| {
             vec![
                 right_click::open(localizer, Message::Open(id)),
@@ -395,6 +335,15 @@ impl YourTasks {
             ]
         })
     }
+}
+
+/// The place of the rows while they load.
+fn waiting<'a>() -> Element<'a, Message> {
+    skeleton(6)
+        .mark(Mark::CheckBox)
+        .padding([gap::XS + gap::XXS, 0.0])
+        .gap(0.0)
+        .view()
 }
 
 /// The command does the same as the box at the start of the row.
@@ -410,38 +359,23 @@ fn done(localizer: &Localizer, is_done: bool, toggle: Message) -> Entry<Message>
 fn ticket_entry<'a>(
     assigned: &'a AssignedTicket,
     several: bool,
+    last: f32,
     localizer: &Localizer,
 ) -> Element<'a, Message> {
     let ticket = &assigned.ticket;
     let id = ticket.id;
-    let mut place = format!("{} · {}", assigned.project_name, assigned.path);
-    if several {
-        place = format!("{} · {place}", assigned.organization_name);
-    }
-    if ticket.number > 0 {
-        place = format!("{place} · #{}", ticket.number);
-    }
+    let organization = several.then_some(assigned.organization_name.as_str());
     let is_done = ticket.state == TicketState::Resolved;
-    let row = row![
-        checkbox(is_done).on_toggle(move |_| Message::ToggleTicket(id)),
-        button(
-            column![
-                line(first_words(ticket)).width(Fill),
-                line(place)
-                    .size(font_size::SMALL)
-                    .style(style::muted)
-                    .width(Fill),
-            ]
-            .spacing(gap::XXS),
-        )
-        .padding([gap::XS, gap::S])
-        .width(Fill)
-        .style(style::list_item(false))
-        .on_press(Message::OpenTicket(id)),
-        space::horizontal().width(gap::S),
-    ]
-    .spacing(gap::XS)
-    .align_y(Vertical::Center);
+    let row = TaskRow {
+        id,
+        title: first_words(ticket),
+        number: ticket.number,
+        owner: Some(Owner::book(&assigned.project_name, organization)),
+        last: Some((assigned.path.clone(), Tone::Neutral)),
+        is_done,
+        ..TaskRow::default()
+    };
+    let row = row.view(last, Message::ToggleTicket(id), Message::OpenTicket(id));
     right_click::row_menu(row, id, localizer, move |localizer| {
         vec![
             right_click::open(localizer, Message::OpenTicket(id)),
@@ -631,7 +565,9 @@ mod tests {
             for words in [
                 "Tickets",
                 "Which width?",
-                "Field Notes · chapters/paper.typ · #5",
+                "Field Notes",
+                "chapters/paper.typ",
+                "#5",
             ] {
                 assert!(shows(&list, words), "{words} is not in the list");
             }
@@ -756,9 +692,10 @@ mod tests {
         for words in [
             "Your tasks",
             "Proof the cover",
-            "Field Notes · #7",
+            "Field Notes",
+            "#7",
             "Sew the sheets",
-            "Spring List · #7",
+            "Spring List",
             "Due December 20",
         ] {
             assert!(shows(&list, words), "{words} is not in the list");
@@ -808,7 +745,7 @@ mod tests {
     #[test]
     fn the_organization_shows_only_when_there_are_several() {
         let mut list = loaded(date(2026, 12, 1));
-        assert!(!shows(&list, "Field Press · Field Notes · #7"));
+        assert!(!shows(&list, "Field Press · Field Notes"));
         let mut tasks = sample();
         tasks[1].organization_id = Uuid::from_u128(99);
         tasks[1].organization_name = "Binders Guild".to_owned();
@@ -818,8 +755,8 @@ mod tests {
             &connection(),
         );
 
-        assert!(shows(&list, "Field Press · Field Notes · #7"));
-        assert!(shows(&list, "Binders Guild · Spring List · #7"));
+        assert!(shows(&list, "Field Press · Field Notes"));
+        assert!(shows(&list, "Binders Guild · Spring List"));
     }
 
     #[test]

@@ -1,11 +1,13 @@
 //! The page of an administrator for Claude: the money of a month, and the persons who can use it.
 
 use iced::alignment::Vertical;
-use iced::widget::{column, row, space};
+use iced::widget::{button, column, row, space};
 use iced::{Element, Fill, Task};
 use presswork_api::{ClaudeAccess, ClaudeAccount, ClaudePerson, ClaudeState, MAX_MONTHLY_LIMIT};
 use presswork_i18n::numbers;
+use presswork_ui::avatar::avatar;
 use presswork_ui::control::WithKeys as _;
+use presswork_ui::page::{Section, table};
 use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{checkbox, small_button, text, text_input};
@@ -161,20 +163,14 @@ impl ClaudePanel {
         content
             .push(self.money(account, localizer))
             .push(
-                text(localizer.text("claude-people"))
-                    .size(font_size::SMALL)
-                    .style(style::muted),
-            )
-            .push(
-                column(
+                Section::new(localizer.text("claude-people")).push(table(
                     account
                         .people
                         .iter()
                         .map(|person| row_of(person, localizer)),
-                )
-                .spacing(gap::S),
+                )),
             )
-            .spacing(gap::M)
+            .spacing(gap::XL)
             .into()
     }
 
@@ -234,17 +230,26 @@ fn row_of<'a>(person: &ClaudePerson, localizer: &Localizer) -> Element<'a, Messa
             .size(font_size::SMALL)
             .style(style::muted)
     });
-    row![
-        checkbox(person.permitted)
-            .label(person.name.clone())
-            .on_toggle_maybe(
-                (!person.administrator).then_some(move |permitted| Message::Permit(id, permitted))
-            )
-            .width(Fill)
-            .with_keys(),
+    let name = row![
+        avatar(&person.name, Some(id.as_u128())),
+        text(person.name.clone()).width(Fill)
     ]
     .push(used)
-    .spacing(gap::M)
+    .spacing(gap::S)
+    .align_y(Vertical::Center);
+    row![
+        checkbox(person.permitted).on_toggle_maybe(
+            (!person.administrator).then_some(move |permitted| Message::Permit(id, permitted))
+        ),
+        button(name)
+            .width(Fill)
+            .padding(0)
+            .style(style::still_item(false))
+            .on_press_maybe(
+                (!person.administrator).then_some(Message::Permit(id, !person.permitted))
+            ),
+    ]
+    .spacing(gap::S)
     .align_y(Vertical::Center)
     .into()
 }

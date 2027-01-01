@@ -6,9 +6,9 @@ use std::sync::{Arc, Once};
 use std::task::{Context, Poll, Wake, Waker};
 use std::time::{Duration, Instant};
 
-use iced::Task;
 use iced::futures::{Stream, StreamExt};
 use iced::keyboard::{self, key};
+use iced::{Rectangle, Task};
 use iced_test::core::renderer::Headless;
 use iced_test::core::widget::operation::{Outcome, black_box};
 use iced_test::core::widget::{Id, Operation};
@@ -19,6 +19,9 @@ use iced_test::simulator;
 use presswork_ui::skeleton;
 
 use crate::app::{self, App};
+
+/// A line of smaller text is not as high as the title of a page.
+const TITLE: f32 = 22.0;
 
 pub(crate) fn key_press(named: key::Named) -> iced::Event {
     let pressed = keyboard::Key::Named(named);
@@ -492,4 +495,14 @@ pub(crate) fn from_menu<Message>(
     ui.point_at(place);
     ui.simulate(simulator::click());
     ui.into_messages().collect()
+}
+
+/// The title of a page. The same words in the top bar or in a list are not as high.
+pub(crate) fn title(words: &'static str) -> impl FnMut(Candidate<'_>) -> Option<Rectangle> + Send {
+    move |candidate| match candidate {
+        Candidate::Text {
+            bounds, content, ..
+        } if content == words && bounds.height > TITLE => Some(bounds),
+        _ => None,
+    }
 }

@@ -111,8 +111,8 @@ mod tests {
 
         assert!(app.shows_books());
         assert!(!app.shows_your_tasks());
-        assert!(simulator(app.view()).find("At the printer (1)").is_ok());
+        assert!(simulator(app.view()).find("At the printer").is_ok());
         send(&mut app, Message::ShowPlan(PlanList::Yours));
-        assert!(simulator(app.view()).find("At the printer (1)").is_err());
+        assert!(simulator(app.view()).find("At the printer").is_err());
     }
 }

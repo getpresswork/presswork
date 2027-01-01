@@ -144,12 +144,15 @@ mod sidecar;
 mod source_map;
 mod splash;
 mod start;
+#[cfg(test)]
+mod steady;
 mod strip;
 mod support_bundle;
 mod system_dialog;
 mod table_builder;
 mod task_list;
 mod task_plan;
+mod task_row;
 mod team_packages;
 mod test_examples;
 mod test_output;

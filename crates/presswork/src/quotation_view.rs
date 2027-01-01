@@ -1,15 +1,15 @@
 use iced::alignment::Vertical;
-use iced::widget::{button, column, container, rich_text, row, span};
+use iced::widget::{button, column, rich_text, row, span};
 use iced::{Element, Fill, Font, Task};
 use presswork_api::{Quotation, QuotationCheck, QuotationState};
 use presswork_library::{Piece, differences, page_citation};
 use presswork_typst::{QuotedText, SourceRange};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::line::line;
+use presswork_ui::page::Page;
 use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::text;
-use presswork_ui::widget::{scrollable, small_button};
-use presswork_ui::{font, font_size, line_height, size, space as gap};
+use presswork_ui::widget::{dialog_button, note, scrollable, text};
+use presswork_ui::{font, font_size, size, space as gap};
 use uuid::Uuid;
 
 use crate::i18n::{FluentArgs, Localizer};
@@ -242,7 +242,7 @@ impl Quotations {
             }
             _ => "quotations-empty",
         };
-        hint(Icon::TextQuote, localizer.text(words), Tone::Neutral, None)
+        hint(localizer.text(words), Tone::Neutral, None)
     }
 
     pub(crate) fn details<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
@@ -251,22 +251,13 @@ impl Quotations {
             .and_then(|place| Some((place, self.item(place)?)))
         else {
             let words = localizer.text("quotations-select");
-            return hint(Icon::TextQuote, words, Tone::Neutral, None);
+            return hint(words, Tone::Neutral, None);
         };
         let page = item.check.label.clone();
         let mut args = FluentArgs::new();
         args.set("page", page.clone().unwrap_or_default());
         let look = look(item.check.state);
         let mut content = column![
-            row![
-                icon(look.symbol).style(style::tone(look.tone)),
-                text(localizer.text(look.title))
-                    .font(font::UI_SEMIBOLD)
-                    .size(font_size::LARGE)
-                    .line_height(line_height::LARGE),
-            ]
-            .spacing(gap::S)
-            .align_y(Vertical::Center),
             text(localizer.format(look.detail, &args)),
             passage(
                 localizer.text("quotation-in-document"),
@@ -280,27 +271,24 @@ impl Quotations {
                 words_of(item, false),
             ));
         }
-        let read = self.page(place).map(|_| {
-            small_button(localizer.format("quotation-read", &args), style::secondary)
-                .on_press(Message::Read(place))
-        });
-        let change = self.new_citation(place).map(|_| {
-            small_button(
-                localizer.format("quotation-use-page", &args),
-                style::primary,
-            )
-            .on_press(Message::UsePage(place))
-        });
-        let actions = row![
-            small_button(localizer.text("quotation-go"), style::secondary)
-                .on_press(Message::Go(place)),
-        ]
-        .push(read)
-        .push(change)
-        .spacing(gap::S);
-        scrollable(container(content.push(actions)).padding(gap::M).width(Fill))
-            .height(Fill)
-            .into()
+        let symbol = icon(look.symbol).style(style::tone(look.tone));
+        let go = dialog_button(localizer.text("quotation-go"), style::secondary)
+            .on_press(Message::Go(place));
+        let mut page = Page::new(localizer.text(look.title))
+            .beside_the_title(symbol)
+            .push(content)
+            .control(go);
+        if self.page(place).is_some() {
+            let words = localizer.format("quotation-read", &args);
+            let read = dialog_button(words, style::secondary);
+            page = page.control(read.on_press(Message::Read(place)));
+        }
+        if self.new_citation(place).is_some() {
+            let words = localizer.format("quotation-use-page", &args);
+            let change = dialog_button(words, style::primary);
+            page = page.control(change.on_press(Message::UsePage(place)));
+        }
+        page.view()
     }
 }
 
@@ -395,12 +383,9 @@ fn passage(
     title: String,
     words: Vec<iced::widget::text::Span<'_, (), Font>>,
 ) -> Element<'_, Message> {
-    column![
-        text(title).size(font_size::SMALL).style(style::muted),
-        rich_text(words).width(Fill),
-    ]
-    .spacing(gap::XS)
-    .into()
+    column![note(title), rich_text(words).width(Fill),]
+        .spacing(gap::XS)
+        .into()
 }
 
 fn words_of(item: &Item, quoted: bool) -> Vec<iced::widget::text::Span<'_, (), Font>> {

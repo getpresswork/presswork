@@ -32,6 +32,9 @@ pub struct Annotation {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct AnnotationReply {
     pub id: Uuid,
+    /// An older server does not send it.
+    #[serde(default)]
+    pub author_id: Option<Uuid>,
     pub author_name: String,
     pub text: String,
     pub own: bool,

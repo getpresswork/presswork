@@ -1,25 +1,27 @@
 use iced::alignment::Vertical;
-use iced::widget::{column, container, mouse_area, pin, responsive, row, space, stack};
-use iced::{Border, Element, Fill, Length, Point, Shrink, Size, Task, Theme, mouse};
+use iced::widget::{
+    column, container, mouse_area, pin, responsive, row, rule, space, stack, tooltip,
+};
+use iced::{Element, Fill, Length, Point, Shrink, Size, Task, Theme, mouse};
 use jiff::ToSpan;
 use jiff::civil::{Date, Weekday};
 use presswork_api::{Patch, Task as ProjectTask, TaskChange, TaskState};
-use presswork_i18n::dates;
+use presswork_i18n::{dates, numbers};
+use presswork_ui::avatar::{avatar, tint};
 use presswork_ui::line::line;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::theme::colors;
-use presswork_ui::widget::text;
-use presswork_ui::widget::{scrollable, small_button};
-use presswork_ui::{font, font_size, line_height, space as gap};
+use presswork_ui::widget::{group_title, note, scrollable, small_button, text, title};
+use presswork_ui::{font, font_size, line_height, size, space as gap, widget};
 use uuid::Uuid;
 
 use super::{Message, TaskList};
+use crate::chrome;
 use crate::date_field::DateText;
 use crate::i18n::{FluentArgs, Localizer};
 use crate::server_dialog::Connection;
 use crate::your_tasks::due_text;
 
-const DETAILS_WIDTH: f32 = 360.0;
 const NO_DATE_HEIGHT: f32 = 72.0;
 const DAY_LINE: f32 = font_size::SMALL * 1.3;
 const DAY_ITEM: f32 = DAY_LINE + 2.0 * gap::XXS;
@@ -106,16 +108,19 @@ fn copy_position(pointer: Point, view: Size) -> Point {
     )
 }
 
+/// The place below the pointer during a drag.
 fn landing(theme: &Theme) -> container::Style {
-    let colors = colors(theme);
-    let frame = style::frame(theme);
     container::Style {
-        background: Some(colors.accent_soft.into()),
-        border: Border {
-            color: colors.accent,
-            ..frame.border
-        },
-        ..frame
+        background: Some(colors(theme).accent_soft.into()),
+        ..container::Style::default()
+    }
+}
+
+/// A day of a different month.
+fn other_month(theme: &Theme) -> container::Style {
+    container::Style {
+        background: Some(colors(theme).panel.into()),
+        ..container::Style::default()
     }
 }
 
@@ -213,9 +218,7 @@ impl TaskList {
             (Layout::Calendar, "tasks-calendar"),
         ]
         .map(|(layout, name)| {
-            iced::widget::button(text(localizer.text(name)).size(font_size::SMALL))
-                .padding([gap::XXS, gap::S])
-                .style(style::tab(self.board.layout == layout))
+            widget::tab(localizer.text(name), self.board.layout == layout)
                 .on_press(Message::Show(layout))
                 .into()
         }))
@@ -236,21 +239,16 @@ impl TaskList {
         .map(|(state, name)| {
             let found: Vec<&ProjectTask> =
                 tasks.iter().filter(|task| task.state == state).collect();
-            let title = row![
-                text(localizer.text(name))
-                    .font(font::UI_SEMIBOLD)
-                    .size(font_size::SMALL),
-                text(found.len().to_string())
-                    .size(font_size::SMALL)
-                    .style(style::muted),
-            ]
-            .spacing(gap::S);
+            let count = text(numbers::grouped(localizer, found.len()));
+            let title =
+                row![group_title(localizer.text(name)), count.style(style::muted)].spacing(gap::S);
             let items =
-                column(found.into_iter().map(|task| self.item(task, localizer))).spacing(gap::XS);
-            let content = column![title, scrollable(items).height(Fill)].spacing(gap::S);
-            self.target(Place::State(state), content.into(), Fill)
+                column(found.into_iter().map(|task| self.item(task, localizer))).spacing(gap::S);
+            let content = column![title, scrollable(items).height(Fill)].spacing(gap::M);
+            let content = container(content).padding(gap::S).width(Fill).into();
+            self.target(Place::State(state), content, Fill, style::area)
         });
-        self.with_details(row(columns).spacing(gap::S).height(Fill).into(), localizer)
+        self.with_copy(row(columns).spacing(gap::M).height(Fill).into())
     }
 
     pub(super) fn calendar_view<'a>(
@@ -261,33 +259,35 @@ impl TaskList {
         let month = self.month();
         let weeks = weeks(month, localizer.region().first_weekday());
         let header = row![
-            text(dates::month(localizer, month)).font(font::UI_SEMIBOLD),
+            title(dates::month(localizer, month)),
             space::horizontal(),
-            small_button(localizer.text("tasks-month-before"), style::link)
+            small_button(localizer.text("tasks-month-before"), style::secondary)
                 .on_press(Message::Month(Some(-1))),
-            small_button(localizer.text("tasks-month-now"), style::link)
+            small_button(localizer.text("tasks-month-now"), style::secondary)
                 .on_press(Message::Month(None)),
-            small_button(localizer.text("tasks-month-after"), style::link)
+            small_button(localizer.text("tasks-month-after"), style::secondary)
                 .on_press(Message::Month(Some(1))),
         ]
-        .spacing(gap::XS)
+        .spacing(gap::S)
         .align_y(Vertical::Center);
         let names = weeks.first().into_iter().flatten().map(|date| {
-            container(
-                text(dates::weekday(localizer, *date))
-                    .size(font_size::SMALL)
-                    .style(style::muted),
-            )
-            .padding([0.0, gap::S])
-            .width(Fill)
-            .into()
+            container(note(dates::weekday(localizer, *date)))
+                .padding([gap::XS, gap::S])
+                .width(Fill)
+                .into()
         });
-        let mut grid = column![row(names).spacing(gap::XS)];
+        let mut grid = column![row(names)].height(Fill);
         for week in weeks {
-            let days = week
-                .into_iter()
-                .map(|date| self.day(date, month, tasks, localizer));
-            grid = grid.push(row(days).spacing(gap::XS).height(Fill));
+            let mut days = row![].height(Fill);
+            for (index, date) in week.into_iter().enumerate() {
+                let line = (index > 0).then(|| rule::vertical(1).style(style::hairline));
+                days = days
+                    .push(line)
+                    .push(self.day(date, month, tasks, localizer));
+            }
+            grid = grid
+                .push(rule::horizontal(1).style(style::hairline))
+                .push(days);
         }
         let undated: Vec<&ProjectTask> = tasks
             .iter()
@@ -300,19 +300,15 @@ impl TaskList {
         .wrap()
         .vertical_spacing(gap::XS);
         let content = column![
-            text(localizer.text("tasks-no-date"))
-                .size(font_size::SMALL)
-                .style(style::muted),
+            note(localizer.text("tasks-no-date")),
             scrollable(items).height(Fill),
         ]
         .spacing(gap::XS);
-        let undated = self.target(
-            Place::Day(None),
-            content.into(),
-            Length::Fixed(NO_DATE_HEIGHT),
-        );
-        let main = column![header, grid.spacing(gap::XS).height(Fill), undated].spacing(gap::S);
-        self.with_details(main.into(), localizer)
+        let content = container(content).padding(gap::S).width(Fill).into();
+        let height = Length::Fixed(NO_DATE_HEIGHT);
+        let undated = self.target(Place::Day(None), content, height, style::area);
+        let main = column![header, grid, undated].spacing(gap::S);
+        self.with_copy(main.into())
     }
 
     fn day<'a>(
@@ -364,7 +360,13 @@ impl TaskList {
                 .map(|task| self.day_item(task, Fill, &localizer));
             column![heading].extend(items).spacing(gap::XXS).into()
         });
-        self.target(Place::Day(Some(date)), content.into(), Fill)
+        let content = container(content).padding([gap::XS, gap::S]).into();
+        let look = if date.first_of_month() == month {
+            container::transparent
+        } else {
+            other_month
+        };
+        self.target(Place::Day(Some(date)), content, Fill, look)
     }
 
     fn day_item<'a>(
@@ -386,7 +388,7 @@ impl TaskList {
             container(title)
                 .padding([gap::XXS, gap::XS])
                 .width(width)
-                .style(style::code_block),
+                .style(tint(task.assignee_id.map(|person| person.as_u128()))),
         )
         .on_press(Message::Grab(task.id))
         .interaction(self.board.hand());
@@ -394,26 +396,21 @@ impl TaskList {
     }
 
     fn item<'a>(&'a self, task: &'a ProjectTask, localizer: &Localizer) -> Element<'a, Message> {
-        let mut about = Vec::new();
-        if task.number > 0 {
-            about.push(format!("#{}", task.number));
-        }
-        let person = self
-            .members
-            .iter()
-            .find(|member| Some(member.id) == task.assignee_id);
-        if let Some(person) = person {
-            about.push(person.name.clone());
-        }
-        let mut line = row![
-            text(about.join(" · "))
-                .size(font_size::SMALL)
-                .style(style::muted)
-        ]
-        .spacing(gap::S);
-        if let Some((words, tone)) = due_text(task, self.today, localizer) {
-            line = line.push(text(words).size(font_size::SMALL).style(style::tone(tone)));
-        }
+        let number = (task.number > 0).then(|| note(format!("#{}", task.number)));
+        let due = due_text(task, self.today, localizer)
+            .map(|(words, tone)| note(words).style(style::tone(tone)));
+        let person = self.assignee(task).map(|person| {
+            let mark = avatar(&person.name, Some(person.id.as_u128()));
+            chrome::tip(mark, person.name.clone(), tooltip::Position::Bottom)
+        });
+        let line = row![]
+            .push(number)
+            .push(due)
+            .push(space::horizontal())
+            .push(person)
+            .spacing(gap::S)
+            .height(size::AVATAR)
+            .align_y(Vertical::Center);
         let title = text(task.title.as_str());
         let title = if self.board.drags(task.id) {
             title.style(style::muted)
@@ -421,8 +418,8 @@ impl TaskList {
             title
         };
         let item = mouse_area(
-            container(column![title, line.wrap()].spacing(gap::XXS))
-                .padding([gap::XS, gap::S])
+            container(column![title, line].spacing(gap::XS))
+                .padding(gap::S)
                 .width(Fill)
                 .style(style::card),
         )
@@ -451,61 +448,29 @@ impl TaskList {
         place: Place,
         content: Element<'a, Message>,
         height: Length,
+        look: fn(&Theme) -> container::Style,
     ) -> Element<'a, Message> {
         let chosen = self.board.dragged().is_some() && self.board.over == Some(place);
         mouse_area(
             container(content)
                 .width(Fill)
                 .height(height)
-                .padding(gap::S)
                 .clip(true)
-                .style(move |theme: &Theme| {
-                    if chosen {
-                        landing(theme)
-                    } else {
-                        style::frame(theme)
-                    }
-                }),
+                .style(if chosen { landing } else { look }),
         )
         .on_enter(Message::Over(place))
         .on_release(Message::Drop(place))
         .into()
     }
 
-    fn with_details<'a>(
-        &'a self,
-        main: Element<'a, Message>,
-        localizer: &Localizer,
-    ) -> Element<'a, Message> {
+    /// The task below the pointer moves over the board or the calendar.
+    fn with_copy<'a>(&'a self, main: Element<'a, Message>) -> Element<'a, Message> {
         let mut main = mouse_area(main).on_exit(Message::LetGo);
         if self.board.grabbed.is_some() {
             main = main.on_move(Message::Move).on_release(Message::Release);
         }
         // The stack is always here, because a different tree of widgets loses the
         // position of the scrollable lists.
-        let main = stack![main].push(self.copy());
-        let Some(task) = self.editing.and_then(|id| self.task(id)) else {
-            return main.into();
-        };
-        let title = row![
-            text(task.title.as_str())
-                .font(font::UI_SEMIBOLD)
-                .width(Fill),
-            small_button(localizer.text("tasks-close"), style::link)
-                .on_press(Message::Edit(task.id)),
-        ]
-        .spacing(gap::S)
-        .align_y(Vertical::Center);
-        let details = column![title, self.details(task, localizer)].spacing(gap::M);
-        row![
-            container(main).width(Fill),
-            container(scrollable(details).height(Fill))
-                .width(DETAILS_WIDTH)
-                .height(Fill)
-                .padding(gap::M)
-                .style(style::frame),
-        ]
-        .spacing(gap::S)
-        .into()
+        stack![main].push(self.copy()).into()
     }
 }

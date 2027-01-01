@@ -27,7 +27,7 @@ pub struct Colors {
     pub close: Color,
     pub on_close: Color,
     pub guide: Color,
-    pub people: [Color; 6],
+    pub people: [Color; 8],
     pub editor: EditorColors,
 }
 
@@ -81,6 +81,8 @@ pub const ISLANDS_LIGHT: Colors = Colors {
         rgb(0x96, 0x4E, 0x37),
         rgb(0x2A, 0x6E, 0x47),
         rgb(0x87, 0x10, 0x94),
+        rgb(0x65, 0x50, 0x00),
+        rgb(0x8B, 0x27, 0x52),
     ],
     editor: EditorColors {
         current_line: rgb(0xF5, 0xF8, 0xFE),
@@ -132,6 +134,8 @@ pub const ISLANDS_DARK: Colors = Colors {
         rgb(0xEE, 0xA5, 0x8E),
         rgb(0x8E, 0xC3, 0x9D),
         rgb(0xFF, 0x9B, 0x9F),
+        rgb(0xE0, 0xC8, 0x50),
+        rgb(0xE0, 0x83, 0xC7),
     ],
     editor: EditorColors {
         current_line: rgb(0x1F, 0x20, 0x24),
@@ -183,6 +187,8 @@ pub const ADWAITA_LIGHT: Colors = Colors {
         rgb(0x9A, 0x4A, 0x00),
         rgb(0x18, 0x70, 0x4A),
         rgb(0xA5, 0x1D, 0x2D),
+        rgb(0x5D, 0x4D, 0x0F),
+        rgb(0x97, 0x47, 0x8E),
     ],
     editor: EditorColors {
         current_line: rgb(0xF3, 0xF3, 0xF5),
@@ -234,6 +240,8 @@ pub const ADWAITA_DARK: Colors = Colors {
         rgb(0xFF, 0xBE, 0x6F),
         rgb(0x8F, 0xF0, 0xA4),
         rgb(0xF9, 0xF0, 0x6B),
+        rgb(0xFC, 0x98, 0x9B),
+        rgb(0xDF, 0xD0, 0xFA),
     ],
     editor: EditorColors {
         current_line: rgb(0x2A, 0x2A, 0x2F),
@@ -285,6 +293,8 @@ pub const CYANOTYPE_LIGHT: Colors = Colors {
         rgb(0x35, 0x62, 0x2B),
         rgb(0x8A, 0x33, 0x62),
         rgb(0x70, 0x57, 0x0F),
+        rgb(0x15, 0x66, 0xB1),
+        rgb(0x87, 0x45, 0x95),
     ],
     editor: EditorColors {
         current_line: rgb(0xEB, 0xF5, 0xFA),
@@ -336,6 +346,8 @@ pub const CYANOTYPE_DARK: Colors = Colors {
         rgb(0x9B, 0xD6, 0x94),
         rgb(0xEE, 0x9F, 0xC4),
         rgb(0xE2, 0xC9, 0x7D),
+        rgb(0x5C, 0xBA, 0xFC),
+        rgb(0xFE, 0xB2, 0xFD),
     ],
     editor: EditorColors {
         current_line: rgb(0x15, 0x2E, 0x43),
@@ -387,6 +399,8 @@ pub const CONTRAST_LIGHT: Colors = Colors {
         rgb(0x6B, 0x28, 0x00),
         rgb(0x00, 0x48, 0x1D),
         rgb(0x6E, 0x00, 0x66),
+        rgb(0x4C, 0x40, 0x00),
+        rgb(0x7A, 0x16, 0x36),
     ],
     editor: EditorColors {
         current_line: rgb(0xEE, 0xEE, 0xEE),
@@ -438,6 +452,8 @@ pub const CONTRAST_DARK: Colors = Colors {
         rgb(0xFF, 0xC5, 0x9E),
         rgb(0x8D, 0xF0, 0xAE),
         rgb(0xFF, 0xB8, 0xDC),
+        rgb(0xCB, 0xC8, 0x51),
+        rgb(0xE8, 0xA3, 0xFB),
     ],
     editor: EditorColors {
         current_line: rgb(0x1A, 0x1A, 0x1A),
@@ -605,6 +621,11 @@ pub(crate) mod tests {
                         background,
                     );
                 }
+                assert_readable(
+                    &format!("{theme} letters of book {index}"),
+                    *person,
+                    mix(colors.page, *person, 0.14),
+                );
                 assert!(
                     colors.people[..index].iter().all(|other| other != person),
                     "{theme} person {index} has the color of another person"

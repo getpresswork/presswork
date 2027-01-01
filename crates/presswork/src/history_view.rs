@@ -9,14 +9,15 @@ use presswork_api::{EditStep, EditText, Revision, RevisionText};
 use presswork_editor::Editor;
 use presswork_i18n::dates;
 use presswork_text::{ComparedLine, LineChange, SuggestionKind, compare_lines};
+use presswork_ui::avatar::large_avatar;
 use presswork_ui::color::{Colors, mix};
-use presswork_ui::skeleton::skeleton;
+use presswork_ui::skeleton::{Mark, skeleton};
 use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::{dialog_button, scrollable, small_button};
-use presswork_ui::widget::{text, text_input};
+use presswork_ui::widget::{dialog_button, note, scrollable, small_button, tab, text, text_input};
 use presswork_ui::{font, font_size, space as gap};
 use uuid::Uuid;
 
+use crate::author::byline;
 use crate::i18n::{FluentArgs, Localizer};
 use crate::newest::Newest;
 use crate::page_compare_view::{self, MarkRequest, PageCompare};
@@ -425,6 +426,7 @@ impl HistoryView {
             None if self.problem.is_some() => column![].into(),
             None => skeleton(6)
                 .lines(2)
+                .mark(Mark::Person)
                 .padding([gap::XS, gap::S])
                 .gap(gap::XXS)
                 .view(),
@@ -434,14 +436,18 @@ impl HistoryView {
             Some(revisions) => scrollable(
                 column(revisions.iter().map(|revision| {
                     let when = self.time(revision.created_at, localizer);
+                    let person = revision.created_by.map(|id| id.as_u128());
                     let row = button(
-                        column![
-                            text(revision.message.as_str()).font(font::UI_SEMIBOLD),
-                            text(format!("{} · {when}", revision.author_name))
-                                .size(font_size::SMALL)
-                                .style(style::muted),
+                        row![
+                            large_avatar(&revision.author_name, person),
+                            column![
+                                text(revision.message.as_str()).font(font::UI_SEMIBOLD),
+                                note(format!("{} · {when}", revision.author_name)),
+                            ]
+                            .spacing(gap::XXS)
                         ]
-                        .spacing(gap::XXS),
+                        .spacing(gap::M)
+                        .align_y(Vertical::Center),
                     )
                     .padding([gap::XS, gap::S])
                     .width(Fill)
@@ -488,13 +494,9 @@ impl HistoryView {
         }
         let pages_shown = compared.pages.is_some();
         let switch = row![
-            button(text(localizer.text("history-show-text")).size(font_size::SMALL))
-                .padding([gap::XXS, gap::S])
-                .style(style::tab(!pages_shown))
+            tab(localizer.text("history-show-text"), !pages_shown)
                 .on_press(Message::ShowPages(false)),
-            button(text(localizer.text("history-show-pages")).size(font_size::SMALL))
-                .padding([gap::XXS, gap::S])
-                .style(style::tab(pages_shown))
+            tab(localizer.text("history-show-pages"), pages_shown)
                 .on_press(Message::ShowPages(true)),
         ]
         .spacing(gap::XS);
@@ -563,13 +565,11 @@ impl HistoryView {
                     .on_press_maybe((edits.at + 1 < steps.len()).then_some(Message::Later)),
             ]
             .align_y(Vertical::Center),
-            text(format!(
-                "{} · {}",
-                step.author_name,
+            byline(
+                step.created_by,
+                &step.author_name,
                 self.time(step.ended_at, localizer)
-            ))
-            .size(font_size::SMALL)
-            .style(style::muted),
+            ),
         ]
         .spacing(gap::S);
         if edits.lines_for != Some(edits.at) {
@@ -808,10 +808,13 @@ mod tests {
         }
     }
 
-    fn written(author: &str, at: &str) -> String {
+    fn time_of(at: &str) -> String {
         let at = at.parse().unwrap();
-        let time = dates::day_and_time(&Localizer::english(), at, Timestamp::now(), &TimeZone::UTC);
-        format!("{author} · {time}")
+        dates::day_and_time(&Localizer::english(), at, Timestamp::now(), &TimeZone::UTC)
+    }
+
+    fn written(author: &str, at: &str) -> String {
+        format!("{author} · {}", time_of(at))
     }
 
     #[test]
@@ -931,7 +934,8 @@ mod tests {
         let view = edits();
 
         assert!(shows(&view, "Step 2 of 2"));
-        assert!(shows(&view, &written("Bob", "2026-11-22T09:40:20Z")));
+        assert!(shows(&view, "Bob"));
+        assert!(shows(&view, &time_of("2026-11-22T09:40:20Z")));
         assert_eq!(view.asked(), [3, 6]);
         assert!(clicks(&view, "Later").is_empty());
         assert!(matches!(
@@ -960,7 +964,8 @@ mod tests {
         let _ = view.update(Message::Earlier, &connection());
 
         assert!(shows(&view, "Step 1 of 2"));
-        assert!(shows(&view, &written("Ann", "2026-11-22T09:33:20Z")));
+        assert!(shows(&view, "Ann"));
+        assert!(shows(&view, &time_of("2026-11-22T09:33:20Z")));
         assert_eq!(view.asked(), [0, 3, 6]);
         assert_eq!(view.restored_text(), None);
     }

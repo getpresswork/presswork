@@ -34,9 +34,18 @@ where
     PickList::new(options, selected, on_selected).text_line_height(line_height::BODY)
 }
 
-/// The title of a page, of a section of it, or of a dialog.
+/// The title of a page, or the name of the thing that it shows.
 #[must_use]
-pub fn title<'a>(words: String) -> Text<'a> {
+pub fn page_title<'a>(words: impl IntoFragment<'a>) -> Text<'a> {
+    text(words)
+        .font(font::UI_SEMIBOLD)
+        .size(font_size::TITLE)
+        .line_height(line_height::TITLE)
+}
+
+/// The title of a section of a page, or of a dialog.
+#[must_use]
+pub fn title<'a>(words: impl IntoFragment<'a>) -> Text<'a> {
     text(words)
         .font(font::UI_SEMIBOLD)
         .size(font_size::LARGE)

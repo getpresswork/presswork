@@ -1,37 +1,28 @@
+mod pages;
+
 use std::fmt;
 
-use iced::alignment::Vertical;
-use iced::widget::{button, column, container, row, rule, space};
-use iced::{Element, Fill, Task};
+use iced::{Element, Task};
 use jiff::tz::TimeZone;
 use presswork_api::{
-    AuditAction, AuditEvent, CreatedInvite, NewInvite, OrganizationMember, OrganizationOverview,
-    PendingInvite, Role, RoleChange,
+    AuditEvent, CreatedInvite, NewInvite, OrganizationMember, OrganizationOverview, PendingInvite,
+    Role, RoleChange,
 };
-use presswork_i18n::{dates, numbers};
-use presswork_ui::confirm::confirms;
-use presswork_ui::icon::{Icon, icon};
-use presswork_ui::skeleton::skeleton;
-use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::{pick_list, text, text_input};
-use presswork_ui::{font, font_size, line_height, size, space as gap};
+use presswork_i18n::dates;
+use presswork_ui::icon::Icon;
+use presswork_ui::style;
+use presswork_ui::widget::pick_list;
+use presswork_ui::{font_size, space as gap};
 use uuid::Uuid;
-
-use presswork_ui::widget::scrollable;
-use presswork_ui::widget::small_button;
 
 use crate::account_panel::{self, AccountPanel};
 use crate::claude_panel::{self, ClaudePanel};
-use crate::confirm::{self, Asked};
+use crate::confirm::Asked;
 use crate::house_style_panel::{self, HouseStylePanel};
 use crate::i18n::{FluentArgs, Localizer};
 use crate::invite_link::{InviteLink, Kind};
 use crate::server_dialog::{self, Connection, Problem};
 use crate::server_panel::{self, Page, ServerPanel};
-
-const SIDEBAR_WIDTH: f32 = 240.0;
-const CONTENT_WIDTH: f32 = 860.0;
-const FIGURE_LABEL: f32 = 200.0;
 
 #[cfg(test)]
 pub(crate) const TEXT_IDS: [&str; 52] = [
@@ -42,8 +33,8 @@ pub(crate) const TEXT_IDS: [&str; 52] = [
     "admin-section-members",
     "admin-section-invites",
     "admin-section-activity",
-    "admin-stat-members",
-    "admin-stat-administrators",
+    "admin-show-all",
+    "admin-content",
     "admin-stat-invites",
     "admin-stat-projects",
     "admin-stat-documents",
@@ -581,449 +572,6 @@ impl AdminPanel {
             move |result| Message::Revoked(invite, result),
         )
     }
-    pub(crate) fn view<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
-        let body = if let Some(page) = self.section.account_page() {
-            self.account.view(page, localizer).map(Message::Account)
-        } else if let (Section::HouseStyle, Some(style)) = (self.section, &self.house_style) {
-            style.view(localizer).map(Message::HouseStyle)
-        } else if let (Section::Claude, Some(claude)) = (self.section, &self.claude) {
-            claude.view(localizer).map(Message::Claude)
-        } else {
-            match (self.section.page(), &self.server, &self.team) {
-                (Some(page), Some(server), _) => server.view(page, localizer).map(Message::Server),
-                (Some(_), None, _) | (None, _, None) if self.problem.is_some() => column![].into(),
-                (Some(_), None, _) | (None, _, None) => skeleton(4).lines(2).view(),
-                (None, _, Some(team)) => match self.section {
-                    Section::Members => self.members_view(team, localizer),
-                    Section::Invites => self.invites_view(team, localizer),
-                    Section::Activity => self.activity_view(team, localizer),
-                    _ => overview_view(&team.overview, localizer),
-                },
-            }
-        };
-        let mut content = column![
-            text(localizer.text(self.section.text_id()))
-                .font(font::UI_SEMIBOLD)
-                .size(font_size::LARGE)
-                .line_height(line_height::LARGE),
-            body,
-        ]
-        .spacing(gap::M)
-        .max_width(CONTENT_WIDTH);
-        if let Some(problem) = &self.problem {
-            content = content.push(
-                text(server_dialog::problem_text(problem, localizer))
-                    .size(font_size::SMALL)
-                    .style(style::tone(Tone::Danger)),
-            );
-        }
-        row![
-            self.sidebar(localizer),
-            rule::vertical(1).style(style::hairline),
-            scrollable(container(content).padding(gap::M))
-                .width(Fill)
-                .height(Fill),
-        ]
-        .into()
-    }
-
-    fn section_buttons<'a>(
-        &self,
-        sections: &[Section],
-        localizer: &Localizer,
-    ) -> Element<'a, Message> {
-        let mut list = column![].spacing(gap::XXS);
-        for &section in sections {
-            list = list.push(
-                button(
-                    row![
-                        icon(section.icon()).size(size::ICON_SMALL),
-                        text(localizer.text(section.text_id())),
-                    ]
-                    .spacing(gap::S)
-                    .align_y(Vertical::Center),
-                )
-                .width(Fill)
-                .padding([gap::XS + gap::XXS, gap::S])
-                .style(style::tab(self.section == section))
-                .on_press(Message::Show(section)),
-            );
-        }
-        list.into()
-    }
-
-    fn sidebar<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
-        let group = |id: &str| {
-            text(localizer.text(id))
-                .font(font::UI_SEMIBOLD)
-                .size(font_size::SMALL)
-                .style(style::muted)
-        };
-        let title = if self.organizations.is_empty() && self.server.is_none() {
-            "account-title"
-        } else {
-            "admin-title"
-        };
-        let mut sidebar = column![
-            text(localizer.text(title))
-                .font(font::UI_SEMIBOLD)
-                .size(font_size::LARGE)
-                .line_height(line_height::LARGE),
-            group("admin-group-account"),
-            self.section_buttons(&Section::ACCOUNT, localizer),
-        ]
-        .spacing(gap::S);
-        let choices: Vec<Choice<Uuid>> = self
-            .organizations
-            .iter()
-            .map(|(id, name)| Choice {
-                value: *id,
-                name: name.clone(),
-            })
-            .collect();
-        if !choices.is_empty() {
-            let selected = choices
-                .iter()
-                .find(|choice| Some(choice.value) == self.organization)
-                .cloned();
-            sidebar = sidebar.push(group("admin-group-organization"));
-            sidebar = if choices.len() > 1 {
-                sidebar.push(choose(choices, selected, Message::Organization))
-            } else {
-                sidebar.push(
-                    text(selected.map_or_else(String::new, |choice| choice.name))
-                        .style(style::muted),
-                )
-            };
-            sidebar = sidebar.push(self.section_buttons(&Section::ORGANIZATION, localizer));
-        }
-        if self.server.is_some() {
-            sidebar = sidebar
-                .push(group("admin-group-server"))
-                .push(self.section_buttons(&Section::SERVER, localizer));
-        }
-        sidebar = sidebar.push(space::vertical()).push(
-            small_button(localizer.text("admin-close"), style::secondary).on_press(Message::Close),
-        );
-        container(sidebar)
-            .width(SIDEBAR_WIDTH)
-            .height(Fill)
-            .padding(gap::M)
-            .into()
-    }
-    fn activity_view<'a>(&self, team: &'a Team, localizer: &Localizer) -> Element<'a, Message> {
-        let mut list = column![].spacing(gap::S);
-        if team.events.is_empty() {
-            list = list.push(
-                text(localizer.text("members-no-activity"))
-                    .size(font_size::SMALL)
-                    .style(style::muted),
-            );
-        }
-        for event in &team.events {
-            let time = dates::day_and_time(
-                localizer,
-                event.created_at,
-                jiff::Timestamp::now(),
-                &self.zone,
-            );
-            list = list.push(column![
-                text(event_text(event, localizer)),
-                text(time).size(font_size::SMALL).style(style::muted),
-            ]);
-        }
-        list.into()
-    }
-
-    fn members_view<'a>(&'a self, team: &'a Team, localizer: &Localizer) -> Element<'a, Message> {
-        let roles = roles(localizer);
-        let mut list = column![].spacing(gap::S);
-        for member in &team.members {
-            let id = member.id;
-            let selected = roles
-                .iter()
-                .find(|choice| choice.value == member.role)
-                .cloned();
-            let remove: Element<'_, Message> = if self.asked.is(id) {
-                let mut args = FluentArgs::new();
-                args.set("name", member.name.clone());
-                confirm::question(
-                    localizer,
-                    localizer.format("members-remove-confirm", &args),
-                    Message::Remove(id),
-                    Message::Keep,
-                )
-            } else {
-                small_button(localizer.text("members-remove"), style::secondary)
-                    .on_press(Message::Remove(id))
-                    .into()
-            };
-            list = list.push(
-                row![
-                    column![
-                        text(&member.name).font(font::UI_SEMIBOLD),
-                        text(&member.email)
-                            .size(font_size::SMALL)
-                            .style(style::muted)
-                    ]
-                    .width(Fill),
-                    choose(roles.clone(), selected, move |choice| Message::Role(
-                        id, choice
-                    )),
-                    remove,
-                ]
-                .spacing(gap::S)
-                .align_y(Vertical::Center),
-            );
-        }
-        list.into()
-    }
-
-    fn invites_view<'a>(&'a self, team: &'a Team, localizer: &Localizer) -> Element<'a, Message> {
-        let mut list = column![
-            self.invite_form(localizer),
-            text(localizer.text("members-invites"))
-                .font(font::UI_SEMIBOLD)
-                .size(font_size::SMALL),
-        ]
-        .spacing(gap::S);
-        if team.invites.is_empty() {
-            list = list.push(
-                text(localizer.text("members-no-invites"))
-                    .size(font_size::SMALL)
-                    .style(style::muted),
-            );
-        }
-        for invite in &team.invites {
-            let mut args = FluentArgs::new();
-            args.set(
-                "date",
-                dates::day_of(
-                    localizer,
-                    invite.expires_at,
-                    jiff::Timestamp::now(),
-                    &self.zone,
-                ),
-            );
-            let role = role_name(invite.role, localizer);
-            let revoke: Element<'_, Message> = if self.asked.is(invite.id) {
-                confirm::question(
-                    localizer,
-                    localizer.text("members-revoke-confirm"),
-                    Message::Revoke(invite.id),
-                    Message::Keep,
-                )
-            } else {
-                small_button(localizer.text("members-revoke"), style::secondary)
-                    .on_press(Message::Revoke(invite.id))
-                    .into()
-            };
-            list = list.push(
-                row![
-                    column![
-                        text(&invite.email),
-                        text(format!(
-                            "{role} · {}",
-                            localizer.format("members-valid-until", &args)
-                        ))
-                        .size(font_size::SMALL)
-                        .style(style::muted)
-                    ]
-                    .width(Fill),
-                    revoke,
-                ]
-                .spacing(gap::S)
-                .align_y(Vertical::Center),
-            );
-        }
-        list.into()
-    }
-
-    fn invite_form<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
-        let roles = roles(localizer);
-        let selected = roles
-            .iter()
-            .find(|choice| choice.value == self.role)
-            .cloned();
-        let mut section = column![
-            text(localizer.text("members-invite-title"))
-                .font(font::UI_SEMIBOLD)
-                .size(font_size::SMALL),
-            row![
-                text_input(&localizer.text("members-email-placeholder"), &self.email)
-                    .on_input(Message::Email)
-                    .on_submit(Message::Invite)
-                    .padding([gap::XS + gap::XXS, gap::S])
-                    .style(style::field),
-                choose(roles, selected, Message::InviteRole),
-                small_button(localizer.text("members-make-invite"), style::primary)
-                    .on_press_maybe(self.can_invite().then_some(Message::Invite)),
-            ]
-            .spacing(gap::S)
-            .align_y(Vertical::Center),
-        ]
-        .spacing(gap::XS);
-        if let Some(created) = &self.created {
-            let mut args = FluentArgs::new();
-            args.set("email", created.email.clone());
-            section = section.push(
-                column![
-                    text(localizer.format(
-                        if created.emailed {
-                            "members-invite-emailed"
-                        } else {
-                            "members-invite-made"
-                        },
-                        &args
-                    ))
-                    .size(font_size::SMALL),
-                    row![
-                        text(&created.token).font(font::MONO).width(Fill),
-                        confirms(
-                            small_button(localizer.text("members-copy"), style::secondary)
-                                .on_press(Message::Copy)
-                        ),
-                        confirms(
-                            small_button(localizer.text("members-copy-message"), style::secondary)
-                                .on_press(Message::CopyInvite(
-                                    self.invite_message(created, localizer)
-                                ))
-                        ),
-                    ]
-                    .spacing(gap::S)
-                    .align_y(Vertical::Center),
-                ]
-                .spacing(gap::XS),
-            );
-        }
-        section.into()
-    }
-}
-
-pub(crate) fn figure_list<'a, M: 'a>(figures: &[(String, String)]) -> iced::widget::Column<'a, M> {
-    let mut list = column![].spacing(gap::XS);
-    for (value, label) in figures {
-        list = list.push(row![
-            text(label.clone()).style(style::muted).width(FIGURE_LABEL),
-            text(value.clone()),
-        ]);
-    }
-    column![list].spacing(gap::M)
-}
-fn overview_view<'a>(
-    overview: &OrganizationOverview,
-    localizer: &Localizer,
-) -> Element<'a, Message> {
-    let figures = [
-        ("admin-stat-members", overview.members.to_string()),
-        (
-            "admin-stat-administrators",
-            overview.administrators.to_string(),
-        ),
-        ("admin-stat-invites", overview.invites.to_string()),
-        ("admin-stat-projects", overview.projects.to_string()),
-        ("admin-stat-documents", overview.documents.to_string()),
-        ("admin-stat-open-tickets", overview.open_tickets.to_string()),
-        ("admin-stat-works", overview.works.to_string()),
-        ("admin-stat-files", overview.files.to_string()),
-        (
-            "admin-stat-storage",
-            numbers::size(localizer, overview.file_bytes.try_into().unwrap_or(0)),
-        ),
-    ];
-    let figures: Vec<(String, String)> = figures
-        .iter()
-        .map(|(id, value)| (value.clone(), localizer.text(id)))
-        .collect();
-    let mut list = figure_list(&figures);
-    for (count, id, tone) in [
-        (
-            overview.files_in_progress,
-            "admin-files-in-progress",
-            Tone::Info,
-        ),
-        (overview.files_failed, "admin-files-failed", Tone::Danger),
-    ] {
-        if count > 0 {
-            let mut args = FluentArgs::new();
-            args.set("count", count);
-            list = list.push(
-                text(localizer.format(id, &args))
-                    .size(font_size::SMALL)
-                    .style(style::tone(tone)),
-            );
-        }
-    }
-    list.into()
-}
-
-fn event_text(event: &AuditEvent, localizer: &Localizer) -> String {
-    let mut args = FluentArgs::new();
-    args.set(
-        "actor",
-        event
-            .actor_name
-            .clone()
-            .unwrap_or_else(|| localizer.text("audit-server-command")),
-    );
-    args.set("subject", event.subject.clone());
-    let role = match Role::parse(&event.detail) {
-        Some(Role::Administrator) => localizer.text("audit-role-administrator"),
-        Some(Role::Member) => localizer.text("audit-role-member"),
-        None => event.detail.clone(),
-    };
-    args.set("role", role);
-    if event.action.is_about_permission() {
-        // A permission without an end is not about one project.
-        let (permission, project) = event
-            .detail
-            .split_once(": ")
-            .unwrap_or((&event.detail, "none"));
-        args.set("permission", permission.to_owned());
-        args.set("project", project.to_owned());
-    } else {
-        args.set("project", event.detail.clone());
-    }
-    args.set("versions", event.detail.clone());
-    let id = match event.action {
-        AuditAction::InviteMade => "audit-invite-made",
-        AuditAction::InviteRevoked => "audit-invite-revoked",
-        AuditAction::InviteAccepted => "audit-invite-accepted",
-        AuditAction::RoleChanged => "audit-role-changed",
-        AuditAction::MemberRemoved => "audit-member-removed",
-        AuditAction::PermissionRequested => "audit-permission-requested",
-        AuditAction::PermissionAllowed => "audit-permission-allowed",
-        AuditAction::PermissionRefused => "audit-permission-refused",
-        AuditAction::ProjectArchived => "audit-project-archived",
-        AuditAction::ProjectDeleted => "audit-project-deleted",
-        AuditAction::ProjectRestored => "audit-project-restored",
-        AuditAction::PackageArchived => "audit-package-archived",
-        AuditAction::PackageDeleted => "audit-package-deleted",
-        AuditAction::PackageRestored => "audit-package-restored",
-        AuditAction::RoleMade => "audit-role-made",
-        AuditAction::RoleEdited => "audit-role-edited",
-        AuditAction::RoleDeleted => "audit-role-deleted",
-        AuditAction::ProjectAssigned => "audit-project-assigned",
-        AuditAction::ProjectUnassigned => "audit-project-unassigned",
-    };
-    localizer.format(id, &args)
-}
-
-fn role_name(role: Role, localizer: &Localizer) -> String {
-    localizer.text(match role {
-        Role::Administrator => "members-role-administrator",
-        Role::Member => "members-role-member",
-    })
-}
-
-fn roles(localizer: &Localizer) -> Vec<Choice<Role>> {
-    [Role::Member, Role::Administrator]
-        .into_iter()
-        .map(|role| Choice {
-            value: role,
-            name: role_name(role, localizer),
-        })
-        .collect()
 }
 
 pub(crate) fn choose<'a, T: Clone + PartialEq + 'a, M: Clone + 'a>(
@@ -1041,9 +589,9 @@ pub(crate) fn choose<'a, T: Clone + PartialEq + 'a, M: Clone + 'a>(
 
 #[cfg(test)]
 mod tests {
-    use iced_test::selector::Candidate;
     use iced_test::simulator;
     use jiff::Timestamp;
+    use presswork_api::AuditAction;
     use presswork_client::Api;
 
     use super::*;
@@ -1168,7 +716,7 @@ mod tests {
     }
 
     fn role_choice(role: Role) -> Choice<Role> {
-        roles(&Localizer::english())
+        pages::roles(&Localizer::english())
             .into_iter()
             .find(|choice| choice.value == role)
             .unwrap()
@@ -1304,25 +852,16 @@ mod tests {
     }
 
     #[test]
-    fn the_titles_of_the_sections_are_at_the_height_of_the_first_title() {
+    fn the_sections_are_beside_the_page_that_has_the_way_back() {
+        let dialog = loaded("http://127.0.0.1:1");
         let localizer = Localizer::english();
-        let mut dialog = loaded("http://127.0.0.1:1");
-        let _ = dialog.update(Message::Show(Section::Members));
         let mut ui = simulator(dialog.view(&localizer));
 
-        let first = ui.find("Administration").unwrap().bounds();
-        let section = ui
-            .find(|candidate: Candidate<'_>| match candidate {
-                Candidate::Text {
-                    content, bounds, ..
-                } if content == "Members" && bounds.x > SIDEBAR_WIDTH => Some(bounds),
-                _ => None,
-            })
-            .unwrap();
+        let sections = ui.find("Administration").unwrap().bounds();
+        let close = ui.find("Close").unwrap().bounds();
 
-        assert!((first.y - section.y).abs() < 0.01, "{first:?} {section:?}");
-        let edge = SIDEBAR_WIDTH + 1.0 + gap::M;
-        assert!((section.x - edge).abs() < 0.01, "{section:?}");
+        assert!(sections.x < presswork_ui::size::PANEL);
+        assert!(close.x > presswork_ui::size::PANEL);
     }
 
     #[test]
@@ -1340,7 +879,7 @@ mod tests {
         let _ = dialog.update(Message::Show(Section::Invites));
         for words in [
             "dee@example.com",
-            &format!("Member · Valid until {}", day("2026-12-06T10:00:00Z")),
+            &format!("Valid until {}", day("2026-12-06T10:00:00Z")),
             "Invite a person",
         ] {
             assert!(shows(&dialog, words), "{words} is not in the invites");

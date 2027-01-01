@@ -3,7 +3,7 @@ use std::iter;
 use iced::widget::{Column, Container, column, container, row, space};
 use iced::{Element, Length};
 
-use crate::{font_size, line_height, space as gap, style};
+use crate::{font_size, line_height, radius, size, space as gap, style};
 
 /// The name of each skeleton in the interface.
 pub const ID: &str = "skeleton";
@@ -19,6 +19,15 @@ pub struct Skeleton {
     lines: usize,
     padding: [f32; 2],
     gap: f32,
+    mark: Option<Mark>,
+}
+
+/// What is before the text of each row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mark {
+    Person,
+    Book,
+    CheckBox,
 }
 
 /// A list of rows with one line of text.
@@ -29,6 +38,7 @@ pub fn skeleton(rows: usize) -> Skeleton {
         lines: 1,
         padding: [0.0, 0.0],
         gap: gap::S,
+        mark: None,
     }
 }
 
@@ -74,6 +84,13 @@ impl Skeleton {
         self
     }
 
+    /// Keeps the place of the mark before the text, so the text does not move to the right later.
+    #[must_use]
+    pub fn mark(mut self, mark: Mark) -> Self {
+        self.mark = Some(mark);
+        self
+    }
+
     #[must_use]
     pub fn view<'a, Message: 'a>(self) -> Element<'a, Message> {
         let rows = Column::with_children((0..self.rows).map(|number| self.row(number)));
@@ -87,8 +104,33 @@ impl Skeleton {
             .take(self.lines)
             .enumerate()
             .map(|(line, size)| bar(size, widths[line % widths.len()]));
-        container(column(lines).spacing(gap::XXS))
-            .padding(self.padding)
+        let mark = self.mark.map(Mark::view);
+        let content = row![]
+            .push(mark)
+            .push(column(lines).spacing(gap::XXS))
+            .spacing(gap::M)
+            .align_y(iced::Center);
+        container(content).padding(self.padding).into()
+    }
+}
+
+impl Mark {
+    fn view<'a, Message: 'a>(self) -> Element<'a, Message> {
+        let (width, corner) = match self {
+            Self::Person => (size::AVATAR_LARGE, size::AVATAR_LARGE / 2.0),
+            Self::Book => (size::AVATAR_LARGE, radius::SMALL),
+            Self::CheckBox => (size::ICON, radius::SMALL),
+        };
+        container(space())
+            .width(width)
+            .height(width)
+            .style(move |theme| {
+                let style = style::skeleton(theme);
+                container::Style {
+                    border: style.border.rounded(corner),
+                    ..style
+                }
+            })
             .into()
     }
 }
@@ -150,5 +192,16 @@ mod tests {
         let (list, waiting) = heights(list.into(), waiting);
 
         assert!((list - waiting).abs() < 0.01, "{list} {waiting}");
+    }
+
+    #[test]
+    fn a_mark_keeps_the_height_of_a_row_with_two_lines() {
+        let plain = skeleton(3).lines(2);
+
+        for mark in [Mark::Person, Mark::Book, Mark::CheckBox] {
+            let (with_mark, without) = heights(plain.mark(mark).view(), plain);
+
+            assert!((with_mark - without).abs() < 0.01, "{mark:?}");
+        }
     }
 }

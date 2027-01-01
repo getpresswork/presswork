@@ -16,8 +16,8 @@ use presswork_ui::confirm::confirms;
 use presswork_ui::context_menu::{Entry, context_menu};
 use presswork_ui::icon::Icon;
 use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::{dialog_button, pick_list, small_button, text};
-use presswork_ui::{font, font_size, line_height, space as gap};
+use presswork_ui::widget::{dialog_button, page_title, pick_list, small_button, text};
+use presswork_ui::{font_size, space as gap};
 use uuid::Uuid;
 
 use crate::archive::{self, Item, Message as ArchiveMessage, Question};
@@ -731,10 +731,7 @@ fn title<'a>(team: &'a Team, package: &'a TeamPackage) -> Element<'a, Message> {
             number: known.version.clone(),
         })
         .collect();
-    let name = text(&package.name)
-        .font(font::UI_SEMIBOLD)
-        .size(font_size::TITLE)
-        .line_height(line_height::TITLE);
+    let name = page_title(&package.name);
     let version: Element<'a, Message> = if versions.len() > 1 {
         let shown = versions
             .iter()

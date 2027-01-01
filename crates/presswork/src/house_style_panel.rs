@@ -1,16 +1,14 @@
 use iced::alignment::Vertical;
 use iced::widget::text_editor::{self, Content};
-use iced::widget::{column, row};
+use iced::widget::{column, container, row};
 use iced::{Element, Fill, Task};
 use jiff::tz::TimeZone;
 use presswork_api::HouseStyleText;
 use presswork_i18n::dates;
 use presswork_language::{HouseStyle, StyleError};
 use presswork_ui::skeleton::skeleton;
-use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::small_button;
-use presswork_ui::widget::text;
-use presswork_ui::{font, font_size, space as gap};
+use presswork_ui::widget::{dialog_button, note, problem};
+use presswork_ui::{font, space as gap, style};
 use uuid::Uuid;
 
 use crate::i18n::{FluentArgs, Localizer};
@@ -19,6 +17,8 @@ use crate::right_click;
 use crate::server_dialog::{self, Connection, Problem};
 
 const FIELD_HEIGHT: f32 = 360.0;
+/// The rows that fit in the field while the rules load.
+const ROWS: usize = 12;
 const EXAMPLE: &str = "[[rule]]\ntext = \"organise\"\nreplacement = \"organize\"";
 
 #[cfg(test)]
@@ -142,48 +142,36 @@ impl HouseStylePanel {
     }
 
     pub(crate) fn view<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
-        let mut content = column![
-            text(localizer.text("house-style-note"))
-                .size(font_size::SMALL)
-                .style(style::muted),
-        ]
-        .spacing(gap::M);
-        if let Some(saved) = &self.saved {
-            content =
-                content
-                    .push(right_click::text_area(
-                        iced::widget::text_editor(&self.content)
-                            .placeholder(EXAMPLE)
-                            .on_action(Message::Edit)
-                            .font(font::MONO)
-                            .height(FIELD_HEIGHT)
-                            .padding(gap::S)
-                            .style(style::area_or_error(self.error.is_none())),
-                        &self.content,
-                    ))
-                    .push(self.error.as_ref().map(|error| {
-                        danger(proofreading::shared_style_error_text(localizer, error))
-                    }))
-                    .push(
-                        row![
-                            text(self.changed(saved, localizer))
-                                .size(font_size::SMALL)
-                                .style(style::muted)
-                                .width(Fill),
-                            small_button(localizer.text("house-style-save"), style::primary)
-                                .on_press_maybe(self.can_save().then_some(Message::Save)),
-                        ]
-                        .spacing(gap::M)
-                        .align_y(Vertical::Center),
-                    );
-        } else if self.problem.is_none() {
-            content = content.push(skeleton(6).view());
-        }
+        let content = column![note(localizer.text("house-style-note"))].spacing(gap::M);
+        let wrong = (self.error.as_ref())
+            .map(|error| proofreading::shared_style_error_text(localizer, error))
+            .or_else(|| {
+                let trouble = self.problem.as_ref()?;
+                Some(server_dialog::problem_text(trouble, localizer))
+            })
+            .map(problem);
+        let Some(saved) = &self.saved else {
+            let waiting = || container(skeleton(ROWS).view()).height(FIELD_HEIGHT);
+            return content
+                .push(wrong.unwrap_or_else(|| waiting().into()))
+                .into();
+        };
+        let rules = iced::widget::text_editor(&self.content)
+            .placeholder(EXAMPLE)
+            .on_action(Message::Edit)
+            .font(font::MONO)
+            .height(FIELD_HEIGHT)
+            .padding(gap::S)
+            .style(style::area_or_error(self.error.is_none()));
+        let below = wrong.unwrap_or_else(|| note(self.changed(saved, localizer)).into());
+        let save = dialog_button(localizer.text("house-style-save"), style::primary)
+            .on_press_maybe(self.can_save().then_some(Message::Save));
         content
+            .push(right_click::text_area(rules, &self.content))
             .push(
-                self.problem
-                    .as_ref()
-                    .map(|problem| danger(server_dialog::problem_text(problem, localizer))),
+                row![container(below).width(Fill), save]
+                    .spacing(gap::M)
+                    .align_y(Vertical::Center),
             )
             .into()
     }
@@ -216,13 +204,6 @@ pub(crate) fn load<T: Send + 'static>(
         },
         move |result| message(organization, result),
     )
-}
-
-fn danger<'a>(words: String) -> Element<'a, Message> {
-    text(words)
-        .size(font_size::SMALL)
-        .style(style::tone(Tone::Danger))
-        .into()
 }
 
 #[cfg(test)]

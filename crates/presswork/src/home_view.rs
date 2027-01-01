@@ -2,21 +2,22 @@ use std::borrow::Cow;
 use std::path::PathBuf;
 
 use iced::Length::FillPortion;
-use iced::alignment::{Horizontal, Vertical};
+use iced::alignment::Vertical;
 use iced::widget::text::Wrapping;
-use iced::widget::{Button, Column, button, column, container, responsive, row, space, tooltip};
+use iced::widget::{Button, button, column, container, responsive, row, space, tooltip};
 use iced::{Element, Fill, Length};
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use presswork_api::{BookStatus, ItemState, Stage};
 use presswork_i18n::{dates, fold};
+use presswork_ui::avatar::{fill_of_book, large_book};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::line::line;
-use presswork_ui::skeleton::{self, skeleton};
+use presswork_ui::page::{rows, scrolls};
+use presswork_ui::skeleton::{self, Mark, skeleton};
 use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::scrollable;
-use presswork_ui::widget::{text, text_input};
-use presswork_ui::{font, font_size, line_height, size, space as gap};
+use presswork_ui::widget::{text, text_input, title};
+use presswork_ui::{font, font_size, size, space as gap};
 use uuid::Uuid;
 
 use crate::app::Message;
@@ -36,11 +37,15 @@ use crate::your_tasks::due_date_text;
 
 /// From this width, the two cards at the top are side by side, and each book has all columns.
 const WIDE: f32 = 1000.0;
-const WIDTH: f32 = 1240.0;
 const NEWS_WIDTH: f32 = 380.0;
 const SEARCH_WIDTH: f32 = 320.0;
+/// The space between two groups of projects.
+const BETWEEN: f32 = gap::XL;
+const BELOW_A_TITLE: f32 = gap::S;
 /// The row of each project has this height.
-const ROW_HEIGHT: f32 = 42.0;
+const ROW_HEIGHT: f32 = 44.0;
+/// The title of a group, with the button at its right end.
+const TITLE_ROW: f32 = 24.0;
 /// With a server, only this number of projects of the computer show at first.
 const FEW: usize = 4;
 const STAGE_WIDTH: f32 = 112.0;
@@ -48,14 +53,6 @@ const WORK_WIDTH: f32 = 100.0;
 const NEXT_WIDTH: f32 = 174.0;
 const TRACK: f32 = 4.0;
 const TRACK_ROW: f32 = 16.0;
-const TILE: f32 = 28.0;
-const TILE_TONES: [Tone; 5] = [
-    Tone::Accent,
-    Tone::Success,
-    Tone::Warning,
-    Tone::Danger,
-    Tone::Info,
-];
 
 #[cfg(test)]
 pub(crate) const TEXT_IDS: [&str; 14] = [
@@ -126,7 +123,7 @@ fn page<'a>(localizer: &'a Localizer, home: &Home<'a>, width: f32) -> Element<'a
     let is_wide = width >= WIDE;
     let news = home_cards::news(localizer, news::releases(localizer.language()), home.today);
     let projects = projects(localizer, home, is_wide);
-    let content = column![header(localizer, home)].spacing(gap::L);
+    let content = column![header(localizer, home)].spacing(gap::XL);
     let content = if is_wide {
         let news = news.map(|news| container(news).width(NEWS_WIDTH));
         match &home.server {
@@ -134,13 +131,13 @@ fn page<'a>(localizer: &'a Localizer, home: &Home<'a>, width: f32) -> Element<'a
                 .push(
                     row![home_cards::waiting(localizer, &server.work)]
                         .push(news)
-                        .spacing(gap::L),
+                        .spacing(gap::XL),
                 )
                 .push(projects),
             None => content.push(
                 row![container(projects).width(Fill)]
                     .push(news)
-                    .spacing(gap::L),
+                    .spacing(gap::XL),
             ),
         }
     } else {
@@ -150,21 +147,14 @@ fn page<'a>(localizer: &'a Localizer, home: &Home<'a>, width: f32) -> Element<'a
             .push(projects)
             .push(news)
     };
-    scrollable(
-        container(content.max_width(WIDTH))
-            .padding(gap::XL)
-            .width(Fill)
-            .align_x(Horizontal::Center),
-    )
-    .height(Fill)
-    .into()
+    scrolls(content)
 }
 
 /// The books of the server come first. Their place has its final height while they load, so
 /// the projects of this computer do not move.
 fn projects<'a>(localizer: &'a Localizer, home: &Home<'a>, is_wide: bool) -> Element<'a, Message> {
     let words = fold(home.state.search.trim());
-    let mut list = column![].spacing(gap::L);
+    let mut list = column![].spacing(BETWEEN);
     let mut found = 0;
     if let Some(server) = &home.server {
         let (groups, count) = server_groups(localizer, server, home, &words, is_wide);
@@ -181,9 +171,9 @@ fn projects<'a>(localizer: &'a Localizer, home: &Home<'a>, is_wide: bool) -> Ele
         .collect();
     found += recent.len();
     if words.is_empty() || !recent.is_empty() {
-        let mut group = group(localizer.text("home-on-computer"));
+        let mut entries = Vec::new();
         if home.recent.is_empty() {
-            group = group.push(note(localizer.text("home-no-recent")));
+            entries.push(note(localizer.text("home-no-recent")));
         }
         let is_long = home.server.is_some() && words.is_empty() && recent.len() > FEW + 1;
         let shown = if is_long && !home.state.shows_all {
@@ -193,12 +183,13 @@ fn projects<'a>(localizer: &'a Localizer, home: &Home<'a>, is_wide: bool) -> Ele
         };
         let all = recent.len();
         for (index, project) in recent.into_iter().take(shown) {
-            group = group.push(recent_row(localizer, index, project));
+            entries.push(recent_row(localizer, index, project));
         }
         if shown < all {
-            group = group.push(show_all(localizer, all));
+            entries.push(show_all(localizer, all));
         }
-        list = list.push(group);
+        let title = title(localizer.text("home-on-computer"));
+        list = list.push(group(title, entries));
     }
     if found == 0 && !words.is_empty() {
         list = list.push(note(localizer.text("home-no-match")));
@@ -291,19 +282,14 @@ fn action<'a>(
     .on_press(message)
 }
 
-fn group_title<'a>(words: String) -> Element<'a, Message> {
-    container(
-        text(words)
-            .font(font::UI_SEMIBOLD)
-            .size(font_size::SMALL)
-            .style(style::muted),
-    )
-    .padding([0.0, gap::S])
-    .into()
-}
-
-fn group<'a>(words: String) -> Column<'a, Message> {
-    column![group_title(words)].spacing(gap::XXS)
+/// The text of the rows is in line with the title.
+fn group<'a>(
+    title: impl Into<Element<'a, Message>>,
+    entries: Vec<Element<'a, Message>>,
+) -> Element<'a, Message> {
+    column![title.into(), rows(entries)]
+        .spacing(BELOW_A_TITLE)
+        .into()
 }
 
 fn note<'a>(words: String) -> Element<'a, Message> {
@@ -316,9 +302,9 @@ fn note<'a>(words: String) -> Element<'a, Message> {
 fn height_of(groups: &[usize]) -> f32 {
     let number = |count: usize| u16::try_from(count).map_or(0.0, f32::from);
     let rows: usize = groups.iter().sum();
-    let titles = number(groups.len()) * line_height::BODY_PIXELS;
-    let between = number(groups.len().saturating_sub(1)) * gap::L;
-    titles + between + number(rows) * (ROW_HEIGHT + gap::XXS)
+    let titles = number(groups.len()) * (TITLE_ROW + BELOW_A_TITLE);
+    let between = number(groups.len().saturating_sub(1)) * BETWEEN;
+    titles + between + number(rows) * ROW_HEIGHT
 }
 
 /// A note in the place of the books of a server.
@@ -327,7 +313,7 @@ fn in_place_of_books<'a>(
     rows: &[usize],
     note: Element<'a, Message>,
 ) -> Element<'a, Message> {
-    container(group(host.to_owned()).push(note))
+    container(group(host_title(host), vec![note]))
         .height(height_of(rows))
         .into()
 }
@@ -357,20 +343,25 @@ fn projects_of<'a>(
         .filter(move |shelf| shelf.project.organization_id == id && shelf.project.draft.is_none())
 }
 
-fn books_load<'a>(host: &str, rows: &[usize]) -> Element<'a, Message> {
-    let groups = rows.iter().enumerate().map(|(index, count)| {
+fn host_title<'a>(host: &str) -> Element<'a, Message> {
+    container(title(host.to_owned())).center_y(TITLE_ROW).into()
+}
+
+fn books_load<'a>(host: &str, groups: &[usize]) -> Element<'a, Message> {
+    let groups = groups.iter().enumerate().map(|(index, count)| {
         let title = if index == 0 {
-            group(host.to_owned())
+            host_title(host)
         } else {
-            column![container(skeleton::line()).padding([0.0, gap::S])].spacing(gap::XXS)
+            container(skeleton::line()).center_y(TITLE_ROW).into()
         };
-        let rows = skeleton(*count)
+        let waiting = skeleton(*count)
             .lines(2)
-            .padding([gap::XS, gap::S])
-            .gap(gap::XXS);
-        title.push(rows.view()).into()
+            .mark(Mark::Book)
+            .padding([gap::XS + 1.0, gap::S])
+            .gap(0.0);
+        group(title, vec![waiting.view()])
     });
-    column(groups).spacing(gap::L).into()
+    column(groups).spacing(BETWEEN).into()
 }
 
 fn server_groups<'a>(
@@ -380,12 +371,12 @@ fn server_groups<'a>(
     words: &str,
     is_wide: bool,
 ) -> (Vec<Element<'a, Message>>, usize) {
-    let rows = home.state.rows.of(server.host);
+    let known = home.state.rows.of(server.host);
     let shelves = match &server.shelves {
-        Shelves::Loading => return (vec![books_load(server.host, rows)], 0),
+        Shelves::Loading => return (vec![books_load(server.host, known)], 0),
         Shelves::Failed(problem) => {
             let failed = problem_note(localizer, problem);
-            return (vec![in_place_of_books(server.host, rows, failed)], 0);
+            return (vec![in_place_of_books(server.host, known, failed)], 0);
         }
         Shelves::Loaded(shelves) => *shelves,
     };
@@ -400,8 +391,7 @@ fn server_groups<'a>(
         let mut shown = projects_of(organization, shelves)
             .filter(is_wanted)
             .peekable();
-        let mut group =
-            column![organization_title(localizer, server.host, organization)].spacing(gap::XXS);
+        let title = organization_title(localizer, server.host, organization);
         if shown.peek().is_none() {
             if !words.is_empty() {
                 continue;
@@ -412,9 +402,10 @@ fn server_groups<'a>(
                 "server-no-projects"
             };
             let empty = container(note(localizer.text(id))).height(ROW_HEIGHT);
-            groups.push(group.push(empty).into());
+            groups.push(group(title, vec![empty.into()]));
             continue;
         }
+        let mut entries = Vec::new();
         for shelf in shown {
             found += 1;
             let status = match books {
@@ -426,7 +417,7 @@ fn server_groups<'a>(
                     .map_or(Status::Unknown, Status::Known),
             };
             let row = server_row(localizer, shelf, &status, home.today, is_wide);
-            group = group.push(server_menu(
+            entries.push(server_menu(
                 localizer,
                 row,
                 shelf,
@@ -434,7 +425,7 @@ fn server_groups<'a>(
                 administers,
             ));
         }
-        groups.push(group.into());
+        groups.push(group(title, entries));
     }
     let problem = server
         .problem
@@ -454,11 +445,11 @@ fn organization_title<'a>(
     args.set("server", host.to_owned());
     let open = archive::open_button(localizer, organization.clone());
     row![
-        group_title(localizer.format("home-on-server", &args)),
+        title(localizer.format("home-on-server", &args)),
         space::horizontal(),
         Element::from(open).map(Message::Archive)
     ]
-    .padding(iced::Padding::ZERO.right(gap::S))
+    .height(TITLE_ROW)
     .align_y(Vertical::Center)
     .into()
 }
@@ -496,20 +487,6 @@ fn server_menu<'a>(
     })
 }
 
-fn tile<'a>(name: &str) -> Element<'a, Message> {
-    let letters: String = name
-        .split_whitespace()
-        .filter_map(|word| word.chars().find(|letter| letter.is_alphanumeric()))
-        .take(2)
-        .flat_map(char::to_uppercase)
-        .collect();
-    let number: usize = name.bytes().map(usize::from).sum();
-    container(text(letters).font(font::UI_SEMIBOLD).size(font_size::SMALL))
-        .center(TILE)
-        .style(style::badge(TILE_TONES[number % TILE_TONES.len()]))
-        .into()
-}
-
 enum Status<'a> {
     Loads,
     Known(&'a BookStatus),
@@ -542,18 +519,30 @@ fn server_row<'a>(
         None => skeleton::line(),
     };
     let name = line(&shelf.project.name).font(font::UI_SEMIBOLD);
-    let content = row![tile(&shelf.project.name)]
+    let content = row![large_book(&shelf.project.name)]
         .spacing(gap::M)
         .align_y(Vertical::Center);
     let content = if is_wide {
         content
             .push(container(name).width(FillPortion(23)))
-            .extend(status_cells(localizer, status, today, is_wide))
+            .extend(status_cells(
+                localizer,
+                &shelf.project.name,
+                status,
+                today,
+                is_wide,
+            ))
             .push(container(detail).width(FillPortion(16)))
     } else {
         content
             .push(column![name, detail].spacing(gap::XXS).width(Fill))
-            .extend(status_cells(localizer, status, today, is_wide))
+            .extend(status_cells(
+                localizer,
+                &shelf.project.name,
+                status,
+                today,
+                is_wide,
+            ))
     };
     button(content)
         .width(Fill)
@@ -568,6 +557,7 @@ fn server_row<'a>(
 
 fn status_cells<'a>(
     localizer: &Localizer,
+    name: &str,
     status: &Status<'a>,
     today: Date,
     is_wide: bool,
@@ -583,7 +573,7 @@ fn status_cells<'a>(
         Status::Known(book) => [
             column![
                 text(localizer.text(stage_id(book.stage))),
-                track(book.stage)
+                track(name, book.stage)
             ]
             .spacing(gap::XXS)
             .into(),
@@ -598,12 +588,15 @@ fn status_cells<'a>(
         .collect()
 }
 
-/// One bar for each stage of a book. The bars up to the current stage are dark.
-fn track<'a>(stage: Stage) -> Element<'a, Message> {
+/// One bar for each stage of a book. The bars up to the current stage have the color of the book.
+fn track<'a>(name: &str, stage: Stage) -> Element<'a, Message> {
     let bars = Stage::ALL.into_iter().map(|part| {
-        container(space().width(Fill).height(TRACK))
-            .style(style::track(part <= stage))
-            .into()
+        let bar = container(space().width(Fill).height(TRACK));
+        if part <= stage {
+            bar.style(fill_of_book(name)).into()
+        } else {
+            bar.style(style::track(false)).into()
+        }
     });
     container(row(bars).spacing(gap::XXS))
         .height(TRACK_ROW)
@@ -705,7 +698,7 @@ fn recent_row<'a>(
             .style(style::muted)
         })
     };
-    let details = row![tile(&project.name), details.width(Fill)]
+    let details = row![large_book(&project.name), details.width(Fill)]
         .push(state)
         .spacing(gap::M)
         .align_y(Vertical::Center);

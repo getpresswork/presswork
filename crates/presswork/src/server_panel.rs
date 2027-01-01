@@ -1,5 +1,7 @@
+use iced::Length::FillPortion;
+use iced::alignment::Horizontal::Right;
 use iced::alignment::Vertical;
-use iced::widget::{Column, column, row};
+use iced::widget::{Column, column, container, row};
 use iced::{Element, Fill, Task};
 use jiff::tz::TimeZone;
 use presswork_api::{
@@ -7,15 +9,16 @@ use presswork_api::{
     ServerOverview, ServerUser,
 };
 use presswork_i18n::{dates, numbers};
+use presswork_ui::columns::columns;
 use presswork_ui::confirm::confirms;
+use presswork_ui::page::{Section as Part, facts, table};
 use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::small_button;
-use presswork_ui::widget::{text, text_input};
+use presswork_ui::widget::{dialog_button, field, note, small_button, text};
 use presswork_ui::{font, font_size, space as gap};
 use uuid::Uuid;
 
-use crate::admin_panel::figure_list;
+use crate::author::person;
 use crate::confirm::{self, Asked};
 use crate::i18n::{FluentArgs, Localizer};
 use crate::server_dialog::{self, Connection, Problem};
@@ -251,53 +254,53 @@ impl ServerPanel {
             Page::Jobs => self.jobs_view(&data.jobs, localizer),
         };
         if let Some(problem) = &self.problem {
-            content = content.push(problem_text(problem, localizer));
+            content = content
+                .push(problem_text(problem, localizer))
+                .spacing(gap::M);
         }
-        content.spacing(gap::M).into()
+        content.into()
     }
 
     fn server_view<'a>(
         &self,
         overview: &ServerOverview,
         localizer: &Localizer,
-    ) -> iced::widget::Column<'a, Message> {
-        let figures = vec![
-            (overview.version.clone(), "server-stat-version"),
+    ) -> Column<'a, Message> {
+        let storage = overview.library_bytes.try_into().unwrap_or(0);
+        let started = self.time(overview.started_at, localizer);
+        let server = [
+            ("server-stat-version", overview.version.clone()),
             (
-                overview.database_version.to_string(),
                 "server-stat-database",
+                overview.database_version.to_string(),
             ),
+            ("server-stat-started", started),
             (
-                self.time(overview.started_at, localizer),
-                "server-stat-started",
-            ),
-            (
-                overview.organizations.to_string(),
                 "server-stat-organizations",
+                overview.organizations.to_string(),
             ),
-            (overview.users.to_string(), "server-stat-users"),
-            (overview.server_admins.to_string(), "server-stat-admins"),
-            (overview.active_sessions.to_string(), "server-stat-sessions"),
-            (overview.library_files.to_string(), "server-stat-files"),
-            (
-                numbers::size(localizer, overview.library_bytes.try_into().unwrap_or(0)),
-                "server-stat-storage",
-            ),
-            (overview.jobs.queued.to_string(), "server-stat-queued"),
-            (overview.jobs.running.to_string(), "server-stat-running"),
-            (overview.jobs.failed.to_string(), "server-stat-failed"),
+            ("server-stat-users", overview.users.to_string()),
+            ("server-stat-admins", overview.server_admins.to_string()),
+            ("server-stat-sessions", overview.active_sessions.to_string()),
+            ("server-stat-files", overview.library_files.to_string()),
+            ("server-stat-storage", numbers::size(localizer, storage)),
         ];
-        let figures: Vec<(String, String)> = figures
-            .into_iter()
-            .map(|(value, id)| (value, localizer.text(id)))
-            .collect();
-        let list = figure_list(&figures);
-        let mut backups = column![
-            text(localizer.text("server-backups-title"))
-                .font(font::UI_SEMIBOLD)
-                .size(font_size::SMALL)
-        ]
-        .spacing(gap::XXS);
+        let jobs = [
+            ("server-stat-queued", overview.jobs.queued.to_string()),
+            ("server-stat-running", overview.jobs.running.to_string()),
+            ("server-stat-failed", overview.jobs.failed.to_string()),
+        ];
+        let jobs = Part::new(localizer.text("admin-section-jobs")).push(values(jobs, localizer));
+        let details = column![jobs, self.backups_view(overview, localizer)].spacing(gap::XL);
+        column![columns(values(server, localizer), details)]
+    }
+
+    fn backups_view<'a>(
+        &self,
+        overview: &ServerOverview,
+        localizer: &Localizer,
+    ) -> Element<'a, Message> {
+        let mut backups = column![].spacing(gap::XS);
         match &overview.backups {
             None => {
                 backups = backups.push(
@@ -321,11 +324,13 @@ impl ServerPanel {
                         localizer.format("server-backups-last", &args)
                     }
                 };
-                backups = backups.push(text(newest).size(font_size::SMALL).style(style::muted));
+                backups = backups.push(note(newest));
                 backups = self.offsite_view(state.offsite.as_ref(), backups, localizer);
             }
         }
-        list.push(backups)
+        Part::new(localizer.text("server-backups-title"))
+            .push(backups)
+            .into()
     }
 
     fn offsite_view<'a>(
@@ -370,179 +375,160 @@ impl ServerPanel {
         &'a self,
         organizations: &'a [ServerOrganization],
         localizer: &Localizer,
-    ) -> iced::widget::Column<'a, Message> {
-        let mut list = column![
-            text(localizer.text("server-org-new"))
-                .font(font::UI_SEMIBOLD)
-                .size(font_size::SMALL),
-            row![
-                field(&localizer.text("server-org-name"), &self.name)
-                    .on_input(Message::OrganizationName),
-                field(&localizer.text("server-org-admin"), &self.administrator)
-                    .on_input(Message::Administrator)
-                    .on_submit(Message::MakeOrganization),
-                small_button(localizer.text("server-org-make"), style::primary)
-                    .on_press_maybe(self.can_make().then_some(Message::MakeOrganization)),
-            ]
-            .spacing(gap::S)
-            .align_y(Vertical::Center),
-        ]
-        .spacing(gap::S);
-        if let Some(made) = &self.made {
-            let mut args = FluentArgs::new();
-            args.set("email", made.invite.email.clone());
-            args.set("name", made.name.clone());
-            list = list.push(token_view(
-                localizer.format(
-                    if made.invite.emailed {
-                        "server-org-emailed"
-                    } else {
-                        "server-org-made"
-                    },
-                    &args,
-                ),
-                &made.invite.token,
-                localizer,
-            ));
-        }
-        for organization in organizations {
+    ) -> Column<'a, Message> {
+        let make = dialog_button(localizer.text("server-org-make"), style::primary)
+            .on_press_maybe(self.can_make().then_some(Message::MakeOrganization));
+        let form = Part::new(localizer.text("server-org-new"))
+            .push(
+                row![
+                    field(&localizer.text("server-org-name"), &self.name)
+                        .on_input(Message::OrganizationName),
+                    field(&localizer.text("server-org-admin"), &self.administrator)
+                        .on_input(Message::Administrator)
+                        .on_submit(Message::MakeOrganization),
+                    make,
+                ]
+                .spacing(gap::S)
+                .align_y(Vertical::Center),
+            )
+            .push_maybe(self.made.as_ref().map(|made| {
+                let mut args = FluentArgs::new();
+                args.set("email", made.invite.email.clone());
+                args.set("name", made.name.clone());
+                let id = if made.invite.emailed {
+                    "server-org-emailed"
+                } else {
+                    "server-org-made"
+                };
+                token_view(localizer.format(id, &args), &made.invite.token, localizer)
+            }));
+        let rows = organizations.iter().map(|organization| {
+            let bytes = organization.file_bytes.try_into().unwrap_or(0);
             let mut args = FluentArgs::new();
             args.set("members", organization.members);
             args.set("projects", organization.projects);
-            args.set(
-                "storage",
-                numbers::size(localizer, organization.file_bytes.try_into().unwrap_or(0)),
-            );
-            list = list.push(column![
-                text(&organization.name).font(font::UI_SEMIBOLD),
-                text(localizer.format("server-org-line", &args))
-                    .size(font_size::SMALL)
-                    .style(style::muted),
-            ]);
-        }
-        list
+            args.set("storage", numbers::size(localizer, bytes));
+            row![
+                text(&organization.name)
+                    .font(font::UI_SEMIBOLD)
+                    .width(FillPortion(2)),
+                note(localizer.format("server-org-line", &args)).width(FillPortion(3)),
+            ]
+            .spacing(gap::M)
+            .align_y(Vertical::Center)
+            .into()
+        });
+        column![form, table(rows)].spacing(gap::XL)
     }
 
     fn users_view<'a>(
         &'a self,
         users: &'a [ServerUser],
         localizer: &Localizer,
-    ) -> iced::widget::Column<'a, Message> {
-        let mut list = column![].spacing(gap::S);
-        if let Some(link) = &self.reset {
+    ) -> Column<'a, Message> {
+        let reset = self.reset.as_ref().map(|link| {
             let mut args = FluentArgs::new();
             args.set("email", link.email.clone());
-            list = list.push(token_view(
-                localizer.format(
-                    if link.emailed {
-                        "server-reset-emailed"
-                    } else {
-                        "server-reset-made"
-                    },
-                    &args,
-                ),
-                &link.token,
-                localizer,
-            ));
-        }
-        for user in users {
-            let mut args = FluentArgs::new();
-            args.set("organizations", user.organizations);
-            args.set(
-                "seen",
-                user.last_seen.map_or_else(
-                    || localizer.text("server-user-signed-out"),
-                    |seen| {
-                        let mut phrase = FluentArgs::new();
-                        phrase.set("date", self.time(seen, localizer));
-                        localizer.format("server-user-seen", &phrase)
-                    },
-                ),
-            );
-            let role: Element<'_, Message> = if user.server_admin {
-                small_button(localizer.text("server-user-remove-admin"), style::secondary)
-                    .on_press(Message::ServerRole(user.id, false))
-                    .into()
-            } else if self.asked.is(user.id) {
-                let mut args = FluentArgs::new();
-                args.set("name", user.name.clone());
-                confirm::question(
-                    localizer,
-                    localizer.format("server-user-make-admin-confirm", &args),
-                    Message::MakeAdministrator(user.id),
-                    Message::KeepRole,
-                )
+            let id = if link.emailed {
+                "server-reset-emailed"
             } else {
-                small_button(localizer.text("server-user-make-admin"), style::secondary)
-                    .on_press(Message::MakeAdministrator(user.id))
-                    .into()
+                "server-reset-made"
             };
-            let mut name = row![text(&user.name).font(font::UI_SEMIBOLD)].spacing(gap::S);
-            if user.server_admin {
-                name = name.push(
-                    text(localizer.text("server-user-admin"))
-                        .size(font_size::SMALL)
-                        .style(style::tone(Tone::Accent)),
-                );
-            }
-            list = list.push(
-                row![
-                    column![
-                        name,
-                        text(format!(
-                            "{} · {}",
-                            user.email,
-                            localizer.format("server-user-line", &args)
-                        ))
-                        .size(font_size::SMALL)
-                        .style(style::muted),
-                    ]
-                    .width(Fill),
-                    role,
-                    small_button(localizer.text("server-user-reset"), style::secondary)
-                        .on_press(Message::Reset(user.id)),
-                ]
-                .spacing(gap::S)
-                .align_y(Vertical::Center),
-            );
-        }
-        list
+            token_view(localizer.format(id, &args), &link.token, localizer)
+        });
+        let rows = users.iter().map(|user| self.user_row(user, localizer));
+        column![].push(reset).push(table(rows)).spacing(gap::L)
     }
 
-    fn jobs_view<'a>(
-        &self,
-        jobs: &'a [FailedJob],
-        localizer: &Localizer,
-    ) -> iced::widget::Column<'a, Message> {
-        let mut list = column![].spacing(gap::S);
+    fn user_row<'a>(&'a self, user: &'a ServerUser, localizer: &Localizer) -> Element<'a, Message> {
+        let mut args = FluentArgs::new();
+        args.set("organizations", user.organizations);
+        args.set(
+            "seen",
+            user.last_seen.map_or_else(
+                || localizer.text("server-user-signed-out"),
+                |seen| {
+                    let mut phrase = FluentArgs::new();
+                    phrase.set("date", self.time(seen, localizer));
+                    localizer.format("server-user-seen", &phrase)
+                },
+            ),
+        );
+        let role: Element<'_, Message> = if user.server_admin {
+            small_button(localizer.text("server-user-remove-admin"), style::secondary)
+                .on_press(Message::ServerRole(user.id, false))
+                .into()
+        } else if self.asked.is(user.id) {
+            let mut args = FluentArgs::new();
+            args.set("name", user.name.clone());
+            confirm::question(
+                localizer,
+                localizer.format("server-user-make-admin-confirm", &args),
+                Message::MakeAdministrator(user.id),
+                Message::KeepRole,
+            )
+        } else {
+            small_button(localizer.text("server-user-make-admin"), style::secondary)
+                .on_press(Message::MakeAdministrator(user.id))
+                .into()
+        };
+        // The question needs the place of this button.
+        let reset = (!self.asked.is(user.id)).then(|| {
+            small_button(localizer.text("server-user-reset"), style::secondary)
+                .on_press(Message::Reset(user.id))
+        });
+        let administrator = user
+            .server_admin
+            .then(|| text(localizer.text("server-user-admin")).size(font_size::SMALL));
+        let facts = column![]
+            .push(administrator)
+            .push(note(localizer.format("server-user-line", &args)))
+            .spacing(gap::XXS);
+        row![
+            container(person(user.id, &user.name, &user.email)).width(FillPortion(3)),
+            facts.width(FillPortion(3)),
+            container(row![role].push(reset).spacing(gap::S))
+                .width(FillPortion(4))
+                .align_x(Right),
+        ]
+        .spacing(gap::S)
+        .align_y(Vertical::Center)
+        .into()
+    }
+
+    fn jobs_view<'a>(&self, jobs: &'a [FailedJob], localizer: &Localizer) -> Column<'a, Message> {
         if jobs.is_empty() {
-            list = list.push(text(localizer.text("server-jobs-none")).style(style::muted));
+            return column![text(localizer.text("server-jobs-none")).style(style::muted)];
         }
-        for job in jobs {
+        column![table(jobs.iter().map(|job| {
             let mut args = FluentArgs::new();
             args.set("kind", job.kind.clone());
             args.set("attempts", job.attempts);
             args.set("time", self.time(job.updated_at, localizer));
-            list = list.push(column![
+            column![
                 text(localizer.format("server-job-line", &args)).font(font::UI_SEMIBOLD),
-                text(job.last_error.clone().unwrap_or_default())
-                    .size(font_size::SMALL)
-                    .style(style::tone(Tone::Danger)),
-            ]);
-        }
-        list
+                note(job.last_error.clone().unwrap_or_default()).style(style::tone(Tone::Danger)),
+            ]
+            .spacing(gap::XXS)
+            .into()
+        }))]
     }
 }
 
-fn field<'a>(placeholder: &str, value: &str) -> presswork_ui::field::TextInput<'a, Message> {
-    text_input(placeholder, value)
-        .padding([gap::XS + gap::XXS, gap::S])
-        .style(style::field)
+fn values<'a, const COUNT: usize>(
+    values: [(&str, String); COUNT],
+    localizer: &Localizer,
+) -> Element<'a, Message> {
+    facts(
+        values
+            .into_iter()
+            .map(|(id, value)| (localizer.text(id), text(value).into())),
+    )
 }
 
-fn token_view<'a>(note: String, token: &str, localizer: &Localizer) -> Element<'a, Message> {
+fn token_view<'a>(words: String, token: &str, localizer: &Localizer) -> Element<'a, Message> {
     column![
-        text(note).size(font_size::SMALL),
+        text(words),
         row![
             text(token.to_owned()).font(font::MONO).width(Fill),
             confirms(
@@ -818,7 +804,7 @@ mod tests {
         let _ = panel.update(Message::Loaded(Ok(seen)));
 
         let time = panel.time(Timestamp::UNIX_EPOCH, &Localizer::english());
-        let line = format!("bob@example.com · 1 organization · last seen {time}");
+        let line = format!("1 organization · last seen {time}");
         assert!(shows(&panel, Page::Users, &line), "{line}");
     }
 
@@ -838,11 +824,7 @@ mod tests {
             .status(201),
         ]);
         let mut panel = loaded(&base);
-        assert!(shows(
-            &panel,
-            Page::Users,
-            "bob@example.com · 1 organization · not signed in"
-        ));
+        assert!(shows(&panel, Page::Users, "1 organization · not signed in"));
 
         let made = run_task(panel.update(Message::Reset(BOB)));
         let link_copy = link.clone();

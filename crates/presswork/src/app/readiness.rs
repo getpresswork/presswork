@@ -5,10 +5,10 @@ use iced::widget::{button, column, container, row};
 use iced::{Element, Fill, Task};
 use presswork_typst::{COVER_FILE, Severity, SourceProblem, SourceRange};
 use presswork_ui::icon::{Icon, icon};
+use presswork_ui::page::{Section, rows};
 use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::small_button;
-use presswork_ui::widget::text;
-use presswork_ui::{font, font_size, line_height, size, space as gap};
+use presswork_ui::widget::{small_button, text};
+use presswork_ui::{font_size, size, space as gap};
 
 use super::{App, Message, Positions};
 use crate::files::display_path;
@@ -305,23 +305,15 @@ impl App {
     pub(super) fn readiness_area(&self) -> Option<Element<'_, Message>> {
         self.compiled.as_ref()?;
         let checks = self.open_checks();
-        let title = text(self.localizer.text("readiness-title"))
-            .font(font::UI_SEMIBOLD)
-            .size(font_size::TITLE)
-            .line_height(line_height::TITLE);
-        let mut lines = column![title].spacing(gap::S);
-        if checks.is_empty() {
-            lines = lines.push(
-                row![
-                    icon(Icon::CircleCheck).style(style::tone(Tone::Success)),
-                    text(self.localizer.text("readiness-none")),
-                ]
-                .spacing(gap::S)
-                .padding([gap::XS, gap::S])
-                .align_y(Vertical::Center),
-            );
-        }
-        let rows = checks.into_iter().map(|(check, count)| {
+        let none = checks.is_empty().then(|| {
+            row![
+                icon(Icon::CircleCheck).style(style::tone(Tone::Success)),
+                text(self.localizer.text("readiness-none")),
+            ]
+            .spacing(gap::S)
+            .align_y(Vertical::Center)
+        });
+        let found = checks.into_iter().map(|(check, count)| {
             let (symbol, tone) = check.look();
             let mut args = FluentArgs::new();
             args.set("count", count);
@@ -342,7 +334,10 @@ impl App {
             .on_press(Message::ShowCheck(check));
             column![line].push(self.found_list(check)).into()
         });
-        Some(lines.push(column(rows).spacing(gap::XXS)).into())
+        let section = Section::new(self.localizer.text("readiness-title"))
+            .push_maybe(none)
+            .push(rows(found));
+        Some(section.into())
     }
 }
 

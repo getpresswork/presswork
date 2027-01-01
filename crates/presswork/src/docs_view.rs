@@ -5,8 +5,8 @@ use presswork_typst::{DOCS_LINK, DocExample, DocKind, DocPage, DocParam, ParamFl
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::style;
 use presswork_ui::widget::scrollable;
-use presswork_ui::widget::{text, text_input};
-use presswork_ui::{font, font_size, line_height, size, space as gap};
+use presswork_ui::widget::{page_title, text, text_input, title};
+use presswork_ui::{font, font_size, size, space as gap};
 
 use crate::chrome;
 use crate::examples::{self, Examples};
@@ -218,10 +218,7 @@ fn contents<'a>(localizer: &Localizer) -> Element<'a, Message> {
     let mut args = FluentArgs::new();
     args.set("version", presswork_typst::version());
     let mut sections = column![
-        text(localizer.text("docs-title"))
-            .font(font::UI_SEMIBOLD)
-            .size(font_size::TITLE)
-            .line_height(line_height::TITLE),
+        page_title(localizer.text("docs-title")),
         text(localizer.format("docs-intro", &args)).style(style::muted)
     ]
     .spacing(gap::M);
@@ -258,15 +255,9 @@ fn page_view<'a>(
         DocKind::Module => "docs-kind-module",
     };
     let mut content = column![
-        row![
-            text(&page.title)
-                .font(font::UI_SEMIBOLD)
-                .size(font_size::TITLE)
-                .line_height(line_height::TITLE),
-            note(localizer.text(kind))
-        ]
-        .spacing(gap::S)
-        .align_y(Vertical::Center),
+        row![page_title(&page.title), note(localizer.text(kind))]
+            .spacing(gap::S)
+            .align_y(Vertical::Center),
         text(&page.path)
             .font(font::MONO)
             .size(font_size::SMALL)
@@ -375,11 +366,7 @@ fn nav_button<'a>(shape: Icon, words: String, message: Option<Message>) -> Eleme
 }
 
 fn heading<'a>(words: String) -> Element<'a, Message> {
-    text(words)
-        .font(font::UI_SEMIBOLD)
-        .size(font_size::LARGE)
-        .line_height(line_height::LARGE)
-        .into()
+    title(words).into()
 }
 
 fn note<'a>(words: String) -> Element<'a, Message> {

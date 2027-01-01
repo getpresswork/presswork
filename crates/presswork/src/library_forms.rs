@@ -1,15 +1,14 @@
 use std::sync::Arc;
 
 use iced::alignment::Vertical;
-use iced::widget::{button, column, row, space};
+use iced::widget::{column, container, row, space};
 use iced::{Element, Fill};
 use presswork_api::{Edition, LabelStyle, NewEdition, NewWork, PageRange, Work};
 use presswork_library::{page_labels, parse_key, propose_key};
 use presswork_ocr::{About, about};
-use presswork_ui::style;
-use presswork_ui::widget::{dialog_button, small_button};
-use presswork_ui::widget::{text, text_input};
-use presswork_ui::{font_size, space as gap};
+use presswork_ui::page::table;
+use presswork_ui::widget::{self, dialog_button, small_button, text};
+use presswork_ui::{form, space as gap, style};
 use uuid::Uuid;
 
 use crate::i18n::{FluentArgs, Localizer};
@@ -53,12 +52,10 @@ pub(crate) struct Lookup {
 impl Lookup {
     pub(crate) fn view<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
         let ready = !self.sending && !self.text.trim().is_empty();
-        let input = text_input(&localizer.text("library-lookup-placeholder"), &self.text)
+        let input = widget::field(&localizer.text("library-lookup-placeholder"), &self.text)
             .id(LOOKUP_INPUT)
             .on_input(Message::LookupText)
-            .on_submit(Message::LookUp)
-            .padding([gap::XS + gap::XXS, gap::S])
-            .style(style::field);
+            .on_submit(Message::LookUp);
         let note = if self.sending {
             "library-lookup-wait"
         } else {
@@ -66,9 +63,7 @@ impl Lookup {
         };
         column![
             input,
-            text(localizer.text(note))
-                .size(font_size::SMALL)
-                .style(style::muted),
+            widget::note(localizer.text(note)),
             row![
                 space::horizontal(),
                 cancel_button(localizer),
@@ -145,35 +140,28 @@ impl PageForm {
     }
 
     pub(crate) fn view<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
-        let mut content = column![].spacing(gap::S);
+        let mut content = column![].spacing(gap::M);
         if self.corrections.is_empty() {
-            content = content.push(
-                text(localizer.text("library-page-map-empty"))
-                    .size(font_size::SMALL)
-                    .style(style::muted),
-            );
+            content = content.push(widget::note(localizer.text("library-page-map-empty")));
         }
-        for (index, correction) in self.corrections.iter().enumerate() {
+        let known = self.corrections.iter().enumerate();
+        content = content.push(table(known.map(|(index, correction)| {
             let mut args = FluentArgs::new();
             args.set("page", correction.first_page);
             args.set("label", printed(correction));
-            content = content.push(
-                row![
-                    text(localizer.format("library-correction", &args)).size(font_size::SMALL),
-                    space::horizontal(),
-                    small_button(localizer.text("library-correction-remove"), style::ghost)
-                        .on_press(Message::RemoveCorrection(index)),
-                ]
-                .align_y(Vertical::Center),
-            );
-        }
+            let remove = localizer.text("library-correction-remove");
+            row![
+                text(localizer.format("library-correction", &args)).width(Fill),
+                small_button(remove, style::secondary).on_press(Message::RemoveCorrection(index)),
+            ]
+            .align_y(Vertical::Center)
+            .into()
+        })));
         let number = |label: &str, value: &'a str, on_input: fn(String) -> Message| {
-            field(localizer.text(label), "", value, on_input).width(YEAR_WIDTH)
+            container(field(localizer.text(label), "", value, on_input)).width(YEAR_WIDTH)
         };
         let style_button = |label: &str, style: LabelStyle| {
-            button(text(localizer.text(label)).size(font_size::SMALL))
-                .padding([gap::XS, gap::S])
-                .style(style::tab(self.style == style))
+            widget::tab(localizer.text(label), self.style == style)
                 .on_press(Message::CorrectionStyle(style))
         };
         content
@@ -318,21 +306,21 @@ impl Draft {
     }
 
     pub(crate) fn heading(&self, works: &[Work], localizer: &Localizer) -> String {
+        let mut args = FluentArgs::new();
+        args.set("file", self.file.name.clone());
         let Target::Edition(work) = self.target else {
-            return self.file.name.clone();
+            return localizer.format("library-form-new-work", &args);
         };
         let title = works
             .iter()
             .find(|known| known.id == work)
             .map_or_else(String::new, |known| known.title.clone());
-        let mut args = FluentArgs::new();
         args.set("title", title);
-        args.set("file", self.file.name.clone());
         localizer.format("library-form-new-edition", &args)
     }
 
     pub(crate) fn view<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
-        let mut form = column![].spacing(gap::S);
+        let mut form = column![].spacing(gap::M);
         if self.target == Target::Work {
             form = form
                 .push(field(
@@ -383,9 +371,9 @@ impl Draft {
         );
         column![
             row![
-                year.width(YEAR_WIDTH),
+                container(year).width(YEAR_WIDTH),
                 publisher,
-                language.width(LANGUAGE_WIDTH)
+                container(language).width(LANGUAGE_WIDTH)
             ]
             .spacing(gap::S),
             field(
@@ -395,15 +383,13 @@ impl Draft {
                 Message::Translators,
             ),
         ]
-        .spacing(gap::S)
+        .spacing(gap::M)
         .into()
     }
 
     fn actions<'a>(&self, localizer: &Localizer) -> Element<'a, Message> {
         if self.sending {
-            return text(localizer.text("library-uploading"))
-                .style(style::muted)
-                .into();
+            return widget::note(localizer.text("library-uploading")).into();
         }
         row![
             space::horizontal(),
@@ -421,16 +407,8 @@ fn field<'a>(
     placeholder: &str,
     value: &'a str,
     on_input: fn(String) -> Message,
-) -> iced::widget::Column<'a, Message> {
-    column![
-        text(label).size(font_size::SMALL).style(style::muted),
-        text_input(placeholder, value)
-            .on_input(on_input)
-            .padding([gap::XS + gap::XXS, gap::S])
-            .style(style::field),
-    ]
-    .spacing(gap::XXS)
-    .width(Fill)
+) -> Element<'a, Message> {
+    form::stacked(label, widget::field(placeholder, value).on_input(on_input))
 }
 
 fn cancel_button<'a>(localizer: &Localizer) -> Element<'a, Message> {

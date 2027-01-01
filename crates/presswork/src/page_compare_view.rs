@@ -2,7 +2,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use iced::alignment::Vertical;
-use iced::widget::{button, column, container, image, row};
+use iced::widget::{column, container, image, row};
 use iced::{ContentFit, Element, Fill, Task};
 use presswork_typst::{
     Output, PageChange, PageDifference, PageNames, PagedDocument, compare_pages, mark_differences,
@@ -214,9 +214,8 @@ impl PageCompare {
             .iter()
             .enumerate()
             .map(|(index, difference)| {
-                button(text(page_label(ready, *difference, localizer)).size(font_size::SMALL))
-                    .padding([gap::XXS, gap::S])
-                    .style(style::tab(index == self.selected))
+                let words = page_label(ready, *difference, localizer);
+                presswork_ui::widget::tab(words, index == self.selected)
                     .on_press(Message::Select(index))
                     .into()
             }))

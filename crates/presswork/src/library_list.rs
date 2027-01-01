@@ -312,27 +312,21 @@ pub(crate) fn icon_button<'a>(
     container(tip).id(id).into()
 }
 
+/// The words in an empty place, and the button for the next step.
 pub(crate) fn hint<M: 'static>(
-    symbol: Icon,
     words: String,
     tone: Tone,
     action: Option<Element<'_, M>>,
 ) -> Element<'_, M> {
-    container(
-        column![
-            icon(symbol).size(size::ICON_LARGE).style(style::muted),
-            text(words)
-                .style(style::tone(tone))
-                .width(HINT_WIDTH)
-                .align_x(Horizontal::Center),
-        ]
+    let words = text(words)
+        .style(style::tone(tone))
+        .width(HINT_WIDTH)
+        .align_x(Horizontal::Center);
+    let content = column![words]
         .push(action)
         .spacing(gap::M)
-        .align_x(Horizontal::Center),
-    )
-    .center(Fill)
-    .padding(gap::L)
-    .into()
+        .align_x(Horizontal::Center);
+    container(content).center(Fill).padding(gap::L).into()
 }
 
 pub(crate) fn hits<'a>(

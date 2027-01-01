@@ -404,6 +404,7 @@ async fn with_replies(
             .or_default()
             .push(AnnotationReply {
                 id,
+                author_id: author,
                 author_name,
                 text,
                 own: author == Some(user),

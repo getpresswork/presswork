@@ -12,6 +12,7 @@ use presswork_ui::widget::{pick_list, text, text_input};
 use presswork_ui::{font, font_size, line_height, size, space as gap, style};
 use uuid::Uuid;
 
+use crate::author::byline;
 use crate::i18n::{FluentArgs, Localizer};
 use crate::linked_text::{TextLink, linked_text};
 use crate::live_session::Chat;
@@ -583,17 +584,7 @@ fn entry<'a>(
         &TimeZone::system(),
     );
     let mut lines = column![
-        row![
-            text(&message.author_name)
-                .font(font::UI_SEMIBOLD)
-                .size(font_size::SMALL),
-            text(time)
-                .size(font_size::CAPTION)
-                .line_height(line_height::CAPTION)
-                .style(style::muted),
-        ]
-        .spacing(gap::S)
-        .align_y(Vertical::Center),
+        byline(Some(message.author), &message.author_name, time),
         match &message.file {
             Some(file) => file_line(file, localizer),
             None => linked_text(&message.text, font_size::BODY, Message::Link),

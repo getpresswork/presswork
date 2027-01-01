@@ -1,23 +1,25 @@
 use std::fmt;
 
+use iced::alignment::Vertical;
 use iced::widget::scrollable::{Direction, Scrollbar};
-use iced::widget::{button, column, container, row};
+use iced::widget::{button, column, container, responsive, row};
 use iced::{Element, Fill, Task};
 use jiff::civil::Date;
 use presswork_api::{Project, ProjectStage, Stage, StageChange};
-use presswork_i18n::dates;
+use presswork_i18n::{dates, numbers};
+use presswork_ui::page::Page;
 use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::scrollable;
-use presswork_ui::widget::{pick_list, text, text_input};
-use presswork_ui::{font, font_size, line_height, space as gap};
+use presswork_ui::widget::{self, group_title, note, scrollable, small_choice, small_field, text};
+use presswork_ui::{avatar, font, space as gap};
 use uuid::Uuid;
 
 use crate::date_field::{DateText, with_example};
 use crate::i18n::{FluentArgs, Localizer};
 use crate::server_dialog::{Connection, Problem, problem, problem_text};
 
-const COLUMN_WIDTH: f32 = 230.0;
+const LEAST_COLUMN: f32 = 180.0;
+const STAGES: u8 = 6;
 
 #[cfg(test)]
 pub(crate) const TEXT_IDS: [&str; 15] = [
@@ -189,56 +191,47 @@ impl Books {
     }
 
     pub(crate) fn view<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
-        let mut content = column![
-            text(localizer.text("books-title"))
-                .font(font::UI_SEMIBOLD)
-                .size(font_size::TITLE)
-                .line_height(line_height::TITLE),
-        ]
-        .spacing(gap::M);
-        if self.wrong_date {
-            content = content.push(
-                text(with_example(localizer, "books-date-problem"))
-                    .size(font_size::SMALL)
-                    .style(style::tone(Tone::Danger)),
-            );
-        }
-        if let Some(problem) = &self.problem {
-            let words = match problem {
+        let wrong_date = self
+            .wrong_date
+            .then(|| widget::problem(with_example(localizer, "books-date-problem")));
+        let trouble = self.problem.as_ref().map(|problem| {
+            widget::problem(match problem {
                 Problem::Status(404 | 405) => localizer.text("books-old-server"),
                 other => problem_text(other, localizer),
-            };
-            content = content.push(
-                text(words)
-                    .size(font_size::SMALL)
-                    .style(style::tone(Tone::Danger)),
-            );
-        }
+            })
+        });
+        let page = Page::new(localizer.text("books-title"))
+            .above_maybe(wrong_date)
+            .above_maybe(trouble);
         match &self.list {
-            None if self.problem.is_some() => {}
             None => {
-                content = content.push(skeleton(4).lines(2).view());
+                let waits = self.problem.is_none();
+                page.push_maybe(waits.then(|| skeleton(4).lines(2).view()))
             }
             Some(books) if books.is_empty() => {
-                content = content.push(text(localizer.text("books-empty")).style(style::muted));
+                page.push(text(localizer.text("books-empty")).style(style::muted))
             }
-            Some(books) => {
-                let columns = Stage::ALL
-                    .into_iter()
-                    .map(|stage| self.stage_column(stage, books, localizer));
-                content = content.push(
-                    scrollable(row(columns).spacing(gap::M))
-                        .direction(Direction::Horizontal(Scrollbar::new()))
-                        .height(Fill),
-                );
-            }
+            Some(books) => page.push(self.stages(books, localizer)).still(),
         }
-        container(content)
-            .padding(gap::XL)
-            .width(Fill)
-            .height(Fill)
-            .style(style::page)
-            .into()
+        .view()
+    }
+
+    /// One column for each stage. In a narrow window, the columns scroll to the side.
+    fn stages<'a>(&'a self, books: &'a [Book], localizer: &Localizer) -> Element<'a, Message> {
+        let localizer = localizer.clone();
+        responsive(move |size| {
+            let count = f32::from(STAGES);
+            let share = (size.width - (count - 1.0) * gap::S) / count;
+            let columns = Stage::ALL.into_iter().map(|stage| {
+                let column = self.stage_column(stage, books, &localizer);
+                container(column).width(share.max(LEAST_COLUMN)).into()
+            });
+            scrollable(row(columns).spacing(gap::S).height(Fill))
+                .direction(Direction::Horizontal(Scrollbar::new()))
+                .height(Fill)
+                .into()
+        })
+        .into()
     }
 
     fn stage_column<'a>(
@@ -248,15 +241,20 @@ impl Books {
         localizer: &Localizer,
     ) -> Element<'a, Message> {
         let shown: Vec<&Book> = books.iter().filter(|book| book.stage == stage).collect();
-        let title = format!("{} ({})", localizer.text(stage_id(stage)), shown.len());
+        let count = text(numbers::grouped(localizer, shown.len())).style(style::muted);
+        let title = row![group_title(localizer.text(stage_id(stage))), count].spacing(gap::S);
         let cards = shown.into_iter().map(|book| self.card(book, localizer));
-        column![
-            text(title).font(font::UI_SEMIBOLD),
-            column(cards).spacing(gap::S),
+        let content = column![
+            title,
+            scrollable(column(cards).spacing(gap::S)).height(Fill)
         ]
-        .spacing(gap::S)
-        .width(COLUMN_WIDTH)
-        .into()
+        .spacing(gap::M);
+        container(content)
+            .padding(gap::S)
+            .width(Fill)
+            .height(Fill)
+            .style(style::area)
+            .into()
     }
 
     fn card<'a>(&self, book: &'a Book, localizer: &Localizer) -> Element<'a, Message> {
@@ -273,39 +271,42 @@ impl Books {
             .iter()
             .find(|choice| choice.stage == book.stage)
             .cloned();
-        let mut card = column![
-            button(text(book.project.name.as_str()).font(font::UI_SEMIBOLD))
+        let name = book.project.name.as_str();
+        let name = row![
+            avatar::book(name),
+            text(name).font(font::UI_SEMIBOLD).width(Fill)
+        ]
+        .spacing(gap::S)
+        .align_y(Vertical::Center);
+        let due = book.due.map(|due| {
+            let late = due < self.today && book.stage != Stage::Published;
+            let mut args = FluentArgs::new();
+            args.set("date", dates::day(localizer, due, self.today));
+            if late {
+                note(localizer.format("books-late", &args)).style(style::tone(Tone::Danger))
+            } else {
+                note(localizer.format("books-due", &args))
+            }
+        });
+        let card = column![
+            button(name)
                 .padding(0)
+                .width(Fill)
                 .style(style::link)
                 .on_press(Message::Open(id)),
-            pick_list(choices, selected, move |choice| Message::SetStage(
+            small_choice(choices, selected, move |choice| Message::SetStage(
                 id,
                 choice.stage
-            ))
-            .text_size(font_size::SMALL)
-            .style(style::choice)
-            .menu_style(style::choices),
-            text_input(
+            )),
+            small_field(
                 &with_example(localizer, "books-date-hint"),
                 &book.due_text.text(region)
             )
             .on_input(move |text| Message::Due(id, DateText::typed(region, text)))
-            .on_submit(Message::SaveDue(id))
-            .size(font_size::SMALL)
-            .style(style::field),
+            .on_submit(Message::SaveDue(id)),
         ]
-        .spacing(gap::XS);
-        if let Some(due) = book.due {
-            let late = due < self.today && book.stage != Stage::Published;
-            let mut args = FluentArgs::new();
-            args.set("date", dates::day(localizer, due, self.today));
-            let line = if late {
-                text(localizer.format("books-late", &args)).style(style::tone(Tone::Danger))
-            } else {
-                text(localizer.format("books-due", &args)).style(style::muted)
-            };
-            card = card.push(line.size(font_size::SMALL));
-        }
+        .push(due)
+        .spacing(gap::S);
         container(card)
             .padding(gap::S)
             .width(Fill)
@@ -423,9 +424,9 @@ mod tests {
         let localizer = localizer();
         let mut ui = simulator(books.view(&localizer));
 
-        assert!(ui.find("Proofs (1)").is_ok());
-        assert!(ui.find("Manuscript (1)").is_ok());
-        assert!(ui.find("Published (0)").is_ok());
+        for words in ["Proofs", "Manuscript", "Published"] {
+            assert!(ui.find(words).is_ok(), "{words} is not on the board");
+        }
         assert!(ui.find("Late: November 30").is_ok());
         ui.click("Atlas").unwrap();
         assert!(matches!(

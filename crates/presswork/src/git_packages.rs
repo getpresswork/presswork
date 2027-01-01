@@ -13,8 +13,8 @@ use presswork_ui::confirm::confirms;
 use presswork_ui::context_menu::context_menu;
 use presswork_ui::icon::Icon;
 use presswork_ui::style::Tone;
-use presswork_ui::widget::{dialog_button, pick_list, text, text_input};
-use presswork_ui::{font, font_size, line_height, space as gap, style};
+use presswork_ui::widget::{dialog_button, page_title, pick_list, text, text_input};
+use presswork_ui::{font_size, space as gap, style};
 
 use crate::i18n::{FluentArgs, Localizer};
 use crate::own_packages::facts;
@@ -359,10 +359,7 @@ impl Repositories {
 
     /// Asks for the address of a repository.
     pub(crate) fn form<'a>(&self, localizer: &Localizer) -> Element<'a, Message> {
-        let title = text(localizer.text("packages-add-git"))
-            .font(font::UI_SEMIBOLD)
-            .size(font_size::TITLE)
-            .line_height(line_height::TITLE);
+        let title = page_title(localizer.text("packages-add-git"));
         if !self.has_project {
             let words = text(localizer.text("packages-git-no-project")).style(style::muted);
             return column![title, words].spacing(gap::S).into();
@@ -441,10 +438,7 @@ fn package_row<'a>(
 }
 
 fn title(package: &Named) -> Element<'_, Message> {
-    let name = text(&package.name)
-        .font(font::UI_SEMIBOLD)
-        .size(font_size::TITLE)
-        .line_height(line_height::TITLE);
+    let name = page_title(&package.name);
     let version: Option<Element<'_, Message>> = if package.versions.len() > 1 {
         let versions: Vec<String> = package
             .versions

@@ -1,6 +1,7 @@
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use iced::widget::text_editor;
@@ -81,6 +82,7 @@ use crate::quotation_view::Message as QuotationMessage;
 use crate::server_dialog::{self, Connection, Listed, Message as ServerMessage, Shelf};
 use crate::server_panel::Message as ServerPanelMessage;
 use crate::settings_dialog::Message as SettingsMessage;
+use crate::steady::{Places, moved, places};
 use crate::support_bundle::Message as SupportMessage;
 use crate::table_builder::Message as TableMessage;
 use crate::task_list::{
@@ -102,9 +104,27 @@ const NARROW: (f32, f32) = (760.0, 560.0);
 const IMAGE_UPLOAD: Duration = Duration::from_millis(300);
 const TOOLTIP_WAIT: Duration = Duration::from_millis(600);
 
+/// What a test finds on the scenes, when it measures them and draws nothing.
+#[derive(Default)]
+struct Scenes {
+    /// The pairs of buttons with different heights.
+    uneven: Vec<String>,
+    /// The words of each scene and their places.
+    places: HashMap<String, Places>,
+}
+
 thread_local! {
-    /// The pairs of buttons with different heights, while a test measures the scenes and draws nothing.
-    static UNEVEN: RefCell<Option<Vec<String>>> = const { RefCell::new(None) };
+    static MEASURED: RefCell<Option<Scenes>> = const { RefCell::new(None) };
+}
+
+/// The scenes are the same for each test, so only the first one measures them.
+fn measured() -> &'static Scenes {
+    static ONCE: OnceLock<Scenes> = OnceLock::new();
+    ONCE.get_or_init(|| {
+        MEASURED.set(Some(Scenes::default()));
+        render_screens();
+        MEASURED.take().unwrap()
+    })
 }
 
 fn directory() -> PathBuf {
@@ -193,8 +213,8 @@ fn render_prepared(
     size: (f32, f32),
     prepare: impl Fn(&mut Simulator<'_, Message>),
 ) {
-    if UNEVEN.with_borrow(Option::is_some) {
-        measure_buttons(app, name, window, size);
+    if MEASURED.with_borrow(Option::is_some) {
+        measure(app, name, window, size);
         return;
     }
     if !is_wanted(name) {
@@ -224,13 +244,18 @@ fn render_prepared(
     }
 }
 
-fn measure_buttons(app: &App, name: &str, window: Option<window::Id>, size: (f32, f32)) {
+fn measure(app: &App, name: &str, window: Option<window::Id>, size: (f32, f32)) {
     let view = window.map_or_else(|| app.view(), |id| app.view_window(id));
     let mut ui = Simulator::with_size(settings(), size, view);
     let pairs = uneven_neighbors(&mut ui)
         .into_iter()
         .map(|pair| format!("{name}: {pair}"));
-    UNEVEN.with_borrow_mut(|all| all.get_or_insert_default().extend(pairs));
+    let words = places(&mut ui);
+    MEASURED.with_borrow_mut(|all| {
+        let all = all.get_or_insert_default();
+        all.uneven.extend(pairs);
+        all.places.insert(name.to_owned(), words);
+    });
 }
 
 /// `PRESSWORK_SCREENS_ONLY` has the start of each name to draw, for example `home,project`.
@@ -425,10 +450,32 @@ fn render_screens() {
 
 #[test]
 fn the_buttons_of_each_screen_have_one_height() {
-    UNEVEN.set(Some(Vec::new()));
-    render_screens();
-    let uneven = UNEVEN.take().unwrap();
+    let uneven = &measured().uneven;
     assert!(uneven.is_empty(), "{}", uneven.join("\n"));
+}
+
+/// Each pair has the screen while its data loads, and the same screen with the data.
+const LOADS: [(&str, &str); 6] = [
+    ("archive-loads", "archive"),
+    ("history-waiting", "history"),
+    ("library-waiting", "server-library"),
+    ("server-home-loads", "server-home"),
+    ("task-templates-waiting", "task-templates"),
+    ("tasks-waiting", "tasks-list"),
+];
+
+#[test]
+fn no_words_move_when_the_data_comes() {
+    let places = &measured().places;
+    let moved: Vec<String> = LOADS
+        .iter()
+        .flat_map(|(before, after)| {
+            moved(&places[*before], &places[*after])
+                .into_iter()
+                .map(move |words| format!("{after}: {words}"))
+        })
+        .collect();
+    assert!(moved.is_empty(), "{}", moved.join("\n"));
 }
 
 /// The tests in the pictures. Each value at the end of a line is a value of the sample book.
@@ -1083,7 +1130,7 @@ fn render_presence(app: &mut App, id: Uuid, server: &TextDocument) {
             document: id,
             peer: presswork_api::live::Peer {
                 connection,
-                user: Uuid::from_u128(u128::from(connection)),
+                user: person_id(name),
                 name: name.to_owned(),
             },
             presence: Box::new(presswork_api::live::Presence {
@@ -1129,9 +1176,9 @@ fn tickets_of_the_project(
 fn render_tickets(app: &mut App, id: Uuid, server: &TextDocument) {
     let text = server.text();
     let stamp: Timestamp = "2026-12-21T08:30:00Z".parse().unwrap();
-    let comment = |id: u128, name: &str, words: &str| presswork_api::Comment {
+    let comment = |name: &str, words: &str| presswork_api::Comment {
         id: Uuid::nil(),
-        author_id: Some(Uuid::from_u128(id)),
+        author_id: Some(person_id(name)),
         author_name: name.to_owned(),
         text: words.to_owned(),
         created_at: stamp,
@@ -1148,32 +1195,30 @@ fn render_tickets(app: &mut App, id: Uuid, server: &TextDocument) {
             quote: "in an hour".to_owned(),
         },
         state: presswork_api::TicketState::Open,
-        created_by: None,
+        created_by: Some(person_id("Cleo")),
         created_at: stamp,
         updated_at: stamp,
         comments: vec![
-            comment(72, "Cleo", "Is this rate for one press or for the shop?"),
-            comment(71, "Bob", "For one press."),
+            comment("Cleo", "Is this rate for one press or for the shop?"),
+            comment("Bob", "For one press."),
         ],
         assignee: Some(presswork_api::Member {
-            id: Uuid::from_u128(71),
+            id: person_id("Bob"),
             name: "Bob".to_owned(),
         }),
         number: 12,
     };
     let members = ["Bob", "Cleo", "Dev"]
-        .into_iter()
-        .zip(71..)
-        .map(|(name, id)| presswork_api::Member {
-            id: Uuid::from_u128(id),
+        .map(|name| presswork_api::Member {
+            id: person_id(name),
             name: name.to_owned(),
         })
-        .collect();
+        .to_vec();
     send(
         app,
         Message::Tickets(TicketMessage::MembersLoaded(Ok(members))),
     );
-    let question = comment(73, "Dev", "Is this the second edition?");
+    let question = comment("Dev", "Is this the second edition?");
     send(app, tickets_of_the_project(&ticket, question));
     send(
         app,
@@ -1273,7 +1318,7 @@ fn render_inbox(app: &mut App, document: Uuid, stamp: jiff::Timestamp) {
         project_id: Uuid::from_u128(2),
         path: "chapters/press.typ".to_owned(),
         quote: "in an hour".to_owned(),
-        actor_id: None,
+        actor_id: Some(person_id(actor)),
         actor_name: actor.to_owned(),
         excerpt: excerpt.to_owned(),
         created_at: stamp
@@ -1357,7 +1402,7 @@ fn render_history(app: &mut App, id: Uuid) {
         id: revision_id,
         project_id: Uuid::from_u128(2),
         message: message.to_owned(),
-        created_by: None,
+        created_by: Some(person_id("Cleo")),
         author_name: "Cleo".to_owned(),
         created_at: jiff::Timestamp::from_second(second).unwrap(),
     };
@@ -1402,7 +1447,7 @@ fn render_edits(app: &mut App, id: Uuid) {
     let step = |first: i64, last: i64, author: &str, second: i64| presswork_api::EditStep {
         first,
         last,
-        created_by: None,
+        created_by: Some(person_id(author)),
         author_name: author.to_owned(),
         started_at: jiff::Timestamp::from_second(second - 240).unwrap(),
         ended_at: jiff::Timestamp::from_second(second).unwrap(),
@@ -1800,7 +1845,7 @@ fn render_publish_server(app: &mut App) {
         id: Uuid::from_u128(id),
         project_id: project,
         title: title.to_owned(),
-        created_by: None,
+        created_by: Some(person_id("Ann")),
         created_by_name: "Ann".to_owned(),
         created_at: made,
         expires_at: "2027-01-20T09:00:00Z".parse().unwrap(),
@@ -1816,7 +1861,7 @@ fn render_publish_server(app: &mut App) {
         project_id: project,
         path: "main.typ".to_owned(),
         quote: String::new(),
-        actor_id: None,
+        actor_id: Some(person_id("Dev Rao")),
         actor_name: "Dev Rao".to_owned(),
         excerpt: "Can this line start on the next page?".to_owned(),
         created_at: made,
@@ -2375,13 +2420,14 @@ fn render_reader_notes(app: &mut App, edition: Uuid, pages: &[presswork_ocr::Pag
             note: note.to_owned(),
             shared: !own,
             own,
-            author_id: None,
+            author_id: Some(person_id(author)),
             author_name: author.to_owned(),
             created_at: "2026-12-18T14:05:00Z".parse().unwrap(),
             replies: Vec::new(),
         }
     };
     let reply = |id: u128, words: &str, author: &str| AnnotationReply {
+        author_id: Some(person_id(author)),
         id: Uuid::from_u128(id),
         author_name: author.to_owned(),
         text: words.to_owned(),
@@ -2857,7 +2903,7 @@ fn sample_events() -> Vec<presswork_api::AuditEvent> {
         |(id, action, actor, subject, detail)| presswork_api::AuditEvent {
             id: Uuid::from_u128(id),
             action,
-            actor_id: None,
+            actor_id: actor.map(person_id),
             actor_name: actor.map(str::to_owned),
             subject: subject.to_owned(),
             detail: detail.to_owned(),
@@ -2869,9 +2915,9 @@ fn sample_events() -> Vec<presswork_api::AuditEvent> {
 }
 
 fn sample_server() -> crate::server_panel::ServerData {
-    let user = |id: u128, name: &str, organizations: i64, server_admin: bool, seen: Option<i64>| {
+    let user = |name: &str, organizations: i64, server_admin: bool, seen: Option<i64>| {
         presswork_api::ServerUser {
-            id: Uuid::from_u128(id),
+            id: person_id(name),
             name: name.to_owned(),
             email: format!("{}@fieldpress.example", name.to_lowercase()),
             created_at: Timestamp::UNIX_EPOCH,
@@ -2919,19 +2965,19 @@ fn sample_server() -> crate::server_panel::ServerData {
         }),
         organizations: Vec::new(),
         users: vec![
-            user(10, "Ann", 1, true, Some(1_795_340_000)),
-            user(11, "Cleo", 1, false, Some(1_795_330_000)),
-            user(12, "Dev", 2, false, None),
-            user(13, "Gus", 0, false, Some(1_794_900_000)),
+            user("Ann", 1, true, Some(1_795_340_000)),
+            user("Cleo", 1, false, Some(1_795_330_000)),
+            user("Dev", 2, false, None),
+            user("Gus", 0, false, Some(1_794_900_000)),
         ],
         jobs: Vec::new(),
     }
 }
 
 fn render_members(app: &mut App) {
-    let member = |id: u128, name: &str, role: presswork_api::Role, days: i64| {
-        presswork_api::OrganizationMember {
-            id: Uuid::from_u128(id),
+    let member =
+        |name: &str, role: presswork_api::Role, days: i64| presswork_api::OrganizationMember {
+            id: person_id(name),
             name: name.to_owned(),
             email: format!("{}@fieldpress.example", name.to_lowercase()),
             role,
@@ -2939,8 +2985,7 @@ fn render_members(app: &mut App) {
                 .checked_add(jiff::SignedDuration::from_hours(days * 24))
                 .unwrap(),
             role_id: None,
-        }
-    };
+        };
     let team = Team {
         overview: presswork_api::OrganizationOverview {
             members: 3,
@@ -2956,9 +3001,9 @@ fn render_members(app: &mut App) {
             files_failed: 0,
         },
         members: vec![
-            member(10, "Ann", presswork_api::Role::Administrator, 20_400),
-            member(11, "Cleo", presswork_api::Role::Member, 20_410),
-            member(12, "Dev", presswork_api::Role::Member, 20_420),
+            member("Ann", presswork_api::Role::Administrator, 20_400),
+            member("Cleo", presswork_api::Role::Member, 20_410),
+            member("Dev", presswork_api::Role::Member, 20_420),
         ],
         invites: vec![presswork_api::PendingInvite {
             id: Uuid::from_u128(20),
@@ -2976,10 +3021,7 @@ fn render_members(app: &mut App) {
     );
     render(app, "admin-overview");
     send(app, Message::Admin(AdminMessage::Show(Section::Members)));
-    send(
-        app,
-        Message::Admin(AdminMessage::Remove(Uuid::from_u128(12))),
-    );
+    send(app, Message::Admin(AdminMessage::Remove(person_id("Dev"))));
     render(app, "admin-members");
     send(app, Message::Admin(AdminMessage::Show(Section::Invites)));
     send(
@@ -3015,26 +3057,25 @@ fn render_members(app: &mut App) {
 }
 
 fn render_claude_panel(app: &mut App) {
-    let person = |id: u128, name: &str, administrator, permitted, tables, spent| {
-        presswork_api::ClaudePerson {
-            user_id: Uuid::from_u128(id),
+    let person =
+        |name: &str, administrator, permitted, tables, spent| presswork_api::ClaudePerson {
+            user_id: person_id(name),
             name: name.to_owned(),
             administrator,
             permitted,
             tables,
             spent,
-        }
-    };
+        };
     let state = presswork_api::ClaudeState {
         access: ClaudeAccess::Ready,
         account: Some(presswork_api::ClaudeAccount {
             monthly_limit: 500,
             spent: 87_400_000,
             people: vec![
-                person(10, "Ann", true, true, 14, 15_900_000),
-                person(11, "Ben Cole", false, true, 9, 71_500_000),
-                person(12, "Cora Lind", false, false, 0, 0),
-                person(13, "Dev Rao", false, false, 0, 0),
+                person("Ann", true, true, 14, 15_900_000),
+                person("Ben Cole", false, true, 9, 71_500_000),
+                person("Cora Lind", false, false, 0, 0),
+                person("Dev Rao", false, false, 0, 0),
             ],
         }),
     };
@@ -3084,11 +3125,24 @@ fn render_support(app: &mut App) {
     app.set_log_folder(None);
 }
 
+/// A person has the same ID, and thus the same color, on each screen.
+fn person_id(name: &str) -> Uuid {
+    let names = [
+        ["Ann", "Ann"],
+        ["Cleo", "Ben Cole"],
+        ["Dev", "Dev Rao"],
+        ["Bob", "Cora Lind"],
+        ["Gus", "Gus"],
+    ];
+    let place = names.iter().position(|names| names.contains(&name));
+    Uuid::from_u128(10 + u128::try_from(place.unwrap()).unwrap())
+}
+
 fn render_chat(app: &mut App) {
     let said = |id: u128, author: &str, minutes: i64, text: &str| ChatMessage {
         id: Uuid::from_u128(id),
         organization: Uuid::from_u128(1),
-        author: Uuid::nil(),
+        author: person_id(author),
         author_name: author.to_owned(),
         text: text.to_owned(),
         sent_at: Timestamp::from_second(1_795_340_000 + minutes * 60).unwrap(),
@@ -3160,7 +3214,7 @@ fn render_chat(app: &mut App) {
     send(
         app,
         Message::ChatPeople(vec![crate::chat_panel::Person {
-            id: Uuid::from_u128(5),
+            id: person_id("Dev"),
             name: "Dev".to_owned(),
         }]),
     );
@@ -3179,7 +3233,7 @@ fn render_proofs(app: &mut App) {
         id: Uuid::from_u128(id),
         project_id: Uuid::from_u128(2),
         title: title.to_owned(),
-        created_by: None,
+        created_by: Some(person_id("Ann")),
         created_by_name: "Ann".to_owned(),
         created_at: "2026-12-21T09:00:00Z".parse().unwrap(),
         expires_at: "2027-01-20T09:00:00Z".parse().unwrap(),
@@ -3219,12 +3273,22 @@ fn render_proofs(app: &mut App) {
     render(app, "server-proofs");
 }
 
+fn task_comment(id: u128, author: &str, words: &str, at: &str) -> Comment {
+    Comment {
+        id: Uuid::from_u128(id),
+        author_id: Some(person_id(author)),
+        author_name: author.to_owned(),
+        text: words.to_owned(),
+        created_at: at.parse().unwrap(),
+    }
+}
+
 fn render_tasks(app: &mut App) {
     render_proofs(app);
     send(app, Message::SelectWorkspace(Workspace::Plan));
     render(app, "tasks-waiting");
-    let people = [(11, "Ann"), (12, "Bob")].map(|(id, name)| presswork_api::Member {
-        id: Uuid::from_u128(id),
+    let people = ["Ann", "Bob"].map(|name| presswork_api::Member {
+        id: person_id(name),
         name: name.to_owned(),
     });
     let task = |id: u128, title: &str, state: TaskState, due: Option<(i16, i8, i8)>| Task {
@@ -3267,34 +3331,28 @@ fn render_tasks(app: &mut App) {
         app,
         Message::Tasks(TaskListMessage::MembersLoaded(Ok(people.to_vec()))),
     );
-    for (task, person) in [(3, 11), (4, 12)] {
+    for (task, person) in [(3, "Ann"), (4, "Bob")] {
         send(
             app,
             Message::Tasks(TaskListMessage::Assign(
                 Uuid::from_u128(task),
-                Some(Uuid::from_u128(person)),
+                Some(person_id(person)),
             )),
         );
     }
+    render(app, "tasks-list");
     send(
         app,
         Message::Tasks(TaskListMessage::Edit(Uuid::from_u128(4))),
     );
-    let comment = |id: u128, author: &str, words: &str, at: &str| Comment {
-        id: Uuid::from_u128(id),
-        author_id: None,
-        author_name: author.to_owned(),
-        text: words.to_owned(),
-        created_at: at.parse().unwrap(),
-    };
     let comments = vec![
-        comment(
+        task_comment(
             1,
             "Bob",
             "Is the spine width from the new paper?",
             "2026-11-20T15:12:00Z",
         ),
-        comment(
+        task_comment(
             2,
             "Ann",
             "Yes, 9 mm. The printer confirmed it.",
@@ -3334,7 +3392,7 @@ fn cover_checklist() -> Vec<presswork_api::ChecklistItem> {
     .map(|((words, is_done), id)| presswork_api::ChecklistItem {
         id: Uuid::from_u128(id),
         text: words.to_owned(),
-        done_by: is_done.then_some(Uuid::from_u128(11)),
+        done_by: is_done.then(|| person_id("Ann")),
         done_at: is_done.then_some(done),
     })
     .collect()
@@ -3377,7 +3435,7 @@ fn render_task_templates(app: &mut App) {
 }
 
 fn assigned_ticket() -> presswork_api::AssignedTicket {
-    let ann = Uuid::from_u128(11);
+    let ann = person_id("Ann");
     presswork_api::AssignedTicket {
         organization_id: Uuid::from_u128(1),
         organization_name: "Field Press".to_owned(),
@@ -3483,7 +3541,7 @@ fn fill_server_home(app: &mut App) {
             title: title.to_owned(),
             description: String::new(),
             state: TaskState::ToDo,
-            assignee_id: Some(Uuid::from_u128(10)),
+            assignee_id: Some(person_id("Ann")),
             due_date: Some(day(days)),
             created_by: None,
             created_at: Timestamp::UNIX_EPOCH,
@@ -3521,7 +3579,7 @@ fn render_your_tasks(app: &mut App) {
                 title: title.to_owned(),
                 description: String::new(),
                 state,
-                assignee_id: Some(Uuid::from_u128(11)),
+                assignee_id: Some(person_id("Ann")),
                 due_date: due,
                 created_by: None,
                 created_at: Timestamp::UNIX_EPOCH,

@@ -4,7 +4,7 @@ use std::time::Duration;
 use iced::alignment::{Horizontal, Vertical};
 use iced::futures::{Stream, StreamExt};
 use iced::widget::text::Wrapping;
-use iced::widget::{button, column, container, row, space};
+use iced::widget::{column, container, row, space};
 use iced::{Element, Fill, Subscription};
 use jiff::tz::TimeZone;
 use presswork_editor::Action;
@@ -386,9 +386,7 @@ fn changes<P: Future<Output = ()>>(
 }
 
 fn tab<'a>(words: String, is_selected: bool, message: Message) -> Element<'a, Message> {
-    button(text(words).size(font_size::SMALL))
-        .padding([gap::XXS, gap::S])
-        .style(style::tab(is_selected))
+    presswork_ui::widget::tab(words, is_selected)
         .on_press(message)
         .into()
 }

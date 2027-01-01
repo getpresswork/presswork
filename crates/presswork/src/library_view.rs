@@ -13,11 +13,12 @@ use presswork_library::{Identifier, Import, ImportFormat, import, propose_key};
 use presswork_typst::QuotedText;
 use presswork_ui::entrance::{Ground, entrance};
 use presswork_ui::icon::{Icon, icon};
+use presswork_ui::island::{island, panel};
 use presswork_ui::line::line;
+use presswork_ui::page::Page;
 use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::{scrollable, small_button};
-use presswork_ui::widget::{text, text_input};
+use presswork_ui::widget::{small_button, small_field, text};
 use presswork_ui::{font, font_size, size, space as gap};
 use rfd::AsyncFileDialog;
 use uuid::Uuid;
@@ -47,7 +48,7 @@ const FILTER_INPUT: &str = "library-filter-input";
 pub(crate) const SEARCH_INPUT: &str = "library-search-input";
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 85] = [
+pub(crate) const TEXT_IDS: [&str; 86] = [
     "library-all-quotations",
     "library-title",
     "library-add-source",
@@ -129,6 +130,7 @@ pub(crate) const TEXT_IDS: [&str; 85] = [
     "library-form-translators-example",
     "library-form-key",
     "library-form-new-edition",
+    "library-form-new-work",
     "library-form-add",
     "library-form-cancel",
     "library-uploading",
@@ -167,7 +169,6 @@ pub(crate) enum Message {
     Scrolled(f32, f32),
     Select(Uuid),
     Step(Uuid),
-    Edition(Uuid),
     Back,
     Show(Part),
     Menu(Menu),
@@ -267,7 +268,6 @@ pub(crate) struct LibraryView {
     loads: Newest,
     list: WorkList,
     selected: Option<Uuid>,
-    edition: Option<Uuid>,
     opened: bool,
     part: Part,
     menu: Option<Menu>,
@@ -298,7 +298,6 @@ impl LibraryView {
             loads: Newest::default(),
             list: WorkList::default(),
             selected: None,
-            edition: None,
             opened: false,
             part: Part::default(),
             menu: None,
@@ -555,10 +554,6 @@ impl LibraryView {
                 return Task::none();
             }
             Message::Step(work) => self.select(work),
-            Message::Edition(edition) => {
-                self.edition = Some(edition);
-                return Task::none();
-            }
             Message::Back => self.opened = false,
             Message::Show(part) => {
                 self.part = part;
@@ -595,10 +590,7 @@ impl LibraryView {
     }
 
     fn select(&mut self, work: Uuid) {
-        if self.selected != Some(work) {
-            self.selected = Some(work);
-            self.edition = None;
-        }
+        self.selected = Some(work);
     }
 
     fn set_filter(&mut self, filter: String) {
@@ -1198,9 +1190,8 @@ impl LibraryView {
     pub(crate) fn view<'a>(&'a self, localizer: &'a Localizer) -> Element<'a, Message> {
         if let Some(reader) = &self.reader {
             let edition = reader.edition();
-            return reader
-                .view(localizer)
-                .map(move |message| Message::Reader(edition, message));
+            let reader = reader.view(localizer);
+            return island(reader.map(move |message| Message::Reader(edition, message)));
         }
         self.view_works(localizer)
     }
@@ -1227,16 +1218,17 @@ impl LibraryView {
         let details = self.form_is_open() || (self.opened && selected);
         let mut list_width = size.width;
         let content = if narrow && details {
-            self.side_panel(narrow, localizer)
+            island(self.side_panel(narrow, localizer))
         } else if narrow || (no_works && !self.form_is_open()) {
-            self.list_panel(size.height, localizer)
+            island(self.list_panel(size.height, localizer))
         } else {
             list_width = (size.width * LIST_SHARE).clamp(SMALLEST_LIST, LARGEST_LIST);
+            let details = container(self.side_panel(narrow, localizer));
             row![
-                container(self.list_panel(size.height, localizer)).width(list_width),
-                rule::vertical(1).style(style::hairline),
-                self.side_panel(narrow, localizer),
+                panel(container(self.list_panel(size.height, localizer)).width(list_width)),
+                island(details.width(Fill).height(Fill)),
             ]
+            .spacing(size::ISLAND_GAP)
             .into()
         };
         let layers = stack![container(content).width(Fill).height(Fill)];
@@ -1297,9 +1289,7 @@ impl LibraryView {
 
     fn tabs<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
         let tab = |label: &str, part: Part| {
-            button(text(localizer.text(label)).size(font_size::SMALL))
-                .padding([gap::XS, gap::S])
-                .style(style::tab(self.part == part))
+            presswork_ui::widget::tab(localizer.text(label), self.part == part)
                 .on_press(Message::Show(part))
         };
         let mut tabs = row![
@@ -1320,24 +1310,18 @@ impl LibraryView {
                         .size(font_size::SMALL)
                         .style(style::muted)
                 }));
-                text_input(&localizer.text("library-filter"), self.list.filter())
+                small_field(&localizer.text("library-filter"), self.list.filter())
                     .id(FILTER_INPUT)
                     .on_input(Message::Filter)
-                    .size(font_size::SMALL)
-                    .padding([gap::XS, gap::S])
-                    .style(style::field)
                     .into()
             }
             Part::Pages => {
                 let ready = !self.query.trim().is_empty() && !self.searching;
                 row![
-                    text_input(&localizer.text("library-search-placeholder"), &self.query)
+                    small_field(&localizer.text("library-search-placeholder"), &self.query)
                         .id(SEARCH_INPUT)
                         .on_input(Message::Query)
-                        .on_submit(Message::Search)
-                        .size(font_size::SMALL)
-                        .padding([gap::XS, gap::S])
-                        .style(style::field),
+                        .on_submit(Message::Search),
                     icon_button(
                         Icon::Search,
                         "library-search",
@@ -1378,13 +1362,13 @@ impl LibraryView {
             let add = small_button(localizer.text("library-add"), style::primary)
                 .on_press_maybe(self.free().then_some(Message::Pick(Target::Work)));
             let empty = localizer.text("library-empty");
-            return hint(Icon::LibraryBig, empty, Tone::Neutral, Some(add.into()));
+            return hint(empty, Tone::Neutral, Some(add.into()));
         }
         if self.list.count() == 0 {
             let search = small_button(localizer.text("library-filter-pages"), style::secondary)
                 .on_press(Message::SearchPages);
             let no_match = localizer.text("library-no-match");
-            return hint(Icon::Search, no_match, Tone::Neutral, Some(search.into()));
+            return hint(no_match, Tone::Neutral, Some(search.into()));
         }
         self.list.view(
             works,
@@ -1406,7 +1390,6 @@ impl LibraryView {
         let again = small_button(localizer.text("library-try-again"), style::secondary)
             .on_press(Message::Reload);
         hint(
-            Icon::TriangleAlert,
             trouble_text(trouble, localizer),
             Tone::Danger,
             Some(again.into()),
@@ -1423,7 +1406,7 @@ impl LibraryView {
                 None => "library-pages-hint",
             }
         };
-        hint(Icon::TextSearch, localizer.text(words), Tone::Neutral, None)
+        hint(localizer.text(words), Tone::Neutral, None)
     }
 
     fn side_panel<'a>(&'a self, narrow: bool, localizer: &Localizer) -> Element<'a, Message> {
@@ -1448,21 +1431,17 @@ impl LibraryView {
         }
         let Some(work) = self.selected_work() else {
             let words = localizer.text("library-select-hint");
-            return hint(Icon::BookOpen, words, Tone::Neutral, None);
+            return hint(words, Tone::Neutral, None);
         };
-        let back = narrow.then(|| back_button("library-back", localizer));
-        let header = header(
-            row![]
-                .push(back)
-                .push(space::horizontal())
-                .push(library_details::actions(work, self.free(), localizer)),
-        );
         let notices = narrow.then(|| self.notices(localizer)).flatten();
+        let details = library_details::view(work, notices, self.free(), localizer);
+        if !narrow {
+            return details;
+        }
         column![
-            header,
+            header(row![back_button("library-back", localizer)]),
             rule::horizontal(1).style(style::hairline),
-            container(notices),
-            library_details::view(work, self.edition, self.free(), localizer),
+            details
         ]
         .into()
     }
@@ -1478,18 +1457,11 @@ impl LibraryView {
             let heading = localizer.text("library-lookup-title");
             (heading, lookup.view(localizer))
         };
-        let header = header(row![clipped(line(heading).font(font::UI_SEMIBOLD))]);
-        let form = container(form).padding(gap::M).max_width(FORM_WIDTH);
-        Some(
-            column![
-                header,
-                rule::horizontal(1).style(style::hairline),
-                container(self.notices(localizer)),
-                scrollable(form).height(Fill),
-            ]
-            .width(Fill)
-            .into(),
-        )
+        let notices = self.notices(localizer);
+        let page = Page::new(heading)
+            .push_maybe(notices)
+            .push(container(form).max_width(FORM_WIDTH));
+        Some(page.view())
     }
 
     fn menu_card<'a>(&self, menu: Menu, localizer: &Localizer) -> Element<'a, Message> {
@@ -1847,14 +1819,6 @@ mod tests {
         ] {
             assert!(shows(&view, words), "{words} is not in the view");
         }
-        let messages = clicks(&view, "1922 · de");
-        assert!(matches!(
-            messages.as_slice(),
-            [Message::Edition(NOTES_1922)]
-        ));
-        for message in messages {
-            let _ = view.update(message, &connection());
-        }
         assert!(matches!(
             clicks(&view, "Make standard").as_slice(),
             [Message::MakeStandard(NOTES_1922)]
@@ -1874,7 +1838,7 @@ mod tests {
             &connection(),
         );
 
-        assert!(shows(&view, "field_notes-2019.pdf"));
+        assert!(shows(&view, "Add field_notes-2019.pdf"));
         assert_eq!(
             view.proposal(),
             Some(NewWork {
@@ -2236,7 +2200,7 @@ mod tests {
             [Message::Pick(found)] if *found == target
         ));
         let _ = view.update(picked(target, "notes.pdf", 10), &connection());
-        assert!(shows(&view, "notes.pdf"));
+        assert!(shows(&view, "Add notes.pdf"));
         assert!(shows(
             &view,
             "Presswork uploads the file and reads its pages."
@@ -2558,7 +2522,7 @@ mod tests {
 
         let _ = view.update(picked(Target::Work, "scan.pdf", 10), &connection());
 
-        assert!(shows(&view, "scan.pdf"));
+        assert!(shows(&view, "Add scan.pdf"));
         assert!(shows(&view, "Field Notes"));
         assert!(clicks(&view, "Field Notes").is_empty());
     }

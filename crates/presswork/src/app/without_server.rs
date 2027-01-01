@@ -1,31 +1,43 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use iced::alignment::Vertical;
-use iced::widget::{button, column, container, row};
-use iced::{Element, Fill, Task};
+use iced::alignment::{Horizontal, Vertical};
+use iced::widget::{button, column, container, row, space};
+use iced::{Element, Fill, FillPortion, Task};
+use presswork_i18n::numbers;
 use presswork_library::ImportFormat;
 use presswork_project::Project;
 use presswork_typst::Chapter;
-use presswork_ui::style;
-use presswork_ui::widget::text;
-use presswork_ui::widget::{scrollable, small_button};
-use presswork_ui::{font, font_size, line_height, space as gap};
+use presswork_ui::avatar::fill_of_book;
+use presswork_ui::cells::Cells;
+use presswork_ui::columns::columns;
+use presswork_ui::icon::icon;
+use presswork_ui::page::{Page, Section, facts, rows};
+use presswork_ui::widget::{dialog_button, note, text};
+use presswork_ui::{size, space as gap, style};
 
 use super::{App, Message, Positions, export_profiles};
 use crate::data_file::DataFile;
+use crate::file_panel::file_icon;
 use crate::files::display_path;
 use crate::i18n::FluentArgs;
 use crate::menu;
-use crate::task_list::LIST_WIDTH;
 use crate::word_count::word_text;
 use crate::workspace::Workspace;
 
-const PAGE_WIDTH: f32 = 80.0;
-const WORDS_WIDTH: f32 = 110.0;
+const SHARE_WIDTH: f32 = 160.0;
+const SHARE_HEIGHT: f32 = 4.0;
+/// The parts of the longest chapter.
+const WHOLE: u16 = 1000;
+const WORDS_WIDTH: f32 = 90.0;
+const PAGE_WIDTH: f32 = 70.0;
 
 #[cfg(test)]
-const TEXT_IDS: [&str; 7] = [
+const TEXT_IDS: [&str; 11] = [
+    "local-book",
+    "local-words",
+    "local-pages",
+    "local-chapter-count",
     "local-chapters",
     "local-no-chapters",
     "local-before",
@@ -37,74 +49,42 @@ const TEXT_IDS: [&str; 7] = [
 
 impl App {
     pub(super) fn without_server(&self) -> Option<Element<'_, Message>> {
-        let (title, list, about) = match self.workspace {
-            Workspace::Plan => (
-                "local-chapters",
-                self.chapter_list(),
-                "workspace-plan-description",
-            ),
-            Workspace::Research => (
-                "local-sources",
-                self.source_list(),
-                "workspace-research-description",
-            ),
+        let title = match self.workspace {
+            Workspace::Plan => "local-chapters",
+            Workspace::Research => "local-sources",
             _ => return None,
         };
         let action = |name: &str, item| {
-            small_button(self.localizer.text(name), style::secondary)
+            dialog_button(self.localizer.text(name), style::secondary)
                 .on_press(Message::MenuItem(item))
         };
         let connect = action("menu-connect", menu::Item::Connect);
-        let about = text(self.localizer.text(about)).style(style::muted);
-        let mut content = column![].spacing(gap::M).width(LIST_WIDTH);
-        if let Some(project) = &self.project {
-            let mut args = FluentArgs::new();
-            args.set("project", project.manifest().name.clone());
-            let title = text(self.localizer.format(title, &args))
-                .font(font::UI_SEMIBOLD)
-                .size(font_size::TITLE)
-                .line_height(line_height::TITLE);
-            content = content
-                .push(title)
-                .push(scrollable(list).height(Fill))
-                .push(row![container(about).width(Fill), connect].align_y(Vertical::Center));
-        } else {
+        if self.project.is_none() {
             let open = action("menu-open-folder", menu::Item::OpenFolder);
-            content = content
+            let page = Page::new(self.localizer.text(self.workspace.text_id()))
                 .push(text(self.localizer.text("local-open-project")))
-                .push(about)
                 .push(row![open, connect].spacing(gap::S));
+            return Some(page.view());
         }
-        Some(
-            container(content)
-                .center_x(Fill)
-                .padding(gap::XL)
-                .height(Fill)
-                .style(style::page)
-                .into(),
-        )
+        let list = Section::new(self.localizer.text(title));
+        let content = if self.workspace == Workspace::Plan {
+            self.chapter_page(list)
+        } else {
+            list.push(self.source_list()).into()
+        };
+        let page = self.page_of_the_book().control(connect);
+        Some(page.push(content).view())
     }
 
-    fn chapter_list(&self) -> Element<'_, Message> {
-        let words = self.beside.words.document();
-        let before = words.filter(|words| words.before > 0).map(|words| {
-            self.chapter_line(
-                self.localizer.text("local-before"),
-                None,
-                words.before,
-                None,
-            )
+    fn chapter_page<'a>(&'a self, chapters: Section<'a, Message>) -> Element<'a, Message> {
+        let Some(words) = self.beside.words.document() else {
+            return chapters.into();
+        };
+        let before = (words.before > 0).then(|| {
+            let title = self.localizer.text("local-before");
+            self.chapter_line(title, None, words.before, None)
         });
-        let chapters: &[Chapter] = words.map_or(&[], |words| &words.chapters);
-        if chapters.is_empty() {
-            let mut list = column![].push(before);
-            if words.is_some() {
-                list =
-                    list.push(text(self.localizer.text("local-no-chapters")).style(style::muted));
-            }
-            return list.spacing(gap::S).into();
-        }
-        let rows = chapters.iter().enumerate().map(|(index, chapter)| {
+        let titled = words.chapters.iter().enumerate().map(|(index, chapter)| {
             let heading = &chapter.heading;
             let title = heading.number.as_ref().map_or_else(
                 || heading.title.clone(),
@@ -112,7 +92,27 @@ impl App {
             );
             self.chapter_line(title, heading.page.as_deref(), chapter.words, Some(index))
         });
-        column![].push(before).extend(rows).into()
+        let none = words.chapters.is_empty().then(|| {
+            text(self.localizer.text("local-no-chapters"))
+                .style(style::muted)
+                .into()
+        });
+        let list = rows(before.into_iter().chain(titled).chain(none));
+        let facts = self.book_facts(words.total(), words.chapters.len());
+        columns(chapters.push(list), facts)
+    }
+
+    fn book_facts(&self, words: usize, chapters: usize) -> Section<'_, Message> {
+        let number = |number| text(numbers::grouped(&self.localizer, number)).into();
+        let known = [
+            ("local-words", Some(words)),
+            ("local-pages", self.page_count()),
+            ("local-chapter-count", Some(chapters)),
+        ];
+        let known = known
+            .into_iter()
+            .filter_map(|(name, value)| Some((self.localizer.text(name), number(value?))));
+        Section::new(self.localizer.text("local-book")).push(facts(known))
     }
 
     fn chapter_line(
@@ -125,26 +125,41 @@ impl App {
         let page = page.map(|page| {
             let mut args = FluentArgs::new();
             args.set("page", page.to_owned());
-            text(self.localizer.format("local-page", &args))
-                .size(font_size::SMALL)
-                .style(style::muted)
+            note(self.localizer.format("local-page", &args))
         });
-        let line = row![
-            text(title).width(Fill),
-            container(text(word_text(words, &self.localizer)).size(font_size::SMALL))
-                .align_right(WORDS_WIDTH),
-            container(column![].push(page)).align_right(PAGE_WIDTH),
-        ]
-        .align_y(Vertical::Center);
-        let padding = [gap::XS, gap::S];
+        let at_the_end = |part| container(part).width(Fill).align_x(Horizontal::Right);
+        let count = note(word_text(words, &self.localizer));
+        let line = Cells::new(text(title))
+            .cell(SHARE_WIDTH, 0, self.length_bar(words))
+            .cell(WORDS_WIDTH, 2, at_the_end(column![count]))
+            .cell(PAGE_WIDTH, 1, at_the_end(column![].push(page)));
+        let padding = [gap::XS + gap::XXS, gap::S];
         let Some(chapter) = chapter else {
             return container(line).padding(padding).into();
         };
-        button(line)
+        button(Element::from(line))
             .width(Fill)
             .padding(padding)
             .style(style::list_item(false))
             .on_press(Message::ShowChapter(chapter))
+            .into()
+    }
+
+    /// A bar with the length of a chapter. The bar of the longest chapter fills its cell.
+    fn length_bar(&self, words: usize) -> Element<'_, Message> {
+        let chapters: &[Chapter] = self
+            .beside
+            .words
+            .document()
+            .map_or(&[], |words| &words.chapters);
+        let longest = chapters.iter().map(|chapter| chapter.words).max();
+        let part = words * usize::from(WHOLE) / longest.unwrap_or_default().max(1);
+        let part = u16::try_from(part).unwrap_or(WHOLE).clamp(1, WHOLE);
+        let book = (self.project.as_ref()).map_or("", |project| project.manifest().name.as_str());
+        let bar = container(space().width(FillPortion(part)).height(SHARE_HEIGHT))
+            .style(fill_of_book(book));
+        row![bar]
+            .push((part < WHOLE).then(|| space().width(FillPortion(WHOLE - part))))
             .into()
     }
 
@@ -170,15 +185,18 @@ impl App {
                 .style(style::muted)
                 .into();
         }
-        column(sources.iter().map(|file| {
-            button(text(display_path(file)))
+        rows(sources.iter().map(|file| {
+            let shape = icon(file_icon(file)).size(size::ICON).style(style::muted);
+            let line = row![shape, text(display_path(file)).width(Fill)]
+                .spacing(gap::S)
+                .align_y(Vertical::Center);
+            button(line)
                 .width(Fill)
-                .padding([gap::XS, gap::S])
+                .padding([gap::XS + gap::XXS, gap::S])
                 .style(style::list_item(false))
                 .on_press(Message::ShowSource(file.clone()))
                 .into()
         }))
-        .into()
     }
 
     pub(super) fn show_project_source(&mut self, file: PathBuf) -> Task<Message> {
@@ -272,7 +290,8 @@ mod tests {
         send(&mut app, Message::SelectWorkspace(Workspace::Plan));
 
         for words in [
-            "Chapters · The Book",
+            "The Book",
+            "Chapters",
             "Before the first chapter",
             "2 words",
             "Paper",
@@ -310,7 +329,7 @@ mod tests {
         let (mut app, _folder) = opened("Text.", &files);
         send(&mut app, Message::SelectWorkspace(Workspace::Research));
 
-        assert!(shows(&app, "Sources · The Book"));
+        assert!(shows(&app, "Sources"));
         assert_eq!(
             app.beside.sources,
             [Path::new("notes.PDF"), Path::new("works.bib")]

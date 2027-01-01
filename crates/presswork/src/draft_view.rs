@@ -2,15 +2,16 @@
 //! try it (D510).
 
 use iced::alignment::Vertical;
-use iced::widget::{Column, button, column, container, row, rule};
+use iced::widget::{Column, button, container, row};
 use iced::{Element, Fill};
 use presswork_api::TeamPackage;
 use presswork_ui::dialog::{Dialog, Width};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::line::line;
+use presswork_ui::page::Section;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{dialog_button, text, text_input};
-use presswork_ui::{font, font_size, line_height, size, space as gap};
+use presswork_ui::{font, font_size, size, space as gap};
 
 use crate::i18n::{FluentArgs, Localizer};
 use crate::open_windows::Shown;
@@ -96,14 +97,10 @@ impl DraftView {
     ) -> Element<'a, Message> {
         let mut args = FluentArgs::new();
         args.set("package", facts.package.to_owned());
-        let title = row![
-            heading(localizer.format("draft-title", &args)).width(Fill),
+        let mut content = Section::new(localizer.format("draft-title", &args)).control(
             dialog_button(localizer.text("draft-try"), style::secondary)
                 .on_press(Message::ChooseBook),
-        ]
-        .spacing(gap::S)
-        .align_y(Vertical::Center);
-        let mut content = column![title].spacing(gap::M).width(Fill);
+        );
         if facts.administers {
             content = content.push(self.publish_row(&facts.next, localizer));
         }
@@ -120,12 +117,7 @@ impl DraftView {
             "draft-about-member"
         };
         content
-            .push(
-                text(localizer.format(about, &args))
-                    .size(font_size::SMALL)
-                    .style(style::muted),
-            )
-            .push(rule::horizontal(1).style(style::hairline))
+            .push(note(localizer.format(about, &args), Tone::Neutral))
             .into()
     }
 
@@ -196,13 +188,6 @@ fn book_row<'a>(book: Book, localizer: &Localizer) -> Element<'a, Message> {
     .style(style::list_item(false))
     .on_press(Message::Try(book.shown))
     .into()
-}
-
-fn heading<'a>(words: String) -> iced::widget::Text<'a> {
-    text(words)
-        .font(font::UI_SEMIBOLD)
-        .size(font_size::TITLE)
-        .line_height(line_height::TITLE)
 }
 
 fn note<'a>(words: String, tone: Tone) -> Element<'a, Message> {

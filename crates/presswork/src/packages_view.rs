@@ -16,9 +16,8 @@ use presswork_ui::icon::{Icon, icon};
 use presswork_ui::line::line;
 use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::Tone;
-use presswork_ui::widget::{dialog_button, scrollable};
-use presswork_ui::widget::{text, text_input};
-use presswork_ui::{font, font_size, line_height, size, space as gap, style};
+use presswork_ui::widget::{dialog_button, page_title, scrollable, text, text_input};
+use presswork_ui::{font, font_size, size, space as gap, style};
 use uuid::Uuid;
 
 use crate::archive::Message as ArchiveMessage;
@@ -705,10 +704,7 @@ fn details<'a>(entry: &'a PackageEntry, localizer: &Localizer) -> Element<'a, Me
     let info = &entry.info;
     let mut content = column![
         row![
-            text(&info.name)
-                .font(font::UI_SEMIBOLD)
-                .size(font_size::TITLE)
-                .line_height(line_height::TITLE),
+            page_title(&info.name),
             text(&info.version).style(style::muted)
         ]
         .spacing(gap::S)

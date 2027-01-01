@@ -16,7 +16,7 @@ use presswork_ui::line::{line, width_of};
 use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{scrollable, text};
-use presswork_ui::{font, font_size, line_height, radius, size, space as gap, widget};
+use presswork_ui::{avatar, font, font_size, line_height, radius, size, space as gap, widget};
 
 use crate::app::Message;
 use crate::home_view::Action;
@@ -105,7 +105,7 @@ pub(crate) fn waiting<'a>(localizer: &Localizer, work: &Waiting<'a>) -> Element<
         .style(style::link)
         .on_press(Message::Home(Action::ShowWork));
     let head = row![
-        text(localizer.text("home-waiting")).font(font::UI_SEMIBOLD),
+        widget::title(localizer.text("home-waiting")),
         space::horizontal(),
         all
     ]
@@ -148,9 +148,12 @@ fn entry<'a>(
     .spacing(gap::S)
     .align_y(Vertical::Center);
     if let Some(details) = details {
-        let book = line(details.book)
-            .size(font_size::SMALL)
-            .style(style::muted);
+        let book = row![
+            avatar::book(details.book),
+            line(details.book).size(font_size::SMALL).width(Fill)
+        ]
+        .spacing(gap::S)
+        .align_y(Vertical::Center);
         let due = details
             .due
             .map(|(words, tone)| line(words).size(font_size::SMALL).style(due_style(tone)));
@@ -473,7 +476,7 @@ mod tests {
 
         let text = ui.find("Proof the cover").unwrap().bounds();
 
-        let top = head.y + line_height::BODY_PIXELS + gap::XS;
+        let top = head.y + head.height + gap::XS;
         assert!((text.center_y() - top - ROW_HEIGHT / 2.0).abs() < 1.0);
     }
 
