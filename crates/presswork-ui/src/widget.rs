@@ -155,6 +155,7 @@ pub fn small_button<'a, Message>(words: String, look: Look) -> Button<'a, Messag
 #[must_use]
 pub fn checkbox<'a, Message>(checked: bool) -> Checkbox<'a, Message> {
     iced::widget::checkbox(checked)
+        .size(size::CHECK_BOX)
         .text_line_height(line_height::BODY)
         .style(style::check)
 }

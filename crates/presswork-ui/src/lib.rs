@@ -31,6 +31,7 @@ pub mod size;
 pub mod skeleton;
 pub mod space;
 pub mod split;
+pub mod status;
 pub mod style;
 #[cfg(test)]
 mod testing;

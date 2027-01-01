@@ -119,7 +119,7 @@ impl Mark {
         let (width, corner) = match self {
             Self::Person => (size::AVATAR_LARGE, size::AVATAR_LARGE / 2.0),
             Self::Book => (size::AVATAR_LARGE, radius::SMALL),
-            Self::CheckBox => (size::ICON, radius::SMALL),
+            Self::CheckBox => (size::CHECK_BOX, radius::SMALL),
         };
         container(space())
             .width(width)
