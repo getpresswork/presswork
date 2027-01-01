@@ -2,9 +2,11 @@
 #set page(paper: "a4", margin: 2.5cm, numbering: "1")
 #set text(font: "Libertinus Serif", size: 11pt, lang: "en")
 #set par(justify: true)
+#show heading: set par(justify: false)
 #set heading(numbering: "1.1")
 
 #align(center)[
+  #set par(justify: false)
   #text(size: 18pt, weight: "bold")[PROJECT TITLE]
 
   Your name

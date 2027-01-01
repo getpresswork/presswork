@@ -6,6 +6,7 @@
 )
 #set text(font: "Libertinus Serif", size: 10.5pt, lang: "en")
 #set par(justify: true, first-line-indent: 1.2em, spacing: 0.65em)
+#show heading: set par(justify: false)
 
 // Each chapter starts on a right page, with space above its title.
 #show heading.where(level: 1): it => {
@@ -15,6 +16,7 @@
 }
 
 #page(numbering: none, align(center + horizon)[
+  #set par(justify: false)
   #text(size: 26pt)[PROJECT TITLE]
 
   Your name
