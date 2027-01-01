@@ -1,4 +1,4 @@
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
 use presswork_project::MANIFEST;
@@ -15,6 +15,12 @@ pub(crate) enum Start {
 pub(crate) enum Argument {
     Path(PathBuf),
     Link(String),
+}
+
+/// The answer to `presswork --version`. It needs no window, so it also works without a display.
+pub(crate) fn version(argument: &OsStr) -> Option<String> {
+    let asks = argument == "--version" || argument == "-V";
+    asks.then(|| format!("presswork {}", env!("CARGO_PKG_VERSION")))
 }
 
 pub(crate) fn argument(args: impl IntoIterator<Item = OsString>) -> Option<Argument> {
@@ -78,6 +84,15 @@ mod tests {
 
     fn args(list: &[&str]) -> Vec<OsString> {
         list.iter().map(OsString::from).collect()
+    }
+
+    #[test]
+    fn only_a_question_for_the_version_shows_it() {
+        let shown = format!("presswork {}", env!("CARGO_PKG_VERSION"));
+
+        assert_eq!(version(OsStr::new("--version")), Some(shown.clone()));
+        assert_eq!(version(OsStr::new("-V")), Some(shown));
+        assert_eq!(version(OsStr::new("version")), None);
     }
 
     #[test]

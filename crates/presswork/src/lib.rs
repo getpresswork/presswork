@@ -212,7 +212,13 @@ pub fn run() -> iced::Result {
             splash::show();
             return Ok(());
         }
-        _ => {}
+        Some(argument) => {
+            if let Some(version) = start::version(&argument) {
+                println!("{version}");
+                return Ok(());
+            }
+        }
+        None => {}
     }
     let (path, link) = match start::argument(std::env::args_os()) {
         Some(start::Argument::Path(path)) => (std::path::absolute(path).ok(), None),
