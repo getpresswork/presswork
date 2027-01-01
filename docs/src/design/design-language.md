@@ -103,6 +103,7 @@ A page has the full width of its island, up to 1240 pixels. It uses `presswork_u
 - Details, such as facts, a price, or the members of a team, are on gray at the right of the content. Use `columns()`. In a narrow window, they are below the content.
 - Pages that belong together have one gray sidebar with their names. Use `Sidebar`.
 - The title, the controls, and the fields for a new item stay in view. The content below them scrolls.
+- All content starts at the left, below the title. This also applies to a page that has only a short text.
 
 ## Persons and books
 

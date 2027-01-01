@@ -132,7 +132,7 @@ impl<'a, Message: 'a> Page<'a, Message> {
             .padding(Padding::new(EDGE).bottom(space::M))
             .center_x(Fill);
         let content: Element<'a, Message> = if self.is_still {
-            container(self.content.max_width(WIDTH).height(Fill))
+            container(self.content.width(Fill).max_width(WIDTH).height(Fill))
                 .padding(BELOW_THE_HEAD)
                 .center_x(Fill)
                 .height(Fill)
@@ -158,7 +158,7 @@ fn below<'a, Message: 'a>(
     content: Column<'a, Message>,
     around: Padding,
 ) -> Scrollable<'a, Message> {
-    let content = container(content.max_width(WIDTH))
+    let content = container(content.width(Fill).max_width(WIDTH))
         .padding(around)
         .width(Fill)
         .align_x(Horizontal::Center);
@@ -313,6 +313,17 @@ mod tests {
         };
 
         assert_eq!(top(members()), top(members().still()));
+    }
+
+    #[test]
+    fn a_page_with_only_a_short_text_shows_it_below_the_title() {
+        for page in [members(), members().still()] {
+            let mut ui = drawn(page, 1000.0);
+            let title = ui.find("Members").unwrap().bounds();
+            let words = ui.find("Ann").unwrap().bounds();
+
+            assert!((words.x - title.x).abs() < 0.01);
+        }
     }
 
     #[test]
