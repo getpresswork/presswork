@@ -24,6 +24,7 @@ New functions:
 - Pages for readers who cannot download: only pictures, with the name of the reader on each page. On Windows, the window is empty in a screenshot. Administrators get a notification if a person gets too many pages (D481).
 - A notification about a screenshot on Linux while such a page is open (D483).
 - A list for the next edition of each book, with an errata sheet (D525). The project owner added it after the list was closed.
+- Text from a PDF file gets its paragraphs back (D529), and the recognized text of a scan shows next to the page for a check. The project owner added both after the list was closed.
 - Presswork in Spanish (D485). A person who knows Spanish and typesetting must read the texts before the beta.
 - Limits for each server: a fixed list of the data that the application sends, a new question before a server gets more, and a page that shows what each server receives (D484).
 

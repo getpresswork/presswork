@@ -79,6 +79,7 @@ Each message about a state is one line with an icon and words (D523). Use `press
 - Only the icon has the color of the status. The words have the color of body text, because a page with full sentences in orange, green, and red is not easy to read.
 - The icon is in the middle of the first line. Messages below each other start at one place.
 - The buttons for a message are at the right end of its line.
+- If Presswork can complete the last action of a person, a small button with the shortcut shows at the place of the action, not in a message (D529). It covers no words, and it goes away with the next action.
 - The problem of a field, a late date, and a date that is today keep their color. They are short, and they are next to their value.
 - Work that runs as usual is a muted text without a color.
 

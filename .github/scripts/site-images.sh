@@ -26,6 +26,7 @@ find find-replace
 home home
 image-dialog image
 inbox inbox
+join-lines join-lines
 library server-library
 lift lift-result
 live presence

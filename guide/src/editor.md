@@ -31,6 +31,20 @@ A click on a PDF file shows its pages in the right pane. Refer to [Write next to
 - Push Ctrl+G, type a number, and push Enter to go to a line.
 - The status bar shows the number of words in the document. If you select text, it also shows the number of words in the selection. The count has the text of all files that the reader sees. It does not have code, equations, comments, and page numbers.
 
+## Text from a PDF file
+
+If you copy text in a PDF viewer and paste it, each line of the page is a line of your text, and some words have a hyphen in the middle. The button **Join the lines** then shows below the cursor.
+
+![The lines of a page in the editor, and the button Join the lines below the cursor](../images/join-lines.png)
+
+- Click the button, or push Ctrl+. to join the lines of each paragraph and the parts of divided words. Headings, lists, and footnotes stay on their own lines.
+- A word such as "well-known" keeps its hyphen. For this, Presswork needs the [dictionary](spelling.md) of the language.
+- Signs such as `$` and `#` get a `\`, so that they print as they are. If the text already has Typst code, the signs do not change.
+- Undo brings the lines back.
+- To keep the lines, continue to type. The button goes away.
+
+Look at the start of each paragraph after you join the lines. If the last line of a paragraph is full, Presswork cannot see the end of the paragraph. The [PDF reader of Presswork](tasks-chat-library.md#read-a-source) knows the place of each line, so it finds more paragraphs.
+
 ## Completion and tooltips
 
 - While you type code, for example after `#`, the editor shows completions. Push Ctrl+Space to see the completions at the cursor.

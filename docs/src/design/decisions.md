@@ -5424,3 +5424,17 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The button to attach a file in the chat is a paper clip with a tooltip.
 - **Reason:** The card covered **Send** in the chat. In Spanish, the button for the repository did not fit next to the two other buttons.
 - **Other options:** The card at the top right, where it covers the buttons of the preview.
+
+## D529. A text from a PDF file gets its paragraphs back
+
+- **Status:** Accepted, 2027-01-01. This adds to D464 and D525. **Origin:** Project owner (the joined lines, a button after the paste, and release 1.0). Default (the details).
+- **Decision:**
+  - After a paste with the line breaks of a page, the editor shows the button **Join the lines** below the cursor. A click or Ctrl+. joins the lines of each paragraph. The button goes away with the next edit, when the cursor moves, or with Escape.
+  - The text has the lines of a page if at least one third of its line breaks are in the middle of a sentence. Code, poems, lists, and addresses do not have such lines. The button does not show for a text that the person cut or copied in the book, and it shows only in Typst files.
+  - A paragraph ends at an empty line, or at a line that had space for the next word. The length of a full line comes from the lines that end in the middle of a sentence.
+  - A hyphen at the end of a line goes away if the dictionary has the full word. It stays if the two parts are words, if the next part starts with a capital letter or a digit, or if the text has the word with its hyphen in a different place. In all other cases, it goes away.
+  - Signs of Typst in the text get a backslash, but not in a text that already has Typst code.
+  - The PDF reader uses the same rules for the hyphens. Its paragraphs come from the place of each line on the page.
+- **Reason:** A person had to delete each line break and each hyphen with the keyboard. The PDF reader put all selected paragraphs into one, and it changed "well-known" at a line end into "wellknown". In a test with 200 pages of a book, the rules found 299 of 363 paragraphs, and 11 more were wrong.
+- **Not in this version:** A last line that is full does not show the end of its paragraph. The editor does not know where the text comes from, so it cannot use the indents of the page.
+- **Other options:** A join without a question, which destroys a poem or an address sooner or later. A command in the menu only, which people do not find.

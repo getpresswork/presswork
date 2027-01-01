@@ -192,7 +192,7 @@ Select a work, then **Read**, to open its PDF file. If the work has more than on
 
 - To go to a page, type its printed page number in the field at the top and push Enter.
 - To find words in the file, type them in **Find in the file** and push Enter. Push Enter again for the next place.
-- To select text, drag across it, or double-click a word. Select **Copy** to use the text in a different program.
+- To select text, drag across it, or double-click a word. Select **Copy** to use the text in a different program. Each paragraph is then one line, without the hyphens of the line ends.
 - To quote the selected text, select **Cite the quotation**. Presswork puts the text and its citation at the cursor of your document, with the printed page number.
 - Without a selection, **Cite this page** puts only the citation there.
 
@@ -215,7 +215,7 @@ If a page of such a file is a picture, for example in a scan, click **Read the t
 In this pane, **Cite the page** and **Cite the quotation** work as in the reader. Two more buttons help you to transcribe or translate a source:
 
 - **Insert the page** puts the text of the page at the cursor, and the pane shows the next page. A comment shows the page, for example `// Field Notes, p. 12`. Presswork joins the lines of each paragraph and the parts of divided words. If a paragraph goes on from the page before, it stays one paragraph.
-- **Insert the text** shows if you select text. It puts only the selected text at the cursor, without quotation marks.
+- **Insert the text** shows if you select text. It puts only the selected text at the cursor, with its paragraphs and without quotation marks.
 
 The text of a scanned page can have mistakes. Compare it with the page next to it.
 
