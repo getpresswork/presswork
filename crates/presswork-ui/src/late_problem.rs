@@ -17,6 +17,15 @@ use crate::{radius, space, theme};
 /// After this time without a key, the value is complete.
 const PAUSE: Duration = Duration::from_secs(1);
 
+/// What Enter does in the field.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Enter {
+    /// The value is complete.
+    Ends,
+    /// The text gets a new line, and the person continues.
+    NewLine,
+}
+
 /// The place of the problem.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Place {
@@ -29,6 +38,7 @@ pub(crate) struct LateProblem<'a, Message> {
     /// The field, the hint, and the problem.
     parts: [Element<'a, Message>; 3],
     place: Place,
+    enter: Enter,
     is_wrong: bool,
 }
 
@@ -41,6 +51,7 @@ pub(crate) fn late_problem<'a, Message: 'a>(
     problem: Option<Element<'a, Message>>,
     is_wrong: bool,
     place: Place,
+    enter: Enter,
 ) -> Element<'a, Message> {
     let nothing = || iced::widget::space().into();
     Element::new(LateProblem {
@@ -50,6 +61,7 @@ pub(crate) fn late_problem<'a, Message: 'a>(
             problem.unwrap_or_else(nothing),
         ],
         place,
+        enter,
         is_wrong,
     })
 }
@@ -265,7 +277,8 @@ impl<Message> Widget<Message, Theme, Renderer> for LateProblem<'_, Message> {
         let state = tree.state.downcast_mut::<State>();
         match event {
             Event::Keyboard(keyboard::Event::KeyPressed { key, .. }) if has_focus => {
-                state.typed = (*key != Key::Named(Named::Enter)).then_some(now);
+                let ends = self.enter == Enter::Ends && *key == Key::Named(Named::Enter);
+                state.typed = (!ends).then_some(now);
             }
             _ if !has_focus => state.typed = None,
             _ => {}
@@ -435,6 +448,25 @@ mod tests {
         let mut page = half_a_value();
         page.send(&[typed(Key::Named(Named::Enter))]);
 
+        assert!(page.words(PROBLEM_WORDS).is_some());
+    }
+
+    #[test]
+    fn a_new_line_in_a_text_does_not_show_the_problem() {
+        let rules = |wrong: bool| -> Element<'static, String> {
+            let input = field("", "[").on_input(|value| value).id("rules");
+            let wrong = wrong.then(|| PROBLEM_WORDS.to_owned());
+            form::with_note_for_lines(input, "Hint".to_owned(), wrong)
+        };
+        let mut page = Page::new(rules(false));
+        page.operate(focus(Id::new("rules")));
+        page.send(&[typed(Key::Character("[".into()))]);
+        let mut page = page.showing(rules(true));
+
+        page.send(&[typed(Key::Named(Named::Enter))]);
+        assert!(page.words(PROBLEM_WORDS).is_none());
+
+        page.send(&[redraw(2 * PAUSE)]);
         assert!(page.words(PROBLEM_WORDS).is_some());
     }
 

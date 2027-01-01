@@ -332,7 +332,7 @@ impl MathBuilder {
                 .font(font::MONO)
                 .height(FIELD_HEIGHT)
                 .padding(gap::S)
-                .style(style::area_or_error(true)),
+                .style(style::large_field),
             &self.content,
         );
         let block = checkbox(self.block)

@@ -505,7 +505,7 @@ fn form_view<'a>(form: &'a Form, localizer: &Localizer) -> Element<'a, Message> 
             .size(font_size::SMALL)
             .height(TEXT_HEIGHT)
             .padding([gap::XS, gap::S])
-            .style(style::area_or_error(true)),
+            .style(style::large_field),
         &form.text,
     );
     let scopes = [

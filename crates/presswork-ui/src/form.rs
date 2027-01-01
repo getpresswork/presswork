@@ -4,7 +4,7 @@ use iced::alignment::Vertical;
 use iced::widget::{Column, column, container, row};
 use iced::{Element, Fill, Padding};
 
-use crate::late_problem::{Place, late_problem};
+use crate::late_problem::{Enter, Place, late_problem};
 use crate::space;
 use crate::widget::{group_title, note, problem, text};
 
@@ -51,7 +51,27 @@ pub fn with_note<'a, Message: 'a>(
 ) -> Element<'a, Message> {
     let hint = hint.map(|hint| note(hint).into());
     let is_wrong = wrong.is_some();
-    late_problem(control, hint, wrong.map(problem), is_wrong, Place::Below)
+    let problem = wrong.map(problem);
+    late_problem(control, hint, problem, is_wrong, Place::Below, Enter::Ends)
+}
+
+/// A field for a text with more than one line. Enter starts a new line, so the problem does not
+/// show after this key.
+pub fn with_note_for_lines<'a, Message: 'a>(
+    control: impl Into<Element<'a, Message>>,
+    hint: String,
+    wrong: Option<String>,
+) -> Element<'a, Message> {
+    let is_wrong = wrong.is_some();
+    let (hint, problem) = (Some(note(hint).into()), wrong.map(problem));
+    late_problem(
+        control,
+        hint,
+        problem,
+        is_wrong,
+        Place::Below,
+        Enter::NewLine,
+    )
 }
 
 /// A field that gets a red edge for a wrong value, without words about the problem.
@@ -59,7 +79,7 @@ pub fn checked<'a, Message: 'a>(
     control: impl Into<Element<'a, Message>>,
     is_right: bool,
 ) -> Element<'a, Message> {
-    late_problem(control, None, None, !is_right, Place::Below)
+    late_problem(control, None, None, !is_right, Place::Below, Enter::Ends)
 }
 
 /// A short field. Its problem stands at its side, so the lines below stay where they are.
@@ -69,7 +89,8 @@ pub fn short<'a, Message: 'a>(
 ) -> Element<'a, Message> {
     let is_wrong = wrong.is_some();
     let place = Place::AtTheSide(SHORT);
-    late_problem(control, None, wrong.map(problem), is_wrong, place)
+    let problem = wrong.map(problem);
+    late_problem(control, None, problem, is_wrong, place, Enter::Ends)
 }
 
 /// A control without a frame, such as a check box, with the height of a field.

@@ -152,7 +152,7 @@ impl BookDetails {
                 .on_action(Message::Description)
                 .height(DESCRIPTION_HEIGHT)
                 .padding(gap::S)
-                .style(style::area_or_error(true)),
+                .style(style::large_field),
             &self.description,
         );
         let hint = localizer.text("book-details-description-hint");

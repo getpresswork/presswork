@@ -84,7 +84,7 @@ impl TextForm {
             .size(font_size::SMALL)
             .height(DESCRIPTION_HEIGHT)
             .padding(gap::S)
-            .style(style::area_or_error(true));
+            .style(style::large_field);
         let buttons = row![
             small_button(localizer.text("tasks-text-cancel"), style::secondary)
                 .on_press(Message::Cancel),

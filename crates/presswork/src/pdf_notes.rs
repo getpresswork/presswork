@@ -800,7 +800,7 @@ fn field<'a>(editing: &'a Editing, localizer: &Localizer) -> Element<'a, Message
                 .on_action(Message::Text)
                 .height(FIELD_HEIGHT)
                 .padding(gap::S)
-                .style(style::area_or_error(true)),
+                .style(style::large_field),
             &editing.content
         ),
         buttons,

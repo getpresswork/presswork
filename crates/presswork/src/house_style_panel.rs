@@ -8,7 +8,7 @@ use presswork_i18n::dates;
 use presswork_language::{HouseStyle, StyleError};
 use presswork_ui::skeleton::skeleton;
 use presswork_ui::widget::{dialog_button, note, problem};
-use presswork_ui::{font, space as gap, style};
+use presswork_ui::{font, form, space as gap, style};
 use uuid::Uuid;
 
 use crate::i18n::{FluentArgs, Localizer};
@@ -143,17 +143,12 @@ impl HouseStylePanel {
 
     pub(crate) fn view<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
         let content = column![note(localizer.text("house-style-note"))].spacing(gap::M);
-        let wrong = (self.error.as_ref())
-            .map(|error| proofreading::shared_style_error_text(localizer, error))
-            .or_else(|| {
-                let trouble = self.problem.as_ref()?;
-                Some(server_dialog::problem_text(trouble, localizer))
-            })
-            .map(problem);
+        let trouble = (self.problem.as_ref())
+            .map(|trouble| problem(server_dialog::problem_text(trouble, localizer)));
         let Some(saved) = &self.saved else {
             let waiting = || container(skeleton(ROWS).view()).height(FIELD_HEIGHT);
             return content
-                .push(wrong.unwrap_or_else(|| waiting().into()))
+                .push(trouble.unwrap_or_else(|| waiting().into()))
                 .into();
         };
         let rules = iced::widget::text_editor(&self.content)
@@ -162,14 +157,20 @@ impl HouseStylePanel {
             .font(font::MONO)
             .height(FIELD_HEIGHT)
             .padding(gap::S)
-            .style(style::area_or_error(self.error.is_none()));
-        let below = wrong.unwrap_or_else(|| note(self.changed(saved, localizer)).into());
+            .style(style::large_field);
+        let wrong = (self.error.as_ref())
+            .map(|error| proofreading::shared_style_error_text(localizer, error));
+        let rules = form::with_note_for_lines(
+            right_click::text_area(rules, &self.content),
+            self.changed(saved, localizer),
+            wrong,
+        );
         let save = dialog_button(localizer.text("house-style-save"), style::primary)
             .on_press_maybe(self.can_save().then_some(Message::Save));
         content
-            .push(right_click::text_area(rules, &self.content))
+            .push(rules)
             .push(
-                row![container(below).width(Fill), save]
+                row![container(column![].push(trouble)).width(Fill), save]
                     .spacing(gap::M)
                     .align_y(Vertical::Center),
             )

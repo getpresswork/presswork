@@ -2,7 +2,7 @@
 
 use iced::alignment::{Horizontal, Vertical};
 use iced::widget::text_editor::{self, Content};
-use iced::widget::{column, container, row};
+use iced::widget::{column, container, row, space};
 use iced::{Element, Fill, Task};
 use jiff::civil::Date;
 use presswork_api::{NewTask, NewTaskTemplate, Task as ProjectTask, TaskTemplate, TemplateStep};
@@ -592,14 +592,10 @@ impl Templates {
     }
 
     fn form_view<'a>(&'a self, form: &'a Form, localizer: &Localizer) -> Page<'a, Message> {
-        let state = match &form.steps {
-            Ok(steps) => {
-                let mut args = FluentArgs::new();
-                args.set("count", steps.len());
-                note(localizer.format("templates-count", &args)).into()
-            }
-            Err(error) => widget::problem(error.text(localizer)),
-        };
+        let mut args = FluentArgs::new();
+        args.set("count", form.steps.as_ref().map_or(0, Vec::len));
+        let count = localizer.format("templates-count", &args);
+        let wrong = form.steps.as_ref().err().map(|error| error.text(localizer));
         let ready = self.state != State::Busy && form.change().is_some();
         let title = if form.template.is_some() {
             form.name.clone()
@@ -611,11 +607,12 @@ impl Templates {
                 .on_action(Message::Text)
                 .height(FORM_HEIGHT)
                 .padding(gap::S)
-                .style(style::area_or_error(form.steps.is_ok())),
+                .style(style::large_field),
             &form.content,
         );
+        let text = form::with_note_for_lines(text, count, wrong);
         let end = row![
-            container(state).width(Fill),
+            space().width(Fill),
             dialog_button(localizer.text("templates-cancel"), style::secondary)
                 .on_press_maybe((self.state != State::Busy).then_some(Message::Cancel)),
             dialog_button(localizer.text("templates-save"), style::primary)
