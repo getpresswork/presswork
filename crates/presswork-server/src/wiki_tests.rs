@@ -6,10 +6,12 @@ use presswork_api::live::{ClientMessage, ServerMessage};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use crate::backup::{backup, restore};
 use crate::chat;
 use crate::links::create_organization;
 use crate::role_tests::{Person, Press, Wire, administer, code, id, running};
 use crate::routes::tests::{app, send};
+use crate::testing::test_database;
 use crate::wiki;
 
 impl Press {
@@ -645,4 +647,50 @@ async fn the_activity_list_has_the_deleted_and_the_restored_pages() {
     assert_eq!(event(0), ["wiki_page_restored", "House style", "Cat"]);
     assert_eq!(event(1), ["wiki_page_deleted", "House style", "Cat"]);
     assert!(!older.iter().any(|action| action.starts_with("wiki")));
+}
+
+#[tokio::test]
+async fn a_backup_keeps_the_wiki() {
+    let Some(press) = Press::new().await else {
+        return;
+    };
+    let Some(target) = test_database().await else {
+        return;
+    };
+    let style = press.page(&press.ann, "House style", None).await;
+    let paper = press.page(&press.ann, "Paper", Some(&style)).await;
+    let old = press.page(&press.ann, "Old rules", None).await;
+    press.write(&paper, "Cotton, as in #1.").await;
+    press.set(&press.ann, &old, "deleted").await;
+    // The search and the mentions read the text again, also after the restore.
+    press.mentions(&press.cat, 1).await;
+    let before = press.done(&press.cat, "GET", &press.wiki(), None).await;
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("presswork.tar.gz");
+
+    let data = folder.path().join("data");
+    backup(&press.database.pool, &data, &file).await.unwrap();
+    let restored = folder.path().join("restored");
+    restore(&target.pool, &restored, &file).await.unwrap();
+
+    let press = Press {
+        database: target,
+        ..press
+    };
+    let after = press.done(&press.cat, "GET", &press.wiki(), None).await;
+    assert_eq!(after, before);
+    assert_eq!(
+        press.mentions(&press.cat, 1).await,
+        ["page Paper: Cotton, as in #1."]
+    );
+    let found = format!("{}/search?q=cotton", press.wiki());
+    let found = press.done(&press.cat, "GET", &found, None).await;
+    assert_eq!(found[0]["page"], json!(paper));
+    assert_eq!(press.removed_pages(&press.ann).await, ["Old rules"]);
+    let status = press.set(&press.ann, &old, "active").await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    press.page(&press.ann, "New rules", None).await;
+    let titles: Vec<String> = press.tree().await.into_iter().map(|page| page.0).collect();
+    assert_eq!(titles, ["House style", "New rules", "Old rules", "Paper"]);
+    assert_eq!(press.number(&press.cat, 4).await["number"], 4);
 }
