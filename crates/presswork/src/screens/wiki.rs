@@ -3,7 +3,7 @@
 use jiff::Timestamp;
 use presswork_api::live::{Peer, Presence, Selection, ServerMessage as LiveMessage};
 use presswork_api::{EditStep, EditText, Mention, MentionPlace, WikiMatch, WikiPage};
-use presswork_editor::Action;
+use presswork_editor::{Action, CompletionEvent};
 use presswork_sync::TextDocument;
 use presswork_text::{ChangeSet, Edit, Position};
 use uuid::Uuid;
@@ -164,6 +164,7 @@ fn render_link(app: &mut App) {
         tell(app, WikiMessage::Editor(Action::Insert(letter.to_owned())));
     }
     render(app, "wiki-link");
+    tell(app, WikiMessage::Complete(CompletionEvent::Accept));
     tell(app, WikiMessage::Done);
 }
 

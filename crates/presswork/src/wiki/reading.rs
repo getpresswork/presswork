@@ -86,6 +86,8 @@ pub(super) struct Reading {
     draws: bool,
     work: Newest,
     shown: Option<Picture>,
+    /// The colors changed after the last picture.
+    has_old_colors: bool,
     problem: Option<NoteProblem>,
 }
 
@@ -110,6 +112,7 @@ impl Reading {
         if self.draws || asked.is_some_and(|asked| asked.is_same(&wanted)) {
             return Task::none();
         }
+        self.has_old_colors |= asked.is_some_and(|asked| asked.colors != wanted.colors);
         let (text, look) = (text_now(editor), look(wanted.width, colors));
         let titles = titles.clone();
         self.asked = Some(wanted);
@@ -126,9 +129,15 @@ impl Reading {
         match drawn {
             Ok(picture) => {
                 self.shown = Some(picture);
+                self.has_old_colors = false;
                 self.problem = None;
             }
-            Err(problem) => self.problem = Some(problem),
+            Err(problem) => {
+                if self.has_old_colors {
+                    self.shown = None;
+                }
+                self.problem = Some(problem);
+            }
         }
     }
 
@@ -298,6 +307,25 @@ mod tests {
         assert!(reading.view(WIDTH).is_none());
         let marks = reading.marks(&editor);
         assert_eq!(marks[0].range, Position::new(5)..Position::new(11));
+    }
+
+    #[test]
+    fn a_wrong_text_keeps_no_picture_in_old_colors() {
+        let mut reading = Reading::default();
+        let none = PageTitles::default();
+        let mut draw = |text: &str, colors: &Colors| {
+            let drawn = run_task(reading.draw(PAGE, &Editor::new(text), 500.0, colors, &none));
+            let Some(Message::Drawn(_, drawn)) = drawn.into_iter().next() else {
+                panic!("no answer");
+            };
+            reading.set(drawn);
+            reading.view(WIDTH).is_some()
+        };
+
+        assert!(draw("Ask Ann.", &LIGHT));
+        assert!(draw("Ask #nobody.", &LIGHT));
+        assert!(!draw("Ask #nobody.", &DARK));
+        assert!(draw("Ask Ann.", &DARK));
     }
 
     #[test]
