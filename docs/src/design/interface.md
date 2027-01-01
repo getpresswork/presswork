@@ -179,7 +179,7 @@ A strip of icons at each edge of the window opens and closes the panels (D275). 
 
 ### Notifications
 
-A notice, for example about a new release or a crash, shows in a small card at the bottom right of the window (D313). The card has a button for the action of the notice, if there is one, and an X to close it. It does not move the workspace. A card without a button closes after 8 seconds (D383).
+A notice, for example about a new release or a crash, shows in a small card at the bottom right of the window (D313). The card has a button for the action of the notice, if there is one, and an X to close it. It does not move the workspace. If a tool window is open at the bottom, the card is above it, so the buttons of the tool window stay free (D528). A card without a button closes after 8 seconds (D383).
 
 A notice also shows when other programs keep the computer busy (D457).
 

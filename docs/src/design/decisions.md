@@ -5410,3 +5410,17 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The facts about a package are names with values, as for a work in the library.
 - **Reason:** The training videos show each step slowly, and they showed these faults. A correct length, such as "2.5cm", was red from its first key to its last one. A larger page moved to the right, out of the view.
 - **Other options:** A problem only after the person leaves the field, which is too late for a form with a preview. An arrow at the end of the tabs, which needs space and a click.
+
+## D528. A notice stays above the tool windows, and a package has one list of facts
+
+- **Status:** Accepted, 2027-01-01. This adds to D313, D499, and D527. **Origin:** Project owner (the interface is not yet one design). Default (the details).
+- **Decision:**
+  - The card of a notice is above the tool windows at the bottom. In a window without space above them, it is on top of them.
+  - All tool windows at the bottom have the same height. Before, **Notifications** had the height of its text, and it became higher with each notice.
+  - The result of the test with the Typst of Presswork is a fact about a package, next to its license and its versions. Only a package that does not work has a line with a symbol above the facts.
+  - The repository of a package is a fact too. Its value is the address, and a click opens the page.
+  - The list of Typesetting QA is gray, as all other lists next to a page.
+  - The rules of the house style and the lines of a checklist get a red edge after a pause, as all other fields. Enter does not show the problem there, because it starts a new line.
+  - The button to attach a file in the chat is a paper clip with a tooltip.
+- **Reason:** The card covered **Send** in the chat. In Spanish, the button for the repository did not fit next to the two other buttons.
+- **Other options:** The card at the top right, where it covers the buttons of the preview.

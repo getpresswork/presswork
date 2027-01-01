@@ -28,7 +28,7 @@ The model is the Islands theme of the JetBrains development tools (D275). If thi
 | Icon sizes | 12, 14, 16, and 28 pixels |
 | Marks of persons and books | 20 pixels in a line of text, and 28 pixels in a row with two lines or next to the title of a page |
 | Bars | Top bar: 38 pixels. First line of an island: 32 pixels. Status bar: 34 pixels. The two bars go to the edge of the islands, so their content is in the middle of the part that you see. Icon strips: 40 pixels wide, with buttons of 28 pixels. Window buttons: 46 pixels wide. Resize edges: 6 pixels. Scrollbars: a round handle of 6 pixels, without a track. |
-| Panes | Side panels: 260 pixels wide. The list of the Typeset workspace: 340 pixels wide. The editor and the right pane have equal widths. A person can change these sizes (D455). |
+| Panes | Side panels: 260 pixels wide. The list of the Typeset workspace: 340 pixels wide. The tool windows at the bottom: 260 pixels high, with or without content (D528). The editor and the right pane have equal widths. A person can change these sizes (D455). |
 
 ## Color roles
 
@@ -147,7 +147,7 @@ The lines of a form use `presswork_ui::form`.
 - In a place with less than 440 pixels, the label is above the field, small and muted. Use `stacked()`.
 - A hint is below its field. If the value is wrong, the problem takes the place of the hint. Use `with_note()`.
 - A field for a number or a length has a width of 128 pixels, and its problem is at its side. Use `short()`. The problem must be one line in each language.
-- A problem waits until the person stops for one second, pushes Enter, or goes to the next field (D527). Then it stays until the value is correct. A value that is wrong from the start shows its problem at once.
+- A problem waits until the person stops for one second, pushes Enter, or goes to the next field (D527). Then it stays until the value is correct. A value that is wrong from the start shows its problem at once. In a large text field, Enter starts a new line, so the problem waits for the pause. Use `form::with_note_for_lines()` there (D528).
 - A wrong value without words about it gets only the red edge. Use `checked()`.
 - A form does not move while a person types (D435). A test for each form examines this in English and in Spanish.
 - A problem shows a correct value: "Use 3mm or 0.125in."
