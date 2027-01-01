@@ -112,6 +112,7 @@ A page has the full width of its island, up to 1240 pixels. It uses `presswork_u
 - The color comes from the ID of the person or from the name of the book. Nobody selects it, and no server keeps it.
 - There are eight colors, so two persons can have the same one. The initials and the name are always next to the color. A color is never the only sign.
 - A person without an account, such as the reader of a proof, has a gray mark.
+- A change that no person made, such as a command on the server, has a gray circle with the symbol of a server. Use `avatar::server()`.
 - The comment of a person starts with `byline()`: the mark, the name, and the time.
 
 ## Dialogs

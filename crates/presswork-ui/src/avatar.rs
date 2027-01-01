@@ -5,6 +5,7 @@ use iced::widget::{Text, container};
 use iced::{Border, Color, Element, Theme};
 
 use crate::color::{Colors, mix};
+use crate::icon::{Icon, icon};
 use crate::theme::colors;
 use crate::{font, font_size, radius, size};
 
@@ -31,6 +32,18 @@ fn circle<'a, M: 'a>(name: &str, person: Option<u128>, width: f32, letters: f32)
             let colors = colors(theme);
             let color = person.map_or(colors.ink_muted, |id| color_of(id, colors));
             style(colors.page, color, width / 2.0)
+        })
+        .into()
+}
+
+/// The mark of a change that no person made, such as a command on the server.
+#[must_use]
+pub fn server<'a, M: 'a>() -> Element<'a, M> {
+    container(icon(Icon::Server).size(size::ICON_SMALL))
+        .center(size::AVATAR)
+        .style(|theme| {
+            let colors = colors(theme);
+            style(colors.page, colors.ink_muted, size::AVATAR / 2.0)
         })
         .into()
 }

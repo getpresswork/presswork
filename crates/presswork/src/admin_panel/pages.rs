@@ -9,7 +9,7 @@ use jiff::Timestamp;
 use jiff::civil::Date;
 use presswork_api::{AuditAction, AuditEvent, CreatedInvite, OrganizationMember, Role};
 use presswork_i18n::{dates, numbers};
-use presswork_ui::avatar::avatar;
+use presswork_ui::avatar::{avatar, server};
 use presswork_ui::confirm::confirms;
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::island::{self, island};
@@ -196,10 +196,11 @@ impl AdminPanel {
     }
 
     fn event_row<'a>(&self, event: &'a AuditEvent, localizer: &Localizer) -> Element<'a, Message> {
-        let actor = event.actor_name.clone();
-        let actor = actor.unwrap_or_else(|| localizer.text("audit-server-command"));
+        let actor = event.actor_name.as_deref();
         row![
-            avatar(&actor, event.actor_id.map(|id| id.as_u128())),
+            actor.map_or_else(server, |name| {
+                avatar(name, event.actor_id.map(|id| id.as_u128()))
+            }),
             text(event_text(event, localizer)).width(Fill),
             note(dates::time(localizer, event.created_at, &self.zone)),
         ]
