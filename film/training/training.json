@@ -1,0 +1,37 @@
+{
+  "rate": 30,
+  "length": 60000,
+  "frame": [1920, 1080],
+  "size": [1920, 1080],
+  "ground": {"color": "#d3d8e0", "depth": 0},
+  "pointer": 42,
+  "window": {"units": [1200, 592], "scale": 3, "corner": 9.3, "shown": 1.5, "focus": [960, 480], "blur": 26, "strength": 0.3, "down": 18},
+  "caption": {
+    "font": "crates/presswork-ui/fonts/Inter-Medium.ttf",
+    "strong": "crates/presswork-ui/fonts/Inter-SemiBold.ttf",
+    "size": 40,
+    "middle": 1019,
+    "ink": "#1c2430",
+    "key": "#ffffff",
+    "floor": 960
+  },
+  "camera": {"time": 1100, "margin": 36, "near": 1.45, "nearest": 2.0},
+  "accent": "#2f5fd0",
+  "music": {
+    "title": "Goldberg Variations, BWV 988: Aria",
+    "composer": "Johann Sebastian Bach, 1741",
+    "performer": "Kimiko Ishizaka, The Open Goldberg Variations, 2012",
+    "license": "CC0 1.0",
+    "page": "https://archive.org/details/OpenGoldbergVariations",
+    "source": "https://archive.org/download/OpenGoldbergVariations/Kimiko%20Ishizaka%20-%20J.S.%20Bach-%20-Open-%20Goldberg%20Variations%2C%20BWV%20988%20%28Piano%29%20-%2001%20Aria.ogg",
+    "sha256": "76e02575a0cb999d1938c2d4052a7f1cf4d6809778f326ef9f09d25e4152acd8",
+    "parts": [[0.0, 60.0]],
+    "joint": 0.03,
+    "fade": 3.5,
+    "loudness": -26.0,
+    "peak": -1.0
+  },
+  "videos": [
+    {"name": "start", "title": "Start a book", "guide": "first-steps.md#make-a-project"}
+  ]
+}

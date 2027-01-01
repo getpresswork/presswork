@@ -5500,6 +5500,33 @@ impl App {
     }
 
     #[cfg(test)]
+    pub(crate) fn pages_are_late(&self) -> bool {
+        self.is_late()
+    }
+
+    /// The text of all pages. Each line ends with a space.
+    #[cfg(test)]
+    pub(crate) fn words_on_the_pages(&self) -> String {
+        let layout = self
+            .pages_analysis
+            .as_ref()
+            .and_then(Analysis::layout)
+            .unwrap_or_default();
+        let lines = layout.pages.iter().flat_map(|page| &page.lines);
+        lines.flat_map(|line| [line.text.as_str(), " "]).collect()
+    }
+
+    /// Does the work of the timer that saves the text. Returns `true` if it saved all files.
+    #[cfg(test)]
+    pub(crate) fn saves_at(&mut self, now: Instant) -> bool {
+        if self.unsaved_editors().next().is_none() {
+            return false;
+        }
+        self.unsaved_tick(now);
+        self.unsaved_editors().next().is_none()
+    }
+
+    #[cfg(test)]
     pub(crate) fn render_pages_now(&mut self) {
         self.preview.render_now();
         self.docs_view.render_now();

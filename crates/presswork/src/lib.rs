@@ -170,6 +170,8 @@ mod text_recognition;
 mod ticket_panel;
 mod tool_header;
 mod toolchain_panel;
+#[cfg(test)]
+mod training;
 mod trusted;
 mod typeset_view;
 mod unsaved;

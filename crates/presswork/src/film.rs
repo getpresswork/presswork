@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use iced::keyboard::{self, key::Named};
 use iced::theme::{Base as _, Mode};
-use iced::{Event, Point, Rectangle, Size, Vector};
+use iced::{Event, Point, Rectangle, Size, Vector, event};
 use iced_test::core::renderer::{Headless, Style};
 use iced_test::core::widget::operation::{Outcome, black_box, focusable};
 use iced_test::core::widget::{Id, Operation};
@@ -27,6 +27,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::app::{App, Message, resize, send};
 use crate::cover_dialog::Message as CoverMessage;
+use crate::file_panel::Message as FilesMessage;
 use crate::film_colleague::{Colleague, Errand};
 use crate::history_view::Message as HistoryMessage;
 use crate::image_dialog::Message as ImageMessage;
@@ -34,7 +35,7 @@ use crate::library_view::Message as LibraryMessage;
 use crate::menu;
 use crate::project_search::Message as SearchMessage;
 use crate::repair_search;
-use crate::testing::{load_fonts, run_actions, run_task};
+use crate::testing::{load_fonts, ready_operations, run_actions, run_task, runtime};
 use crate::typeset_view::Message as TypesetMessage;
 
 const LEAD: Duration = Duration::from_secs(60);
@@ -65,9 +66,22 @@ pub(crate) struct Plan {
 }
 
 #[derive(Debug, Clone, Copy, Deserialize)]
-struct Window {
+pub(crate) struct Window {
     units: [u16; 2],
     scale: f32,
+}
+
+/// The form of one recording.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Reel {
+    pub(crate) rate: u32,
+    pub(crate) window: Window,
+    /// The size of the window in the film as a share of its own size.
+    pub(crate) shown: f32,
+    pub(crate) pictures: u32,
+    /// The application does its own work at its usual time: it saves the text, and the pages
+    /// follow each change. The film shows such work only where a scene asks for it.
+    pub(crate) works_alone: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -142,6 +156,17 @@ impl Plan {
         let (start, end, _) = self.time_of(scene);
         self.picture_at(end) - self.picture_at(start)
     }
+
+    fn reel_of(&self, scene: &str) -> Reel {
+        let window = self.window_of(scene);
+        Reel {
+            rate: self.rate,
+            window,
+            shown: window.scale / self.window.scale,
+            pictures: self.pictures(scene),
+            works_alone: false,
+        }
+    }
 }
 
 impl Window {
@@ -207,7 +232,11 @@ impl Clock {
     }
 
     fn at(self, picture: u32) -> Instant {
-        self.start + time_of(picture, self.rate)
+        self.after(time_of(picture, self.rate))
+    }
+
+    fn after(self, time: Duration) -> Instant {
+        self.start + time
     }
 }
 
@@ -282,6 +311,12 @@ pub(crate) enum Target {
         y: f32,
     },
     Id(&'static str),
+    /// A place in a widget, as a share of its width and its height.
+    In {
+        id: &'static str,
+        x: f32,
+        y: f32,
+    },
     Words(String),
     /// A distance from the center of the words.
     Near {
@@ -301,6 +336,7 @@ pub(crate) enum Step {
         length: Duration,
     },
     Leave,
+    Return,
     Scroll {
         by: f32,
         length: Duration,
@@ -313,6 +349,19 @@ pub(crate) enum Step {
     /// Work that the application does in the background.
     Work(fn(&mut App)),
     ShowTip,
+    Shortcut(keyboard::Key, keyboard::Modifiers),
+    /// The words below the window, until the next ones.
+    Caption(String),
+    /// The camera shows these things. Without one, it shows the complete window.
+    Look(Vec<Target>),
+    Expect(Sight),
+}
+
+/// A result that the viewer must see.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Sight {
+    Thing(Target),
+    OnThePages(String),
 }
 
 #[derive(Default)]
@@ -352,6 +401,22 @@ impl Script {
         self.step(Step::Focus(id.into()))
     }
 
+    pub(crate) fn strikes_keys(self, key: keyboard::Key, held: keyboard::Modifiers) -> Self {
+        self.step(Step::Shortcut(key, held))
+    }
+
+    pub(crate) fn caption(self, words: String) -> Self {
+        self.step(Step::Caption(words))
+    }
+
+    pub(crate) fn looks_at(self, things: Vec<Target>) -> Self {
+        self.step(Step::Look(things))
+    }
+
+    pub(crate) fn expects(self, sight: Sight) -> Self {
+        self.step(Step::Expect(sight))
+    }
+
     pub(crate) fn selects_all(self) -> Self {
         self.step(Step::SelectAll)
     }
@@ -376,6 +441,11 @@ impl Script {
     /// The pointer goes out of the window.
     pub(crate) fn leaves(self) -> Self {
         self.step(Step::Leave)
+    }
+
+    /// The pointer comes back to the place where it went away.
+    pub(crate) fn returns(self) -> Self {
+        self.step(Step::Return)
     }
 
     pub(crate) fn press(self) -> Self {
@@ -420,6 +490,25 @@ impl Script {
 
     pub(crate) fn length(&self) -> Duration {
         self.end.saturating_sub(self.start)
+    }
+
+    pub(crate) fn steps(&self) -> &[(Duration, Step)] {
+        &self.steps
+    }
+
+    /// Makes the script longer at some places. A place is the number of the steps before it.
+    pub(crate) fn stretched(mut self, places: &[usize], by: Duration) -> Self {
+        let more = |before: usize| {
+            let passed = places.iter().filter(|place| **place <= before).count();
+            by * u32::try_from(passed).unwrap()
+        };
+        let all = self.steps.len();
+        for (number, (at, _)) in self.steps.iter_mut().enumerate() {
+            *at += more(number);
+        }
+        self.now += more(all);
+        self.end += more(all);
+        self
     }
 
     fn strikes(mut self, text: &str, pace: u64, step: impl Fn(char) -> Step) -> Self {
@@ -484,6 +573,8 @@ struct Picture {
 #[derive(Debug, Serialize)]
 struct Track {
     rate: u32,
+    #[serde(flatten)]
+    notes: Notes,
     /// The left, top, right and bottom side of the pages in the window, in pixels.
     area: Option<[f32; 4]>,
     /// The pictures, from 0, that show a new letter from the keyboard.
@@ -491,6 +582,16 @@ struct Track {
     /// The pictures, from 0, that show the effect of a message from the script.
     told: Vec<u32>,
     pictures: Vec<Picture>,
+}
+
+/// The captions and the places for the camera, with their times in milliseconds.
+#[derive(Debug, Default, Serialize)]
+struct Notes {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    captions: Vec<(u128, String)>,
+    /// The left, top, right and bottom side of a part of the window, or nothing for all of it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    looks: Vec<(u128, Option<[f32; 4]>)>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -532,6 +633,8 @@ struct Mouse {
 }
 
 struct Recorder {
+    /// The scene and its last caption, for the message of a fault.
+    place: String,
     app: App,
     colleague: Option<Colleague>,
     cover_pages: usize,
@@ -539,10 +642,15 @@ struct Recorder {
     roll: Option<Roll>,
     cache: Cache,
     renderer: iced::Renderer,
-    window: Window,
-    /// The size of the window in the film as a share of its own size.
-    shown: f32,
+    reel: Reel,
+    /// Without pictures, the recorder does not wait for a mark to go away.
+    rehearses: bool,
+    clock: Clock,
+    /// The time at which the pictures start.
+    start: Duration,
+    notes: Notes,
     pointer: Option<Point>,
+    left_at: Option<Point>,
     travel: Option<Travel>,
     mouse: Mouse,
     wrong_since: Option<Duration>,
@@ -556,7 +664,18 @@ struct Recorder {
 }
 
 impl Recorder {
-    fn new(app: App, colleague: Option<Colleague>, cover_pages: usize, window: Window) -> Self {
+    fn new(name: &str, stage: Stage, reel: Reel) -> (Self, Option<tempfile::TempDir>) {
+        let Stage {
+            mut app,
+            colleague,
+            folder,
+            cover_pages,
+            ..
+        } = stage;
+        send(&mut app, Message::SystemTheme(Mode::Light));
+        resize(&mut app, reel.window.size().width);
+        app.compile_now();
+        app.forget_compile_time();
         load_fonts();
         let renderer = futures::executor::block_on(<iced::Renderer as Headless>::new(
             font::UI,
@@ -564,7 +683,8 @@ impl Recorder {
             Some("tiny-skia"),
         ))
         .unwrap();
-        Self {
+        let recorder = Self {
+            place: name.to_owned(),
             app,
             colleague,
             cover_pages,
@@ -572,17 +692,22 @@ impl Recorder {
             roll: None,
             cache: Cache::default(),
             renderer,
-            window,
-            shown: 1.0,
+            reel,
+            rehearses: false,
+            clock: Clock::behind(Instant::now(), reel.rate),
+            start: Duration::ZERO,
+            notes: Notes::default(),
             wrong_since: None,
             holds: false,
             work: Work::default(),
             pointer: None,
+            left_at: None,
             travel: None,
             mouse: Mouse::default(),
             stale: true,
             redraw: RedrawRequest::NextFrame,
-        }
+        };
+        (recorder, folder)
     }
 
     fn with_ui<T>(
@@ -593,7 +718,7 @@ impl Recorder {
         let cache = std::mem::take(&mut self.cache);
         let mut ui = UserInterface::build(
             self.app.view(),
-            self.window.size(),
+            self.reel.window.size(),
             cache,
             &mut self.renderer,
         );
@@ -638,7 +763,7 @@ impl Recorder {
         for message in messages {
             self.pass_on(message);
         }
-        if edits {
+        if edits || (self.reel.works_alone && self.app.pages_are_late()) {
             if !self.holds {
                 self.compile();
             }
@@ -647,7 +772,7 @@ impl Recorder {
         } else {
             self.app.render_pages_now();
         }
-        if marks {
+        if marks && !self.rehearses {
             thread::sleep(MARK_REST);
         }
     }
@@ -676,6 +801,13 @@ impl Recorder {
                 send(&mut self.app, Message::Cover(change));
                 if draws {
                     self.app.draw_cover(self.cover_pages);
+                }
+            }
+            message if self.reel.works_alone => {
+                let runtime = runtime();
+                let _inside = runtime.enter();
+                for operation in ready_operations(self.app.update(message)) {
+                    self.operate_to_the_end(operation);
                 }
             }
             message => send(&mut self.app, message),
@@ -716,7 +848,10 @@ impl Recorder {
                 self.events(&key(character));
             }
             Step::Focus(id) => self.operate(&mut focusable::focus::<()>(Id::from(id))),
-            Step::SelectAll => self.events(&select_all()),
+            Step::SelectAll => {
+                let key = keyboard::Key::Character("a".into());
+                self.events(&shortcut(&key, keyboard::Modifiers::COMMAND));
+            }
             Step::Scroll { by, length } => {
                 self.roll = Some(Roll {
                     from: self.scrolled().unwrap_or_default(),
@@ -737,8 +872,14 @@ impl Recorder {
                 self.advance(at);
             }
             Step::Leave => {
-                self.pointer = None;
+                self.left_at = self.pointer.take();
                 self.events(&[Event::Mouse(mouse::Event::CursorLeft)]);
+            }
+            Step::Return => {
+                if let Some(place) = self.left_at.take() {
+                    self.pointer = Some(place);
+                    self.events(&[Event::Mouse(mouse::Event::CursorMoved { position: place })]);
+                }
             }
             Step::Press => {
                 self.mouse.held = true;
@@ -772,11 +913,71 @@ impl Recorder {
                 std::thread::sleep(TIP_WAIT);
                 (self.mouse.tips, self.stale) = (true, true);
             }
+            Step::Shortcut(key, held) => self.strike(&key, held),
+            Step::Caption(_) | Step::Look(_) | Step::Expect(_) => self.note(at, step),
+        }
+    }
+
+    /// Does a step that changes nothing in the window.
+    fn note(&mut self, at: Duration, step: Step) {
+        let time = at.saturating_sub(self.start).as_millis();
+        match step {
+            Step::Caption(words) => {
+                let (name, _) = self.place.split_once(", ").unwrap_or((&self.place, ""));
+                self.place = format!("{name}, at \u{201c}{words}\u{201d}");
+                self.notes.captions.push((time, words));
+            }
+            Step::Look(things) => {
+                let area = things
+                    .iter()
+                    .map(|thing| self.area_of(thing))
+                    .reduce(|all, one| all.union(&one))
+                    .map(|area| [area.x, area.y, area.x + area.width, area.y + area.height]);
+                self.notes.looks.push((time, area));
+            }
+            Step::Expect(Sight::Thing(thing)) => {
+                let _ = self.area_of(&thing);
+            }
+            Step::Expect(Sight::OnThePages(words)) => {
+                let shown = self.app.words_on_the_pages();
+                assert!(
+                    shown.contains(&words),
+                    "{}: The pages do not show \u{201c}{words}\u{201d}",
+                    self.place
+                );
+            }
+            _ => {}
+        }
+    }
+
+    /// As in the real window, a key that no widget uses goes to the application.
+    fn strike(&mut self, key: &keyboard::Key, held: keyboard::Modifiers) {
+        for event in shortcut(key, held) {
+            let cursor = self.cursor();
+            let (status, mut messages) = self.with_ui(|ui, renderer, messages| {
+                let events = std::slice::from_ref(&event);
+                ui.update(events, cursor, renderer, &mut clipboard::Null, messages)
+                    .1[0]
+            });
+            if let (event::Status::Ignored, Event::Keyboard(event)) = (status, event) {
+                messages.push(Message::Key(event));
+            }
+            self.tell(messages);
         }
     }
 
     fn operate(&mut self, operation: &mut dyn Operation) {
         let _ = self.with_ui(|ui, renderer, _| ui.operate(renderer, operation));
+    }
+
+    fn operate_to_the_end(&mut self, mut operation: Box<dyn Operation>) {
+        loop {
+            self.operate(operation.as_mut());
+            match operation.finish() {
+                Outcome::Chain(next) => operation = next,
+                _ => break,
+            }
+        }
     }
 
     fn advance(&mut self, time: Duration) {
@@ -814,31 +1015,36 @@ impl Recorder {
     }
 
     fn place_of(&mut self, target: &Target) -> Point {
-        let window = self.window.size();
+        self.area_of(target).center()
+    }
+
+    fn area_of(&mut self, target: &Target) -> Rectangle {
+        let window = self.reel.window.size();
         let found = match target {
             Target::Window { x, y } => {
-                return Point::new(window.width * x, window.height * y);
+                let place = Point::new(window.width * x, window.height * y);
+                Some(Rectangle::new(place, Size::ZERO))
             }
-            Target::Near { words, x, y } => {
-                return self
-                    .find(|candidate| words_in(&candidate, |all| all == words))
-                    .unwrap_or_else(|| panic!("The window does not show {words}"))
-                    .center()
-                    + Vector::new(*x, *y);
-            }
-            Target::Id(id) => {
-                let id = Id::from(*id);
-                self.find(|candidate| {
-                    (candidate.id() == Some(&id))
-                        .then(|| candidate.visible_bounds())
-                        .flatten()
-                })
-            }
+            Target::Near { words, x, y } => self
+                .find(|candidate| words_in(&candidate, |all| all == words))
+                .map(|area| area + Vector::new(*x, *y)),
+            Target::Id(id) => self.area_of_widget(id),
+            Target::In { id, x, y } => self.area_of_widget(id).map(|area| {
+                let way = Vector::new(area.width * x, area.height * y);
+                Rectangle::new(area.position() + way, Size::ZERO)
+            }),
             Target::Words(words) => self.find(|candidate| words_in(&candidate, |all| all == words)),
         };
-        found
-            .unwrap_or_else(|| panic!("The window does not show {target:?}"))
-            .center()
+        found.unwrap_or_else(|| panic!("{}: The window does not show {target:?}", self.place))
+    }
+
+    fn area_of_widget(&mut self, id: &'static str) -> Option<Rectangle> {
+        let id = Id::from(id);
+        self.find(|candidate| {
+            (candidate.id() == Some(&id))
+                .then(|| candidate.visible_bounds())
+                .flatten()
+        })
     }
 
     fn find(
@@ -855,6 +1061,19 @@ impl Recorder {
         }
     }
 
+    /// Lets the widgets and the application answer each other before a picture.
+    fn settle(&mut self, now: Instant) {
+        for _ in 0..SETTLE {
+            let messages = self.replies(&[redraw(now)]);
+            if messages.is_empty() {
+                break;
+            }
+            self.tell(messages);
+        }
+        let window = self.app.main_window();
+        send(&mut self.app, Message::LayoutShown(window));
+    }
+
     /// Gives no picture if it is the same as the last one. As in the real window, the
     /// widgets report when they want a new picture.
     fn picture(&mut self, now: Instant) -> Option<Vec<u8>> {
@@ -866,19 +1085,11 @@ impl Recorder {
         if !(self.stale || is_due) {
             return None;
         }
-        for _ in 0..SETTLE {
-            let messages = self.replies(&[redraw(now)]);
-            if messages.is_empty() {
-                break;
-            }
-            self.tell(messages);
-        }
-        let window = self.app.main_window();
-        send(&mut self.app, Message::LayoutShown(window));
+        self.settle(now);
         let theme = self.app.theme();
         let base = theme.base();
         let cursor = self.cursor();
-        let (size, scale) = (self.window.pixels(), self.window.scale);
+        let (size, scale) = (self.reel.window.pixels(), self.reel.window.scale);
         let tips = self.mouse.tips;
         let ((pixels, state), _) = self.with_ui(|ui, renderer, messages| {
             if !tips {
@@ -907,6 +1118,13 @@ impl Recorder {
         self.stale = false;
         self.redraw = wish_of(&state);
         Some(pixels)
+    }
+
+    /// Does the work that the application does at its own time.
+    fn works_until(&mut self, time: Duration) {
+        if self.reel.works_alone && self.app.saves_at(self.clock.after(time)) {
+            self.stale = true;
+        }
     }
 
     /// The application shows an error in the text only after a wait. The recorder
@@ -948,13 +1166,13 @@ impl Recorder {
         let place =
             self.find(|candidate| (candidate.id() == Some(&pages)).then(|| candidate.bounds()))?;
         let (right, bottom) = (place.x + place.width, place.y + place.height);
-        Some([place.x, place.y, right, bottom].map(|side| side * self.window.scale))
+        Some([place.x, place.y, right, bottom].map(|side| side * self.reel.window.scale))
     }
 
     fn place(&self) -> Option<Place> {
         self.pointer.map(|point| Place {
-            x: point.x * self.shown,
-            y: point.y * self.shown,
+            x: point.x * self.reel.shown,
+            y: point.y * self.reel.shown,
             held: self.mouse.held,
         })
     }
@@ -972,14 +1190,13 @@ fn key(character: char) -> Vec<Event> {
     }
 }
 
-fn select_all() -> [Event; 3] {
-    let key = keyboard::Key::Character("a".into());
-    let held = keyboard::Modifiers::COMMAND;
+/// A person holds some keys and pushes one more.
+fn shortcut(key: &keyboard::Key, held: keyboard::Modifiers) -> [Event; 3] {
     [
         Event::Keyboard(keyboard::Event::ModifiersChanged(held)),
         Event::Keyboard(keyboard::Event::KeyPressed {
             key: key.clone(),
-            modified_key: key,
+            modified_key: key.clone(),
             physical_key: keyboard::key::Physical::Unidentified(
                 keyboard::key::NativeCode::Unidentified,
             ),
@@ -1039,12 +1256,13 @@ fn marks_the_page(message: &Message) -> bool {
     matches!(
         message,
         Message::Preview(PreviewAction::Click(_))
+            | Message::Files(FilesMessage::Open(_))
             | Message::Editor(EditorAction::Move { .. } | EditorAction::MoveTo { .. })
     )
 }
 
 /// A lower rate gives a fast look at the film.
-fn rate() -> Option<u32> {
+pub(crate) fn rate() -> Option<u32> {
     let rate = std::env::var("PRESSWORK_FILM_RATE").ok()?;
     Some(rate.parse().unwrap())
 }
@@ -1108,14 +1326,9 @@ pub(crate) fn examine_lengths(scenes: &[Scene]) {
 
 pub(crate) fn record(scenes: &[Scene], name: &str) {
     let scene = scenes.iter().find(|scene| scene.name == name).unwrap();
-    let folder = directory().join(scene.name);
-    if folder.exists() {
-        std::fs::remove_dir_all(&folder).unwrap();
-    }
-    std::fs::create_dir_all(&folder).unwrap();
     let mut plan = Plan::read();
     plan.rate = rate().unwrap_or(plan.rate);
-    record_shot(scene, &plan, &folder);
+    record_scene(name, (scene.stage)(), (scene.script)(), plan.reel_of(name));
 }
 
 /// Writes each new picture. Many pictures of a calm scene are equal.
@@ -1145,24 +1358,32 @@ fn wish_of(state: &State) -> RedrawRequest {
     }
 }
 
-fn record_shot(scene: &Scene, plan: &Plan, into: &Path) {
-    let Stage {
-        mut app,
-        colleague,
-        folder,
-        cover_pages,
-        pages: alone,
-    } = (scene.stage)();
-    send(&mut app, Message::SystemTheme(Mode::Light));
-    let window = plan.window_of(scene.name);
-    resize(&mut app, window.size().width);
-    app.compile_now();
-    app.forget_compile_time();
-    let clock = Clock::behind(Instant::now(), plan.rate);
-    let mut recorder = Recorder::new(app, colleague, cover_pages, window);
-    recorder.shown = window.scale / plan.window.scale;
-    let script = (scene.script)();
+/// Does the steps of a script without pictures. It stops at a step that does not find its
+/// place, and at a result that does not show.
+pub(crate) fn rehearse(name: &str, stage: Stage, script: Script, reel: Reel) {
+    let (mut recorder, folder) = Recorder::new(name, stage, reel);
+    recorder.rehearses = true;
+    for (at, step) in script.in_order() {
+        recorder.perform(at, step);
+        recorder.works_until(at);
+        recorder.examine_text(at);
+        recorder.settle(recorder.clock.after(at));
+    }
+    drop(folder);
+}
+
+/// Records a scene in a new folder with its name.
+pub(crate) fn record_scene(name: &str, stage: Stage, script: Script, reel: Reel) {
+    let into = directory().join(name);
+    if into.exists() {
+        std::fs::remove_dir_all(&into).unwrap();
+    }
+    std::fs::create_dir_all(&into).unwrap();
+    let alone = stage.pages.clone();
+    let (mut recorder, folder) = Recorder::new(name, stage, reel);
+    let clock = recorder.clock;
     let start = script.start;
+    recorder.start = start;
     let mut steps = script.in_order().into_iter().peekable();
     let _ = recorder.picture(clock.at(0));
     while let Some((at, step)) = steps.next_if(|(at, _)| *at < start) {
@@ -1174,15 +1395,15 @@ fn record_shot(scene: &Scene, plan: &Plan, into: &Path) {
     let _ = recorder.picture(clock.at(0));
     recorder.stale = true;
     let mut album = Album {
-        folder: into,
-        size: window.pixels(),
+        folder: &into,
+        size: reel.window.pixels(),
         last: Vec::new(),
         files: 0,
     };
     let (mut pictures, mut typed, mut told) = (Vec::new(), Vec::new(), Vec::new());
     let mut before = start;
-    for picture in 0..plan.pictures(scene.name) {
-        let time = start + time_of(picture, plan.rate);
+    for picture in 0..reel.pictures {
+        let time = start + time_of(picture, reel.rate);
         for _ in 0..answers_due(before, time) {
             recorder.hear_answer();
         }
@@ -1198,6 +1419,7 @@ fn record_shot(scene: &Scene, plan: &Plan, into: &Path) {
         if work.told {
             told.push(picture);
         }
+        recorder.works_until(time);
         recorder.examine_text(time);
         let pixels = recorder.picture(clock.at(picture));
         let scrolled = recorder.scrolled();
@@ -1209,7 +1431,8 @@ fn record_shot(scene: &Scene, plan: &Plan, into: &Path) {
         });
     }
     let track = Track {
-        rate: plan.rate,
+        rate: reel.rate,
+        notes: std::mem::take(&mut recorder.notes),
         area: recorder.area(),
         typed,
         told,

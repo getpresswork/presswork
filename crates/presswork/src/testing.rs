@@ -116,7 +116,7 @@ pub(crate) fn serve(routes: Vec<Route>) -> String {
     base
 }
 
-fn runtime() -> tokio::runtime::Runtime {
+pub(crate) fn runtime() -> tokio::runtime::Runtime {
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -297,13 +297,8 @@ impl Hands {
     }
 
     fn run(&mut self, task: Task<app::Message>) {
-        let Some(mut actions) = iced_runtime::task::into_stream(task) else {
-            return;
-        };
-        while let Some(action) = next_ready(&mut actions) {
-            if let iced_runtime::Action::Widget(operation) = action {
-                self.operate(operation);
-            }
+        for operation in ready_operations(task) {
+            self.operate(operation);
         }
     }
 
@@ -433,6 +428,19 @@ fn next_ready<S: Stream + Unpin>(stream: &mut S) -> Option<S::Item> {
             Poll::Pending => return None,
         }
     }
+}
+
+/// The work for the widgets that a task has now. The task can have more work after the widgets
+/// did a part of it. The rest of the task does not run.
+pub(crate) fn ready_operations<T: Send + 'static>(
+    task: Task<T>,
+) -> impl Iterator<Item = Box<dyn Operation>> {
+    let mut actions = iced_runtime::task::into_stream(task);
+    let ready = std::iter::from_fn(move || next_ready(actions.as_mut()?));
+    ready.filter_map(|action| match action {
+        iced_runtime::Action::Widget(operation) => Some(operation),
+        _ => None,
+    })
 }
 
 #[test]
