@@ -764,6 +764,7 @@ notes-more-replies = { $count ->
 }
 reader-beside = Show next to the text
 reader-detach = Open in its own window
+editor-join-lines = Join the lines
 reader-insert = Insert the text
 reader-insert-page = Insert the page
 reader-no-text = This page has no text to insert.

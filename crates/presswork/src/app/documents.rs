@@ -75,6 +75,8 @@ pub(super) struct Beside {
     pub(super) text_menu: TextMenu,
     /// The time at which a person closed the notice about a busy computer.
     pub(super) busy_closed: Option<Instant>,
+    /// The text that the person cut last.
+    pub(super) last_cut: String,
     pub(super) quote_search: QuoteSearch,
     pub(super) reading: ReadingPlaces,
     pub(super) reader_window: Option<ReaderWindow>,

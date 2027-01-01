@@ -14,7 +14,8 @@ use iced::mouse::{self, ScrollDelta};
 use iced_test::simulator;
 use presswork_api::ItemState;
 use presswork_api::live::{Peer, Presence, Selection, ServerMessage};
-use presswork_editor::Action::{Redo, Undo};
+use presswork_editor::Action::{Paste, Redo, Undo};
+use presswork_editor::CompletionEvent;
 use presswork_sync::TextDocument;
 use presswork_text::{ChangeSet, Edit};
 
@@ -55,6 +56,14 @@ fn word(seed: &mut u64) -> String {
     };
     let count = 1 + next() % 4;
     (0..count).map(|_| SYLLABLES[next() % 16]).collect()
+}
+
+/// 40 lines with divided words, a different text for each number.
+fn page_lines(number: usize) -> String {
+    let lines = (0..40).map(|line| {
+        format!("the ink number {number} of line {line} is dark and it dries in the pa-\nper,")
+    });
+    lines.collect::<Vec<_>>().join(" and then ") + " as usual.\n\n"
 }
 
 fn chapter(number: usize, seed: &mut u64) -> String {
@@ -253,6 +262,16 @@ fn each_action_in_a_book_of_three_hundred_pages_is_fast() {
     });
     bench.act("undo", FRAME, |hands, _| hands.does(Message::Editor(Undo)));
     bench.act("redo", FRAME, |hands, _| hands.does(Message::Editor(Redo)));
+    bench.act("paste a page of a PDF file", FRAME, |hands, index| {
+        hands.does(Message::Editor(Paste(page_lines(index))));
+    });
+    bench.act("join the lines of a page", FRAME, |hands, index| {
+        hands.does(Message::Editor(Paste(page_lines(TIMES + index))));
+        assert!(hands.app.page_lines_offer().is_some());
+        hands.take_time();
+        hands.does(Message::Complete(CompletionEvent::Correct));
+        assert!(hands.app.page_lines_offer().is_none());
+    });
     bench.hands.moves_to(OVER_TEXT);
     bench.act("move the pointer over the text", FRAME, |hands, index| {
         hands.moves_to(OVER_TEXT + iced::Vector::new(0.0, pixels(index)));

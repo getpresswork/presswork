@@ -404,6 +404,7 @@ impl App {
         let changed = editor.revision() != revision;
         if changed {
             self.text_arrived(&path);
+            self.keep_page_lines();
         }
         if changed && path == Path::new(MANIFEST) {
             self.keep_server_files();

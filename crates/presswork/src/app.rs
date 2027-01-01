@@ -179,6 +179,7 @@ mod outside;
 mod pace_tests;
 mod packages;
 mod page_gaps;
+mod page_lines;
 mod page_locks;
 mod page_tests;
 #[cfg(test)]
@@ -269,6 +270,7 @@ struct Help {
     /// The hint, and the position of the parenthesis of its call.
     hint: Option<(usize, presswork_editor::Hint)>,
     closed_hint: Option<usize>,
+    page_lines: Option<page_lines::PageLines>,
 }
 
 pub(crate) struct App {
@@ -2344,11 +2346,11 @@ impl App {
     }
 
     fn library_message(&mut self, message: library_view::Message) -> Task<Message> {
-        if let library_view::Message::Gone = &message {
-            return self.tell("library-source-gone");
         if let Some(library) = &mut self.library {
             library.set_dictionaries(self.proofreader.dictionaries());
         }
+        if let library_view::Message::Gone = &message {
+            return self.tell("library-source-gone");
         }
         if let library_view::Message::Cite(hit) = &message {
             return self.cite(&format!("@{}[p. {}]", hit.key, hit.label));
@@ -2714,10 +2716,15 @@ impl App {
         );
         let revision = self.editor.revision();
         let head = self.cursor();
+        let page_lines = self.start_of_page_lines(&action);
+        self.keep_cut(&action);
         match self.editor.perform(action, Instant::now()) {
             Ok(Some(changes)) => self.share(&changes),
             Ok(None) => {}
             Err(error) => tracing::warn!(%error, "Editor action failed"),
+        }
+        if self.editor.revision() != revision || self.cursor() != head {
+            self.offer_page_lines(page_lines);
         }
         if self.editor.revision() != revision {
             self.help.tooltip = None;
@@ -3629,7 +3636,11 @@ impl App {
         match event {
             CompletionEvent::Request => return self.request_completions(true),
             CompletionEvent::Hint => return self.show_hint(),
-            CompletionEvent::Correct => return self.request_corrections(),
+            CompletionEvent::Correct => {
+                return self
+                    .join_page_lines()
+                    .unwrap_or_else(|| self.request_corrections());
+            }
             CompletionEvent::Next => {
                 if let Some(list) = &mut self.help.completions {
                     list.next();
@@ -3647,7 +3658,9 @@ impl App {
             }
             CompletionEvent::Choose(index) => return self.apply_completion(index),
             CompletionEvent::Close => {
-                if self.help.completions.take().is_none() {
+                let closed =
+                    self.help.completions.take().is_some() || self.help.page_lines.take().is_some();
+                if !closed {
                     self.close_hint();
                 }
             }
@@ -7224,6 +7237,7 @@ impl App {
             .on_complete(Message::Complete)
             .completions(self.help.completions.as_ref())
             .hint(self.help.hint.as_ref().map(|(_, hint)| hint))
+            .offer(self.page_lines_offer())
             .on_definition(Message::Definition)
             .on_other_paste(|| Message::PasteOther)
             .remote_cursors(self.people.cursors())

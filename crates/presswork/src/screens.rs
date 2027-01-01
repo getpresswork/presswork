@@ -21,7 +21,7 @@ use presswork_api::{
 };
 use presswork_api::{ItemState, Removal, RemovedItems, RemovedPackage, RemovedProject};
 use presswork_client::Api;
-use presswork_editor::{Action as EditorAction, Motion, VimKey};
+use presswork_editor::{Action as EditorAction, CompletionEvent, Motion, VimKey};
 use presswork_git::Address;
 use presswork_git::testing::TestRepository;
 use presswork_i18n::Language;
@@ -32,7 +32,7 @@ use presswork_python::{
     Event, Finding, LineValue, Mark, Measured, MeasuredPage, Outcome, Relation, Test, Unit, Value,
 };
 use presswork_sync::TextDocument;
-use presswork_text::{ChangeSet, Edit, Position, Suggestion, SuggestionKind};
+use presswork_text::{ChangeSet, Edit, Position, SelectionRange, Suggestion, SuggestionKind};
 use presswork_toolchain::{
     Digest, PackageIndex, PackageInfo, Platform, Release, ReleaseFile, Version,
 };
@@ -2098,7 +2098,31 @@ fn render_find(app: &mut App) {
     send(app, Message::Editor(EditorAction::Fold(section.clone())));
     render(app, "folding");
     send(app, Message::Editor(EditorAction::Unfold(section)));
+    render_page_lines(app);
     render_search_and_tabs(app);
+}
+
+/// A paste from a PDF viewer with the offer, and the joined lines.
+fn render_page_lines(app: &mut App) {
+    let end = BOOK.find("== Ink").unwrap();
+    send(
+        app,
+        Message::Editor(EditorAction::Select(SelectionRange::cursor(Position::new(
+            end,
+        )))),
+    );
+    let lines = "A watermark is a picture in the sheet itself. The pa-\n\
+        per maker puts a wire with the form of the picture on\n\
+        the mold, and the sheet is thinner at this place. A\n\
+        well-known mark is the crown.\n\
+        Hold the sheet against the light to see the mark. Most\n\
+        machine-made papers do not have one.\n\n";
+    send(app, Message::Editor(EditorAction::Paste(lines.to_owned())));
+    render(app, "join-lines");
+    send(app, Message::Complete(CompletionEvent::Correct));
+    render(app, "join-lines-joined");
+    send(app, Message::Editor(EditorAction::Undo));
+    send(app, Message::Editor(EditorAction::Undo));
 }
 
 fn render_search_and_tabs(app: &mut App) {
