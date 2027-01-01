@@ -7417,7 +7417,7 @@ impl App {
         let preview =
             (!detached).then(|| island(container(self.preview_area()).width(Fill).height(Fill)));
         let panes = &self.beside.panes;
-        panes.typeset(island(problems), preview, Message::Panes)
+        panes.typeset(island::panel(problems), preview, Message::Panes)
     }
 
     fn publish_area(&self) -> Element<'_, Message> {
