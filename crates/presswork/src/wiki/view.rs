@@ -274,9 +274,11 @@ impl Wiki {
                 changed(page, localizer)
             )))
             .above_maybe(wrong);
-        let area = area
-            .control(small_button(localizer.text(words), style::secondary).on_press(message))
-            .control(history);
+        let change = small_button(localizer.text(words), style::secondary).on_press(message);
+        let controls = row![change, history]
+            .spacing(gap::S)
+            .align_y(Vertical::Center);
+        let area = area.control(controls);
         let area = if open.writes {
             area.push(editor(open, localizer, colors)).still()
         } else {
