@@ -979,6 +979,30 @@ async fn a_person_who_loses_a_project_gets_no_more_of_its_text() {
 }
 
 #[tokio::test]
+async fn a_new_project_is_reported_at_once_to_the_other_persons() {
+    let Some(press) = Press::new().await else {
+        return;
+    };
+    let atlas = press.project("Atlas").await;
+    let document = press.document(&atlas).await;
+    let (server, router) = running(&press).await;
+    let mut cat = Wire::open(&server, &press.cat, &document).await;
+
+    let path = format!("/organizations/{}/projects", press.organization);
+    let new = json!({ "name": "Field Notes" });
+    administer(&press, &router, "POST", &path, new).await;
+
+    let told = ServerMessage::ProjectsChanged {
+        organization: press.organization,
+    };
+    assert_eq!(cat.next().await, told);
+    assert_eq!(
+        press.names(&press.cat, &path, "name").await,
+        ["Atlas", "Field Notes"]
+    );
+}
+
+#[tokio::test]
 async fn a_change_in_a_hidden_project_is_not_reported() {
     let Some(press) = Press::new().await else {
         return;
