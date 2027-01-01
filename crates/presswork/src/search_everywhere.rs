@@ -6,13 +6,16 @@ use iced::alignment::Vertical;
 use iced::keyboard::{self, key};
 use iced::widget::{button, column, container, mouse_area, opaque, row, space};
 use iced::{Element, Event, Fill, event, padding, window};
+use presswork_api::WikiMatch;
 use presswork_i18n::fold;
 use presswork_ui::entrance::{Ground, entrance};
 use presswork_ui::icon::{Icon, icon};
+use presswork_ui::line::line;
 use presswork_ui::movable::movable;
 use presswork_ui::widget::scrollable;
 use presswork_ui::widget::{text, text_input};
 use presswork_ui::{font_size, line_height, size, space as gap, style};
+use uuid::Uuid;
 
 use crate::i18n::Localizer;
 use crate::menu;
@@ -30,11 +33,15 @@ const START_OF_WORD: u32 = 2_000;
 const IN_A_WORD: u32 = 1_000;
 const FARTHEST: u32 = 500;
 const LINE: char = ':';
+/// One letter is in almost each page.
+const LEAST: usize = 2;
 const WIDTH: f32 = 600.0;
 const LIST_HEIGHT: f32 = 420.0;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 14] = [
+pub(crate) const TEXT_IDS: [&str; 16] = [
+    "search-wiki-pages",
+    "search-wiki-texts",
     "search-line",
     "search-line-hint",
     "search-structure",
@@ -60,6 +67,8 @@ pub(crate) enum Target {
     Heading(usize),
     Figure(usize),
     Line(usize),
+    /// A page of the wiki.
+    Page(Uuid),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -69,6 +78,11 @@ pub(crate) enum Kind {
     Structure,
     Commands,
     Projects,
+    /// The pages of the wiki with the words in the title.
+    Pages,
+    /// The pages with the words in the text. The server finds them, so they come later than the
+    /// others. They are the last ones, so the others stay in their places.
+    PageTexts,
 }
 
 impl Kind {
@@ -79,6 +93,8 @@ impl Kind {
             Self::Structure => "search-structure",
             Self::Commands => "search-commands",
             Self::Projects => "search-projects",
+            Self::Pages => "search-wiki-pages",
+            Self::PageTexts => "search-wiki-texts",
         }
     }
 }
@@ -121,6 +137,9 @@ pub(crate) enum Message {
     Down,
     Submit,
     Run(usize),
+    /// The person wrote no more words for a moment, so the server looks for them in the wiki.
+    Ask(String),
+    Found(String, Vec<WikiMatch>),
     Close,
 }
 
@@ -136,6 +155,7 @@ pub(crate) struct SearchEverywhere {
     query: String,
     selected: usize,
     recent: bool,
+    found: Vec<WikiMatch>,
 }
 
 impl SearchEverywhere {
@@ -144,6 +164,7 @@ impl SearchEverywhere {
             query: String::new(),
             selected: usize::from(count > 1),
             recent: true,
+            found: Vec::new(),
         }
     }
 
@@ -163,6 +184,17 @@ impl SearchEverywhere {
             .ok()
     }
 
+    /// The words that can be in the text of a page.
+    pub(crate) fn words(&self) -> Option<&str> {
+        let is_long = self.query.trim().chars().count() >= LEAST;
+        let is_line = self.query.trim_start().starts_with(LINE);
+        (is_long && !is_line && !self.recent).then_some(&self.query)
+    }
+
+    pub(crate) fn found(&self) -> &[WikiMatch] {
+        &self.found
+    }
+
     fn nothing(&self) -> &'static str {
         if self.query.trim() == LINE.to_string() {
             "search-line-hint"
@@ -180,7 +212,12 @@ impl SearchEverywhere {
             Message::Query(query) => {
                 self.query = query;
                 self.selected = 0;
+                if self.words().is_none() {
+                    self.found.clear();
+                }
             }
+            Message::Found(query, found) if query == self.query => self.found = found,
+            Message::Ask(_) | Message::Found(..) => {}
             Message::Up | Message::Down => {
                 let count = matches(entries, &self.query).len();
                 if count > 0 {
@@ -282,7 +319,7 @@ fn entry_row<'a>(entry: &Entry, position: usize, selected: bool) -> Element<'a, 
     .align_y(Vertical::Center);
     if !entry.detail.is_empty() {
         content = content.push(
-            text(entry.detail.clone())
+            line(entry.detail.clone())
                 .size(font_size::SMALL)
                 .style(style::muted),
         );
@@ -313,15 +350,19 @@ pub(crate) fn matches(entries: &[Entry], query: &str) -> Vec<usize> {
         .filter_map(|(index, entry)| {
             let words = match entry.target {
                 Target::Line(_) => return Some((entry.kind, Reverse(0), index)),
+                // The server compared the words.
+                Target::Page(_) if entry.kind == Kind::PageTexts => {
+                    return Some((entry.kind, Reverse(0), index));
+                }
                 Target::Action(_)
                 | Target::Workspace(_)
                 | Target::Heading(_)
                 | Target::Figure(_) => entry.label.clone(),
-                Target::File(_) | Target::Project(_) => {
+                Target::File(_) | Target::Project(_) | Target::Page(_) => {
                     format!("{} {}", entry.label, entry.detail)
                 }
             };
-            let least = if entry.kind == Kind::Structure {
+            let least = if matches!(entry.kind, Kind::Structure | Kind::Pages) {
                 LOOSE + 1
             } else {
                 0
@@ -341,6 +382,10 @@ pub(crate) fn matches(entries: &[Entry], query: &str) -> Vec<usize> {
     let mut counted = (None, 0);
     let mut figures = 0;
     for (kind, _, index) in found {
+        let is_same = |kept: &usize| entries[*kept].target == entries[index].target;
+        if kind == Kind::PageTexts && kept.iter().any(is_same) {
+            continue;
+        }
         if matches!(entries[index].target, Target::Figure(_)) {
             figures += 1;
             if figures > FIGURES {
@@ -496,6 +541,82 @@ mod tests {
             ["1 Paper and ink", "2 Printing a page", "press.typ"]
         );
         assert_eq!(labels(&entries, "pink"), [] as [&str; 0]);
+    }
+
+    const RULES: Uuid = Uuid::from_u128(12);
+    const PAPER: Uuid = Uuid::from_u128(7);
+
+    fn with_pages() -> Vec<Entry> {
+        let mut entries = entries();
+        let pages = [
+            (Kind::Pages, "House rules", "#12", RULES),
+            (Kind::Pages, "Paper", "#7", PAPER),
+            (
+                Kind::PageTexts,
+                "House rules",
+                "The house has a style.",
+                RULES,
+            ),
+            (Kind::PageTexts, "Paper", "… as the house wants it.", PAPER),
+        ];
+        entries.extend(
+            pages.map(|(kind, title, detail, page)| entry(kind, title, detail, Target::Page(page))),
+        );
+        entries
+    }
+
+    #[test]
+    fn a_page_shows_one_time_and_the_hits_of_the_server_come_last() {
+        let entries = with_pages();
+        let pages = |query| {
+            let found = matches(&entries, query).into_iter();
+            let found = found.map(|index| (entries[index].kind, entries[index].target.clone()));
+            found
+                .filter(|(_, target)| matches!(target, Target::Page(_)))
+                .collect::<Vec<_>>()
+        };
+
+        assert_eq!(
+            pages("house"),
+            [
+                (Kind::Pages, Target::Page(RULES)),
+                (Kind::PageTexts, Target::Page(PAPER))
+            ]
+        );
+        assert_eq!(pages("#7")[0], (Kind::Pages, Target::Page(PAPER)));
+        let last = matches(&entries, "house").pop().unwrap();
+        assert_eq!(entries[last].kind, Kind::PageTexts);
+    }
+
+    #[test]
+    fn the_server_gets_only_words_that_can_find_a_page() {
+        let words = |query: &str| {
+            let mut search = SearchEverywhere::default();
+            let _ = search.update(Message::Query(query.to_owned()), &[]);
+            search.words().map(str::to_owned)
+        };
+
+        assert_eq!(words("paper"), Some("paper".to_owned()));
+        assert_eq!(words("p "), None);
+        assert_eq!(words(":120"), None);
+        assert!(SearchEverywhere::recent_files(3).words().is_none());
+    }
+
+    #[test]
+    fn hits_for_earlier_words_do_not_show() {
+        let hit = WikiMatch {
+            page: PAPER,
+            excerpt: "Cotton".to_owned(),
+        };
+        let mut search = SearchEverywhere::default();
+        let _ = search.update(Message::Query("cotton".to_owned()), &[]);
+
+        let _ = search.update(Message::Found("cot".to_owned(), vec![hit.clone()]), &[]);
+        assert_eq!(search.found(), []);
+        let _ = search.update(Message::Found("cotton".to_owned(), vec![hit]), &[]);
+        assert_eq!(search.found().len(), 1);
+        let _ = search.update(Message::Query("c".to_owned()), &[]);
+        assert_eq!(search.found(), []);
     }
 
     #[test]

@@ -489,6 +489,29 @@ pub(super) mod tests {
     }
 
     #[test]
+    fn the_search_opens_a_page_by_its_title_and_by_its_text() {
+        use crate::search_everywhere::Message as Search;
+        let hit = presswork_api::WikiMatch {
+            page: RULES,
+            excerpt: "Use the serial comma.".to_owned(),
+        };
+        for (words, hits) in [("house", Vec::new()), ("serial", vec![hit])] {
+            let mut app = with_pages();
+            send(&mut app, Message::SelectWorkspace(Workspace::Home));
+            send(&mut app, Message::DoubleShift);
+            send(&mut app, Message::Search(Search::Query(words.to_owned())));
+            send(
+                &mut app,
+                Message::Search(Search::Found(words.to_owned(), hits)),
+            );
+
+            send(&mut app, Message::Search(Search::Submit));
+
+            assert!(app.is_at_the_wiki(), "{words}");
+        }
+    }
+
+    #[test]
     fn the_archive_opens_from_the_wiki() {
         let mut app = with_pages();
 

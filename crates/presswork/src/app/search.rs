@@ -1,4 +1,5 @@
 use std::path::Path;
+use std::time::Duration;
 
 use iced::Task;
 use iced::advanced::widget::{Id, operate};
@@ -13,8 +14,13 @@ use crate::files;
 use crate::i18n::FluentArgs;
 use crate::menu::Item;
 use crate::outline_panel;
+use crate::page_titles::PageTitle;
 use crate::search_everywhere::{self, Entry, Kind, Outcome, SearchEverywhere, Target};
+use crate::server_dialog::Connection;
 use crate::workspace::Workspace;
+
+/// The server gets no question for each letter.
+const PAUSE: Duration = Duration::from_millis(250);
 
 const COMMANDS: [Item; 31] = [
     Item::Larger,
@@ -110,7 +116,30 @@ impl App {
                 Target::Project(recent.folder.clone()),
             )
         }));
+        entries.extend(self.page_entries());
         entries
+    }
+
+    fn page_entries(&self) -> impl Iterator<Item = Entry> {
+        let titles = self.wiki.titles();
+        let entry = |kind, page: &PageTitle, detail| {
+            Entry::new(
+                kind,
+                Icon::NotebookText,
+                page.title.clone(),
+                detail,
+                Target::Page(page.page),
+            )
+        };
+        let found = self.search.iter().flat_map(SearchEverywhere::found);
+        let texts = found.filter_map(move |found| {
+            let page = titles.iter().find(|page| page.page == found.page)?;
+            Some(entry(Kind::PageTexts, page, found.excerpt.clone()))
+        });
+        titles
+            .iter()
+            .map(move |page| entry(Kind::Pages, page, format!("#{}", page.number)))
+            .chain(texts)
     }
 
     fn is_switched_on(&self, item: Item) -> bool {
@@ -199,14 +228,23 @@ impl App {
 
     pub(super) fn search_message(&mut self, message: search_everywhere::Message) -> Task<Message> {
         let entries = self.search_entries();
+        let asked = match &message {
+            search_everywhere::Message::Query(_) => self.has_wiki(),
+            search_everywhere::Message::Ask(words) => return self.search_wiki(words.clone()),
+            _ => false,
+        };
         let Some(search) = &mut self.search else {
             return Task::none();
         };
         match search.update(message, &entries) {
-            Outcome::Stay => operate(reveal(
-                Id::new(search_everywhere::LIST),
-                Id::new(search_everywhere::SELECTED),
-            )),
+            Outcome::Stay => {
+                let shown = operate(reveal(
+                    Id::new(search_everywhere::LIST),
+                    Id::new(search_everywhere::SELECTED),
+                ));
+                let words = search.words().filter(|_| asked).map(str::to_owned);
+                Task::batch([shown, words.map_or_else(Task::none, ask_soon)])
+            }
             Outcome::Close => {
                 self.search = None;
                 Task::none()
@@ -216,6 +254,30 @@ impl App {
                 self.run_target(target)
             }
         }
+    }
+
+    /// Looks for the words in the texts of the wiki.
+    fn search_wiki(&self, words: String) -> Task<Message> {
+        let search = self.search.as_ref().and_then(SearchEverywhere::words);
+        let live = self.live.as_ref().filter(|_| self.has_wiki());
+        let (Some(live), Some(organization)) = (live, self.wiki_organization()) else {
+            return Task::none();
+        };
+        if search != Some(&words) {
+            return Task::none();
+        }
+        let Connection { api, token, .. } = live.connection().clone();
+        Task::perform(
+            async move {
+                let found = api.search_wiki(&token, organization, &words).await;
+                let found = found.unwrap_or_else(|error| {
+                    tracing::warn!(%error, "The search in the wiki did not work");
+                    Vec::new()
+                });
+                search_everywhere::Message::Found(words, found)
+            },
+            Message::Search,
+        )
     }
 
     fn show_structure(&mut self, message: outline_panel::Message) -> Task<Message> {
@@ -233,12 +295,19 @@ impl App {
             Target::Workspace(workspace) => self.select_workspace(workspace),
             Target::Project(folder) => self.open_recent(folder),
             Target::Line(line) => self.go_to_line(line),
+            Target::Page(page) => self.open_page(self.wiki_organization(), page),
             Target::Heading(index) => self.show_structure(outline_panel::Message::Select(index)),
             Target::Figure(index) => {
                 self.show_structure(outline_panel::Message::SelectFigure(index))
             }
         }
     }
+}
+
+fn ask_soon(words: String) -> Task<Message> {
+    Task::perform(async { tokio::time::sleep(PAUSE).await }, move |()| {
+        Message::Search(search_everywhere::Message::Ask(words.clone()))
+    })
 }
 
 fn file_entry(kind: Kind, path: &Path) -> Entry {

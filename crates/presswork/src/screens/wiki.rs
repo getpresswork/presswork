@@ -2,7 +2,7 @@
 
 use jiff::Timestamp;
 use presswork_api::live::{Peer, Presence, Selection, ServerMessage as LiveMessage};
-use presswork_api::{EditStep, EditText, Mention, MentionPlace, WikiPage};
+use presswork_api::{EditStep, EditText, Mention, MentionPlace, WikiMatch, WikiPage};
 use presswork_editor::Action;
 use presswork_sync::TextDocument;
 use presswork_text::{ChangeSet, Edit, Position};
@@ -12,6 +12,7 @@ use super::{NARROW, person_id, render, render_prepared, render_window};
 use crate::app::{App, Message, PlanList, send};
 use crate::history_view::Message as HistoryMessage;
 use crate::live_session::Event as LiveEvent;
+use crate::search_everywhere::Message as Search;
 use crate::wiki::Message as WikiMessage;
 use crate::workspace::Workspace;
 
@@ -119,6 +120,7 @@ pub(super) fn render_wiki(app: &mut App) {
     render_tree(app);
     render_history(app);
     render_link(app);
+    render_search(app);
     tell(app, WikiMessage::Loaded(PRESS, Ok(Vec::new())));
     send(app, Message::ShowPlan(PlanList::Project));
 }
@@ -163,6 +165,29 @@ fn render_link(app: &mut App) {
     }
     render(app, "wiki-link");
     tell(app, WikiMessage::Done);
+}
+
+fn render_search(app: &mut App) {
+    let hit = |page, excerpt: &str| WikiMatch {
+        page: Uuid::from_u128(page),
+        excerpt: excerpt.to_owned(),
+    };
+    let found = vec![
+        hit(
+            708,
+            "… in the series have cream paper, also the small ones.",
+        ),
+        hit(
+            705,
+            "Candle making has cream paper with 90 g, and the folder is candles.",
+        ),
+    ];
+    send(app, Message::DoubleShift);
+    let words = "paper".to_owned();
+    send(app, Message::Search(Search::Query(words.clone())));
+    send(app, Message::Search(Search::Found(words, found)));
+    render(app, "wiki-search");
+    send(app, Message::Search(Search::Close));
 }
 
 fn received(app: &mut App, message: LiveMessage) {
