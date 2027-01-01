@@ -1,4 +1,72 @@
 # Changelog
+## 1.0.0-alpha.7 (2027-01-01)
+
+### New functions
+- **app:** list the notices with a button in Notifications
+- **server:** add roles with switches and hidden projects
+- **app:** print the version with --version
+- **app:** color persons and books, and use the width of each page
+- **ui:** add one line for each message about a state
+- **app:** use one form for state messages and one for boards
+- **app:** mark the changes of the server with its symbol
+- **app:** open a page of the library with a click on its result
+- **app:** show the pages and the words of each book on Home
+- **app:** show the columns of the books while they load
+- **project:** keep the corrections for the next edition in a file
+- **i18n:** write a date in its short form
+- **typst:** typeset an errata sheet
+- **app:** keep a list for the next edition of a book
+- **app:** show the facts of a package as names and values
+- **app:** open the form for a new channel with a plus
+
+
+### Corrections
+- **app:** do not remove a member with a double click
+- **app:** do not remove an export profile with a double click
+- **app:** cut the results of a project search between words
+- **app:** align the local versions with the title of their panel
+- **app:** put the titles of Administration at one height
+- **app:** put the mark of a problem at its first line
+- **app:** end Spanish sentences with one period after a time
+- **app:** show each new project of other persons at once
+- **project:** keep the words of titles together in new projects
+- **ui:** start a page with only a short text at the left
+- **typst:** show plain text in the help of the editor
+- **ui:** keep the middle of a wide page in view
+- **ui:** make the tabs soft where more of them continue
+- **ui:** wait for a pause before a field shows its problem
+- **ui:** start the content below a title with two lines
+- **app:** show a place for the mark while the members load
+- **editor:** open no help box below a pointer that does not move
+
+
+### Code structure
+- **app:** build all dialogs and forms from shared parts
+
+
+### Documentation
+- record the decision on the first part of the roles
+- add the design language
+- add the rules for pages, persons, and books
+- **guide:** describe the colors of persons and the task templates
+- add the rules for state messages and boards
+- **guide:** describe the board of books with its details
+- add the rules for late problems and wide pages
+- **site:** renew the pictures for the next release
+- **app:** add the news of 1.0.0-alpha.7
+
+
+### Tests
+- **server:** check the report of a new project
+
+
+### Build and CI
+- update zbus to the versions without a deadlock
+
+
+### Other changes
+- **toolchain:** update the results of the package tests
+
 ## 1.0.0-alpha.6 (2026-12-31)
 
 ### New functions
@@ -70,6 +138,7 @@
 - **toolchain:** update the results of the package tests
 - **toolchain:** update the results of the package tests
 - **toolchain:** update the results of the package tests
+- **release:** 1.0.0-alpha.6
 
 ## 1.0.0-alpha.5 (2026-12-30)
 
