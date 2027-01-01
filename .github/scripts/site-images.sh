@@ -66,9 +66,9 @@ write project
 your-tasks your-tasks
 detail-breaks typeset-qa 1500x930+812+180
 detail-compare history-compare 1184x502+1284+156
-detail-cover cover 1876x1220+344+192
+detail-cover cover 1912x1216+324+192
 detail-docs docs-page 1160x982+1288+244
-detail-export publish 1330x760+608+110
+detail-export publish 1644x828+114+196
 detail-library server-library-search 878x539+84+80
 detail-live presence 912x350+620+156
 detail-suggestions suggestions 924x350+620+156
