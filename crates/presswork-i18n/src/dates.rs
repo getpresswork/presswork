@@ -18,6 +18,17 @@ pub fn day(localizer: &Localizer, date: Date, today: Date) -> String {
     written(localizer, id, date)
 }
 
+/// A date for a narrow place, for example Dec 30.
+#[must_use]
+pub fn short_day(localizer: &Localizer, date: Date, today: Date) -> String {
+    let id = if date.year() == today.year() {
+        "date-short"
+    } else {
+        "date-short-of-year"
+    };
+    written(localizer, id, date)
+}
+
 #[must_use]
 pub fn day_of(localizer: &Localizer, at: Timestamp, now: Timestamp, zone: &TimeZone) -> String {
     let date = |time: Timestamp| time.to_zoned_datetime(zone.clone()).date();
@@ -71,6 +82,8 @@ fn written(localizer: &Localizer, id: &str, date: Date) -> String {
     args.set("first", if has_month_first { "month" } else { "day" });
     args.set("day", date.day().to_string());
     args.set("month", localizer.text(&format!("month-{}", date.month())));
+    let short = localizer.text(&format!("short-month-{}", date.month()));
+    args.set("short", short);
     args.set("year", date.year().to_string());
     localizer.format(id, &args)
 }
@@ -179,6 +192,24 @@ mod tests {
 
         assert_eq!(day(date(2026, 11, 3)), "November 3");
         assert_eq!(day(date(2027, 1, 20)), "January 20, 2027");
+    }
+
+    #[test]
+    fn a_short_day_has_a_short_month() {
+        let today = date(2026, 12, 23);
+        let uk = Region::of_tag("en-GB");
+        for (localizer, near, far) in [
+            (localizer(Language::English), "Nov 3", "Jan 20, 2027"),
+            (
+                localizer(Language::English).in_region(uk),
+                "3 Nov",
+                "20 Jan 2027",
+            ),
+            (localizer(Language::Spanish), "3 nov", "20 ene 2027"),
+        ] {
+            assert_eq!(short_day(&localizer, date(2026, 11, 3), today), near);
+            assert_eq!(short_day(&localizer, date(2027, 1, 20), today), far);
+        }
     }
 
     #[test]

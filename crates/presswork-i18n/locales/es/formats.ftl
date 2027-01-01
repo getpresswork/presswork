@@ -5,6 +5,12 @@ date-day = { $first ->
 date-day-of-year = { $first ->
    *[day] { $day } de { $month } de { $year }
 }
+date-short = { $first ->
+   *[day] { $day } { $short }
+}
+date-short-of-year = { $first ->
+   *[day] { $day } { $short } { $year }
+}
 date-month-of-year = { $month } de { $year }
 date-and-time = { $date }, { $time }
 date-form = { $first ->
@@ -27,6 +33,19 @@ month-9 = septiembre
 month-10 = octubre
 month-11 = noviembre
 month-12 = diciembre
+
+short-month-1 = ene
+short-month-2 = feb
+short-month-3 = mar
+short-month-4 = abr
+short-month-5 = may
+short-month-6 = jun
+short-month-7 = jul
+short-month-8 = ago
+short-month-9 = sept
+short-month-10 = oct
+short-month-11 = nov
+short-month-12 = dic
 
 weekday-1 = lun
 weekday-2 = mar
