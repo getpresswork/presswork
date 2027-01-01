@@ -76,7 +76,9 @@ pub use ticket::{
     Anchor, AssignedTicket, Comment, Member, NewComment, NewTicket, Ticket, TicketChange,
     TicketState,
 };
-pub use wiki::{MAX_PAGE_TITLE_CHARACTERS, NewWikiPage, RemovedWikiPage, WikiPage, WikiPageChange};
+pub use wiki::{
+    MAX_PAGE_TITLE_CHARACTERS, NewWikiPage, RemovedWikiPage, WikiMatch, WikiPage, WikiPageChange,
+};
 pub use work::{
     AssignedTask, BookStatus, ChecklistItem, ChecklistItemChange, Membership, NewChecklistItem,
     NewProject, NewTask, NextTask, Patch, Project, ProjectChange, ProjectStage, Stage, StageChange,

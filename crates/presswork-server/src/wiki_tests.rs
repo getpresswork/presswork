@@ -581,3 +581,45 @@ async fn the_number_of_a_page_is_not_there_for_others_and_for_older_clients() {
     let status = press.status(&press.cat, "GET", &with_pages, None).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn the_search_finds_the_pages_with_all_the_words() {
+    let Some(press) = Press::new().await else {
+        return;
+    };
+    let style = press.page(&press.ann, "House style", None).await;
+    let paper = press.page(&press.ann, "Paper", None).await;
+    let old = press.page(&press.ann, "Old paper", None).await;
+    press.write(&style, "Write “café” with an accent.\n").await;
+    press
+        .write(&paper, "= Paper\nThe café has 100% cotton paper.")
+        .await;
+    press.write(&old, "Cotton from the café.").await;
+    press.set(&press.ann, &old, "deleted").await;
+    let search = |words: &str| format!("{}/search?q={words}", press.wiki());
+    let found = async |words: &str| {
+        let found = press.done(&press.cat, "GET", &search(words), None).await;
+        let found = found.as_array().unwrap().iter();
+        found
+            .map(|found| {
+                (
+                    found["page"].as_str().unwrap().to_owned(),
+                    found["excerpt"].as_str().unwrap().to_owned(),
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+
+    let cotton = (paper.clone(), "The café has 100% cotton paper.".to_owned());
+    assert_eq!(found("CAFE%20cotton").await, std::slice::from_ref(&cotton));
+    let accent = (style.clone(), "Write “café” with an accent.".to_owned());
+    assert_eq!(found("caf%C3%A9").await, [accent, cotton]);
+    assert_eq!(found("100%25%20paper").await.len(), 1);
+    assert_eq!(found("%25%25").await, []);
+    assert_eq!(found("%20").await, []);
+    press.write(&style, "Cotton too. ").await;
+    assert_eq!(found("cotton").await.len(), 2);
+    let path = search("cotton");
+    let status = press.status(&press.bob, "GET", &path, None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+}

@@ -37,7 +37,7 @@ use presswork_api::{
     ItemState, ItemStateChange, Quotation, QuotationCheck, QuotationState, Removal, RemovedItems,
     RemovedPackage, RemovedProject, RemovedWikiPage,
 };
-use presswork_api::{Mention, MentionPlace, NewWikiPage, WikiPage, WikiPageChange};
+use presswork_api::{Mention, MentionPlace, NewWikiPage, WikiMatch, WikiPage, WikiPageChange};
 use serde::Deserialize;
 use sqlx::PgPool;
 use utoipa::openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme};
@@ -130,6 +130,7 @@ const MAX_READ: usize = 200;
         removed::set_project_state,
         removed::set_package_state,
         wiki::list_wiki_pages,
+        wiki::search_wiki,
         wiki::create_wiki_page,
         wiki::change_wiki_page,
         wiki::set_wiki_page_state,
@@ -273,6 +274,7 @@ const MAX_READ: usize = 200;
         RemovedProject,
         RemovedWikiPage,
         WikiPage,
+        WikiMatch,
         NewWikiPage,
         WikiPageChange,
         ProjectStage,

@@ -35,7 +35,7 @@ use presswork_api::{IDEMPOTENCY_KEY, ProjectStage, StageChange, TeamPackage};
 use presswork_api::{ItemState, ItemStateChange, RemovedItems};
 use presswork_api::{NewPermissionRequest, PermissionAnswer, PermissionDecision, PermissionState};
 use presswork_api::{NewRole, OrganizationRole, RoleEdit};
-use presswork_api::{NewWikiPage, WikiPage, WikiPageChange};
+use presswork_api::{NewWikiPage, WikiMatch, WikiPage, WikiPageChange};
 use reqwest::header::CONTENT_TYPE;
 use reqwest::{IntoUrl, RequestBuilder, Url};
 use serde::de::DeserializeOwned;
@@ -402,6 +402,19 @@ impl Api {
     ) -> Result<Vec<WikiPage>, ClientError> {
         let path = format!("/api/v1/organizations/{organization}/wiki");
         answer(self.http.get(self.url(&path)).bearer_auth(token)).await
+    }
+
+    /// The pages whose text has all the words.
+    pub async fn search_wiki(
+        &self,
+        token: &str,
+        organization: Uuid,
+        words: &str,
+    ) -> Result<Vec<WikiMatch>, ClientError> {
+        let path = format!("/api/v1/organizations/{organization}/wiki/search");
+        let mut address = Url::parse(&self.url(&path)).map_err(|_| ClientError::Address)?;
+        address.query_pairs_mut().append_pair("q", words);
+        answer(self.http.get(address).bearer_auth(token)).await
     }
 
     pub async fn create_wiki_page(

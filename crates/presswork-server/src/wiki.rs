@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::routing::{get, patch, put};
 use axum::{Json, Router};
@@ -11,9 +11,10 @@ use jiff_sqlx::Timestamp as SqlTimestamp;
 use presswork_api::live::{ServerMessage, WIKI_PROTOCOL};
 use presswork_api::{
     ApiError, ItemState, ItemStateChange, MAX_PAGE_TITLE_CHARACTERS, NewWikiPage, Patch,
-    Permission, Removal, RemovedWikiPage, Rights, WikiPage, WikiPageChange,
+    Permission, Removal, RemovedWikiPage, Rights, WikiMatch, WikiPage, WikiPageChange,
 };
 use presswork_domain::{Action, allowed};
+use serde::Deserialize;
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
@@ -21,6 +22,7 @@ use crate::access::{self, authorize, internal};
 use crate::http::{Caller, HttpError};
 use crate::references;
 use crate::routes::AppState;
+use crate::wiki_words;
 
 const NO_PARENT: &str = "The page above does not exist.";
 const LOOP: &str = "A page cannot be below itself.";
@@ -32,6 +34,7 @@ pub(crate) fn routes() -> Router<AppState> {
             "/api/v1/organizations/{id}/wiki",
             get(list_wiki_pages).post(create_wiki_page),
         )
+        .route("/api/v1/organizations/{id}/wiki/search", get(search_wiki))
         .route("/api/v1/wiki-pages/{id}", patch(change_wiki_page))
         .route("/api/v1/wiki-pages/{id}/state", put(set_wiki_page_state))
 }
@@ -55,6 +58,37 @@ pub(crate) async fn list_wiki_pages(
 ) -> Result<Json<Vec<WikiPage>>, HttpError> {
     authorize(&state, id, signed.user_id, Action::ReadWiki).await?;
     Ok(Json(pages(&state.database, id).await.map_err(internal)?))
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct WordsQuery {
+    q: String,
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/organizations/{id}/wiki/search",
+    tag = "wiki",
+    security(("bearer" = [])),
+    params(
+        ("id" = Uuid, Path, description = "The ID of the organization."),
+        ("q" = String, Query, description = "The words that the text must have. Capitals and accents make no difference.")
+    ),
+    responses(
+        (status = 200, description = "At most 20 pages whose text has all the words, in the order of their titles. A word only in a title does not count.", body = Vec<WikiMatch>),
+        (status = 403, description = "The role of the user does not see the wiki.", body = ApiError),
+        (status = 404, description = "The user is not a member of the organization.", body = ApiError)
+    )
+)]
+pub(crate) async fn search_wiki(
+    State(state): State<AppState>,
+    Caller(signed): Caller,
+    Path(id): Path<Uuid>,
+    Query(WordsQuery { q }): Query<WordsQuery>,
+) -> Result<Json<Vec<WikiMatch>>, HttpError> {
+    authorize(&state, id, signed.user_id, Action::ReadWiki).await?;
+    let found = wiki_words::search(&state.database, id, &q).await;
+    Ok(Json(found.map_err(internal)?))
 }
 
 #[utoipa::path(

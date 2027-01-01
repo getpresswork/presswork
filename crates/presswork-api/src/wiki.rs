@@ -42,6 +42,14 @@ pub struct WikiPageChange {
     pub parent: Patch<Uuid>,
 }
 
+/// A page whose text has the words of a search.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct WikiMatch {
+    pub page: Uuid,
+    /// The part of the text around the first place.
+    pub excerpt: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct RemovedWikiPage {
     pub id: Uuid,
