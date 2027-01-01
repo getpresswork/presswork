@@ -48,7 +48,7 @@ A template adds the usual tasks of a book, an issue of a periodical, or a report
 1. Click **Templates** at the top of the project tasks.
 2. Select a template on the left.
 3. Type the **Publication date** in the form that the field shows. Presswork calculates the due dates back from this date, and shows them in the list.
-4. Click **Add** at the bottom.
+4. Click the blue button next to the date. It shows how many tasks the template adds.
 
 When you make a new project on a server, you can also select the template there, in **Tasks**.
 
