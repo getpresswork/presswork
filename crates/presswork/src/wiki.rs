@@ -132,6 +132,9 @@ struct OpenPage {
 pub(crate) struct Wiki {
     organization: Option<Uuid>,
     pages: Option<Vec<WikiPage>>,
+    /// The pages that this person changed. The list of the server can have an earlier time for
+    /// them.
+    changed: HashSet<Uuid>,
     loads: Newest,
     problem: Option<Problem>,
     /// The answer to the last change that the server did not take.
@@ -238,6 +241,8 @@ impl Wiki {
                 ..Self::default()
             };
         }
+        // The server has these changes, so the new list has their times.
+        self.changed.retain(|page| live.has_unsent(*page));
         let Connection { api, token, .. } = live.connection().clone();
         self.loads.only(Task::perform(
             async move {
@@ -246,6 +251,15 @@ impl Wiki {
             },
             move |result| Message::Loaded(organization, result),
         ))
+    }
+
+    /// Returns `true` if the server has the changes of a page, and this person writes there no
+    /// more.
+    fn has_finished_page(&self, live: &LiveSession) -> bool {
+        let written = self.page.as_ref().filter(|open| open.writes);
+        let written = written.map(|open| open.id);
+        let mut changed = self.changed.iter();
+        changed.any(|page| Some(*page) != written && !live.has_unsent(*page))
     }
 
     fn reload(&mut self, live: &mut LiveSession) -> Task<Message> {
@@ -296,7 +310,7 @@ impl Wiki {
         if self.organization != Some(organization) {
             return;
         }
-        let pages = match result {
+        let mut pages = match result {
             Ok(pages) => pages,
             Err(problem) => {
                 self.problem = Some(problem);
@@ -304,6 +318,14 @@ impl Wiki {
             }
         };
         self.problem = None;
+        for page in &mut pages {
+            if self.changed.contains(&page.id)
+                && let Some(known) = self.find(page.id)
+            {
+                page.changed_at = known.changed_at;
+                page.changed_by_name.clone_from(&known.changed_by_name);
+            }
+        }
         let known: HashSet<Uuid> = pages.iter().map(|page| page.id).collect();
         let is_gone = |page: Uuid| !known.contains(&page);
         self.pages = Some(pages);
@@ -595,7 +617,10 @@ impl Wiki {
             Message::Done => {
                 open.writes = false;
                 live.hide_presence(open.id);
-                return self.reload(live);
+                // After a change, the list loads when the server has the change.
+                if !self.changed.contains(&open.id) {
+                    return self.reload(live);
+                }
             }
             Message::Editor(action) => {
                 if open.act(action, live) {
@@ -636,6 +661,7 @@ impl Wiki {
         let Some(open) = self.page.as_ref().map(|open| open.id) else {
             return;
         };
+        self.changed.insert(open);
         if let Some(page) = self.find_mut(open) {
             page.changed_at = jiff::Timestamp::now();
             page.changed_by_name = Some(connection.user_name.clone());
@@ -680,7 +706,7 @@ impl Wiki {
         let drawing = self.width.map_or_else(Task::none, |width| {
             open.reading.draw(open.id, editor, width, colors)
         });
-        if has_old_time {
+        if has_old_time || self.has_finished_page(live) {
             return Task::batch([drawing, self.reload(live)]);
         }
         drawing
@@ -1186,6 +1212,34 @@ mod tests {
         assert_eq!(name(&wiki).as_deref(), Some("Ben Cole"));
         let _ = wiki.update(Message::Editor(Action::Insert("A".to_owned())), &mut live);
         assert_eq!(name(&wiki).as_deref(), Some("Ann Lee"));
+    }
+
+    #[test]
+    fn an_early_list_does_not_take_the_time_of_the_last_change_away() {
+        let (mut wiki, mut live) = wiki();
+        live.event(Event::Connected(7)).unwrap();
+        text_comes(&mut wiki, &mut live, RULES, "Ink.\n");
+        let _ = wiki.update(Message::Edit(RULES), &mut live);
+        let _ = wiki.update(Message::Editor(Action::Insert("A".to_owned())), &mut live);
+        let list = |person: &str| {
+            let mut pages = pages();
+            pages[0].changed_by_name = Some(person.to_owned());
+            Message::Loaded(PRESS, Ok(pages))
+        };
+        let name = |wiki: &Wiki| wiki.find(RULES).unwrap().changed_by_name.clone();
+
+        let _ = wiki.update(Message::Done, &mut live);
+        let _ = wiki.update(list("Ben Cole"), &mut live);
+        assert_eq!(name(&wiki).as_deref(), Some("Ann Lee"));
+        assert_eq!(wiki.refresh(&mut live, true, &LIGHT).units(), 0);
+
+        let (document, id) = (RULES, 1);
+        let stored = ServerMessage::Ack { document, id };
+        live.event(Event::Received(stored)).unwrap();
+        assert!(wiki.refresh(&mut live, true, &LIGHT).units() > 0);
+        assert_eq!(wiki.refresh(&mut live, true, &LIGHT).units(), 0);
+        let _ = wiki.update(list("Cleo Park"), &mut live);
+        assert_eq!(name(&wiki).as_deref(), Some("Cleo Park"));
     }
 
     #[test]

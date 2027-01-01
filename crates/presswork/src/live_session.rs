@@ -702,7 +702,6 @@ impl LiveSession {
     }
 
     /// Returns `true` if the server does not have all changes of this person.
-    #[cfg(test)]
     pub(crate) fn has_unsent(&self, document: Uuid) -> bool {
         let live = self.documents.get(&document);
         live.is_some_and(LiveDocument::waits_for_server)
