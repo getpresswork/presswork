@@ -123,6 +123,9 @@ pub(crate) struct State {
     /// Only a text that is higher than its field takes the wheel of the mouse.
     is_cut: bool,
     drawn: Option<Status>,
+    /// The value from before the changes that the application did not get until now. A view
+    /// with this value is older than the text of the field, and it does not replace the text.
+    unseen: Option<String>,
 }
 
 impl State {
@@ -133,7 +136,15 @@ impl State {
             content,
             is_cut: false,
             drawn: None,
+            unseen: None,
         }
+    }
+
+    fn take(&mut self, value: &str) {
+        *self = Self {
+            drawn: self.drawn,
+            ..Self::of(value)
+        };
     }
 
     pub(crate) fn has_selection(&self) -> bool {
@@ -176,11 +187,10 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for MessageField<'_, Messa
 
     fn diff(&self, tree: &mut Tree) {
         let state = tree.state.downcast_mut::<State>();
-        if state.words() != self.value {
-            *state = State {
-                drawn: state.drawn,
-                ..State::of(&self.value)
-            };
+        if state.words() == self.value {
+            state.unseen = None;
+        } else if state.unseen.as_deref() != Some(self.value.as_str()) {
+            state.take(&self.value);
         }
     }
 
@@ -264,6 +274,7 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for MessageField<'_, Messa
                     let is_edit = action.is_edit();
                     state.content.perform(action);
                     if is_edit {
+                        state.unseen.get_or_insert_with(|| self.value.clone());
                         shell.publish((self.on_input)(state.words()));
                     }
                     shell.invalidate_layout();
@@ -278,6 +289,11 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for MessageField<'_, Messa
         }
         let status = status(editor, layout.bounds(), cursor);
         if matches!(event, Event::Window(window::Event::RedrawRequested(_))) {
+            // The application got each change before this frame. It did not accept this one.
+            if state.unseen.take().is_some() && state.words() != self.value {
+                state.take(&self.value);
+                shell.invalidate_layout();
+            }
             state.drawn = Some(status);
         } else if state.drawn.is_some_and(|drawn| drawn != status) {
             shell.request_redraw();
@@ -371,6 +387,10 @@ mod tests {
         )
     }
 
+    fn redraw() -> Event {
+        Event::Window(window::Event::RedrawRequested(std::time::Instant::now()))
+    }
+
     fn enter(modifiers: Modifiers) -> Event {
         press(Key::Named(Named::Enter), modifiers, Some("\r"))
     }
@@ -382,6 +402,50 @@ mod tests {
     #[test]
     fn a_letter_goes_after_the_text() {
         assert_eq!(page("Dr").send(&[letter("y")]), ["Dry"]);
+    }
+
+    #[test]
+    fn letters_that_arrive_together_all_stay() {
+        let letters = [letter("D"), letter("r"), letter("y")];
+
+        assert_eq!(page("").send(&letters), ["D", "Dr", "Dry"]);
+    }
+
+    /// `responsive` makes its content again for each layout, with the value from before the
+    /// letters of the same frame.
+    #[test]
+    fn letters_that_arrive_together_all_stay_in_a_part_that_follows_its_size() {
+        let view = iced::widget::responsive(|_| {
+            message_field("Write a reply".to_owned(), "", |text| text)
+                .id(FIELD)
+                .into()
+        });
+        let mut page = Page::new(view.into());
+        page.operate(focus(Id::new(FIELD)));
+        let letters = [letter("D"), letter("r"), letter("y")];
+
+        assert_eq!(page.send(&letters), ["D", "Dr", "Dry"]);
+    }
+
+    #[test]
+    fn an_older_view_does_not_take_a_letter_away() {
+        let mut page = page("");
+        let _ = page.send(&[letter("D")]);
+
+        let mut page = page.showing(view(""));
+
+        assert_eq!(page.send(&[letter("r")]), ["Dr"]);
+    }
+
+    #[test]
+    fn a_change_that_the_application_refuses_goes_away_with_the_next_frame() {
+        let mut page = page("Dry");
+        let _ = page.send(&[letter("!")]);
+        let mut page = page.showing(view("Dry"));
+
+        let _ = page.send(&[redraw()]);
+
+        assert_eq!(page.send(&[letter("?")]), ["Dry?"]);
     }
 
     #[test]
