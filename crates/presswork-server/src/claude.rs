@@ -298,14 +298,14 @@ async fn access(
     let Some(claude) = &state.claude else {
         return Ok(ClaudeAccess::NoKey);
     };
-    if !is_ready {
-        return Ok(ClaudeAccess::NotPermitted);
-    }
     let (limit, spent) = money(&state.database, organization)
         .await
         .map_err(internal)?;
+    // A person does not ask for a function that is off for all persons.
     Ok(if limit == 0 {
         ClaudeAccess::Off
+    } else if !is_ready {
+        ClaudeAccess::NotPermitted
     } else if spent + claude.highest_cost(TableReader::Quick, "") > monthly_limit(limit) {
         ClaudeAccess::LimitReached
     } else {
@@ -988,6 +988,7 @@ mod tests {
         assert_eq!(refusal(member), "forbidden");
         assert_eq!(refusal(too_high), "invalid_request");
         assert_eq!(press.access(&press.ann, None).await, ClaudeAccess::Off);
+        assert_eq!(press.access(&press.bob, None).await, ClaudeAccess::Off);
         assert_eq!(
             refusal(press.lift(&press.ann, &picture()).await),
             "conflict"
