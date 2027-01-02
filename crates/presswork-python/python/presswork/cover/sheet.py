@@ -33,9 +33,18 @@ class Printer:
     """Letters stay this far inside the trim."""
     spine: Callable[[int], float]
     """The width of the spine for a count of pages."""
+    spine_margin: float
+    """Letters on the spine stay this far from each fold, because the fold can move."""
 
 
-LULU = Printer("Lulu", inch(0.125), inch(0.5), lambda pages: round(inch(pages / 444 + 0.06), 2))
+LULU = Printer(
+    "Lulu",
+    bleed=inch(0.125),
+    safety=inch(0.5),
+    spine=lambda pages: round(inch(pages / 444 + 0.06), 2),
+    spine_margin=inch(0.125),
+)
+"""The rules in the book creation guide of Lulu for a paperback."""
 
 
 @dataclass(frozen=True)
@@ -86,11 +95,13 @@ class Sheet:
     spine_width: float
     bleed: float
     safety: float
+    spine_margin: float = 0.0
 
     @classmethod
     def for_book(cls, trim: tuple[float, float], pages: int, printer: Printer = LULU) -> Sheet:
         """Make the sheet for a book with this trim in points and this count of pages."""
-        return cls(trim[0], trim[1], printer.spine(pages), printer.bleed, printer.safety)
+        width = printer.spine(pages)
+        return cls(trim[0], trim[1], width, printer.bleed, printer.safety, printer.spine_margin)
 
     @property
     def width(self) -> float:
@@ -132,8 +143,8 @@ class Sheet:
 
     @property
     def spine(self) -> Panel:
-        """The spine. Its letters can go to the folds."""
-        return self._panel("spine", self.fold_left, self.fold_right, 0.0)
+        """The spine. Its letters stay away from the two folds."""
+        return self._panel("spine", self.fold_left, self.fold_right, self.spine_margin)
 
     @property
     def front(self) -> Panel:

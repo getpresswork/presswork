@@ -85,3 +85,12 @@ def test_the_same_script_writes_the_same_bytes(sheet: Sheet, tmp_path: Path, san
         path = draw(sheet, tmp_path / name, sans).path
         digests.add(hashlib.sha256(path.read_bytes()).hexdigest())
     assert len(digests) == 1
+
+
+def test_letters_too_large_for_the_spine_are_a_problem(
+    sheet: Sheet, tmp_path: Path, sans: Face
+) -> None:
+    cover = Cover(sheet, tmp_path / "cover.pdf")
+    _ = cover.down_the_spine(sans, "Candle Making", 40, sheet.head - sheet.safety, BLACK)
+    _ = cover.save()
+    assert "on the spine is" in check(cover).problems[0]

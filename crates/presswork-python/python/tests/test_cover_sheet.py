@@ -21,6 +21,6 @@ def test_the_panels_meet_at_the_folds(sheet: Sheet) -> None:
     assert back.width == front.width == inch(5.5)
 
 
-def test_letters_on_the_spine_can_go_to_the_folds(sheet: Sheet) -> None:
-    assert sheet.spine.safe[0] == sheet.fold_left
+def test_letters_on_the_spine_stay_away_from_the_folds(sheet: Sheet) -> None:
+    assert sheet.spine.safe[0] == sheet.fold_left + inch(0.125)
     assert sheet.front.safe[0] == sheet.fold_right + inch(0.5)
