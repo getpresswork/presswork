@@ -1171,7 +1171,9 @@ inbox-permission-refused = { $permission ->
 inbox-allow-day = Permitir un día
 inbox-allow-week = Permitir una semana
 inbox-refuse = Denegar
-inbox-answered = Esta solicitud ya tiene respuesta.
+inbox-answered-day = Permitido durante un día.
+inbox-answered-week = Permitido durante una semana.
+inbox-answered-refused = Denegado.
 inbox-project-gone = El proyecto no está en el servidor o usted no puede verlo.
 
 open-folder = Abrir carpeta…

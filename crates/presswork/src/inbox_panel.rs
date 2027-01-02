@@ -21,7 +21,7 @@ const QUOTE_CHARACTERS: usize = 80;
 const READ_ALL: &str = "inbox-read-all-button";
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 25] = [
+pub(crate) const TEXT_IDS: [&str; 27] = [
     "inbox-proof-commented",
     "inbox-proof-place",
     "inbox-task-mentioned",
@@ -45,7 +45,9 @@ pub(crate) const TEXT_IDS: [&str; 25] = [
     "inbox-allow-day",
     "inbox-allow-week",
     "inbox-refuse",
-    "inbox-answered",
+    "inbox-answered-day",
+    "inbox-answered-week",
+    "inbox-answered-refused",
     "inbox-project-gone",
 ];
 
@@ -380,8 +382,12 @@ impl InboxPanel {
             .permission
             .as_ref()
             .filter(|_| notification.kind == NotificationKind::PermissionRequested)?;
-        let body: Element<'a, Message> = if notice.answer.is_some() {
-            muted(localizer.text("inbox-answered"))
+        let body: Element<'a, Message> = if let Some(answer) = notice.answer {
+            muted(localizer.text(match answer {
+                PermissionAnswer::Day => "inbox-answered-day",
+                PermissionAnswer::Week => "inbox-answered-week",
+                PermissionAnswer::Refused => "inbox-answered-refused",
+            }))
         } else {
             let id = notification.id;
             let buttons = [
@@ -583,7 +589,7 @@ mod tests {
         let done = Message::Answered(id, PermissionAnswer::Week, Ok(()));
         let _ = panel.update(done, &connection());
 
-        assert!(shows(&panel, "This request has an answer."));
+        assert!(shows(&panel, "Allowed for a week."));
         assert!(!shows(&panel, "Allow for a week"));
         assert_eq!(panel.unread(), 0);
     }

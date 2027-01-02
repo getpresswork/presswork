@@ -1171,7 +1171,9 @@ inbox-permission-refused = { $permission ->
 inbox-allow-day = Allow for a day
 inbox-allow-week = Allow for a week
 inbox-refuse = Refuse
-inbox-answered = This request has an answer.
+inbox-answered-day = Allowed for a day.
+inbox-answered-week = Allowed for a week.
+inbox-answered-refused = Refused.
 inbox-project-gone = The project is not on the server, or you cannot see it.
 
 open-folder = Open folder…
