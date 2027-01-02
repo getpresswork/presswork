@@ -153,9 +153,10 @@ If you are an administrator of an organization or of the server, select **Admini
 - **Overview** shows the numbers of members, administrators, waiting invites, projects, documents, open tickets, and library works and files, and the storage of the library files. It also shows if library files wait for optical character recognition (OCR) or failed.
 - **Members** lists the members with their email addresses. Select a role in the list of a member to change it. **Remove** asks again, then removes the person from the organization. The live connections of that person close. An organization keeps one administrator or more, so the server refuses to remove the last administrator or to change the role.
 - **Invites**: type the email address, select the role, and select **Make invite**. If the server can send email, it sends the token to the person. If not, select **Copy invite message**, and send the message to the person, for example in a chat app. The message has the steps, the invite link, the server address, the token, and the end date. **Copy** copies only the token. The token shows only one time. The list below shows the invites that are not used. **Revoke** makes an invite not valid.
+- **ISBNs** has the International Standard Book Numbers (ISBN) of your publisher. Refer to [The ISBNs of an organization](#the-isbns-of-an-organization).
 - **House style** has the rules that all projects of the organization use. Refer to [The rules of an organization](spelling.md#the-rules-of-an-organization).
 - **Claude** has the limit for the costs of each month in US dollars, and the costs of this month. Select the persons who can use Claude. An administrator can always use it. For each person, the list shows the number of tables and their cost in this month. A limit of zero turns Claude off. Refer to [Lift a table](tasks-chat-library.md#lift-a-table).
-- **Activity** lists the last 200 changes: invites, revokes, accepted invites, role changes, removals, archived, deleted, and restored projects and packages, deleted and restored pages of the wiki, and requests for a permission with their answers. Each change has the person and the time.
+- **Activity** lists the last 200 changes: invites, revokes, accepted invites, role changes, removals, archived, deleted, and restored projects and packages, deleted and restored pages of the wiki, added, used, free, and removed ISBNs, and requests for a permission with their answers. Each change has the person and the time.
 
 If you administer more organizations, select the organization in the list at the top of the panel.
 
@@ -167,6 +168,24 @@ If you are a server administrator, the panel also has the group **Server**:
 - **Jobs** lists the jobs that failed, for example OCR, with their errors.
 
 The panel of an administrator also has the group **Account**. Refer to [Your account](#your-account).
+
+### The ISBNs of an organization
+
+An ISBN agency assigns a group of numbers to a publisher. Presswork keeps them in one list, so that no number goes to two books.
+
+![The list of the used ISBNs with the book, the form, the person, and the date](../images/isbns.png)
+
+1. In **Administration…**, select **ISBNs**, and click **Add numbers…**.
+2. Paste the list of your agency. Presswork ignores the other columns of the list. If all your numbers start with the same 8 to 11 digits, type only these digits. Presswork then adds all numbers after them.
+3. Examine the number of ISBNs below the field, and click **Add**.
+
+Presswork examines the last digit of each number, and refuses a list with a wrong one. An organization can have 10,000 numbers.
+
+To change between the two lists, click **used** or **free**. The field at the top finds a number or a title. Click a row to open it:
+
+- If a book outside Presswork has a free number, type the title, select the form, and click **Mark as used**.
+- **Remove** removes a free number from the list, for example if it belongs to a different publisher.
+- **Make free** makes a used number free, for example after a mistake. Do this only if no copy of the book has the number.
 
 ## Work offline
 

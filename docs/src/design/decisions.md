@@ -5511,3 +5511,18 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** A comment of three lines showed only its last words, so its author could not read it before it went out. A person could not assign a ticket without a mouse. With the earlier rule of D430, each arrow key in **Assign to** would assign the ticket to the next person, and each of them would get a notification.
 - **Not in this version:** Tab to the rows and the icons of a panel.
 - **Other options:** Ctrl+Enter to send. The fields send with Enter since the first version, as most chat programs do. A change of the choice with each arrow key, as in the lists of Windows.
+
+## D532. An organization keeps its ISBNs on the server
+
+- **Status:** Accepted, 2027-01-02. This is the first part of the ISBN pool in D464. **Origin:** Default.
+- **Decision:**
+  - The server has one list with the International Standard Book Numbers (ISBN) of each organization. An administrator pastes the file of the ISBN agency, or types the first 8 to 11 digits for all numbers after them. The server refuses a list with a wrong check digit. An organization can have 10,000 numbers.
+  - A number is free, or one book has it in one form: print or e-book. The list keeps the title, the person, and the date. It also keeps them when the project is deleted for good, because a number must never go to a second book.
+  - A person who can edit a book takes the next free number for it. The database locks that number, so 20 books at the same time get 20 numbers, and two persons of one book get the same one. A book that took a number and did not use it gets this number again.
+  - A request can also name a number, for a person who types it. The server then refuses a number that a different book has.
+  - An administrator marks a free number for a book outside Presswork, removes a free number, and makes a number free after a mistake. The activity list shows each of these changes.
+  - The page **ISBNs** of the administration shows the used numbers with the newest first, or the free ones. It loads 200 numbers at a time.
+  - Only administrators see the list, because it contains the names of all projects. A member sees the numbers of a project that the member sees, and the count of the free numbers.
+- **Reason:** A publisher buys ISBNs in groups and often keeps them in a spreadsheet. If two persons use the spreadsheet on the same day, two books can get one number, and shops then mix them up. The correction needs a new number, a new cover, and new data in each shop.
+- **Not in this version:** A list without a server. A reservation with an end date. Numbers for audiobooks.
+- **Other options:** A file in each project. It does not know the other books. A list on the server without a lock. Two requests in the same second would get one number.

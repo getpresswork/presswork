@@ -90,6 +90,7 @@ All crates are in the `crates` folder. Each crate has one purpose. This table sh
 | `presswork-git` | Adapter | Reads Git repositories with the `git` program of the person. It checks each address and starts no program of a repository. |
 | `presswork-package` | Domain | Packs a Typst package into one archive, and unpacks it safely. It checks the manifest and the limits. It also makes the files of a draft with the next version number (D510). |
 | `presswork-price` | Domain | Calculates the print cost of one copy from the public rates of Amazon KDP, IngramSpark, and Lulu. |
+| `presswork-trade` | Domain | Checks an ISBN, makes the numbers of a publisher prefix, and writes the ONIX record of a book for shops. |
 | `presswork-text` | Domain | Text buffer, positions, edits, selections, marks, and history. |
 | `presswork-data` | Domain | Reads TOML and YAML with errors in them, for the colors, the checks, and the completion in the editor. |
 | `presswork-project` | Domain | The project manifest and the project file tree. |

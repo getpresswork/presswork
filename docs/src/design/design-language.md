@@ -91,7 +91,7 @@ Each message about a state is one line with an icon and words (D523). Use `press
 | 28 pixels | Dialogs and pages | `field()`, `choice()`, `dialog_button()` |
 | 24 pixels | Panels, lists, and rows of tools | `small_field()`, `small_choice()`, `small_button()`, `tab()` |
 
-- Controls next to each other have one height (D388, D508). A test measures the buttons of all screens.
+- Controls next to each other have one height (D388, D508). A test measures the buttons of all screens. A tab in a row with a field is a `field_tab`, which has the height of the field.
 - The distance between two controls is 8 pixels. Between two tabs, it is 4 pixels.
 
 ## Pages

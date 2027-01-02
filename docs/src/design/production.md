@@ -32,7 +32,7 @@ The cover tool is the dialog **Cover of the book** in the Publish workspace (D32
 
 ## Identifiers and metadata
 
-- The ISBN pool keeps the ISBNs of the publisher. Presswork assigns an ISBN to each format of a publication. It checks each check digit.
+- The server keeps the ISBNs of the publisher (D532). Each form of a book gets its own ISBN, and no number goes to a second book. Presswork checks each check digit.
 - Each publication has metadata. The metadata has the contributors and their roles, and the subjects in Thema and Book Industry Standards and Communications (BISAC). It also has the languages, the rights territories, and the prices.
 - Presswork exports the metadata as ONline Information eXchange (ONIX) 3.0 for distributors.
 - For academic publications, Presswork makes Crossref deposit files and records the DOIs.

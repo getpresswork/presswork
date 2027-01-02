@@ -31,6 +31,7 @@ library server-library
 lift lift-result
 live presence
 members admin-members
+isbns admin-isbns
 next-edition next-edition
 notes server-library-notes
 packages packages
