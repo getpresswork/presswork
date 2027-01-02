@@ -2,10 +2,38 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-const FILES: [(&str, &str); 11] = [
+const FILES: [(&str, &str); 18] = [
     (
         "__init__.py",
         include_str!("../python/presswork/__init__.py"),
+    ),
+    (
+        "cover/__init__.py",
+        include_str!("../python/presswork/cover/__init__.py"),
+    ),
+    (
+        "cover/__main__.py",
+        include_str!("../python/presswork/cover/__main__.py"),
+    ),
+    (
+        "cover/barcode.py",
+        include_str!("../python/presswork/cover/barcode.py"),
+    ),
+    (
+        "cover/cover.py",
+        include_str!("../python/presswork/cover/cover.py"),
+    ),
+    (
+        "cover/lettering.py",
+        include_str!("../python/presswork/cover/lettering.py"),
+    ),
+    (
+        "cover/proof.py",
+        include_str!("../python/presswork/cover/proof.py"),
+    ),
+    (
+        "cover/sheet.py",
+        include_str!("../python/presswork/cover/sheet.py"),
     ),
     ("engine.py", include_str!("../python/presswork/engine.py")),
     ("explain.py", include_str!("../python/presswork/explain.py")),
@@ -18,6 +46,9 @@ const FILES: [(&str, &str); 11] = [
     ("values.py", include_str!("../python/presswork/values.py")),
     ("watch.py", include_str!("../python/presswork/watch.py")),
 ];
+
+/// The folder of the library for covers, in the package.
+const COVER: &str = "cover";
 
 /// The modules with the names for a test. The first one that has a name is the usual one.
 const MODULES: [(&str, &str); 2] = [
@@ -43,7 +74,7 @@ pub fn module_of(name: &str) -> Option<&'static str> {
 pub fn write(root: &Path) -> io::Result<PathBuf> {
     let search = root.join(concat!("presswork-", env!("CARGO_PKG_VERSION")));
     let package = search.join("presswork");
-    fs::create_dir_all(&package)?;
+    fs::create_dir_all(package.join(COVER))?;
     for (name, text) in FILES {
         let path = package.join(name);
         if has_text(&path, text) {
@@ -95,6 +126,15 @@ mod tests {
     }
 
     #[test]
+    fn the_library_for_covers_is_in_its_own_folder() {
+        let folder = tempfile::tempdir().unwrap();
+
+        let search = write(folder.path()).unwrap();
+
+        assert!(search.join("presswork/cover/__main__.py").is_file());
+    }
+
+    #[test]
     fn programs_can_write_the_package_at_the_same_time() {
         for _ in 0..20 {
             let folder = tempfile::tempdir().unwrap();
@@ -116,11 +156,16 @@ mod tests {
     #[test]
     fn all_files_of_the_package_are_in_the_program() {
         let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("python/presswork");
-        let mut names: Vec<String> = fs::read_dir(folder)
-            .unwrap()
-            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
-            .filter(|name| name != "__pycache__")
-            .collect();
+        let files = |folder: &Path, start: &str| -> Vec<String> {
+            fs::read_dir(folder)
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+                .filter(|name| name != "__pycache__" && name != COVER)
+                .map(|name| format!("{start}{name}"))
+                .collect()
+        };
+        let mut names = files(&folder, "");
+        names.extend(files(&folder.join(COVER), "cover/"));
         names.sort();
 
         assert_eq!(names, FILES.map(|(name, _)| name));

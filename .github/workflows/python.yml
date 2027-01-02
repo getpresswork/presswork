@@ -7,6 +7,7 @@ on:
     branches: [main]
     paths: &paths
       - crates/presswork-python/**
+      - crates/presswork-ui/fonts/**
       - crates/presswork-cli/src/main.rs
       - crates/presswork-cli/src/python.rs
       - crates/presswork-cli/tests/python_tests.rs

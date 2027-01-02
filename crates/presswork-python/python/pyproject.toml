@@ -34,6 +34,14 @@ ignore = [
     "RUF002",  # The documentation of Typst has typographic signs.
     "TC003",   # The function help() needs the types of the arguments.
 ]
+"presswork/cover/*" = [
+    "ANN401",  # ReportLab, PyMuPDF, and HarfBuzz have no types.
+    "PLR0913", # A drawing has a font, a text, a size, a place, and a color.
+    "PLR0917", # The same.
+]
+"presswork/cover/lettering.py" = [
+    "N802",    # A pen has the method names of fontTools.
+]
 "**/tests/*" = [
     "D103",    # The name of a test describes its behavior.
     "INP001",  # The tests are not a package.
@@ -55,4 +63,15 @@ dev = [
     "basedpyright==1.40.3",
     "pytest==9.2.0",
     "ruff==0.17.8",
+    { include-group = "cover" },
+]
+# The libraries of `presswork.cover`. A project with a cover has the same versions.
+cover = [
+    "fonttools==4.63.0",
+    "numpy==2.5.1",
+    "pillow==12.3.0",
+    "pymupdf==1.28.2",
+    "reportlab==5.0.0",
+    "uharfbuzz==0.56.1",
+    "zxing-cpp==3.1.1",
 ]
