@@ -74,6 +74,7 @@ impl App {
             None => Task::none(),
         };
         self.beside.source = Some(source);
+        self.beside.scan_fixes = None;
         Task::batch([read, engine, self.show_project_file()])
     }
 
@@ -116,6 +117,8 @@ impl App {
             pdf_view::Message::Lift => return self.start_lift(Reader::Project),
             pdf_view::Message::Lifted(cutout) => return self.open_lift(Reader::Project, cutout),
             pdf_view::Message::Show(spot) => return self.move_reader(Reader::Project, spot),
+            pdf_view::Message::KeepFix(fix) => return self.keep_scan_fix(fix),
+            pdf_view::Message::Dictionaries => return self.open_dictionaries(),
             pdf_view::Message::Recognize => return self.load_recognition(),
             pdf_view::Message::OpenAddress(address) => {
                 (self.opener.link)(&address);

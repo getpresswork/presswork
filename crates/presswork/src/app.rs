@@ -197,6 +197,7 @@ mod readiness;
 mod rename;
 mod reopening;
 mod repairs;
+mod scan_fixes;
 mod search;
 mod server_age;
 mod server_projects;
@@ -2393,6 +2394,7 @@ impl App {
                 }
                 pdf_view::Message::Insert => return self.insert_from_source(Reader::Library),
                 pdf_view::Message::Lift => return self.start_lift(Reader::Library),
+                pdf_view::Message::Dictionaries => return self.open_dictionaries(),
                 pdf_view::Message::Lifted(cutout) => {
                     return self.open_lift(Reader::Library, Arc::clone(cutout));
                 }
@@ -5099,6 +5101,9 @@ impl App {
         {
             return self.refresh_annotations(Some(edition));
         }
+        if let live_session::Event::Received(ServerMessage::TextFixesChanged { edition }) = event {
+            return self.refresh_text_fixes(edition);
+        }
         if let live_session::Event::Received(ServerMessage::PackagesChanged { organization }) =
             event
         {
@@ -5702,6 +5707,13 @@ impl App {
         let loaded = matches!(message, proofreading::Message::Loaded(_));
         let task = self.proofreader.update(message).map(Message::Proofreading);
         if loaded {
+            let dictionaries = self.proofreader.dictionaries();
+            if let Some(source) = &mut self.beside.source {
+                source.set_dictionaries(Arc::clone(&dictionaries));
+            }
+            if let Some(library) = &mut self.library {
+                library.set_dictionaries(dictionaries);
+            }
             return Task::batch([task, self.proofread()]);
         }
         task
@@ -5835,6 +5847,7 @@ impl App {
         self.related.refresh(&self.editor);
         self.refresh_page_comments();
         self.follow_corrections();
+        self.follow_scan_fixes();
         if self.project_search.needs_search(self.project.as_ref()) {
             self.search_project();
         }
@@ -7655,10 +7668,16 @@ impl App {
     }
 
     fn settings_message(&mut self, message: settings_dialog::Message) -> Task<Message> {
-        let opens_the_panel =
-            message == settings_dialog::Message::Dictionaries && !self.toolchains.is_open();
+        let opens_the_panel = message == settings_dialog::Message::Dictionaries;
         self.settings.update(message);
         if !opens_the_panel {
+            return Task::none();
+        }
+        self.open_dictionaries()
+    }
+
+    fn open_dictionaries(&mut self) -> Task<Message> {
+        if self.toolchains.is_open() {
             return Task::none();
         }
         self.update(Message::Toolchains(toolchain_panel::Message::Toggle))

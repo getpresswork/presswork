@@ -17,6 +17,14 @@ impl App {
             .map_or_else(Task::none, |task| task.map(Message::Library))
     }
 
+    /// Gets the corrections of the recognized text again after a change by another person.
+    pub(super) fn refresh_text_fixes(&self, edition: Uuid) -> Task<Message> {
+        self.library
+            .as_ref()
+            .and_then(|library| library.reload_scan_text(edition))
+            .map_or_else(Task::none, |task| task.map(Message::Library))
+    }
+
     pub(super) fn open_annotation(&mut self, notice: &AnnotationNotice) -> Task<Message> {
         let shown = self.library.as_ref().map(LibraryView::organization);
         let other = self

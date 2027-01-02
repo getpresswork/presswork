@@ -745,6 +745,15 @@ impl LibraryView {
         })
     }
 
+    pub(crate) fn reload_scan_text(&self, edition: Uuid) -> Option<Task<Message>> {
+        let reader = self.reader.as_ref()?;
+        (reader.edition() == edition).then(|| {
+            reader
+                .reload_scan_text()
+                .map(move |fixes| Message::Reader(edition, fixes))
+        })
+    }
+
     pub(crate) fn open_note(
         &mut self,
         notice: &AnnotationNotice,
@@ -2707,8 +2716,10 @@ mod tests {
         );
     }
 
-    fn is_about_notes(message: &Message) -> bool {
-        matches!(message, Message::Reader(_, pdf_view::Message::Notes(_)))
+    /// The notes and the corrections of the text come from the server with the file.
+    fn comes_with_the_file(message: &Message) -> bool {
+        use pdf_view::Message::{Notes, Scan};
+        matches!(message, Message::Reader(_, Notes(_) | Scan(_)))
     }
 
     fn quotation(key: &str) -> QuotedText {
@@ -2826,7 +2837,7 @@ mod tests {
         let task = view.update(Message::Read(NOTES_1455, None), &connection);
         assert!(waits(view.view(&Localizer::english())));
         let mut opened = run_task(task);
-        opened.retain(|message| !is_about_notes(message));
+        opened.retain(|message| !comes_with_the_file(message));
         assert!(
             matches!(
                 opened.as_slice(),
@@ -2893,7 +2904,7 @@ mod tests {
         let _ = view.update(Message::Changed(Ok(both_editions())), &connection);
 
         let mut failed = run_task(view.update(Message::Read(NOTES_1922, None), &connection));
-        failed.retain(|message| !is_about_notes(message));
+        failed.retain(|message| !comes_with_the_file(message));
 
         assert!(matches!(
             failed.as_slice(),

@@ -1,5 +1,5 @@
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
@@ -83,6 +83,7 @@ use crate::proofs_view::Message as ProofsMessage;
 use crate::publish_view::Message as PublishMessage;
 use crate::quotation_view::Message as QuotationMessage;
 use crate::recent::BookSize;
+use crate::scan_text::Message as ScanMessage;
 use crate::server_dialog::{self, Connection, Listed, Message as ServerMessage, Shelf};
 use crate::server_panel::Message as ServerPanelMessage;
 use crate::settings_dialog::Message as SettingsMessage;
@@ -2360,9 +2361,8 @@ Fold a sheet two times, one time in each direction. The fold with the grain is c
 Black ink is not one color. Mix a small quantity, print it, and let it dry for a night before you decide. The fine grain of a hard paper shows each fault of the ink.
 "#;
 
-fn render_reader(app: &mut App) {
-    let edition = Uuid::from_u128(20);
-    let output = crate::compiler::Compiler::new().run_now(HANDBOOK).unwrap();
+fn printed(book: &str) -> presswork_ocr::PdfReader {
+    let output = crate::compiler::Compiler::new().run_now(book).unwrap();
     let settings = presswork_typst::ExportSettings {
         print_profile: None,
         format: presswork_typst::Format::Pdf,
@@ -2371,13 +2371,13 @@ fn render_reader(app: &mut App) {
         date: None,
         pages: None,
     };
-    let file = output
-        .analysis
-        .unwrap()
-        .export(&settings)
-        .unwrap()
-        .remove(0);
-    let reader = presswork_ocr::PdfReader::open(file).unwrap();
+    let mut files = output.analysis.unwrap().export(&settings).unwrap();
+    presswork_ocr::PdfReader::open(files.remove(0)).unwrap()
+}
+
+fn render_reader(app: &mut App) {
+    let edition = Uuid::from_u128(20);
+    let reader = printed(HANDBOOK);
     let pages = [page_text(&reader, 0), page_text(&reader, 1)];
     send(app, Message::Library(LibraryMessage::Read(edition, None)));
     for message in [
@@ -2396,6 +2396,7 @@ fn render_reader(app: &mut App) {
         app,
         Message::Library(LibraryMessage::Reader(edition, ReaderMessage::Close)),
     );
+    render_scan_text(app, edition);
 }
 
 const WEIGHTS: &str = r#"
@@ -2430,18 +2431,7 @@ Examine each sheet in the light of the window before the first proof.
 "#;
 
 fn render_lift(app: &mut App, edition: Uuid) {
-    let output = crate::compiler::Compiler::new().run_now(WEIGHTS).unwrap();
-    let settings = presswork_typst::ExportSettings {
-        print_profile: None,
-        format: presswork_typst::Format::Pdf,
-        standards: Vec::new(),
-        pixel_per_pt: 1.0,
-        date: None,
-        pages: None,
-    };
-    let analysis = output.analysis.unwrap();
-    let file = analysis.export(&settings).unwrap().remove(0);
-    let reader = presswork_ocr::PdfReader::open(file).unwrap();
+    let reader = printed(WEIGHTS);
     send(app, Message::Library(LibraryMessage::Read(edition, None)));
     read(app, edition, ReaderMessage::Opened(Ok(reader)));
     let lift = LibraryMessage::Reader(edition, ReaderMessage::Lift);
@@ -2523,6 +2513,118 @@ fn page_text(reader: &presswork_ocr::PdfReader, page: usize) -> presswork_ocr::P
         let _ = sender.send(text);
     });
     receiver.recv().unwrap()
+}
+
+const CANDLES: &str = r#"
+#set page(width: 380pt, height: 560pt, margin: (x: 44pt, y: 48pt))
+#set text(font: "Libertinus Serif", size: 11.5pt)
+#set par(justify: true, first-line-indent: 1.2em, leading: 0.72em, spacing: 0.72em)
+#align(center)[CHAPTER II.]
+#v(2pt)
+#align(center)[#smallcaps[Of the Wick, and of the Flame]]
+#v(8pt)
+The wick of a good candle is of cotton, and it has a loose twist. The melted wax goes up between the threads, as water goes up in a sponge, and the heat of the flame makes it a gas. A wick that is too thin drowns in its own wax; a wick that is too thick smokes, and the candle lasts only half the night.
+
+For a candle with a width of one inch, take a wick of 12 threads. Put it in the warm wax for one minute, then pull it straight, and let it dry on a rod. The makers of Dijon did this in the year 1804, before the first machines, and their candles burned for eight hours without a knife or a pair of snuffers.
+
+Look at the flame in a room without wind. The dark part near the wick is the gas that does not burn. Above it is the bright part, which lights the page that you read. A cold spoon in the bright part becomes black in a moment, because the small grains of carbon stay on the metal. They give the flame its light; without them it is blue, as the flame of spirit is.
+
+The same grains are the black smoke of a lamp with a wick that is too long.
+#pagebreak()
+Cut the wick before each use, and keep it as short as the width of a straw. The flame then stands still, and the edge of the cup stays dry.
+"#;
+
+/// What the text recognition read on the page.
+const MISREAD: [(&str, &str); 6] = [
+    ("melted", "rnelted"),
+    ("smokes,", "srnokes,"),
+    ("12", "l2"),
+    ("1804,", "18O4,"),
+    ("becomes", "becornes"),
+    ("grains", "gra1ns"),
+];
+
+/// A picture of each page on gray paper, with the recognized words above it.
+fn scan_of(book: &str) -> presswork_ocr::PdfReader {
+    let reader = printed(book);
+    let sizes = reader.sizes().to_vec();
+    let pages = sizes
+        .into_iter()
+        .enumerate()
+        .map(|(page, (width, height))| {
+            let (sender, receiver) = std::sync::mpsc::channel();
+            reader.image(page, 3.0, move |image| {
+                let _ = sender.send(image);
+            });
+            let image = receiver.recv().unwrap();
+            let pixels = image.rgba.chunks(4).enumerate().map(|(place, pixel)| {
+                let dirt = u8::try_from(place * 7919 % 61 % 9).unwrap();
+                pixel[1].saturating_sub(12 + dirt).max(38 + dirt)
+            });
+            let whole = presswork_ocr::Area {
+                x: 0.0,
+                y: 0.0,
+                width,
+                height,
+            };
+            let text = page_text(&reader, page);
+            let lines = text.lines_in(whole);
+            let words: Vec<(&str, [f32; 4])> = lines
+                .iter()
+                .flatten()
+                .map(|word| {
+                    let read = MISREAD.iter().find(|(right, _)| *right == word.text);
+                    let area = word.area;
+                    let place = [
+                        area.x,
+                        height - area.y - 0.8 * area.height,
+                        area.width,
+                        11.5,
+                    ];
+                    (read.map_or(word.text.as_str(), |(_, wrong)| wrong), place)
+                })
+                .collect();
+            presswork_ocr::testing::TestPage::Scan {
+                width: f64::from(width),
+                height: f64::from(height),
+                columns: image.width,
+                rows: image.height,
+                pixels: pixels.collect(),
+                words: presswork_ocr::testing::recognized(&words),
+            }
+        });
+    let pages: Vec<_> = pages.collect();
+    presswork_ocr::PdfReader::open(presswork_ocr::testing::pdf_of(&pages, "")).unwrap()
+}
+
+fn render_scan_text(app: &mut App, edition: Uuid) {
+    let words: HashSet<&str> = CANDLES
+        .split(|letter: char| !letter.is_alphabetic())
+        .filter(|word| !word.is_empty())
+        .collect();
+    let list = words.iter().fold(words.len().to_string(), |list, word| {
+        format!("{list}\n{word}")
+    });
+    let mut dictionaries = Dictionaries::default();
+    let dictionary = Dictionary::new(b"SET UTF-8\n", list.as_bytes()).unwrap();
+    dictionaries.insert("en", dictionary);
+    let loaded = ProofreadingMessage::Loaded(Arc::new(dictionaries));
+    send(app, Message::Proofreading(loaded));
+    send(app, Message::Library(LibraryMessage::Read(edition, None)));
+    let scan = |app: &mut App, message: ScanMessage| {
+        read(app, edition, ReaderMessage::Scan(message));
+    };
+    read(app, edition, ReaderMessage::Opened(Ok(scan_of(CANDLES))));
+    scan(app, ScanMessage::Toggle);
+    render(app, "server-library-scan");
+    render_window(app, "server-library-scan-narrow", None, NARROW);
+    scan(app, ScanMessage::Next);
+    scan(app, ScanMessage::Next);
+    read(app, edition, ReaderMessage::Show(Spot::Beside));
+    render(app, "scan-beside");
+    read(app, edition, ReaderMessage::Show(Spot::Research));
+    let close = LibraryMessage::Reader(edition, ReaderMessage::Close);
+    send(app, Message::Library(close));
 }
 
 fn render_reader_notes(app: &mut App, edition: Uuid, pages: &[presswork_ocr::PageText]) {

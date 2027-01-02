@@ -52,6 +52,7 @@ impl App {
         self.follow_file_list();
         self.beside.data.expire();
         self.beside.corrections.expire();
+        self.beside.scan_fixes = None;
         let manifest = self.follow_manifest();
         if !has_new_text && !self.has_old_pages() {
             return manifest;

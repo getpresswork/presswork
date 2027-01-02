@@ -17,6 +17,7 @@ use super::git_packages::GitSource;
 use super::lifting::Lifting;
 use super::quotations::QuoteSearch;
 use super::reader_window::ReaderWindow;
+use super::scan_fixes::Read;
 use super::team_packages::TeamSource;
 use super::{App, Message, Pane, Positions};
 use crate::compiler;
@@ -86,6 +87,7 @@ pub(super) struct Beside {
     pub(super) archiving: Archiving,
     pub(super) drafting: Drafting,
     pub(super) corrections: CorrectionsPanel,
+    pub(super) scan_fixes: Option<Read>,
 }
 
 #[derive(Debug, Default)]

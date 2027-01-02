@@ -138,6 +138,7 @@ mod repair_search;
 mod right_click;
 mod room;
 mod saved_session;
+mod scan_text;
 mod scratchpad;
 #[cfg(test)]
 mod screens;

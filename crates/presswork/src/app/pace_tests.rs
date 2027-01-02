@@ -4,6 +4,7 @@
 //! which the graphics card draws.
 
 use std::fmt::Write as _;
+use std::fs;
 use std::ops::Range;
 use std::time::Duration;
 
@@ -29,6 +30,7 @@ use crate::books::Message as BooksMessage;
 use crate::corrections_panel;
 use crate::menu_bar;
 use crate::pace::{self, ANSWER, FRAME};
+use crate::scan_text::Message as ScanMessage;
 use crate::search_everywhere;
 use crate::testing::{Hands, key_press};
 use crate::wiki::Message as WikiMessage;
@@ -327,6 +329,117 @@ fn each_action_in_a_book_of_three_hundred_pages_is_fast() {
         hands.does(Message::Corrections(mark));
     });
     bench.compares_the_menu_bar();
+
+    assert!(bench.slow.is_empty(), "{}", bench.slow.join("\n"));
+}
+
+const SCANNED_PAGES: usize = 300;
+
+/// A page of a scan: 44 lines, and some words have a wrong letter.
+fn scanned_page(seed: &mut u64, words: &mut HashSet<String>) -> String {
+    let lines: Vec<String> = (0..44)
+        .map(|line| {
+            let of_line = (0..9).map(|place| {
+                let word = word(seed);
+                words.insert(word.clone());
+                if (line + place) % 40 == 7 {
+                    format!("{word}rn")
+                } else {
+                    word
+                }
+            });
+            of_line.collect::<Vec<_>>().join(" ")
+        })
+        .collect();
+    let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
+    presswork_ocr::testing::lines(&lines).replacen("Td\n", "Td 3 Tr\n", 1)
+}
+
+fn scan_fixes(count: usize) -> String {
+    let mut text = String::new();
+    for number in 0..count {
+        let page = 200 + number % 90;
+        let start = 10 * (1 + number / 90);
+        let _ = write!(
+            text,
+            "[[fix]]\nfile = \"scan.pdf\"\npage = {page}\nstart = {start}\nwas = \"a\"\n\
+             words = \"b\"\n\n"
+        );
+    }
+    text
+}
+
+#[test]
+#[ignore = "a performance limit, which the CI job Performance checks in a release build"]
+fn the_recognized_text_of_a_long_scan_is_fast() {
+    let folder = tempfile::tempdir().unwrap();
+    let root = folder.path();
+    fs::write(root.join("presswork.toml"), "[project]\nname = \"Scan\"\n").unwrap();
+    fs::write(root.join("main.typ"), "Text.").unwrap();
+    fs::write(root.join("scan-fixes.toml"), scan_fixes(600)).unwrap();
+    let mut seed = 11;
+    let mut words = HashSet::new();
+    let pages: Vec<String> = (0..SCANNED_PAGES)
+        .map(|_| scanned_page(&mut seed, &mut words))
+        .collect();
+    fs::write(root.join("scan.pdf"), presswork_ocr::testing::pdf(&pages)).unwrap();
+    let mut list = format!("{}\n", words.len());
+    for word in &words {
+        let _ = writeln!(list, "{word}");
+    }
+    let mut dictionaries = presswork_language::Dictionaries::default();
+    let dictionary = presswork_language::Dictionary::new(b"SET UTF-8\n", list.as_bytes());
+    dictionaries.insert("en", dictionary.unwrap());
+    let mut app = app();
+    send(&mut app, Message::FolderPicked(Some(root.to_path_buf())));
+    let loaded = proofreading::Message::Loaded(Arc::new(dictionaries));
+    send(&mut app, Message::Proofreading(loaded));
+    let scan = |message| Message::Source(pdf_view::Message::Scan(message));
+    let mut waiting = vec![Message::Files(crate::file_panel::Message::Open(
+        PathBuf::from("scan.pdf"),
+    ))];
+    while let Some(message) = waiting.pop() {
+        waiting.extend(crate::testing::run_task(app.update(message)));
+    }
+    let mut bench = Bench {
+        hands: Hands::on(app),
+        slow: Vec::new(),
+    };
+    bench.hands.redraw();
+
+    bench.act("show and hide the recognized text", FRAME, |hands, _| {
+        hands.does(scan(ScanMessage::Toggle));
+    });
+    bench.hands.tell(scan(ScanMessage::Toggle));
+    bench.hands.redraw();
+    let source = |hands: &Hands| hands.app.beside.source.as_ref().unwrap().doubtful_words();
+    assert!(source(&bench.hands) > 5);
+    bench.act("go to the next doubtful word", FRAME, |hands, _| {
+        hands.does(scan(ScanMessage::Next));
+    });
+    bench.act("write the correct words", FRAME, |hands, index| {
+        hands.does(scan(ScanMessage::Input(format!("paper{index}"))));
+    });
+    bench.act("correct a doubtful word", ANSWER, |hands, _| {
+        hands.does(scan(ScanMessage::Change));
+    });
+    bench.act(
+        "read a change of the corrections",
+        ANSWER,
+        |hands, index| {
+            let file = hands
+                .app
+                .project
+                .as_ref()
+                .unwrap()
+                .root()
+                .join("scan-fixes.toml");
+            fs::write(file, scan_fixes(600 + index)).unwrap();
+            hands.app.beside.scan_fixes = None;
+            hands.take_time();
+            hands.does(scan(ScanMessage::Input(String::new())));
+        },
+    );
 
     assert!(bench.slow.is_empty(), "{}", bench.slow.join("\n"));
 }

@@ -34,7 +34,7 @@ fn new_name() -> String {
 }
 
 impl App {
-    fn book_folder(&self) -> Option<PathBuf> {
+    pub(super) fn book_folder(&self) -> Option<PathBuf> {
         Some(self.project.as_ref()?.root().to_path_buf())
     }
 
@@ -212,18 +212,27 @@ impl App {
         };
         change(&mut list);
         let after = list.text();
-        let result = match before {
-            None => self.make_text_file(&root, file, &after),
-            Some(before) => {
-                let edits = difference(&before, &after).into_iter().collect();
-                match self.edit_project_ranges(&root, file, edits) {
-                    Some(problem) => Err(problem),
-                    None => Ok(Task::none()),
-                }
-            }
-        };
+        let result = self.write_list(&root, file, before.as_deref(), &after);
         self.beside.corrections.expire();
         result.map_err(|problem| self.notice = Some(problem)).ok()
+    }
+
+    /// Writes only the different part of a list, or makes its file.
+    pub(super) fn write_list(
+        &mut self,
+        root: &Path,
+        file: &Path,
+        before: Option<&str>,
+        after: &str,
+    ) -> Result<Task<Message>, String> {
+        let Some(before) = before else {
+            return self.make_text_file(root, file, after);
+        };
+        let edits = difference(before, after).into_iter().collect();
+        match self.edit_project_ranges(root, file, edits) {
+            Some(problem) => Err(problem),
+            None => Ok(Task::none()),
+        }
     }
 
     fn open_errata(&mut self) -> Task<Message> {
@@ -274,21 +283,26 @@ impl App {
         Task::none()
     }
 
-    /// Reads the list again if its file is different from the list on the screen.
-    pub(super) fn follow_corrections(&mut self) {
-        if !self.beside.corrections.is_open() {
-            return;
-        }
-        let Some(root) = self.book_folder() else {
-            return;
-        };
-        let file = Path::new(NEXT_EDITION);
+    /// Where the text of a list in the project folder comes from now.
+    pub(super) fn list_source(&self, file: &Path) -> Option<Source> {
         let revision = if self.file.as_deref() == Some(file) {
             Some(self.editor.revision())
         } else {
             self.others.get(file).map(|open| open.editor.revision())
         };
-        let source = Source { root, revision };
+        let root = self.book_folder()?;
+        Some(Source { root, revision })
+    }
+
+    /// Reads the list again if its file is different from the list on the screen.
+    pub(super) fn follow_corrections(&mut self) {
+        if !self.beside.corrections.is_open() {
+            return;
+        }
+        let file = Path::new(NEXT_EDITION);
+        let Some(source) = self.list_source(file) else {
+            return;
+        };
         if !self.beside.corrections.is_from(&source) {
             let text = self.project_text(&source.root, file);
             let text = text.as_deref().unwrap_or_default();

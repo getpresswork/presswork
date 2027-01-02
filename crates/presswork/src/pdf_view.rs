@@ -11,9 +11,10 @@ use iced::widget::{
     space, stack, tooltip,
 };
 use iced::{
-    Color, ContentFit, Element, Fill, FillPortion, Padding, Point, Rectangle, Size, Task, window,
+    Color, ContentFit, Element, Fill, FillPortion, Length, Padding, Point, Rectangle, Size, Task,
+    window,
 };
-use presswork_api::{Edition, PageArea, PageRange};
+use presswork_api::{Edition, NewTextFix, PageArea, PageRange};
 use presswork_i18n::numbers;
 use presswork_language::{Dictionaries, joined_lines};
 use presswork_library::page_labels;
@@ -43,7 +44,10 @@ use crate::pdf_keys::{ReaderKey, reader_keys};
 use crate::pdf_notes::{self, Notes, place_of};
 use crate::pdf_page::{self, Gesture};
 use crate::right_click::entry;
+use crate::scan_text::{self, ScanText};
 use crate::server_dialog::{Connection, Problem, problem, problem_text};
+
+mod scan;
 
 const PX_PER_PT: f32 = 96.0 / 72.0;
 const DENSITY: f32 = 2.0;
@@ -67,7 +71,7 @@ const PAGE_INPUT_WIDTH: f32 = 64.0;
 const PERCENT_WIDTH: f32 = 48.0;
 const FIND_WIDTH: f32 = 220.0;
 /// The width that all tools need in one row.
-const ONE_ROW: f32 = 880.0;
+const ONE_ROW: f32 = 920.0;
 const LINE: f32 = 48.0;
 /// The part of the window that a key for a page moves the text. The last lines stay in view.
 const PAGE_STEP: f32 = 0.9;
@@ -186,6 +190,11 @@ pub(crate) enum Message {
     /// The app opens this address in the browser.
     OpenAddress(String),
     Notes(pdf_notes::Message),
+    Scan(scan_text::Message),
+    /// The app writes this correction of a scan into the project.
+    KeepFix(NewTextFix),
+    /// The app shows the list of the dictionaries.
+    Dictionaries,
     Cite,
     Insert,
     /// Starts or stops the frame around a table.
@@ -297,6 +306,8 @@ pub(crate) struct PdfView {
     query: String,
     search: Option<Search>,
     notes: Notes,
+    scan: ScanText,
+    wanted: Option<scan::Wanted>,
     is_local: bool,
     engine: Option<Arc<Ocrs>>,
     recognition: Recognition,
@@ -388,6 +399,8 @@ impl PdfView {
             query: String::new(),
             search: None,
             notes: Notes::default(),
+            scan: ScanText::default(),
+            wanted: None,
             is_local: false,
             engine: None,
             recognition: Recognition::Missing,
@@ -402,6 +415,7 @@ impl PdfView {
             .notes
             .load(self.edition, connection)
             .map(Message::Notes);
+        let fixes = self.scan.load(self.edition, connection).map(Message::Scan);
         let Connection { api, token, .. } = connection.clone();
         let edition = self.edition;
         let file = Task::perform(
@@ -416,7 +430,7 @@ impl PdfView {
             },
             Message::Opened,
         );
-        Task::batch([window_density(), file, notes])
+        Task::batch([window_density(), file, notes, fixes])
     }
 
     pub(crate) fn edition(&self) -> Uuid {
@@ -443,7 +457,11 @@ impl PdfView {
 
     /// The words that decide if a hyphen at the end of a line stays.
     pub(crate) fn set_dictionaries(&mut self, dictionaries: Arc<Dictionaries>) {
+        if Arc::ptr_eq(&self.dictionaries, &dictionaries) {
+            return;
+        }
         self.dictionaries = dictionaries;
+        self.check_scan_text_again();
     }
 
     pub(crate) fn set_recognition(&mut self, recognition: Recognition) {
@@ -636,6 +654,7 @@ impl PdfView {
             Message::Highlight => self.mark(false),
             Message::Comment => self.mark(true),
             Message::Notes(message) => self.notes_message(message),
+            Message::Scan(message) => self.scan_message(message),
             Message::Contents(message) => self.contents_message(message),
             Message::Follow(Target::Place(place)) => self.follow(place),
             Message::Follow(Target::Address(address)) => Task::done(Message::OpenAddress(address)),
@@ -658,6 +677,8 @@ impl PdfView {
             Message::Cite
             | Message::Insert
             | Message::Show(_)
+            | Message::KeepFix(_)
+            | Message::Dictionaries
             | Message::Recognize
             | Message::OpenAddress(_)
             | Message::Lifted(_)
@@ -667,6 +688,7 @@ impl PdfView {
         Task::batch([
             task,
             self.follow_contents(),
+            self.follow_scan_text(),
             self.fetch_near(),
             self.recognize(),
         ])
@@ -722,7 +744,7 @@ impl PdfView {
             }
             Message::TextRead(page, text) => {
                 self.reading.remove(&page);
-                self.texts.insert(page, text.unwrap_or_default());
+                self.put_text(page, text.unwrap_or_default());
                 self.search_on()
             }
             Message::LinksRead(page, links) => {
@@ -734,7 +756,7 @@ impl PdfView {
                 self.recognizing = None;
                 self.recognized.insert(page);
                 if let Some(text) = text {
-                    self.texts.insert(page, text);
+                    self.put_text(page, text);
                 }
                 Task::none()
             }
@@ -882,6 +904,9 @@ impl PdfView {
             _ => None,
         };
         let task = self.notes.update(message).map(Message::Notes);
+        if self.notes.is_open() {
+            self.scan.set_open(false);
+        }
         let wanted = self.notes.take_wanted();
         if let Some(select) = wanted {
             return Task::batch([task, self.notes_message(select)]);
@@ -921,6 +946,7 @@ impl PdfView {
         self.drawing.clear();
         self.blank.clear();
         self.texts.clear();
+        self.scan.forget_pages();
         self.reading.clear();
         self.links.clear();
         self.finding_links.clear();
@@ -1356,6 +1382,33 @@ impl PdfView {
         read
     }
 
+    /// A correction changes the matches of its page.
+    fn search_page_again(&mut self, page: usize) {
+        let (Some(search), Some(text)) = (&mut self.search, self.texts.get(&page)) else {
+            return;
+        };
+        if page >= search.next_page {
+            return;
+        }
+        let first = search.found.partition_point(|found| found.page < page);
+        let end = search.found.partition_point(|found| found.page <= page);
+        let new = matches_on(page, text, &search.words);
+        let (before, after) = (end - first, new.len());
+        search.found.splice(first..end, new);
+        let current = search.current.map(|current| {
+            if current >= end {
+                current + after - before
+            } else {
+                current.min(
+                    (first + after)
+                        .saturating_sub(1)
+                        .max(first.saturating_sub(1)),
+                )
+            }
+        });
+        search.current = current.filter(|current| *current < search.found.len());
+    }
+
     fn step(&mut self, by: isize) -> Task<Message> {
         if let Some(search) = &mut self.search
             && let Some(current) = search.current
@@ -1553,6 +1606,10 @@ impl PdfView {
                         .view(|page| self.label(page), self.key.is_some(), localizer)
                         .map(Message::Notes)
                 });
+                let text = self.scan.is_open().then(|| {
+                    let label = self.label(self.current_page());
+                    self.scan.view(label, localizer).map(Message::Scan)
+                });
                 if spot == Spot::Beside {
                     let line = || rule::horizontal(1).style(style::hairline);
                     column![]
@@ -1565,6 +1622,9 @@ impl PdfView {
                                 column![line(), notes].height(FillPortion(NOTES_SHARE))
                             }),
                         )
+                        .push(
+                            text.map(|text| column![line(), text].height(FillPortion(PAGES_SHARE))),
+                        )
                         .into()
                 } else {
                     let line = || rule::vertical(1).style(style::hairline);
@@ -1574,6 +1634,7 @@ impl PdfView {
                         }))
                         .push(pages)
                         .push(notes.map(|notes| row![line(), notes].width(pdf_notes::PANEL_WIDTH)))
+                        .push(text.map(|text| row![line(), text].width(Fill)))
                         .into()
                 }
             }
@@ -1664,14 +1725,18 @@ impl PdfView {
                 self.place_tools(localizer),
                 self.page_tools(localizer),
                 self.zoom_tools(localizer),
-                space::horizontal(),
+            ]
+            .spacing(gap::M)
+            .align_y(Vertical::Center),
+            row![
+                self.find_tools(Fill, localizer),
+                self.scan_tool(localizer),
                 self.lift_tool(localizer),
             ]
             .push((!self.is_local).then(|| self.notes_tool(localizer)))
             .push(detach_tool(localizer))
-            .spacing(gap::M)
+            .spacing(gap::XS)
             .align_y(Vertical::Center),
-            self.find_tools(localizer),
             self.actions(localizer).wrap(),
         ]
         .push(self.scan_line(localizer))
@@ -1801,6 +1866,17 @@ impl PdfView {
         )
     }
 
+    /// The tool keeps its place for a page with printed text, where it has no function.
+    fn scan_tool<'a>(&self, localizer: &Localizer) -> Element<'a, Message> {
+        let is_open = self.scan.is_open();
+        tool(
+            Icon::ScanText,
+            is_open,
+            (is_open || self.has_scan_text()).then_some(Message::Scan(scan_text::Message::Toggle)),
+            localizer.text("reader-text"),
+        )
+    }
+
     fn notes_tool<'a>(&self, localizer: &Localizer) -> Element<'a, Message> {
         let mut notes = row![icon(Icon::StickyNote)].spacing(gap::XS);
         if self.notes.count() > 0 {
@@ -1831,13 +1907,17 @@ impl PdfView {
             self.zoom_tools(localizer),
             space::horizontal(),
         ]
-        .push(is_wide.then(|| self.find_tools(localizer)))
+        .push(is_wide.then(|| self.find_tools(FIND_WIDTH.into(), localizer)))
+        .push(self.scan_tool(localizer))
         .push(self.lift_tool(localizer))
         .push((!self.is_local).then(|| self.notes_tool(localizer)))
         .push(row![beside].push(detach))
         .spacing(gap::L)
         .align_y(Vertical::Center);
-        let second = (!is_wide).then(|| row![space::horizontal(), self.find_tools(localizer)]);
+        let second = (!is_wide).then(|| {
+            let find = self.find_tools(FIND_WIDTH.into(), localizer);
+            row![space::horizontal(), find]
+        });
         column![first]
             .push(second)
             .spacing(gap::XS)
@@ -1845,7 +1925,7 @@ impl PdfView {
             .into()
     }
 
-    fn find_tools<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
+    fn find_tools<'a>(&'a self, field: Length, localizer: &Localizer) -> Element<'a, Message> {
         let mut tools = row![].spacing(gap::XS).align_y(Vertical::Center);
         if let Some(search) = &self.search {
             let words = match search.current {
@@ -1869,7 +1949,7 @@ impl PdfView {
                     .on_submit(Message::Find)
                     .size(font_size::SMALL)
                     .padding([gap::XS, gap::S])
-                    .width(FIND_WIDTH)
+                    .width(field)
                     .style(style::field),
             )
             .push(tool(

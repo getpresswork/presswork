@@ -136,6 +136,10 @@ impl Notes {
         self.open
     }
 
+    pub(crate) fn close(&mut self) {
+        self.open = false;
+    }
+
     pub(crate) fn find(&self, id: Uuid) -> Option<&Annotation> {
         self.list.iter().find(|note| note.id == id)
     }
