@@ -60,6 +60,20 @@ A cover with a photograph or with drawn letters needs more than a Typst file. Fo
 
 The script reads the title, the author, the ISBN, the page size, and the count of pages from the book. So the spine is always correct for the current count of pages. The module `presswork.cover` supplies the sheet with its folds, the letters as outlines, the barcode, and the checks. The script can also use Pillow, NumPy, ReportLab, and PyMuPDF.
 
+### The printer
+
+A new script uses the rules of Lulu for the spine, the bleed, and the safety lines. For a different printer, change the line `PRINTER = LULU` in `cover/cover.py`, and add the name to the import line.
+
+| Printer | Line in the script | Papers |
+|---|---|---|
+| Lulu | `PRINTER = LULU` | One rule for all papers |
+| Amazon KDP | `PRINTER = amazon_kdp("cream")` | `white`, `cream`, `standard color`, `premium color` |
+| IngramSpark | `PRINTER = ingramspark("white 50")` | `white 50`, `white 70`, `creme`, `groundwood`, `standard color 50`, `standard color 70`, `premium color`, `ultra premium color` |
+
+The paper must be the paper of the book, because each paper has a different thickness. Amazon KDP prints letters on the spine only for a book with 79 pages or more, and IngramSpark for 48 pages or more. For a thinner book, the spine stays empty.
+
+If the printer sends you a template for your book, compare the width of its spine with the built cover. The template is correct.
+
 After each build, the part **Cover** shows what the checks found, for example too much ink or letters outside the safety lines.
 
 The record contains a checksum of each built file, the count of pages, and the page size. If one of them changes later, the part **Cover** shows a warning, and the list **Before you publish** has a line for the cover. Build the cover again, and record it again.

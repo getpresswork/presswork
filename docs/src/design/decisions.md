@@ -5558,3 +5558,18 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** A cover is correct only for one count of pages. A record shows that the file for the printer is the approved one and that the book did not grow after the approval. The sandbox is necessary because a project can come from a different person.
 - **Not in this version:** A picture of the cover in the Publish workspace. A build on the server. An export profile that includes the cover.
 - **Other options:** A build before each export. A build can take minutes, and an approved cover then changes without a person who looks at it. Scripts outside the project. The cover then does not move with the book to a server or to a different computer.
+
+## D535. The rules of Amazon KDP and IngramSpark for a cover script
+
+- **Status:** Accepted, 2027-01-02. **Origin:** The project owner.
+- **Decision:**
+  - The module `presswork.cover` has the rules of three printers for a paperback cover. These are Lulu, Amazon Kindle Direct Publishing (KDP), and IngramSpark.
+  - `amazon_kdp(paper)` multiplies the count of pages by the thickness of one page. The thickness is 0.002252 inch for white paper and for standard color, 0.0025 inch for cream paper, and 0.002347 inch for premium color. The bleed and the safety are 0.125 inch, and letters on the spine stay 0.0625 inch away from each fold.
+  - `ingramspark(paper)` returns the width of the spine calculator of IngramSpark to 0.001 inch. White paper of 70 pounds and standard color of 70 pounds have 368 pages for each inch. Premium color and ultra premium color have 385 pages. For white paper of 50 pounds, standard color of 50 pounds, creme paper, and groundwood paper, the module contains widths from the calculator at steps of 10 pages.
+  - For IngramSpark, the bleed is 0.125 inch and the safety is the recommended 0.25 inch. Letters on the spine stay 0.0625 inch away from each fold, and 0.03125 inch on a spine that is thinner than 0.35 inch.
+  - Amazon KDP prints letters on the spine from 79 pages, and IngramSpark from 48 pages. For a thinner book, the new cover script leaves the spine empty, and the check reports letters on the spine as a problem.
+  - A count of pages that IngramSpark does not print on the paper stops the script with a message.
+  - The script of a new cover has the line `PRINTER = LULU`. The person changes this line for a different printer.
+- **Reason:** A cover with a wrong spine or with letters on a thin spine comes back from the printer. IngramSpark does not publish a formula, and two of its papers do not grow by the same amount for each page. The widths of its calculator are the only correct source.
+- **Not in this version:** Hardcovers. A list of printers in the Publish workspace. The papers of IngramSpark in the cover dialog of a Typst cover (D326).
+- **Other options:** A width that the person types from the template of IngramSpark. The cover then does not follow the count of pages. One thickness for each paper of IngramSpark. The spine of a book with 300 pages on white paper of 50 pounds is then wrong by 0.01 inch or more.
