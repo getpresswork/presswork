@@ -8,6 +8,7 @@ mod packages;
 mod problems;
 mod project;
 mod publication;
+mod scan_fixes;
 mod template;
 mod write;
 
@@ -25,5 +26,6 @@ pub use packages::Repositories;
 pub use problems::{ManifestProblem, ManifestProblemKind, manifest_problems};
 pub use project::{Project, default_manifest, natural_order, template_files};
 pub use publication::{Publication, PublicationProblem, is_isbn};
+pub use scan_fixes::{SCAN_FIXES, ScanFix, scan_fixes, with_scan_fix, without_scan_fix};
 pub use template::Template;
 pub use write::write_whole;
