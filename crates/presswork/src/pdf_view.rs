@@ -1623,7 +1623,7 @@ impl PdfView {
                 });
                 if spot == Spot::Beside {
                     let line = || rule::horizontal(1).style(style::hairline);
-                    // The pages keep their place in the column, and thus the scroll position,
+                    // The pages keep their place in the column, and with it the scroll position,
                     // when the table of contents opens.
                     let contents = contents.map_or_else(
                         || column![],
