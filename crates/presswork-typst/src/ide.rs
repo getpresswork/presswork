@@ -1,4 +1,5 @@
 use std::collections::{BTreeSet, HashSet};
+use std::iter;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -200,14 +201,17 @@ impl Analysis {
             return Vec::new();
         };
         let root = LinkedNode::new(source.root());
-        let Some(node) = root
-            .leaf_at(offset, Side::Before)
+        let before = root.leaf_at(offset, Side::Before);
+        let Some(node) = before
+            .clone()
             .filter(is_text)
             .or_else(|| root.leaf_at(offset, Side::After).filter(is_text))
+            .or_else(|| text_before(before.as_ref()?))
         else {
             return Vec::new();
         };
-        let within = u16::try_from(offset.saturating_sub(node.offset())).unwrap_or(u16::MAX);
+        let within = offset.min(node.range().end).saturating_sub(node.offset());
+        let within = u16::try_from(within).unwrap_or(u16::MAX);
         let mut found: Vec<(usize, Glyph)> = document
             .pages()
             .iter()
@@ -266,6 +270,19 @@ pub(crate) fn element_page(document: &PagedDocument, text: &LinkedNode<'_>) -> O
 
 pub(crate) fn is_text(node: &LinkedNode<'_>) -> bool {
     matches!(node.kind(), SyntaxKind::Text | SyntaxKind::MathText)
+}
+
+/// The last text before an empty line. The pages of a different file can be between the two, and
+/// then no text is before it.
+fn text_before<'a>(space: &LinkedNode<'a>) -> Option<LinkedNode<'a>> {
+    if !matches!(space.kind(), SyntaxKind::Space | SyntaxKind::Parbreak)
+        || space.parent_kind() != Some(SyntaxKind::Markup)
+    {
+        return None;
+    }
+    iter::successors(space.prev_leaf(), LinkedNode::prev_leaf)
+        .take_while(|leaf| leaf.parent_kind() != Some(SyntaxKind::ModuleInclude))
+        .find(is_text)
 }
 
 fn glyph_at(frame: &Frame, span: Span, within: u16) -> Option<Glyph> {
@@ -387,6 +404,25 @@ mod tests {
         let text = "#let name = 1\nText.";
 
         assert_eq!(analysis(text).jump_from_cursor(None, 2), []);
+    }
+
+    #[test]
+    fn a_cursor_on_an_empty_line_is_at_the_end_of_the_text_before_it() {
+        let text = "#set page(height: 80pt, margin: 10pt)\nFirst.\n#pagebreak()\nThe end.\n\n";
+        let analysis = analysis(text);
+
+        let empty = analysis.jump_from_cursor(None, text.len());
+
+        let end = start_of(text, "end.") + "end.".len();
+        assert_eq!(empty, analysis.jump_from_cursor(None, end));
+        assert_eq!(empty[0].page, 1);
+    }
+
+    #[test]
+    fn a_cursor_below_the_pages_of_a_different_file_has_no_page_position() {
+        let text = "A title.\n\n#include \"one.typ\"\n\n";
+
+        assert_eq!(analysis(text).jump_from_cursor(None, text.len()), []);
     }
 
     #[test]
