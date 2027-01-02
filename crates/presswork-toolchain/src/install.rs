@@ -1,6 +1,8 @@
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::thread;
+use std::time::{Duration, Instant};
 
 use semver::Version;
 
@@ -10,6 +12,11 @@ use crate::error::ToolchainError;
 use crate::platform::Platform;
 use crate::release::Release;
 use crate::unpack::unpack;
+
+/// A program that starts at the moment when a lock ends has a copy of the lock for a short
+/// time. A lock that is busy gets this time to become free.
+const LOCK_WAIT: Duration = Duration::from_millis(200);
+const LOCK_STEP: Duration = Duration::from_millis(10);
 
 #[derive(Debug, Clone)]
 pub struct Toolchains {
@@ -140,10 +147,18 @@ impl Toolchains {
             .truncate(false)
             .open(&path)
             .map_err(|source| io_error(&path, source))?;
-        match file.try_lock() {
-            Ok(()) => Ok(file),
-            Err(TryLockError::WouldBlock) => Err(ToolchainError::Busy(version.clone())),
-            Err(TryLockError::Error(source)) => Err(io_error(&path, source)),
+        let start = Instant::now();
+        loop {
+            match file.try_lock() {
+                Ok(()) => return Ok(file),
+                Err(TryLockError::WouldBlock) if start.elapsed() < LOCK_WAIT => {
+                    thread::sleep(LOCK_STEP);
+                }
+                Err(TryLockError::WouldBlock) => {
+                    return Err(ToolchainError::Busy(version.clone()));
+                }
+                Err(TryLockError::Error(source)) => return Err(io_error(&path, source)),
+            }
         }
     }
 
@@ -436,5 +451,21 @@ mod tests {
         let result = toolchains.install_archive(&version("0.14.2"), &archive, &digest);
 
         assert!(matches!(result, Err(ToolchainError::Busy(busy)) if busy == version("0.14.2")));
+    }
+
+    #[test]
+    fn a_lock_that_ends_a_moment_later_does_not_block() {
+        let root = tempfile::tempdir().unwrap();
+        let toolchains = Toolchains::new(root.path());
+        let first = toolchains.lock(&version("0.14.2")).unwrap();
+        let holder = thread::spawn(move || {
+            thread::sleep(LOCK_STEP * 3);
+            drop(first);
+        });
+
+        let second = toolchains.lock(&version("0.14.2"));
+
+        holder.join().unwrap();
+        assert!(second.is_ok());
     }
 }
