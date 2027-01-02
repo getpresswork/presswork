@@ -156,6 +156,8 @@ The lines of a form use `presswork_ui::form`.
 - Use `group()` above the lines of a group.
 - In a form on a page or in a panel, the buttons start at the left: first the main button, then **Cancel**. Only a dialog has its buttons at the right.
 - Use tabs for two to five short choices, and `choice()` for more choices or longer names.
+- A field for a message to other persons is a `message_field()` (D531). It grows with its text, Enter sends the message, and Shift+Enter starts a new line. Put its button at the last line.
+- A list and the buttons of a form have `with_keys()`, in a panel too. Tab then goes to them, and a list changes its choice only with Enter (D531).
 
 ## Lists and rows
 

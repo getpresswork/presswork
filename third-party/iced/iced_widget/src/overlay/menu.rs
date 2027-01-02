@@ -1,3 +1,4 @@
+// Presswork changed this file. Refer to third-party/iced/README.md.
 //! Build and show dropdown menus.
 use crate::core::alignment;
 use crate::core::border::{self, Border};
@@ -7,6 +8,8 @@ use crate::core::overlay;
 use crate::core::renderer;
 use crate::core::text::{self, Text};
 use crate::core::touch;
+use crate::core::widget::Id;
+use crate::core::widget::operation::{self, Operation};
 use crate::core::widget::tree::{self, Tree};
 use crate::core::window;
 use crate::core::{
@@ -144,6 +147,7 @@ where
 #[derive(Debug)]
 pub struct State {
     tree: Tree,
+    revealed: Option<usize>,
 }
 
 impl State {
@@ -151,7 +155,14 @@ impl State {
     pub fn new() -> Self {
         Self {
             tree: Tree::empty(),
+            revealed: None,
         }
+    }
+
+    /// Scrolls the [`Menu`] to the option with the given index, if it is not
+    /// visible.
+    pub fn reveal(&mut self, option: usize) {
+        self.revealed = Some(option);
     }
 }
 
@@ -169,6 +180,8 @@ where
     position: Point,
     viewport: Rectangle,
     tree: &'a mut Tree,
+    options: usize,
+    revealed: &'a mut Option<usize>,
     list: Scrollable<'a, Message, Theme, Renderer>,
     width: f32,
     target_height: f32,
@@ -227,6 +240,8 @@ where
             position,
             viewport,
             tree: &mut state.tree,
+            options: options.len(),
+            revealed: &mut state.revealed,
             list,
             width,
             target_height,
@@ -261,6 +276,18 @@ where
 
         let node = self.list.layout(self.tree, renderer, &limits);
         let size = node.size();
+
+        if let Some(option) = self.revealed.take() {
+            self.list.operate(
+                self.tree,
+                Layout::new(&node),
+                renderer,
+                &mut Reveal {
+                    option,
+                    options: self.options,
+                },
+            );
+        }
 
         node.move_to(if space_below > space_above {
             self.position + Vector::new(0.0, self.target_height)
@@ -325,6 +352,44 @@ where
 
         self.list.draw(
             self.tree, renderer, theme, defaults, layout, cursor, &bounds,
+        );
+    }
+}
+
+/// Scrolls a list of options with the same height to one of them.
+struct Reveal {
+    option: usize,
+    options: usize,
+}
+
+impl Operation for Reveal {
+    fn traverse(&mut self, _operate: &mut dyn FnMut(&mut dyn Operation)) {}
+
+    fn scrollable(
+        &mut self,
+        _id: Option<&Id>,
+        bounds: Rectangle,
+        content_bounds: Rectangle,
+        translation: Vector,
+        state: &mut dyn operation::Scrollable,
+    ) {
+        let height = content_bounds.height / self.options.max(1) as f32;
+        let top = height * self.option as f32;
+        let above = top - translation.y;
+        let below = top + height - translation.y - bounds.height;
+
+        let y = if above < 0.0 {
+            above
+        } else if below > 0.0 {
+            below
+        } else {
+            return;
+        };
+
+        state.scroll_by(
+            scrollable::AbsoluteOffset { x: 0.0, y },
+            bounds,
+            content_bounds,
         );
     }
 }
@@ -657,5 +722,92 @@ pub fn default(theme: &Theme) -> Style {
         selected_text_color: palette.primary.strong.text,
         selected_background: palette.primary.strong.color.into(),
         shadow: Shadow::default(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The part of the list that is visible, in options.
+    fn visible(state: &mut State) -> (f32, f32) {
+        struct Visible(f32, f32);
+
+        impl Operation for Visible {
+            fn traverse(
+                &mut self,
+                _operate: &mut dyn FnMut(&mut dyn Operation),
+            ) {
+            }
+
+            fn scrollable(
+                &mut self,
+                _id: Option<&Id>,
+                bounds: Rectangle,
+                content_bounds: Rectangle,
+                translation: Vector,
+                _state: &mut dyn operation::Scrollable,
+            ) {
+                let height = content_bounds.height / 30.0;
+
+                self.0 = translation.y / height;
+                self.1 = (translation.y + bounds.height) / height;
+            }
+        }
+
+        let options: Vec<usize> = (0..30).collect();
+        let mut hovered = None;
+        let class = <Theme as Catalog>::default();
+
+        let menu: Menu<'_, '_, usize, usize, Theme, ()> = Menu::new(
+            state,
+            &options,
+            &mut hovered,
+            |option| option,
+            None,
+            &class,
+        )
+        .width(100.0);
+
+        let screen = Rectangle::with_size(Size::new(200.0, 300.0));
+        let mut overlay =
+            Overlay::new(Point::ORIGIN, screen, menu, 20.0, Length::Shrink);
+
+        let node =
+            crate::core::Overlay::layout(&mut overlay, &(), screen.size());
+
+        let mut visible = Visible(0.0, 0.0);
+        overlay.list.operate(
+            overlay.tree,
+            Layout::new(&node),
+            &(),
+            &mut visible,
+        );
+
+        (visible.0, visible.1)
+    }
+
+    #[test]
+    fn a_menu_scrolls_to_a_revealed_option() {
+        let mut state = State::new();
+        assert!(visible(&mut state).1 < 20.0);
+
+        state.reveal(20);
+        let (_, end) = visible(&mut state);
+        assert!((end - 21.0).abs() < 0.1, "{end}");
+
+        state.reveal(3);
+        let (start, _) = visible(&mut state);
+        assert!((start - 3.0).abs() < 0.1, "{start}");
+    }
+
+    #[test]
+    fn a_visible_option_does_not_move_the_menu() {
+        let mut state = State::new();
+        let before = visible(&mut state);
+
+        state.reveal(2);
+
+        assert_eq!(visible(&mut state), before);
     }
 }

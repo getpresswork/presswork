@@ -153,10 +153,7 @@ impl Fields {
             .iter()
             .enumerate()
             .filter(|(_, field)| field.dialog == self.dialogs)
-            // Without a dialog, Tab goes only to the text fields.
-            .filter(|(_, field)| {
-                !field.is_control || (self.dialogs > 0 && self.step != Step::First)
-            })
+            .filter(|(_, field)| !field.is_control || self.step != Step::First)
             .collect();
         let current = fields.iter().position(|(_, field)| field.focused);
         let next = match (self.step, current) {
@@ -430,14 +427,22 @@ mod tests {
     }
 
     #[test]
-    fn a_page_without_a_dialog_has_no_steps_to_its_buttons() {
-        let page = column![
-            fields(&["one"]),
-            button("Save").on_press(()).with_keys(),
-            fields(&["two"])
-        ];
+    fn a_page_without_a_dialog_steps_from_a_field_to_its_buttons() {
+        use Step::{First, Next};
 
-        assert_eq!(focused(page.into(), Some("one"), &[Step::Next]), "two");
+        for (steps, field) in [
+            (&[Next][..], CONTROL),
+            (&[Next, Next], "two"),
+            (&[First], "one"),
+        ] {
+            let page = column![
+                fields(&["one"]),
+                button("Save").on_press(()).with_keys(),
+                fields(&["two"])
+            ];
+
+            assert_eq!(focused(page.into(), Some("one"), steps), field);
+        }
     }
 
     fn long_form() -> Element<'static, ()> {

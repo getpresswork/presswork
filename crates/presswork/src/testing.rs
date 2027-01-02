@@ -385,7 +385,17 @@ impl Hands {
         }
     }
 
-    fn operate(&mut self, mut operation: Box<dyn Operation>) {
+    /// The name of the field or control that has the focus.
+    pub(crate) fn focused(&mut self) -> Option<Id> {
+        let mut found = presswork_ui::focus::focused();
+        self.with_ui(|ui, renderer, _| ui.operate(renderer, &mut black_box(&mut found)));
+        match found.finish() {
+            Outcome::Some(name) => name,
+            _ => None,
+        }
+    }
+
+    pub(crate) fn operate(&mut self, mut operation: Box<dyn Operation>) {
         loop {
             self.with_ui(|ui, renderer, _| ui.operate(renderer, operation.as_mut()));
             match operation.finish() {

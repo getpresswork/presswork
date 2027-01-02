@@ -1,6 +1,10 @@
 // Presswork changed this file. Refer to third-party/iced/README.md.
 //! Pick lists display a dropdown list of selectable options.
 //!
+//! The keyboard controls an open list: the arrow keys, Home, End, and the first
+//! letter of an option move to it, Enter or Space selects it, and Escape closes
+//! the list.
+//!
 //! # Example
 //! ```no_run
 //! # mod iced { pub mod widget { pub use iced_widget::*; } pub use iced_widget::Renderer; pub use iced_widget::core::*; }
@@ -63,6 +67,7 @@
 //! ```
 use crate::core::alignment;
 use crate::core::keyboard;
+use crate::core::keyboard::key;
 use crate::core::layout;
 use crate::core::mouse;
 use crate::core::overlay;
@@ -470,6 +475,10 @@ where
                         .iter()
                         .position(|option| Some(option) == selected);
 
+                    if let Some(option) = state.hovered_option {
+                        state.menu.reveal(option);
+                    }
+
                     if let Some(on_open) = &self.on_open {
                         shell.publish(on_open.clone());
                     }
@@ -521,6 +530,54 @@ where
             }
             Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) => {
                 state.keyboard_modifiers = *modifiers;
+            }
+            Event::Keyboard(keyboard::Event::KeyPressed {
+                key,
+                modifiers,
+                ..
+            }) if state.is_open
+                && !modifiers.command()
+                && !modifiers.control()
+                && !modifiers.alt() =>
+            {
+                let options = self.options.borrow();
+
+                match key_action(key, options, state.hovered_option) {
+                    Some(KeyAction::Hover(option)) => {
+                        state.hovered_option = Some(option);
+                        state.menu.reveal(option);
+
+                        shell.capture_event();
+                        shell.request_redraw();
+                    }
+                    Some(KeyAction::Select) => {
+                        state.is_open = false;
+
+                        if let Some(option) = state
+                            .hovered_option
+                            .and_then(|option| options.get(option))
+                        {
+                            shell.publish((self.on_select)(option.clone()));
+                        } else if let Some(on_close) = &self.on_close {
+                            shell.publish(on_close.clone());
+                        }
+
+                        shell.capture_event();
+                    }
+                    Some(KeyAction::Close) => {
+                        state.is_open = false;
+
+                        if let Some(on_close) = &self.on_close {
+                            shell.publish(on_close.clone());
+                        }
+
+                        // Tab also moves the focus of the application.
+                        if *key != keyboard::Key::Named(key::Named::Tab) {
+                            shell.capture_event();
+                        }
+                    }
+                    None => {}
+                }
             }
             _ => {}
         };
@@ -759,6 +816,54 @@ where
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum KeyAction {
+    Hover(usize),
+    Select,
+    Close,
+}
+
+/// Returns the effect of a key on an open list.
+fn key_action<T: ToString>(
+    key: &keyboard::Key,
+    options: &[T],
+    hovered: Option<usize>,
+) -> Option<KeyAction> {
+    let last = options.len().checked_sub(1);
+
+    match key.as_ref() {
+        keyboard::Key::Named(key::Named::ArrowDown) => {
+            last.map(|last| hovered.map_or(0, |option| last.min(option + 1)))
+        }
+        keyboard::Key::Named(key::Named::ArrowUp) => last.map(|last| {
+            hovered.map_or(last, |option| last.min(option.saturating_sub(1)))
+        }),
+        keyboard::Key::Named(key::Named::Home) => last.map(|_| 0),
+        keyboard::Key::Named(key::Named::End) => last,
+        keyboard::Key::Named(key::Named::Enter | key::Named::Space) => {
+            return Some(KeyAction::Select);
+        }
+        keyboard::Key::Named(key::Named::Escape | key::Named::Tab) => {
+            return Some(KeyAction::Close);
+        }
+        keyboard::Key::Character(letter) => {
+            let letter = letter.to_lowercase();
+            let next = hovered.map_or(0, |option| option + 1);
+
+            (next..options.len())
+                .chain(0..next.min(options.len()))
+                .find(|option| {
+                    options[*option]
+                        .to_string()
+                        .to_lowercase()
+                        .starts_with(&letter)
+                })
+        }
+        _ => None,
+    }
+    .map(KeyAction::Hover)
+}
+
 #[derive(Debug)]
 struct State<P: text::Paragraph> {
     menu: menu::State,
@@ -925,5 +1030,184 @@ pub fn default(theme: &Theme, status: Status) -> Style {
             },
             ..active
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use crate::core::clipboard;
+    use crate::core::keyboard::key::Named;
+
+    const FRUITS: [&str; 4] = ["Apple", "Orange", "Apricot", "Tomato"];
+
+    /// A list for which each key goes to the same state.
+    struct Test {
+        tree: Tree,
+        messages: Vec<String>,
+    }
+
+    impl Test {
+        fn list(
+            selected: Option<&'static str>,
+        ) -> PickList<
+            'static,
+            &'static str,
+            [&'static str; 4],
+            &'static str,
+            String,
+            crate::Theme,
+            (),
+        > {
+            PickList::new(FRUITS, selected, str::to_owned)
+                .on_close("closed".to_owned())
+        }
+
+        fn new(selected: Option<&'static str>) -> Self {
+            let list = Self::list(selected);
+            let widget: &dyn Widget<String, crate::Theme, ()> = &list;
+            let tree = Tree::new(widget);
+
+            Self {
+                tree,
+                messages: Vec::new(),
+            }
+        }
+
+        fn open(selected: Option<&'static str>) -> Self {
+            let mut test = Self::new(selected);
+
+            let _ = test.send(
+                selected,
+                Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+            );
+
+            test
+        }
+
+        /// Sends the event and returns whether the list used it.
+        fn send(
+            &mut self,
+            selected: Option<&'static str>,
+            event: Event,
+        ) -> bool {
+            let node = layout::Node::new(Size::new(100.0, 20.0));
+            let mut shell = Shell::new(&mut self.messages);
+
+            Self::list(selected).update(
+                &mut self.tree,
+                &event,
+                Layout::new(&node),
+                mouse::Cursor::Available(Point::new(5.0, 5.0)),
+                &(),
+                &mut clipboard::Null,
+                &mut shell,
+                &Rectangle::with_size(Size::INFINITE),
+            );
+
+            shell.is_event_captured()
+        }
+
+        fn press(&mut self, key: keyboard::Key) -> bool {
+            self.send(
+                None,
+                Event::Keyboard(keyboard::Event::KeyPressed {
+                    modified_key: key.clone(),
+                    key,
+                    physical_key: key::Physical::Unidentified(
+                        key::NativeCode::Unidentified,
+                    ),
+                    location: keyboard::Location::Standard,
+                    modifiers: keyboard::Modifiers::empty(),
+                    text: None,
+                    repeat: false,
+                }),
+            )
+        }
+    }
+
+    #[test]
+    fn the_keys_select_an_option_of_an_open_list() {
+        let mut list = Test::open(Some("Orange"));
+
+        assert!(list.press(keyboard::Key::Named(Named::ArrowDown)));
+        assert!(list.messages.is_empty());
+        assert!(list.press(keyboard::Key::Named(Named::Enter)));
+
+        assert_eq!(list.messages, ["Apricot"]);
+    }
+
+    #[test]
+    fn escape_closes_an_open_list_without_a_change() {
+        let mut list = Test::open(Some("Orange"));
+        let _ = list.press(keyboard::Key::Named(Named::ArrowDown));
+
+        assert!(list.press(keyboard::Key::Named(Named::Escape)));
+        assert!(!list.press(keyboard::Key::Named(Named::Enter)));
+
+        assert_eq!(list.messages, ["closed"]);
+    }
+
+    #[test]
+    fn tab_closes_an_open_list_and_stays_available() {
+        let mut list = Test::open(None);
+
+        assert!(!list.press(keyboard::Key::Named(Named::Tab)));
+
+        assert_eq!(list.messages, ["closed"]);
+    }
+
+    #[test]
+    fn a_closed_list_ignores_the_keys() {
+        let mut list = Test::new(Some("Orange"));
+
+        assert!(!list.press(keyboard::Key::Named(Named::ArrowDown)));
+        assert!(!list.press(keyboard::Key::Named(Named::Enter)));
+
+        assert!(list.messages.is_empty());
+    }
+
+    #[test]
+    fn the_arrow_keys_stop_at_the_ends() {
+        let action = |key, hovered| {
+            key_action(&keyboard::Key::Named(key), &FRUITS, hovered)
+        };
+
+        assert_eq!(action(Named::ArrowDown, None), Some(KeyAction::Hover(0)));
+        assert_eq!(
+            action(Named::ArrowDown, Some(3)),
+            Some(KeyAction::Hover(3))
+        );
+        assert_eq!(action(Named::ArrowUp, None), Some(KeyAction::Hover(3)));
+        assert_eq!(action(Named::ArrowUp, Some(0)), Some(KeyAction::Hover(0)));
+        assert_eq!(action(Named::Home, Some(2)), Some(KeyAction::Hover(0)));
+        assert_eq!(action(Named::End, None), Some(KeyAction::Hover(3)));
+    }
+
+    #[test]
+    fn a_letter_moves_to_the_next_option_that_starts_with_it() {
+        let action = |letter: &str, hovered| {
+            key_action(
+                &keyboard::Key::Character(letter.into()),
+                &FRUITS,
+                hovered,
+            )
+        };
+
+        assert_eq!(action("a", None), Some(KeyAction::Hover(0)));
+        assert_eq!(action("a", Some(0)), Some(KeyAction::Hover(2)));
+        assert_eq!(action("A", Some(2)), Some(KeyAction::Hover(0)));
+        assert_eq!(action("x", None), None);
+    }
+
+    #[test]
+    fn a_list_without_options_closes() {
+        let none: [&str; 0] = [];
+        let down = keyboard::Key::Named(Named::ArrowDown);
+        let escape = keyboard::Key::Named(Named::Escape);
+
+        assert_eq!(key_action(&down, &none, None), None);
+        assert_eq!(key_action(&escape, &none, None), Some(KeyAction::Close));
     }
 }

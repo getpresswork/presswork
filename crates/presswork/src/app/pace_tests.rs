@@ -9,6 +9,7 @@ use std::ops::Range;
 use std::time::Duration;
 
 use iced::Point;
+use iced::advanced::widget::operation::focusable::focus;
 use iced::keyboard::Modifiers;
 use iced::keyboard::key::Named;
 use iced::mouse::{self, ScrollDelta};
@@ -22,7 +23,7 @@ use presswork_text::{ChangeSet, Edit};
 
 use super::tests::{
     SERVER_DOCUMENT, app, move_to, open, open_server_document, server_with, signed_in_at,
-    subscribed,
+    subscribed, ticket_with,
 };
 use super::*;
 use crate::archive::Message as ArchiveMessage;
@@ -33,6 +34,7 @@ use crate::pace::{self, ANSWER, FRAME};
 use crate::scan_text::Message as ScanMessage;
 use crate::search_everywhere;
 use crate::testing::{Hands, key_press};
+use crate::ticket_panel::{self, Message as TicketMessage};
 use crate::wiki::Message as WikiMessage;
 
 const CHAPTERS: usize = 30;
@@ -837,5 +839,88 @@ fn each_action_with_twenty_persons_in_one_file_is_fast() {
     });
 
     assert_eq!(bench.hands.app.people.cursors().len(), 19);
+    assert!(bench.slow.is_empty(), "{}", bench.slow.join("\n"));
+}
+
+#[test]
+#[ignore = "a performance limit, which the CI job Performance checks in a release build"]
+fn the_tickets_of_a_long_text_are_fast() {
+    let mut seed = 1751;
+    let text: String = (1..=10).map(|number| chapter(number, &mut seed)).collect();
+    let mut app = app();
+    let _receiver = open_server_document(&mut app);
+    subscribed(&mut app, &server_with(&text));
+    let live = app.live.as_ref().unwrap();
+    let tickets = (0..100).map(|number| {
+        let start = 1_000 + 400 * number;
+        let place = Position::new(start)..Position::new(start + 5);
+        let mut ticket = ticket_with(
+            live.anchor(place, "paper").unwrap(),
+            &"Which paper is this? ".repeat(8),
+        );
+        ticket.id = page_id(number);
+        ticket
+    });
+    let tickets = tickets.collect();
+    let persons = (0..60).map(|number| presswork_api::Member {
+        id: page_id(number),
+        name: format!("Person {number}"),
+    });
+    let persons = persons.collect();
+    let mut bench = Bench {
+        hands: Hands::on(app),
+        slow: Vec::new(),
+    };
+    for message in [
+        TicketMessage::Loaded(Ok(tickets)),
+        TicketMessage::MembersLoaded(Ok(persons)),
+        TicketMessage::Toggle,
+        TicketMessage::Select(page_id(1)),
+    ] {
+        bench.hands.does(Message::Tickets(message));
+    }
+    let reply = iced::advanced::widget::Id::new(ticket_panel::REPLY_INPUT);
+    bench.hands.operate(Box::new(focus(reply)));
+
+    bench.act("type a letter in a comment", FRAME, |hands, _| {
+        hands.frame(simulator::typewrite("a").collect());
+    });
+    bench.act("start a new line in a comment", FRAME, |hands, _| {
+        hands.press(Named::Enter, Modifiers::SHIFT);
+        hands.redraw();
+    });
+    let words = TicketMessage::ReplyDraft("Hand-made.".repeat(40));
+    bench.act("show and remove a long comment", FRAME, |hands, index| {
+        hands.does(Message::Tickets(if index % 2 == 0 {
+            words.clone()
+        } else {
+            TicketMessage::ReplyDraft(String::new())
+        }));
+    });
+    bench.hands.press(Named::Tab, Modifiers::empty());
+    bench.act(
+        "open and close a list of 60 persons",
+        FRAME,
+        |hands, index| {
+            hands.press(
+                if index % 2 == 0 {
+                    Named::Enter
+                } else {
+                    Named::Escape
+                },
+                Modifiers::empty(),
+            );
+            hands.redraw();
+        },
+    );
+    bench.hands.press(Named::Enter, Modifiers::empty());
+    bench.act("go down in a list of 60 persons", FRAME, |hands, _| {
+        hands.press(Named::ArrowDown, Modifiers::empty());
+        hands.redraw();
+    });
+    bench.act("show and hide 100 tickets", ANSWER, |hands, _| {
+        hands.does(Message::Tickets(TicketMessage::Toggle));
+    });
+
     assert!(bench.slow.is_empty(), "{}", bench.slow.join("\n"));
 }

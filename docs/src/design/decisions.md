@@ -5499,3 +5499,15 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** A wrong word of a scan got into the book without a sign, and the search did not find it. In ten scanned pages of usual quality, six words on each page have a mark. Some of them are mistakes, and the others are rare words. In two bad scans, the marks found 156 of 386 wrong words.
 - **Not in this version:** Marks for a wrong word that is also a correct word. Corrections of the line order and the columns. A list of the corrections of a file.
 - **Other options:** Marks only in the editor after the text is in the book. Then the library keeps its mistakes, and the next person corrects them again. A change of the PDF file, which changes the source and its checksum.
+
+## D531. A message field grows, and lists have keys
+
+- **Status:** Accepted, 2027-01-02. This changes D430. **Origin:** Default.
+- **Decision:**
+  - A ticket, a reply, a comment on a task, a chat message, and a reply to a mark in a PDF file have the same field. It has one line at first, and it grows with its text to six lines. Then its text scrolls. Enter sends the message, and Shift+Enter starts a new line. The button next to it stays at the last line.
+  - Tab goes from a field to the lists and the buttons of its form in a panel and on a page too. Before, it did so only in a dialog.
+  - Space, Enter, and the arrow keys open a list that has the focus. The arrow keys, Home, End, and the first letter of a name move in the open list, and Enter selects. Escape closes the list, and the choice stays as it was. A change of the choice needs Enter.
+  - An item that comes into view after a click in a different place has a space of 16 pixels to the edge of its list.
+- **Reason:** A comment of three lines showed only its last words, so its author could not read it before it went out. A person could not assign a ticket without a mouse. With the earlier rule of D430, each arrow key in **Assign to** would assign the ticket to the next person, and each of them would get a notification.
+- **Not in this version:** Tab to the rows and the icons of a panel.
+- **Other options:** Ctrl+Enter to send. The fields send with Enter since the first version, as most chat programs do. A change of the choice with each arrow key, as in the lists of Windows.

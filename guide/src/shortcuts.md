@@ -19,9 +19,11 @@ On macOS, use Cmd in place of Ctrl, and Option in place of Alt, with the excepti
 | Ctrl+0 | Show the interface at 100%. On macOS, use the [settings](settings.md). |
 | F1 | Open the Typst documentation. |
 | Escape | Close the Presswork menu or a dialog. |
-| Tab and Shift+Tab in a dialog | Go to the next or the previous field, list, check box, or button. |
-| Space and Enter in a dialog | Push the button or change the check box that has the ring around it. |
-| Up and Down in a dialog | Change the choice in the list that has the ring around it. |
+| Tab and Shift+Tab in a dialog or a form | Go to the next or the previous field, list, check box, or button. |
+| Space and Enter in a dialog or a form | Push the button, change the check box, or open the list that has the ring around it. |
+| Up, Down, Home, and End in an open list | Move to a different choice. The first letter of a name does the same. Enter selects the choice, and Escape closes the list without a change. |
+| Enter in a comment, a reply, or a chat message | Send the text. |
+| Shift+Enter in a comment, a reply, or a chat message | Start a new line. |
 
 ## Tool windows
 

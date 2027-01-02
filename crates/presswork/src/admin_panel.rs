@@ -9,6 +9,7 @@ use presswork_api::{
     Role, RoleChange,
 };
 use presswork_i18n::dates;
+use presswork_ui::control::WithKeys as _;
 use presswork_ui::icon::Icon;
 use presswork_ui::style;
 use presswork_ui::widget::pick_list;
@@ -586,7 +587,7 @@ pub(crate) fn choose<'a, T: Clone + PartialEq + 'a, M: Clone + 'a>(
         .padding([gap::XS, gap::S])
         .style(style::choice)
         .menu_style(style::choices)
-        .into()
+        .with_keys()
 }
 
 #[cfg(test)]

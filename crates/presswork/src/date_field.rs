@@ -4,6 +4,7 @@ use iced::{Element, padding};
 use jiff::ToSpan;
 use jiff::civil::Date;
 use presswork_i18n::{Region, dates};
+use presswork_ui::control::WithKeys as _;
 use presswork_ui::widget::{problem, small_button, small_field, text};
 use presswork_ui::{font_size, space as gap, style};
 
@@ -82,7 +83,9 @@ impl DueField<'_> {
                 .on_input(move |text| on_input(DateText::typed(region, text)))
                 .on_submit(set.clone())
                 .width(WIDTH),
-            small_button(localizer.text("tasks-due-set"), style::secondary).on_press(set),
+            small_button(localizer.text("tasks-due-set"), style::secondary)
+                .on_press(set)
+                .with_keys(),
         ]
         .spacing(gap::S)
         .align_y(Vertical::Center);

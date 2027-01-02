@@ -14114,7 +14114,7 @@ mod tests {
         assert_eq!(app.people.following(), None);
     }
 
-    fn ticket_with(anchor: presswork_api::Anchor, words: &str) -> presswork_api::Ticket {
+    pub(super) fn ticket_with(anchor: presswork_api::Anchor, words: &str) -> presswork_api::Ticket {
         presswork_api::Ticket {
             id: uuid::Uuid::from_u128(40),
             document_id: SERVER_DOCUMENT,
@@ -14191,6 +14191,38 @@ mod tests {
         );
         assert_eq!(ticket_marks(&app), [Position::new(17)..Position::new(21)]);
         assert!(simulator(app.view()).find("Four or twelve?").is_ok());
+    }
+
+    #[test]
+    fn tab_goes_from_a_new_ticket_to_the_list_of_persons() {
+        let mut app = app();
+        let _receiver = open_server_document(&mut app);
+        subscribed(&mut app, &server_with("The press prints four sheets."));
+        let live = app.live.as_ref().unwrap();
+        let place = Position::new(4)..Position::new(9);
+        let ticket = ticket_with(live.anchor(place, "press").unwrap(), "Which press?");
+        let bob = presswork_api::Member {
+            id: uuid::Uuid::from_u128(2),
+            name: "Bob".to_owned(),
+        };
+        for message in [
+            ticket_panel::Message::Loaded(Ok(vec![ticket.clone()])),
+            ticket_panel::Message::MembersLoaded(Ok(vec![bob])),
+            ticket_panel::Message::Select(ticket.id),
+        ] {
+            send(&mut app, Message::Tickets(message));
+        }
+        select(&mut app, 17, 21);
+        let mut hands = crate::testing::Hands::on(app);
+        hands.tell(Message::Tickets(ticket_panel::Message::Start));
+        hands.types("Four or twelve?");
+
+        let (new, reply) = (ticket_panel::DRAFT_INPUT, ticket_panel::REPLY_INPUT);
+        let (add, cancel, persons) = ("control", "control", "control");
+        for name in [new, add, cancel, reply, persons] {
+            assert_eq!(hands.focused(), Some(iced::widget::Id::new(name)));
+            hands.press(keyboard::key::Named::Tab, keyboard::Modifiers::empty());
+        }
     }
 
     #[test]

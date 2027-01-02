@@ -1,4 +1,5 @@
 use iced::{Element, Task};
+use presswork_ui::control::WithKeys as _;
 use presswork_ui::widget::pick_list;
 use presswork_ui::{font_size, space as gap, style};
 
@@ -61,7 +62,7 @@ impl App {
         .padding([gap::XXS, gap::S])
         .style(style::choice)
         .menu_style(style::choices);
-        Some(picker.into())
+        Some(picker.with_keys())
     }
 }
 

@@ -5,8 +5,8 @@ use iced::advanced::widget::operation::Focusable;
 use iced::advanced::widget::{Id, Operation, Tree, Widget, tree};
 use iced::advanced::{Clipboard, Renderer as _, Shell, mouse, overlay, renderer};
 use iced::keyboard::key::Named;
-use iced::keyboard::{self, Key, Modifiers};
-use iced::mouse::{Button, Cursor, Interaction, ScrollDelta};
+use iced::keyboard::{self, Key};
+use iced::mouse::{Button, Cursor, Interaction};
 use iced::widget;
 use iced::{Border, Color, Element, Event, Length, Rectangle, Renderer, Size, Theme, Vector};
 
@@ -49,7 +49,7 @@ impl Focusable for State {
 }
 
 /// Lets a person use a control with the keyboard. Space and Enter press a button or a check
-/// box, and the arrow keys change the choice in a list. A control gets the focus only from an
+/// box, and they open a list, as the arrow keys do. A control gets the focus only from an
 /// operation such as [`crate::focus::step`], so a click shows no ring.
 pub trait WithKeys<'a, Message> {
     fn with_keys(self) -> Element<'a, Message>;
@@ -73,7 +73,7 @@ impl<'a, Message: 'a> WithKeys<'a, Message> for widget::Checkbox<'a, Message> {
     }
 }
 
-/// The toolkit has no keys for the open list, thus Space and Enter do not open it.
+/// The choice changes only when the person selects an entry of the open list.
 impl<'a, T, L, V, Message> WithKeys<'a, Message> for widget::PickList<'a, T, L, V, Message>
 where
     T: Clone + ToString + PartialEq + 'a,
@@ -97,26 +97,12 @@ fn control<'a, Message: 'a>(
 }
 
 impl Kind {
-    /// The events of the mouse that have the same effect as the key.
-    fn events(self, key: Named) -> Option<Vec<Event>> {
-        let left = Button::Left;
-        let turn = |y| {
-            vec![
-                Event::Keyboard(keyboard::Event::ModifiersChanged(Modifiers::COMMAND)),
-                Event::Mouse(mouse::Event::WheelScrolled {
-                    delta: ScrollDelta::Lines { x: 0.0, y },
-                }),
-                Event::Keyboard(keyboard::Event::ModifiersChanged(Modifiers::empty())),
-            ]
-        };
-        match (self, key) {
-            (Self::Press, Named::Enter | Named::Space) => Some(vec![
-                Event::Mouse(mouse::Event::ButtonPressed(left)),
-                Event::Mouse(mouse::Event::ButtonReleased(left)),
-            ]),
-            (Self::Choice, Named::ArrowDown) => Some(turn(-1.0)),
-            (Self::Choice, Named::ArrowUp) => Some(turn(1.0)),
-            _ => None,
+    /// A key that has the same effect as a click.
+    fn clicks(self, key: Named) -> bool {
+        match key {
+            Named::Enter | Named::Space => true,
+            Named::ArrowDown | Named::ArrowUp => self == Self::Choice,
+            _ => false,
         }
     }
 }
@@ -208,18 +194,23 @@ impl<Message> Widget<Message, Theme, Renderer> for Control<'_, Message> {
                     key: Key::Named(key),
                     modifiers,
                     ..
-                }) if modifiers.is_empty()
-                    && let Some(events) = self.kind.events(*key) =>
-                {
+                }) if modifiers.is_empty() && self.kind.clicks(*key) => {
                     let over = Cursor::Available(layout.bounds().center());
-                    for event in &events {
+                    let mut send = |event: &Event| {
                         // A button ignores an event after one that is captured.
                         let mut messages = Vec::new();
                         let mut own = Shell::new(&mut messages);
                         self.content.as_widget_mut().update(
                             content, event, layout, over, renderer, clipboard, &mut own, viewport,
                         );
+                        let is_used = own.is_event_captured();
                         shell.merge(own, |message| message);
+                        is_used
+                    };
+                    // An open list uses the key itself.
+                    if !send(event) {
+                        send(&Event::Mouse(mouse::Event::ButtonPressed(Button::Left)));
+                        send(&Event::Mouse(mouse::Event::ButtonReleased(Button::Left)));
                     }
                     shell.capture_event();
                     return;
@@ -309,6 +300,7 @@ impl<Message> Widget<Message, Theme, Renderer> for Control<'_, Message> {
 
 #[cfg(test)]
 mod tests {
+    use iced::keyboard::Modifiers;
     use iced::widget::{button, checkbox};
 
     use super::*;
@@ -361,20 +353,34 @@ mod tests {
         );
     }
 
-    #[test]
-    fn the_arrow_keys_change_the_choice_in_a_list() {
+    fn names() -> Page<String> {
         let names = ["one", "two", "three"].map(str::to_owned);
         let list = pick_list(names, Some("two".to_owned()), |name| name);
-        let mut page = dialog(list.with_keys());
+        dialog(list.with_keys())
+    }
 
-        assert_eq!(
-            page.send(&[key(Named::ArrowDown, Modifiers::empty())]),
-            ["three"]
-        );
-        assert_eq!(
-            page.send(&[key(Named::ArrowUp, Modifiers::empty())]),
-            ["one"]
-        );
+    #[test]
+    fn each_key_opens_a_list_and_only_enter_changes_the_choice() {
+        for opens in [Named::Enter, Named::Space, Named::ArrowDown, Named::ArrowUp] {
+            let mut page = names();
+            let mut press = |named| page.send(&[key(named, Modifiers::empty())]);
+
+            assert_eq!(press(opens), [""; 0], "{opens:?}");
+            assert_eq!(press(Named::ArrowDown), [""; 0], "{opens:?}");
+            assert_eq!(press(Named::Enter), ["three"], "{opens:?}");
+        }
+    }
+
+    #[test]
+    fn escape_closes_a_list_and_it_opens_again() {
+        let mut page = names();
+        let mut press = |named| page.send(&[key(named, Modifiers::empty())]);
+        press(Named::Enter);
+        press(Named::Escape);
+
+        assert_eq!(press(Named::ArrowUp), [""; 0]);
+        assert_eq!(press(Named::ArrowUp), [""; 0]);
+        assert_eq!(press(Named::Space), ["one"]);
     }
 
     #[test]

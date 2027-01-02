@@ -11,6 +11,7 @@ use presswork_toolchain::{GitPackageError, GitPackages};
 use presswork_typst::{OwnPackage, PackageName};
 use presswork_ui::confirm::confirms;
 use presswork_ui::context_menu::context_menu;
+use presswork_ui::control::WithKeys as _;
 use presswork_ui::form::stacked;
 use presswork_ui::icon::Icon;
 use presswork_ui::status::status;
@@ -448,7 +449,7 @@ fn title(package: &Named) -> Element<'_, Message> {
         .padding([gap::XXS, gap::S])
         .style(style::choice)
         .menu_style(style::choices);
-        Some(list.into())
+        Some(list.with_keys())
     } else {
         package
             .version()

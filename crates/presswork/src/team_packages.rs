@@ -14,6 +14,7 @@ use presswork_package::{PackageError, version_numbers};
 use presswork_typst::PackageName;
 use presswork_ui::confirm::confirms;
 use presswork_ui::context_menu::{Entry, context_menu};
+use presswork_ui::control::WithKeys as _;
 use presswork_ui::icon::Icon;
 use presswork_ui::status::status;
 use presswork_ui::style::{self, Tone};
@@ -739,7 +740,7 @@ fn title<'a>(team: &'a Team, package: &'a TeamPackage) -> Element<'a, Message> {
         .padding([gap::XXS, gap::S])
         .style(style::choice)
         .menu_style(style::choices)
-        .into()
+        .with_keys()
     } else {
         text(&package.version).style(style::muted).into()
     };
