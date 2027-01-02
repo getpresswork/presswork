@@ -199,7 +199,7 @@ Select a work, then **Read**, to open its PDF file. If the work has more than on
 
 Select **Library** or push Escape to go back.
 
-In a scanned file, you can select and find text after the server reads its pages. You can cite only from the standard edition of a work.
+In a scanned file, you can select and find text after the server reads its pages. To correct this text, refer to [Correct the text of a scan](#correct-the-text-of-a-scan). You can cite only from the standard edition of a work.
 
 If the document has no bibliography, Presswork adds `#bibliography("library.yml")` at the end. The file `library.yml` has the standard editions of the works, so the citations compile in the preview.
 
@@ -218,7 +218,23 @@ In this pane, **Cite the page** and **Cite the quotation** work as in the reader
 - **Insert the page** puts the text of the page at the cursor, and the pane shows the next page. A comment shows the page, for example `// Field Notes, p. 12`. Presswork joins the lines of each paragraph and the parts of divided words. If a paragraph goes on from the page before, it stays one paragraph.
 - **Insert the text** shows if you select text. It puts only the selected text at the cursor, with its paragraphs and without quotation marks.
 
-The text of a scanned page can have mistakes. Compare it with the page next to it.
+The text of a scanned page can have mistakes. Correct it before you insert the page.
+
+### Correct the text of a scan
+
+![A scanned page with its recognized text at the right, and a color on the doubtful words](../images/recognized-text.png)
+
+Click **Recognized text** (the lines in a frame) at the top of the reader. The text of the page shows next to the page, with the same lines. A word has a color if the text recognition possibly read it wrong. Examples are a word that is not in the dictionaries, a digit in a word, a lost space, and a sign that can be dirt on the paper.
+
+1. Compare the selected word with the page. The page shows the same place.
+2. Push Enter to use the word in the field. Presswork proposes the correct word if it knows one. You can also type the word.
+3. If the page has the word as it is, for example a name, click **Keep**. Then the word is correct on all pages of the file.
+
+After each step, the next doubtful word is selected. The arrows at the top go to the next and the previous one, also on other pages. To correct a word without a color, click it, or select words on the page. To remove a word, make the field empty. To get the recognized word back, click the corrected word, then **Undo**.
+
+The scan does not change, only its text. Search, **Copy**, **Insert the page**, and the quotations use the corrected text. In the library, all members get it. For a file in the folder of your project, the corrections are in the file `scan-fixes.toml` of the project.
+
+Presswork cannot find a wrong word that is also a correct word, for example "modem" for "modern". For a text that must be correct, read the complete page. Without a dictionary of the language, Presswork finds only wrong digits and signs. To download the dictionary, click **Add a dictionary…** above the text.
 
 ### Read a source in its own window
 

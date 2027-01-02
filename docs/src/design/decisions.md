@@ -5471,3 +5471,17 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** A person had to delete each line break and each hyphen with the keyboard. The PDF reader put all selected paragraphs into one, and it changed "well-known" at a line end into "wellknown". In a test with 200 pages of a book, the rules found 299 of 363 paragraphs, and 11 more were wrong.
 - **Not in this version:** A last line that is full does not show the end of its paragraph. The editor does not know where the text comes from, so it cannot use the indents of the page.
 - **Other options:** A join without a question, which destroys a poem or an address sooner or later. A command in the menu only, which people do not find.
+
+## D530. The recognized text of a scan shows next to the page
+
+- **Status:** Accepted, 2027-01-01. This adds to D464 and D529. **Origin:** Project owner (the text next to the scan, the marks, the correction in place, and release 1.0). Default (the details).
+- **Decision:**
+  - The PDF reader has the tool **Recognized text**. It shows the text of the page with its lines, next to the page or below it. The page and the text show the same selected words.
+  - A word is doubtful if it is not in the dictionaries and looks like a known mistake, for example "rn" for "m" or "1" for "l". Lost spaces, digits in a word, and signs such as `|` are doubtful too. Without a dictionary of the language, only the digits and the signs count, and the panel has a link to the list of dictionaries. Names get a mark only for the usual mistakes.
+  - A correction has the page, the place in the recognized text, the recognized letters, and the new words. The scan and the recognized text stay as they are, so each correction can go away again. If the recognized letters at the place are different, for example after a new recognition, Presswork ignores the correction.
+  - **Keep** is a correction with the same words. A word of a correction is then correct on all pages of the file.
+  - For a library file, the server keeps the corrections and sends them to all members of the organization. They belong to the file, so a new file starts without them. The search uses the corrected text. Each person who can read the library can correct it.
+  - For a file in the project folder, the corrections are in `scan-fixes.toml`. So they also operate without a server, in the history, and in Git.
+- **Reason:** A wrong word of a scan got into the book without a sign, and the search did not find it. In ten scanned pages of usual quality, six words on each page have a mark. Some of them are mistakes, and the others are rare words. In two bad scans, the marks found 156 of 386 wrong words.
+- **Not in this version:** Marks for a wrong word that is also a correct word. Corrections of the line order and the columns. A list of the corrections of a file.
+- **Other options:** Marks only in the editor after the text is in the book. Then the library keeps its mistakes, and the next person corrects them again. A change of the PDF file, which changes the source and its checksum.

@@ -49,6 +49,7 @@ publish publish
 quotations server-library-quotations
 settings settings
 source source-beside
+recognized-text server-library-scan
 source-window source-window
 source-checks source-checks
 suggestions suggestions

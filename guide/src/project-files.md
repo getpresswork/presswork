@@ -9,6 +9,7 @@ A Presswork project is a folder with these files. All of them are optional, exce
 | `presswork-words.txt` | The word list of the team for the spell checker. Refer to [Spelling and house style](spelling.md). |
 | `index.typ` | The functions of the [book index](book-index.md). Presswork makes it at the first mark. |
 | `next-edition.toml` | The list for the [next edition](next-edition.md). Presswork makes it at the first correction. |
+| `scan-fixes.toml` | The corrections of the [recognized text of a scan](tasks-chat-library.md#correct-the-text-of-a-scan). Presswork makes it at the first correction. |
 | `presswork-style.toml` | The house style rules. Refer to [Spelling and house style](spelling.md#house-style). |
 | `library.yml` | The works of the library that you cited in the project. Refer to [Citations](#citations). |
 | `.presswork/` | Local data, for example the open suggestions and the [earlier versions](history.md#earlier-versions-of-a-local-file) of the files. Do not add it to version control. |

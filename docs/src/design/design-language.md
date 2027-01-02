@@ -47,6 +47,7 @@ The model is the Islands theme of the JetBrains development tools (D275). If thi
 | Accent fill | The background of the primary button, of badges, and of sliders |
 | Danger, warning, success, and info | Status only |
 | People | Eight colors for the marks of persons and books |
+| Doubt | The ground of a word in a recognized text that a person must compare with the scan |
 | Close | The close button of the window when the pointer is on it, with a white symbol. It is #C42B1C in all themes, as on Windows 11. |
 
 ## Levels of text
