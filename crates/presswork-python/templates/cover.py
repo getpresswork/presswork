@@ -9,7 +9,7 @@ from pathlib import Path
 
 from reportlab.lib.colors import CMYKColor
 
-from presswork.cover import Cover, Face, Sheet, book, check, front, inch, picture
+from presswork.cover import LULU, Cover, Face, Sheet, book, check, front, inch, picture
 
 HERE = Path(__file__).parent
 OUT = HERE / "out"
@@ -37,6 +37,9 @@ SMALLEST_TITLE = 14
 MOST_LINES = 4
 SMALLEST = 6
 """Letters on the spine are not smaller than this. A thin book has an empty spine."""
+PRINTER = LULU
+"""The printer of the book. For a different printer, write `amazon_kdp("cream")` or
+`ingramspark("white 50")` here, with the paper of the book."""
 
 
 def title_lines(title: str, measure: float) -> tuple[list[str], float]:
@@ -54,7 +57,7 @@ def title_lines(title: str, measure: float) -> tuple[list[str], float]:
 
 def draw() -> Cover:
     """Draw the three panels."""
-    sheet = Sheet.for_book(BOOK.trim, BOOK.pages)
+    sheet = Sheet.for_book(BOOK.trim, BOOK.pages, PRINTER)
     cover = Cover(sheet, OUT / "cover.pdf", f"{BOOK.title}, cover", BOOK.author)
     canvas = cover.canvas
     canvas.setFillColor(GROUND)
@@ -80,7 +83,7 @@ def draw() -> Cover:
     left, foot, right, head = sheet.spine.safe
     ink = BOLD.ink(words, 0.1)
     size = min(11, (right - left) / (ink[3] - ink[1]), (head - foot) / (ink[2] - ink[0]))
-    if size >= SMALLEST:
+    if size >= SMALLEST and sheet.spine_text:
         cover.down_the_spine(BOLD, words, size, head, PAPER, tracking=0.1)
 
     page = sheet.back

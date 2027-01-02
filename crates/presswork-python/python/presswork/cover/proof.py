@@ -146,6 +146,12 @@ def _check_safety(cover: Cover, report: Report) -> None:
         if panel is None:
             report.problems.append(f"“{inked.what}” is in the bleed.")
             continue
+        if panel.name == "spine" and not cover.sheet.spine_text:
+            report.problems.append(
+                f"“{inked.what}” is on the spine. "
+                f"{cover.sheet.printer} does not print letters on the spine of a book this thin."
+            )
+            continue
         safe = panel.safe
         over = max(safe[0] - left, safe[1] - bottom, right - safe[2], top - safe[3])
         if over > _TOLERANCE:
