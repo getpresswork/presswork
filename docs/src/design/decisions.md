@@ -5596,6 +5596,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The title, the authors, and the language come from the document. The count of pages and the page size come from the typeset pages. Persons in the project file replace the authors of the document.
   - A book with an ISBN of the e-book gets a second product in the same message, and each product names the other one.
   - Without an ISBN, a title, a publisher, or a date of publication, Presswork writes no file and names each missing detail.
+  - The command `presswork-cli build --shop-data` writes the same file after the export profiles.
   - The message is not an export profile. It does not typeset the book again, and it is not in the list of **Export all**.
 - **Reason:** Distributors such as IngramSpark accept this format. All the data is in the project file and in the typeset pages, so a second form with the same fields is not necessary.
 - **Not in this version:** The direct transmission to a distributor, cover images in the message, and sales rights for specified countries.

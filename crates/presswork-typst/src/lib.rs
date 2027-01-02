@@ -118,7 +118,7 @@ pub use remark::{Quote, Remark};
 pub use render::{Insets, PageImage, PageSize, page_key, page_sizes, render_page};
 pub use repair::{Repair, Trial, sort_repairs};
 pub use scheduler::Scheduler;
-pub use shop_data::{BookFacts, ShopData, ShopDataGap, shop_data, shop_data_file};
+pub use shop_data::{BookFacts, ShopData, ShopDataGap, shop_data, shop_data_file, shop_data_now};
 pub use signature::{Signature, SignatureParam};
 pub use spelling::{Misspelling, Spelling};
 pub use stack::thread;

@@ -196,6 +196,19 @@ pub fn shop_data(
     })
 }
 
+/// The message with the time and the day of this computer.
+///
+/// # Errors
+///
+/// Gives the details that are missing.
+pub fn shop_data_now(
+    facts: &BookFacts,
+    publication: &Publication,
+) -> Result<ShopData, Vec<ShopDataGap>> {
+    let now = jiff::ZonedDateTime::now();
+    shop_data(facts, publication, now.timestamp(), now.date())
+}
+
 /// The name of the file with the message: the ISBN of the printed book, or that of the e-book.
 #[must_use]
 pub fn shop_data_file(publication: &Publication) -> Option<String> {

@@ -255,6 +255,7 @@ Each export writes a build report, `<profile name>.report.json`, next to the exp
 | `presswork-cli build` | Compiles the project in the current folder and writes the files of all export profiles. |
 | `presswork-cli build --profile print` | Writes only the files of the profile `print`. Give the option again for more profiles. |
 | `presswork-cli build --verify` | Also checks each PDF/A, PDF/UA, and EPUB file with veraPDF or EPUBCheck. It fails if a file does not agree with its standard. The first check downloads these programs. |
+| `presswork-cli build --shop-data` | Also writes the [data for shops](#the-data-for-shops). It fails if a necessary detail is missing. |
 | `presswork-cli check` | Compiles the project and finds preflight problems, spelling problems, and house style problems. It writes no files. |
 | `presswork-cli check books/field-notes` | Checks the project in a different folder. |
 | `presswork-cli format` | Writes all Typst files of the project in the [standard format](source-checks.md#format-a-file) and shows the files that changed. |

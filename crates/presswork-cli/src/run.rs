@@ -12,8 +12,8 @@ use presswork_project::{
 use presswork_toolchain::{Engine, Version, choose, parse_pin};
 use presswork_typst::{
     Analysis, Diagnostic, Fonts, Misspelling, Output, PageLayout, Problem, ProblemKind,
-    ProfileError, Severity, SourceProblem, SourceRange, StyleProblem, World, analyze, formatted,
-    refinements, today,
+    ProfileError, Severity, ShopDataGap, SourceProblem, SourceRange, StyleProblem, World, analyze,
+    formatted, refinements, shop_data_now, today,
 };
 
 use crate::cli::{Build, Cli, Command, Files, Target};
@@ -190,7 +190,56 @@ fn work(target: &Target, build: Option<&Build>, console: &mut Console<'_>) -> Re
             Err(error) => result = Err(console.export_error(&places, profile, &error)),
         }
     }
+    if build.shop_data {
+        result = result.and(write_shop_data(&output, &project, &places, console));
+    }
     result
+}
+
+/// Writes the ONIX file next to the main file.
+fn write_shop_data(
+    output: &Output,
+    project: &Project,
+    places: &Places<'_>,
+    console: &mut Console<'_>,
+) -> Result<(), Failed> {
+    let manifest = project.manifest();
+    let facts = output.analysis.as_ref().and_then(Analysis::book_facts);
+    let Some(mut facts) = facts else {
+        return Err(console.fail("shop-data-no-pages", &FluentArgs::new()));
+    };
+    if facts.title.trim().is_empty() {
+        facts.title.clone_from(&manifest.name);
+    }
+    let data = shop_data_now(&facts, &manifest.publication).map_err(|gaps| {
+        let details: Vec<String> = gaps
+            .iter()
+            .map(|gap| {
+                console.text(match gap {
+                    ShopDataGap::Isbn => "shop-data-gap-isbn",
+                    ShopDataGap::Title => "shop-data-gap-title",
+                    ShopDataGap::Publisher => "shop-data-gap-publisher",
+                    ShopDataGap::Published => "shop-data-gap-published",
+                })
+            })
+            .collect();
+        let mut args = FluentArgs::new();
+        args.set("details", console.list(&details));
+        console.fail("shop-data-missing", &args)
+    })?;
+    let file = manifest
+        .main
+        .parent()
+        .unwrap_or(Path::new(""))
+        .join(&data.file);
+    fs::write(project.root().join(&file), data.xml).map_err(|error| {
+        let mut args = FluentArgs::new();
+        args.set("path", places.shown(&file));
+        args.set("error", error.to_string());
+        console.fail("export-write-failed", &args)
+    })?;
+    console.written(places, &file);
+    Ok(())
 }
 
 fn check_other_documents(
@@ -398,6 +447,14 @@ impl<'a> Console<'a> {
     /// Writes a line that is not a problem.
     pub(crate) fn tell(&mut self, id: &str, args: &FluentArgs<'_>) {
         let _ = writeln!(self.err, "{}", self.localizer.format(id, args));
+    }
+
+    fn text(&self, id: &str) -> String {
+        self.localizer.text(id)
+    }
+
+    fn list(&self, items: &[String]) -> String {
+        self.localizer.list(items)
     }
 
     pub(crate) fn fail(&mut self, id: &str, args: &FluentArgs<'_>) -> Failed {
@@ -745,6 +802,59 @@ mod tests {
 
     fn argument(folder: &tempfile::TempDir) -> String {
         folder.path().display().to_string()
+    }
+
+    const FOR_SHOPS: &str = "[project]\nname = \"Notes\"\n\n[publication]\n\
+                             publisher = \"Field Press\"\nisbn = \"978-3-16-148410-0\"\n";
+
+    #[test]
+    fn a_build_with_the_option_writes_the_data_for_shops() {
+        let manifest = format!("{FOR_SHOPS}published = \"2027-03\"\n");
+        let text = "#set document(title: \"Candle Making\", author: \"Ann Lee\")\nA wick.";
+        let folder = project(&[("presswork.toml", &manifest), ("main.typ", text)]);
+
+        let ran = presswork(&["build", "--shop-data", &argument(&folder)]);
+
+        assert_eq!((ran.code, ran.err.as_str()), (SUCCESS, ""));
+        assert!(
+            ran.out
+                .ends_with(&format!("{}\n", place(&folder, "9783161484100.xml")))
+        );
+        let xml = read(&folder, "9783161484100.xml");
+        assert!(
+            xml.contains("<TitleText>Candle Making</TitleText>"),
+            "{xml}"
+        );
+        assert!(
+            xml.contains("<PublisherName>Field Press</PublisherName>"),
+            "{xml}"
+        );
+    }
+
+    #[test]
+    fn the_data_for_shops_names_a_missing_detail_and_fails() {
+        let folder = project(&[("presswork.toml", FOR_SHOPS), ("main.typ", "A wick.")]);
+
+        let ran = presswork(&["build", "--shop-data", &argument(&folder)]);
+
+        assert_eq!(ran.code, FAILURE);
+        assert_eq!(
+            ran.err,
+            "error: The data for shops needs the date of publication. \
+             Complete the table [publication] of presswork.toml.\n"
+        );
+        assert!(!folder.path().join("9783161484100.xml").exists());
+    }
+
+    #[test]
+    fn a_build_without_the_option_writes_no_data_for_shops() {
+        let manifest = format!("{FOR_SHOPS}published = \"2027-03\"\n");
+        let folder = project(&[("presswork.toml", &manifest), ("main.typ", "A wick.")]);
+
+        let ran = presswork(&["build", &argument(&folder)]);
+
+        assert_eq!(ran.code, SUCCESS);
+        assert!(!folder.path().join("9783161484100.xml").exists());
     }
 
     #[test]

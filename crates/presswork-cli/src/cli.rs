@@ -110,6 +110,11 @@ pub(crate) struct Build {
         help = "The folder for veraPDF and EPUBCheck. The default is the folder of the desktop application."
     )]
     pub(crate) checkers: Option<PathBuf>,
+    #[arg(
+        long,
+        help = "Also write the ONIX file with the data of the book for shops, next to the main file. The book needs an ISBN, a publisher, and a date of publication."
+    )]
+    pub(crate) shop_data: bool,
     #[command(flatten)]
     pub(crate) target: Target,
 }
@@ -159,6 +164,7 @@ mod tests {
             Command::Build(Build {
                 verify: false,
                 checkers: None,
+                shop_data: false,
                 target: Target {
                     profiles: Vec::new(),
                     dictionaries: None,

@@ -112,3 +112,10 @@ publish-unknown-organization = You are not an administrator of { $names }.
 publish-more-organizations = You are an administrator of { $names }. Select one with --organization.
 publish-failed = Presswork cannot publish the package. { $error }
 publish-done = { $organization } now has { $package }.
+
+shop-data-missing = The data for shops needs { $details }. Complete the table [publication] of presswork.toml.
+shop-data-gap-isbn = an ISBN
+shop-data-gap-title = a title
+shop-data-gap-publisher = the publisher
+shop-data-gap-published = the date of publication
+shop-data-no-pages = The document has no pages, so Presswork cannot write the data for shops.
