@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use jiff::Timestamp;
-use presswork_project::{ExportFormat, ExportProfile, Publication};
+use presswork_project::{ExportFormat, ExportProfile, Publication, write_whole};
 use typst::foundations::Datetime;
 
 use crate::clock::datetime;
@@ -322,7 +322,8 @@ fn write(root: &Path, path: &Path, bytes: &[u8]) -> Result<(), ProfileError> {
     if let Some(folder) = full.parent() {
         fs::create_dir_all(folder).map_err(write_error)?;
     }
-    fs::write(&full, bytes).map_err(write_error)
+    // A fault, for example a full disk, must not destroy the file of the export before.
+    write_whole(&full, bytes).map_err(write_error)
 }
 
 fn page_format(format: ExportFormat) -> Option<Format> {
@@ -407,6 +408,30 @@ mod tests {
     fn page_count(folder: &Path, path: &str) -> usize {
         let bytes = fs::read(folder.join(path)).unwrap();
         hayro::hayro_syntax::Pdf::new(bytes).unwrap().pages().len()
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_program_that_reads_the_old_file_gets_the_complete_old_file() {
+        use std::io::Read as _;
+
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path();
+        let profile = profile(ExportFormat::Pdf, "out/book.pdf");
+        output(root, "One")
+            .export_profile(&profile, root, Path::new("main.typ"))
+            .unwrap();
+        let old = fs::read(root.join("out/book.pdf")).unwrap();
+        let mut reader = fs::File::open(root.join("out/book.pdf")).unwrap();
+
+        output(root, THREE_PAGES)
+            .export_profile(&profile, root, Path::new("main.typ"))
+            .unwrap();
+
+        let mut read = Vec::new();
+        reader.read_to_end(&mut read).unwrap();
+        assert_eq!(read, old);
+        assert_eq!(page_count(root, "out/book.pdf"), 3);
     }
 
     #[test]

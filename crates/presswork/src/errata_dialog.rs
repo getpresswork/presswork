@@ -212,7 +212,7 @@ pub(crate) fn save(sheet: ErrataSheet, path: PathBuf) -> Task<Message> {
     let target = path.clone();
     let work = move || {
         let pdf = sheet.pdf().map_err(|error| error.to_string())?;
-        std::fs::write(&target, pdf).map_err(|error| error.to_string())
+        presswork_project::write_whole(&target, pdf).map_err(|error| error.to_string())
     };
     Task::future(async move {
         let result = background("errata", work).await;

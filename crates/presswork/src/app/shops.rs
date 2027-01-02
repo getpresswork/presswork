@@ -1,9 +1,8 @@
 //! The ONIX file with the data of the book for shops (D537).
 
-use std::fs;
-
 use iced::Task;
 use jiff::Timestamp;
+use presswork_project::write_whole;
 use presswork_typst::{Analysis, ShopDataGap, shop_data, shop_data_file};
 
 use super::corrections::today;
@@ -56,7 +55,7 @@ impl App {
             .map_err(|gaps| self.gap_words(&gaps))?;
         let folder = manifest.main.parent().unwrap_or(std::path::Path::new(""));
         let place = project.root().join(folder).join(&data.file);
-        fs::write(&place, data.xml).map_err(|error| {
+        write_whole(&place, data.xml).map_err(|error| {
             let mut args = FluentArgs::new();
             args.set("path", data.file.clone());
             args.set("error", sentence(&error.to_string()));
