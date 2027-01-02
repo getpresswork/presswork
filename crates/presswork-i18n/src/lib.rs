@@ -84,7 +84,7 @@ type Bundle = Rc<FluentBundle<FluentResource>>;
 /// The names of the values that are quantities. A message writes a large quantity with the
 /// mark of the language between the thousands. The number of a page, a line, or a ticket is
 /// not a quantity.
-const QUANTITIES: [&str; 31] = [
+const QUANTITIES: [&str; 32] = [
     "added",
     "all",
     "characters",
@@ -97,6 +97,7 @@ const QUANTITIES: [&str; 31] = [
     "left",
     "limit",
     "members",
+    "milliseconds",
     "more",
     "most",
     "now",

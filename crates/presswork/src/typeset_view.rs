@@ -156,10 +156,18 @@ fn groups(problems: &[Problem]) -> BTreeMap<Fault, Vec<usize>> {
 }
 
 fn heading<'a>(fault: Fault, count: usize, localizer: &Localizer) -> Element<'a, Message> {
-    let words = format!("{} · {count}", localizer.text(fault.text_id()));
-    container(text(words).font(font::UI_SEMIBOLD).size(font_size::SMALL))
-        .padding(padding::top(gap::S).left(gap::S).bottom(gap::XXS))
-        .into()
+    container(
+        text(heading_words(fault, count, localizer))
+            .font(font::UI_SEMIBOLD)
+            .size(font_size::SMALL),
+    )
+    .padding(padding::top(gap::S).left(gap::S).bottom(gap::XXS))
+    .into()
+}
+
+fn heading_words(fault: Fault, count: usize, localizer: &Localizer) -> String {
+    let count = numbers::grouped(localizer, count);
+    format!("{} · {count}", localizer.text(fault.text_id()))
 }
 
 /// The size of the problem in a few letters. The full sentence is in the
@@ -282,6 +290,13 @@ mod tests {
     use crate::testing::from_menu;
 
     const ROW: &str = "3 characters · page 1";
+
+    #[test]
+    fn the_heading_of_a_large_group_has_the_mark_of_the_language() {
+        let words = heading_words(Fault::LooseLine, 3960, &Localizer::english());
+
+        assert_eq!(words, "Wide word spaces · 3,960");
+    }
 
     fn short_line(source: Option<SourceRange>) -> Problem {
         Problem {

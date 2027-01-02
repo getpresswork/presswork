@@ -54,6 +54,16 @@ mod tests {
         assert_eq!(counts, "1,200 lines added, 1,200 lines removed");
     }
 
+    #[test]
+    fn a_long_time_for_the_pages_has_the_mark_of_the_language() {
+        let mut args = presswork_i18n::FluentArgs::new();
+        args.set("milliseconds", 4792);
+
+        let time = Localizer::english().format("status-compiled", &args);
+
+        assert_eq!(time, "Compiled in 4,792 ms");
+    }
+
     /// A time in Spanish can end with a period, for example "2:50 p. m.".
     #[test]
     fn no_spanish_sentence_ends_with_a_time() {
