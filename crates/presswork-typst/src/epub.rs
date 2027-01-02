@@ -24,8 +24,8 @@ const NOTES: &str = "notes";
 const CHAPTER_HEADING: &str = "h2";
 const SECTION_HEADING: &str = "h3";
 const LEFT_OUT: &str = " was ignored during HTML export";
-/// An e-book has no pages, so its author does not expect the page settings.
-const PAGE_SETTINGS: &str = "page set rule";
+/// An e-book has no pages, so its author does not expect an effect from these parts.
+const ONLY_FOR_PAGES: [&str; 5] = ["colbreak", "flush", "page set rule", "pagebreak", "v"];
 const EPUB: &str = "http://www.idpf.org/2007/ops";
 const MATHML: &str = "http://www.w3.org/1998/Math/MathML";
 const STYLE: &str = include_str!("epub.css");
@@ -136,7 +136,7 @@ pub(crate) fn epub(
         .iter()
         .filter_map(|warning| {
             let element = warning.message.strip_suffix(LEFT_OUT)?;
-            (element != PAGE_SETTINGS).then(|| Problem {
+            (!ONLY_FOR_PAGES.contains(&element)).then(|| Problem {
                 page: None,
                 page_name: None,
                 kind: ProblemKind::NotInEpub {
@@ -1071,10 +1071,16 @@ mod tests {
     }
 
     #[test]
-    fn page_settings_are_not_a_problem() {
-        let (_, _, made) = made("#set page(width: 140mm)\n= One\nText.");
+    fn a_part_that_has_an_effect_only_on_pages_is_not_a_problem() {
+        for text in [
+            "#set page(width: 140mm)\n= One\nText.",
+            "#show heading: it => { pagebreak(weak: true); v(3cm); it }\n= One\nText.",
+            "One.\n#place.flush()\n#colbreak()\nTwo.",
+        ] {
+            let (_, _, made) = made(text);
 
-        assert_eq!(made.problems, []);
+            assert_eq!(made.problems, [], "{text}");
+        }
     }
 
     #[test]
