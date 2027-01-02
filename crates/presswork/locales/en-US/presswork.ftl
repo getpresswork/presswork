@@ -152,10 +152,13 @@ server-org-line = { $members ->
 server-user-line = { $organizations ->
     [one] 1 organization
    *[other] { $organizations } organizations
-} · { $seen }
+}
+server-user-admin-line = Server administrator · { $organizations ->
+    [one] 1 organization
+   *[other] { $organizations } organizations
+}
 server-user-seen = last seen { $date }
 server-user-signed-out = not signed in
-server-user-admin = Server administrator
 server-user-make-admin = Make server administrator
 server-user-make-admin-confirm = Make { $name } a server administrator
 server-user-remove-admin = Remove server role

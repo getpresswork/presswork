@@ -76,6 +76,21 @@ pub fn day_and_time(
     localizer.format("date-and-time", &args)
 }
 
+/// A date and a time for a narrow place, for example Dec 30, 9:33 AM.
+#[must_use]
+pub fn short_day_and_time(
+    localizer: &Localizer,
+    at: Timestamp,
+    now: Timestamp,
+    zone: &TimeZone,
+) -> String {
+    let date = |time: Timestamp| time.to_zoned_datetime(zone.clone()).date();
+    let mut args = FluentArgs::new();
+    args.set("date", short_day(localizer, date(at), date(now)));
+    args.set("time", time(localizer, at, zone));
+    localizer.format("date-and-time", &args)
+}
+
 fn written(localizer: &Localizer, id: &str, date: Date) -> String {
     let mut args = FluentArgs::new();
     let has_month_first = localizer.region().has_month_first();
@@ -256,6 +271,17 @@ mod tests {
         let shown = day_and_time(&localizer(Language::English), at, now, &zone);
 
         assert_eq!(shown, "November 21, 12:30\u{a0}AM");
+    }
+
+    #[test]
+    fn a_short_day_and_time_has_a_short_month() {
+        let zone = TimeZone::fixed(jiff::tz::offset(2));
+        let now: Timestamp = "2026-12-23T09:00:00Z".parse().unwrap();
+        let at: Timestamp = "2025-11-20T22:30:00Z".parse().unwrap();
+
+        let shown = short_day_and_time(&localizer(Language::English), at, now, &zone);
+
+        assert_eq!(shown, "Nov 21, 2025, 12:30\u{a0}AM");
     }
 
     #[test]

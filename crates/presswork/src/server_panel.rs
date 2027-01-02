@@ -64,7 +64,7 @@ pub(crate) const TEXT_IDS: [&str; 46] = [
     "server-user-line",
     "server-user-seen",
     "server-user-signed-out",
-    "server-user-admin",
+    "server-user-admin-line",
     "server-user-make-admin",
     "server-user-remove-admin",
     "server-user-reset",
@@ -239,6 +239,11 @@ impl ServerPanel {
 
     fn time(&self, at: jiff::Timestamp, localizer: &Localizer) -> String {
         dates::day_and_time(localizer, at, jiff::Timestamp::now(), &self.zone)
+    }
+
+    /// The short form, for a row of a list.
+    fn short_time(&self, at: jiff::Timestamp, localizer: &Localizer) -> String {
+        dates::short_day_and_time(localizer, at, jiff::Timestamp::now(), &self.zone)
     }
 
     pub(crate) fn view<'a>(&'a self, page: Page, localizer: &Localizer) -> Element<'a, Message> {
@@ -463,16 +468,13 @@ impl ServerPanel {
     fn user_row<'a>(&'a self, user: &'a ServerUser, localizer: &Localizer) -> Element<'a, Message> {
         let mut args = FluentArgs::new();
         args.set("organizations", user.organizations);
-        args.set(
-            "seen",
-            user.last_seen.map_or_else(
-                || localizer.text("server-user-signed-out"),
-                |seen| {
-                    let mut phrase = FluentArgs::new();
-                    phrase.set("date", self.time(seen, localizer));
-                    localizer.format("server-user-seen", &phrase)
-                },
-            ),
+        let seen = user.last_seen.map_or_else(
+            || localizer.text("server-user-signed-out"),
+            |seen| {
+                let mut phrase = FluentArgs::new();
+                phrase.set("date", self.short_time(seen, localizer));
+                localizer.format("server-user-seen", &phrase)
+            },
         );
         let role: Element<'_, Message> = if user.server_admin {
             small_button(localizer.text("server-user-remove-admin"), style::secondary)
@@ -497,18 +499,20 @@ impl ServerPanel {
             small_button(localizer.text("server-user-reset"), style::secondary)
                 .on_press(Message::Reset(user.id))
         });
-        let administrator = user
-            .server_admin
-            .then(|| text(localizer.text("server-user-admin")).size(font_size::SMALL));
-        let facts = column![]
-            .push(administrator)
-            .push(note(localizer.format("server-user-line", &args)))
-            .spacing(gap::XXS);
+        // Each row has two lines, so all rows have one height.
+        let first: Element<'_, Message> = if user.server_admin {
+            text(localizer.format("server-user-admin-line", &args))
+                .size(font_size::SMALL)
+                .into()
+        } else {
+            note(localizer.format("server-user-line", &args)).into()
+        };
+        let facts = column![first, note(seen)].spacing(gap::XXS);
         row![
-            container(person(user.id, &user.name, &user.email)).width(FillPortion(3)),
-            facts.width(FillPortion(3)),
+            container(person(user.id, &user.name, &user.email)).width(FillPortion(5)),
+            facts.width(FillPortion(6)),
             container(row![role].push(reset).spacing(gap::S))
-                .width(FillPortion(4))
+                .width(FillPortion(9))
                 .align_x(Right),
         ]
         .spacing(gap::S)
@@ -823,8 +827,8 @@ mod tests {
 
         let _ = panel.update(Message::Loaded(Ok(seen)));
 
-        let time = panel.time(Timestamp::UNIX_EPOCH, &Localizer::english());
-        let line = format!("1 organization · last seen {time}");
+        let time = panel.short_time(Timestamp::UNIX_EPOCH, &Localizer::english());
+        let line = format!("last seen {time}");
         assert!(shows(&panel, Page::Users, &line), "{line}");
     }
 
@@ -844,7 +848,7 @@ mod tests {
             .status(201),
         ]);
         let mut panel = loaded(&base);
-        assert!(shows(&panel, Page::Users, "1 organization · not signed in"));
+        assert!(shows(&panel, Page::Users, "not signed in"));
 
         let made = run_task(panel.update(Message::Reset(BOB)));
         let link_copy = link.clone();
