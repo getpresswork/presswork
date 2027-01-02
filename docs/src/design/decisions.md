@@ -5573,3 +5573,16 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** A cover with a wrong spine or with letters on a thin spine comes back from the printer. IngramSpark does not publish a formula, and two of its papers do not grow by the same amount for each page. The widths of its calculator are the only correct source.
 - **Not in this version:** Hardcovers. A list of printers in the Publish workspace. The papers of IngramSpark in the cover dialog of a Typst cover (D326).
 - **Other options:** A width that the person types from the template of IngramSpark. The cover then does not follow the count of pages. One thickness for each paper of IngramSpark. The spine of a book with 300 pages on white paper of 50 pounds is then wrong by 0.01 inch or more.
+
+## D536. The papers of IngramSpark in the cover dialog
+
+- **Status:** Accepted, 2027-01-02. **Origin:** The project owner.
+- **Decision:**
+  - The list **Paper** of the cover dialog (D326) has the eight papers of IngramSpark for a paperback, after the papers of Amazon KDP and Lulu.
+  - The cover file has a new value `paper`. If it names a paper of IngramSpark, the spine comes from the widths of D535, and Typst ignores the values `sheet` and `extra`. The dialog then hides the fields **Sheet thickness** and **Extra width**.
+  - The cover file contains the widths, so each export calculates the spine from the current count of pages without Presswork.
+  - A cover file of an older version gets the widths when a person selects a paper of IngramSpark. If a person changed the lines of the spine in that file, the dialog does not show these papers.
+  - If IngramSpark does not print the count of pages on the paper, the dialog shows a message in place of the width.
+  - A test compares the widths of the cover file with the widths of the module `presswork.cover.ingramspark`.
+- **Reason:** One thickness for each sheet is wrong by a maximum of 0.6 mm for white paper of 50 pounds and for creme paper. A spine with that error can move the letters onto the fold.
+- **Other options:** A thickness and an extra width for each paper that are near the calculator. The error is too large for two papers.

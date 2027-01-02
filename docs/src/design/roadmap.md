@@ -111,6 +111,7 @@ Milestone 1 made a small version of each part, from end to end. The goal was to 
 - Covers that a Python script of the project draws, with a library for the sheet, the letters, the barcode, and the checks (D533).
 - The cover script in the project, with a sandboxed build, a record of the approved files, and a warning if the book changes after the record (D534).
 - The spine and the margins of Amazon KDP and IngramSpark for a cover script, next to those of Lulu (D535).
+- The papers of IngramSpark in the cover dialog of a Typst cover (D536).
 - Typst packages from a folder, and packages on the server of a team.
 - The splash screen.
 

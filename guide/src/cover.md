@@ -16,7 +16,9 @@ To change the cover later, click **Cover…** again.
 
 The width of the spine comes from the number of pages and the thickness of the paper. Each export counts the pages of the book again, so the spine is always correct.
 
-Under **Paper**, select the paper of the printer. If it is not in the list, ask the printer for the thickness of one sheet and type it under **Sheet thickness**. A sheet has two pages.
+Under **Paper**, select the paper of the printer. The list has papers of Amazon KDP, Lulu, and IngramSpark. If your paper is not in the list, ask the printer for the thickness of one sheet and type it under **Sheet thickness**. A sheet has two pages.
+
+For a paper of IngramSpark, Presswork uses the widths of the spine calculator of IngramSpark, and the dialog does not show **Sheet thickness** and **Extra width**. IngramSpark prints each paper only between a smallest and a largest number of pages. Outside these limits, the dialog shows a message, and you select a different paper.
 
 If the printer gives the weight and the volume of the paper, multiply them and divide by 1000. For example, paper of 90 g/m² with a volume of 1.25 has a thickness of 0.1125 mm.
 
