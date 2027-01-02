@@ -19,6 +19,7 @@ use presswork_api::{
     LibraryFile, PackageDraft, PageArea, Project, QuotationCheck, QuotationState, SearchHit, Stage,
     Task, TaskState, TeamPackage, Work,
 };
+use presswork_api::{IsbnBook, IsbnForm, IsbnList, ListedIsbn};
 use presswork_api::{ItemState, Removal, RemovedItems, RemovedPackage, RemovedProject};
 use presswork_client::Api;
 use presswork_editor::{Action as EditorAction, CompletionEvent, Motion, VimKey};
@@ -63,6 +64,7 @@ use crate::history_view::Message as HistoryMessage;
 use crate::house_style_panel::Message as HouseStyleMessage;
 use crate::inbox_panel::Message as InboxMessage;
 use crate::index_panel::Message as IndexMessage;
+use crate::isbn_panel::{self, Message as IsbnMessage};
 use crate::library_view::{
     Imported, Menu as LibraryMenu, Message as LibraryMessage, Part as LibraryPart, PickedFile,
     Target,
@@ -3287,7 +3289,76 @@ fn render_members(app: &mut App) {
     render(app, "admin-users");
     render_shared_style(app);
     render_claude_panel(app);
+    render_isbns(app);
     send(app, Message::Admin(AdminMessage::Close));
+}
+
+fn render_isbns(app: &mut App) {
+    let isbns = |message| Message::Admin(AdminMessage::Isbns(message));
+    let organization = Uuid::from_u128(1);
+    let numbers = presswork_trade::read_numbers("978-3-16-148").unwrap();
+    let number = |title: usize| &numbers[400 + title];
+    let listed = |title: usize, book: Option<IsbnBook>| ListedIsbn {
+        digits: number(title).digits().to_owned(),
+        number: number(title).text().to_owned(),
+        book,
+    };
+    let book = |title: &str, form, person: &str, day: &str| IsbnBook {
+        title: title.to_owned(),
+        form,
+        project_id: None,
+        person_id: Some(person_id(person)),
+        person_name: person.to_owned(),
+        taken_at: format!("{day}T09:20:00Z").parse().unwrap(),
+    };
+    let (print, ebook) = (IsbnForm::Print, IsbnForm::Ebook);
+    let taken = [
+        book("Field Notes", ebook, "Ben Cole", "2026-12-18"),
+        book("Field Notes", print, "Ben Cole", "2026-12-18"),
+        book("Candle Making", ebook, "Ann", "2026-11-30"),
+        book("Candle Making", print, "Ann", "2026-11-28"),
+        book(
+            "The Chemical History of a Candle",
+            print,
+            "Cora Lind",
+            "2026-10-02",
+        ),
+        book("Paper and Ink", print, "Ann", "2025-06-14"),
+    ];
+    let taken = (10..).zip(taken).map(|(title, of)| listed(title, Some(of)));
+    let free = (20..40).map(|title| listed(title, None)).collect();
+    for (is_taken, numbers) in [(true, taken.collect()), (false, free)] {
+        let part = isbn_panel::Part {
+            organization,
+            taken: is_taken,
+            words: String::new(),
+            skip: 0,
+        };
+        let list = IsbnList {
+            free: 94,
+            taken: 6,
+            isbns: numbers,
+            more: !is_taken,
+        };
+        send(app, Message::Admin(AdminMessage::Show(Section::Isbns)));
+        send(app, isbns(IsbnMessage::Loaded(part, Ok(list))));
+    }
+    render(app, "admin-isbns");
+    send(app, isbns(IsbnMessage::ShowTaken(false)));
+    let second = number(21).digits().to_owned();
+    send(app, isbns(IsbnMessage::Open(second)));
+    send(
+        app,
+        isbns(IsbnMessage::Title("Birds of the Coast".to_owned())),
+    );
+    render(app, "admin-isbns-free");
+    send(app, isbns(IsbnMessage::Adding(true)));
+    let paste = text_editor::Edit::Paste(Arc::new("978-3-16-149".to_owned()));
+    send(
+        app,
+        isbns(IsbnMessage::Edit(text_editor::Action::Edit(paste))),
+    );
+    render(app, "admin-isbns-add");
 }
 
 fn render_claude_panel(app: &mut App) {

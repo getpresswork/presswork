@@ -138,6 +138,14 @@ pub fn tab<'a, Message>(words: String, is_selected: bool) -> Button<'a, Message>
         .style(style::tab(is_selected))
 }
 
+/// A tab in a row with a field. It has the height of the field (D508).
+#[must_use]
+pub fn field_tab<'a, Message>(words: String, is_selected: bool) -> Button<'a, Message> {
+    button(text(words).size(font_size::SMALL))
+        .padding(LARGE_CONTROL)
+        .style(style::tab(is_selected))
+}
+
 #[must_use]
 pub fn dialog_button<'a, Message>(words: String, look: Look) -> Button<'a, Message> {
     button(text(words))

@@ -241,6 +241,13 @@ audit-project-assigned = { $actor } asignó “{ $project }” a { $subject }.
 audit-project-unassigned = { $actor } quitó a { $subject } de “{ $project }”.
 audit-wiki-page-deleted = { $actor } eliminó la página de la wiki “{ $subject }”.
 audit-wiki-page-restored = { $actor } restauró la página de la wiki “{ $subject }”.
+audit-isbns-added = { $count ->
+    [one] { $actor } añadió 1 ISBN.
+   *[other] { $actor } añadió { $number } ISBN.
+}
+audit-isbn-taken = { $actor } asignó el ISBN { $subject } a “{ $project }”.
+audit-isbn-freed = { $actor } liberó el ISBN { $subject }. Lo tenía “{ $project }”.
+audit-isbn-removed = { $actor } eliminó el ISBN { $subject }.
 support-title = Crear un paquete de soporte
 support-intro = El paquete contiene este resumen y los últimos archivos de registro. Presswork sustituyó la ruta de su carpeta personal, las rutas de sus proyectos y las direcciones de correo electrónico. Revise el contenido antes de enviar el archivo a otra persona.
 support-logs = Archivos de registro
@@ -2574,3 +2581,39 @@ claude-used = { $tables ->
     [one] 1 tabla, { $cents } centavos
    *[other] { $tables } tablas, { $cents } centavos
 }
+
+# The ISBNs of an organization
+admin-section-isbns = ISBN
+isbn-search = Número o título
+isbn-taken-count = { $count } en uso
+isbn-free-count = { $count } libres
+isbn-add = Añadir números…
+isbn-add-list = Añadir
+isbn-add-note = Pegue la lista de su agencia de ISBN o las primeras cifras que son iguales en todos sus números.
+isbn-found = { $count ->
+    [one] 1 número
+   *[other] { $number } números
+}
+isbn-added = { $count ->
+    [one] 1 número es nuevo.
+   *[other] { $number } números son nuevos.
+}
+isbn-known = { $count ->
+    [one] 1 número ya estaba en la lista.
+   *[other] { $number } números ya estaban en la lista.
+}
+isbn-added-and-known = { $added } { $known }
+isbn-wrong = “{ $number }” no es un ISBN.
+isbn-nothing = El texto no contiene ningún ISBN.
+isbn-too-many = Una lista puede tener como máximo { $most } números.
+isbn-none-taken = Ningún libro tiene un número.
+isbn-none-free = No hay ningún número libre.
+isbn-more = Mostrar más
+isbn-form-print = Impreso
+isbn-form-ebook = Digital
+isbn-mark = Marcar como usado
+isbn-mark-title = Título del libro
+isbn-make-free = Liberar
+isbn-make-free-note = Un ISBN solo puede pertenecer a un libro. Libere este número solo si ningún ejemplar del libro lo tiene.
+isbn-remove = Eliminar
+isbn-old-server = Este servidor es demasiado antiguo para una lista de ISBN.

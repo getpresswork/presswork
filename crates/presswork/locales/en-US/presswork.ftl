@@ -241,6 +241,13 @@ audit-project-assigned = { $actor } assigned “{ $project }” to { $subject }.
 audit-project-unassigned = { $actor } removed { $subject } from “{ $project }”.
 audit-wiki-page-deleted = { $actor } deleted the wiki page “{ $subject }”.
 audit-wiki-page-restored = { $actor } restored the wiki page “{ $subject }”.
+audit-isbns-added = { $count ->
+    [one] { $actor } added 1 ISBN.
+   *[other] { $actor } added { $number } ISBNs.
+}
+audit-isbn-taken = { $actor } gave the ISBN { $subject } to “{ $project }”.
+audit-isbn-freed = { $actor } made the ISBN { $subject } free. “{ $project }” had it.
+audit-isbn-removed = { $actor } removed the ISBN { $subject }.
 support-title = Make a support bundle
 support-intro = The bundle contains this summary and the last log files. Presswork replaced the path of your home folder, the paths of your projects, and email addresses. Look at the content before you send the file to a person.
 support-logs = Log files
@@ -2574,3 +2581,39 @@ claude-used = { $tables ->
     [one] 1 table, { $cents } cents
    *[other] { $tables } tables, { $cents } cents
 }
+
+# The ISBNs of an organization
+admin-section-isbns = ISBNs
+isbn-search = Number or title
+isbn-taken-count = { $count } used
+isbn-free-count = { $count } free
+isbn-add = Add numbers…
+isbn-add-list = Add
+isbn-add-note = Paste the list of your ISBN agency, or the first digits that are the same in all your numbers.
+isbn-found = { $count ->
+    [one] 1 number
+   *[other] { $number } numbers
+}
+isbn-added = { $count ->
+    [one] 1 number is new.
+   *[other] { $number } numbers are new.
+}
+isbn-known = { $count ->
+    [one] 1 number was in the list before.
+   *[other] { $number } numbers were in the list before.
+}
+isbn-added-and-known = { $added } { $known }
+isbn-wrong = “{ $number }” is not an ISBN.
+isbn-nothing = The text contains no ISBN.
+isbn-too-many = One list can have at most { $most } numbers.
+isbn-none-taken = No book has a number.
+isbn-none-free = No number is free.
+isbn-more = Show more
+isbn-form-print = Print
+isbn-form-ebook = E-book
+isbn-mark = Mark as used
+isbn-mark-title = Title of the book
+isbn-make-free = Make free
+isbn-make-free-note = Only one book can ever have an ISBN. Make this number free only if no copy of the book has it.
+isbn-remove = Remove
+isbn-old-server = This server is too old for a list of ISBNs.

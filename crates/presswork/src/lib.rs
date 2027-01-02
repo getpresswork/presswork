@@ -70,6 +70,7 @@ mod inbox_panel;
 mod index_panel;
 mod instance;
 mod invite_link;
+mod isbn_panel;
 mod known_repositories;
 mod library_details;
 mod library_forms;

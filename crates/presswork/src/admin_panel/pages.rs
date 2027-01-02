@@ -58,6 +58,9 @@ impl AdminPanel {
         if let (Section::Claude, Some(claude)) = (self.section, &self.claude) {
             return claude.view(localizer).map(Message::Claude);
         }
+        if let (Section::Isbns, Some(isbns)) = (self.section, &self.isbns) {
+            return isbns.view(localizer).map(Message::Isbns);
+        }
         match (self.section.page(), &self.server, &self.team) {
             (Some(page), Some(server), _) => server.view(page, localizer).map(Message::Server),
             (Some(_), None, _) | (None, _, None) if self.problem.is_some() => column![].into(),
@@ -415,6 +418,9 @@ fn event_text(event: &AuditEvent, localizer: &Localizer) -> String {
         args.set("project", event.detail.clone());
     }
     args.set("versions", event.detail.clone());
+    let count: usize = event.subject.parse().unwrap_or_default();
+    args.set("count", count);
+    args.set("number", numbers::grouped(localizer, count));
     let id = match event.action {
         AuditAction::InviteMade => "audit-invite-made",
         AuditAction::InviteRevoked => "audit-invite-revoked",
@@ -437,6 +443,10 @@ fn event_text(event: &AuditEvent, localizer: &Localizer) -> String {
         AuditAction::ProjectUnassigned => "audit-project-unassigned",
         AuditAction::WikiPageDeleted => "audit-wiki-page-deleted",
         AuditAction::WikiPageRestored => "audit-wiki-page-restored",
+        AuditAction::IsbnsAdded => "audit-isbns-added",
+        AuditAction::IsbnTaken => "audit-isbn-taken",
+        AuditAction::IsbnFreed => "audit-isbn-freed",
+        AuditAction::IsbnRemoved => "audit-isbn-removed",
     };
     localizer.format(id, &args)
 }

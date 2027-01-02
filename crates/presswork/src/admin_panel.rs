@@ -22,11 +22,12 @@ use crate::confirm::Asked;
 use crate::house_style_panel::{self, HouseStylePanel};
 use crate::i18n::{FluentArgs, Localizer};
 use crate::invite_link::{InviteLink, Kind};
+use crate::isbn_panel::{self, IsbnPanel};
 use crate::server_dialog::{self, Connection, Problem};
 use crate::server_panel::{self, Page, ServerPanel};
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 54] = [
+pub(crate) const TEXT_IDS: [&str; 58] = [
     "menu-admin",
     "admin-title",
     "admin-close",
@@ -81,6 +82,10 @@ pub(crate) const TEXT_IDS: [&str; 54] = [
     "audit-package-restored",
     "audit-wiki-page-deleted",
     "audit-wiki-page-restored",
+    "audit-isbns-added",
+    "audit-isbn-taken",
+    "audit-isbn-freed",
+    "audit-isbn-removed",
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -109,6 +114,7 @@ pub(crate) enum Section {
     Overview,
     Members,
     Invites,
+    Isbns,
     HouseStyle,
     Claude,
     Activity,
@@ -131,10 +137,11 @@ impl Section {
         Self::TwoFactor,
         Self::Email,
     ];
-    const ORGANIZATION: [Self; 6] = [
+    const ORGANIZATION: [Self; 7] = [
         Self::Overview,
         Self::Members,
         Self::Invites,
+        Self::Isbns,
         Self::HouseStyle,
         Self::Claude,
         Self::Activity,
@@ -150,6 +157,7 @@ impl Section {
             Self::Overview
             | Self::Members
             | Self::Invites
+            | Self::Isbns
             | Self::HouseStyle
             | Self::Claude
             | Self::Activity
@@ -177,6 +185,7 @@ impl Section {
             Self::Overview => "admin-section-overview",
             Self::Members => "admin-section-members",
             Self::Invites => "admin-section-invites",
+            Self::Isbns => "admin-section-isbns",
             Self::HouseStyle => "admin-section-house-style",
             Self::Claude => "admin-section-claude",
             Self::Activity => "admin-section-activity",
@@ -197,6 +206,7 @@ impl Section {
             Self::Overview => Icon::LayoutDashboard,
             Self::Members => Icon::Users,
             Self::Invites => Icon::MailPlus,
+            Self::Isbns => Icon::Barcode,
             Self::HouseStyle => Icon::SpellCheck,
             Self::Claude => Icon::Table,
             Self::Activity => Icon::History,
@@ -219,6 +229,7 @@ pub(crate) enum Message {
     Server(server_panel::Message),
     Account(account_panel::Message),
     HouseStyle(house_style_panel::Message),
+    Isbns(isbn_panel::Message),
     Claude(claude_panel::Message),
     Loaded(Uuid, Result<Team, Problem>),
     Role(Uuid, Choice<Role>),
@@ -246,6 +257,7 @@ pub(crate) struct AdminPanel {
     account: AccountPanel,
     house_style: Option<HouseStylePanel>,
     claude: Option<ClaudePanel>,
+    isbns: Option<IsbnPanel>,
     team: Option<Team>,
     email: String,
     role: Role,
@@ -285,6 +297,7 @@ impl AdminPanel {
             account,
             house_style: None,
             claude: None,
+            isbns: None,
             team: None,
             email: String::new(),
             role: Role::Member,
@@ -333,6 +346,22 @@ impl AdminPanel {
         task.map(Message::Claude)
     }
 
+    /// Other persons take numbers at each time, so each visit loads the list again.
+    fn open_isbns(&mut self) -> Task<Message> {
+        let Some(organization) = (self.organization).filter(|_| self.section == Section::Isbns)
+        else {
+            return Task::none();
+        };
+        let task = if let Some(isbns) = &self.isbns {
+            isbns.load()
+        } else {
+            let (panel, task) = IsbnPanel::open(self.connection.clone(), organization);
+            self.isbns = Some(panel);
+            task
+        };
+        task.map(Message::Isbns)
+    }
+
     fn load(&mut self) -> Task<Message> {
         let Some(organization) = self.organization else {
             return Task::none();
@@ -359,35 +388,33 @@ impl AdminPanel {
         match message {
             Message::Show(section) => {
                 self.section = section;
-                return self.open_claude();
+                let events = (section == Section::Activity).then(|| self.load());
+                return Task::batch([
+                    events.unwrap_or_else(Task::none),
+                    self.open_claude(),
+                    self.open_isbns(),
+                ]);
             }
-            Message::Server(message) => {
-                if let Some(server) = &mut self.server {
-                    return server.update(message).map(Message::Server);
-                }
-            }
-            Message::Account(message) => {
-                return self.account.update(message).map(Message::Account);
-            }
-            Message::HouseStyle(message) => {
-                if let Some(style) = &mut self.house_style {
-                    return style.update(message).map(Message::HouseStyle);
-                }
-            }
-            Message::Claude(message) => {
-                if let Some(claude) = &mut self.claude {
-                    return claude.update(message).map(Message::Claude);
-                }
-            }
+            Message::Server(_)
+            | Message::Account(_)
+            | Message::HouseStyle(_)
+            | Message::Claude(_)
+            | Message::Isbns(_) => return self.page_message(message),
             Message::Organization(choice) => {
                 if Some(choice.value) != self.organization {
                     self.organization = Some(choice.value);
                     self.team = None;
                     self.claude = None;
+                    self.isbns = None;
                     self.created = None;
                     self.asked.cancel();
                     self.problem = None;
-                    return Task::batch([self.load(), self.open_house_style(), self.open_claude()]);
+                    return Task::batch([
+                        self.load(),
+                        self.open_house_style(),
+                        self.open_claude(),
+                        self.open_isbns(),
+                    ]);
                 }
             }
             Message::Loaded(organization, result) => {
@@ -452,6 +479,35 @@ impl AdminPanel {
             | Message::Invited(Err(problem))
             | Message::Revoked(_, Err(problem)) => self.problem = Some(problem),
             Message::Close => {}
+        }
+        Task::none()
+    }
+
+    /// The pages with their own state.
+    fn page_message(&mut self, message: Message) -> Task<Message> {
+        match (message, &mut self.server) {
+            (Message::Server(message), Some(server)) => {
+                return server.update(message).map(Message::Server);
+            }
+            (Message::Account(message), _) => {
+                return self.account.update(message).map(Message::Account);
+            }
+            (Message::HouseStyle(message), _) => {
+                if let Some(style) = &mut self.house_style {
+                    return style.update(message).map(Message::HouseStyle);
+                }
+            }
+            (Message::Claude(message), _) => {
+                if let Some(claude) = &mut self.claude {
+                    return claude.update(message).map(Message::Claude);
+                }
+            }
+            (Message::Isbns(message), _) => {
+                if let Some(isbns) = &mut self.isbns {
+                    return isbns.update(message).map(Message::Isbns);
+                }
+            }
+            _ => {}
         }
         Task::none()
     }
@@ -823,6 +879,16 @@ mod tests {
             assert!(shows(&dialog, words), "{words} is not in the activity");
         }
         assert!(!shows(&dialog, "Invite a person"));
+    }
+
+    #[test]
+    fn the_activity_loads_again_each_time_it_opens() {
+        let mut dialog = loaded("http://127.0.0.1:1");
+
+        let messages = run_task(dialog.update(Message::Show(Section::Activity)));
+
+        assert!(matches!(messages[..], [Message::Loaded(PRESS, _)]));
+        assert!(run_task(dialog.update(Message::Show(Section::Members))).is_empty());
     }
 
     #[test]

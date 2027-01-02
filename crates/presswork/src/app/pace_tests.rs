@@ -13,6 +13,7 @@ use iced::advanced::widget::operation::focusable::focus;
 use iced::keyboard::Modifiers;
 use iced::keyboard::key::Named;
 use iced::mouse::{self, ScrollDelta};
+use iced::widget::text_editor;
 use iced_test::simulator;
 use presswork_api::ItemState;
 use presswork_api::live::{Peer, Presence, Selection, ServerMessage};
@@ -29,6 +30,7 @@ use super::*;
 use crate::archive::Message as ArchiveMessage;
 use crate::books::Message as BooksMessage;
 use crate::corrections_panel;
+use crate::isbn_panel::{self, Message as IsbnMessage};
 use crate::menu_bar;
 use crate::pace::{self, ANSWER, FRAME};
 use crate::scan_text::Message as ScanMessage;
@@ -920,6 +922,85 @@ fn the_tickets_of_a_long_text_are_fast() {
     });
     bench.act("show and hide 100 tickets", ANSWER, |hands, _| {
         hands.does(Message::Tickets(TicketMessage::Toggle));
+    });
+
+    assert!(bench.slow.is_empty(), "{}", bench.slow.join("\n"));
+}
+
+#[test]
+#[ignore = "a performance limit, which the CI job Performance checks in a release build"]
+fn a_long_list_of_isbns_is_fast() {
+    let mut app = app();
+    let organization = page_id(9);
+    let connection = crate::server_dialog::Connection {
+        api: presswork_client::Api::new("http://127.0.0.1:1").unwrap(),
+        token: "pws_ann".to_owned(),
+        user_name: "Ann".to_owned(),
+    };
+    let press = vec![(organization, "Field Press".to_owned())];
+    app.admin = Some(AdminPanel::open(connection, press, Some(organization), false).0);
+    let isbns = |message| Message::Admin(admin_panel::Message::Isbns(message));
+    let numbers = presswork_trade::read_numbers("978-3-16-148").unwrap();
+    let listed = |taken: bool| {
+        let numbers = numbers.iter().skip(if taken { 0 } else { 500 }).take(400);
+        numbers.map(move |isbn| presswork_api::ListedIsbn {
+            digits: isbn.digits().to_owned(),
+            number: isbn.text().to_owned(),
+            book: taken.then(|| presswork_api::IsbnBook {
+                title: format!("The book with the number {}", isbn.digits()),
+                form: presswork_api::IsbnForm::Print,
+                project_id: None,
+                person_id: Some(page_id(1)),
+                person_name: "Ann Lee".to_owned(),
+                taken_at: jiff::Timestamp::UNIX_EPOCH,
+            }),
+        })
+    };
+    let show = admin_panel::Message::Show(admin_panel::Section::Isbns);
+    let _ = app.update(Message::Admin(show));
+    for taken in [true, false] {
+        let part = isbn_panel::Part {
+            organization,
+            taken,
+            words: String::new(),
+            skip: 0,
+        };
+        let list = presswork_api::IsbnList {
+            free: 500,
+            taken: 500,
+            isbns: listed(taken).collect(),
+            more: true,
+        };
+        let _ = app.update(isbns(IsbnMessage::Loaded(part, Ok(list))));
+    }
+    let mut bench = Bench {
+        hands: Hands::on(app),
+        slow: Vec::new(),
+    };
+
+    bench.act(
+        "change between 400 used and free ISBNs",
+        FRAME,
+        |hands, index| {
+            hands.does(isbns(IsbnMessage::ShowTaken(index % 2 == 0)));
+        },
+    );
+    bench.act("open and close the row of an ISBN", FRAME, |hands, _| {
+        hands.does(isbns(IsbnMessage::Open(numbers[510].digits().to_owned())));
+    });
+    bench.act(
+        "type a letter in the search of the ISBNs",
+        FRAME,
+        |hands, _| {
+            hands.does(isbns(IsbnMessage::Words("candle".to_owned())));
+        },
+    );
+    bench.hands.does(isbns(IsbnMessage::Adding(true)));
+    bench.act("paste a prefix with 10,000 ISBNs", FRAME, |hands, index| {
+        let words = if index % 2 == 0 { "978-3-16-14" } else { "\n" };
+        let paste = text_editor::Edit::Paste(Arc::new(words.to_owned()));
+        hands.does(isbns(IsbnMessage::Edit(text_editor::Action::SelectAll)));
+        hands.does(isbns(IsbnMessage::Edit(text_editor::Action::Edit(paste))));
     });
 
     assert!(bench.slow.is_empty(), "{}", bench.slow.join("\n"));
