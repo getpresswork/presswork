@@ -285,7 +285,7 @@ impl CoverPanel {
     }
 
     /// Why the last build stopped.
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub(crate) fn failure(&self) -> Option<&str> {
         match &self.look {
             Look::Failed(words) => Some(words),
