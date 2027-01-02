@@ -5526,3 +5526,19 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** A publisher buys ISBNs in groups and often keeps them in a spreadsheet. If two persons use the spreadsheet on the same day, two books can get one number, and shops then mix them up. The correction needs a new number, a new cover, and new data in each shop.
 - **Not in this version:** A list without a server. A reservation with an end date. Numbers for audiobooks.
 - **Other options:** A file in each project. It does not know the other books. A list on the server without a lock. Two requests in the same second would get one number.
+
+## D533. A Python library for the cover of a book
+
+- **Status:** Accepted, 2027-01-02. This decision adds covers to the list of D464. **Origin:** The project owner.
+- **Decision:**
+  - The Python package of Presswork has the module `presswork.cover`. A script of the project draws the cover with ReportLab, Pillow, and NumPy. The module supplies the parts that each cover needs.
+  - `Sheet` calculates the back, the spine, the front, and the bleed from the trim and the count of pages. A `Printer` has the bleed, the safety distance, and the formula for the spine. The rules of Lulu are in the module.
+  - `Face` sets a line with HarfBuzz and measures its ink. `Cover` draws the letters as outlines, so the file contains no font. It centers a line on its ink, sets a line down the spine, and breaks a paragraph into lines.
+  - `Cover.barcode` draws the barcode of the International Standard Book Number (ISBN) at its nominal size, as a European Article Number (EAN) of 13 digits, and refuses a number with a wrong last digit.
+  - `Cover.save` writes the trim box and the bleed box. Two runs of one script write the same bytes.
+  - `check` examines the size of the sheet, the fonts, the resolution of each picture, the total ink, the barcode as a scanner reads it, and the letters inside the safety lines.
+  - The command `python -m presswork.cover SCRIPT` runs a script with fixed dates in PyMuPDF, Pillow, and LittleCMS.
+  - The group `cover` of the package names one version of each library. A project with a cover uses the same versions.
+- **Reason:** A cover with a photograph or with drawn letters needs a program. Each such script contains the same calculation of the spine, the same barcode, and the same checks. An error in a copy of them costs a print run.
+- **Not in this version:** The commands in Presswork that make the folder of a cover, build it, and record the result. The formulas for the spine of Amazon KDP and IngramSpark. Justified paragraphs.
+- **Other options:** Typst for the letters and Python for the pictures. Effects on letters are then difficult, and a cover script that exists needs a new start. A drawing program. The cover then does not follow the count of pages, and a second build is not equal to the first.

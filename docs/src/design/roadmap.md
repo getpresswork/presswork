@@ -108,6 +108,7 @@ Milestone 1 made a small version of each part, from end to end. The goal was to 
 - Python files in the editor with colors, completion, hints, problems, and a format, as for Typst files.
 - Python tests of a book or a package, with help for their setup. They run in a sandbox on the computer of the person, also for a project on a server.
 - The elements of Typst and the functions of a package as Python names, for the tests.
+- Covers that a Python script of the project draws, with a library for the sheet, the letters, the barcode, and the checks (D533).
 - Typst packages from a folder, and packages on the server of a team.
 - The splash screen.
 
@@ -157,7 +158,6 @@ These parts have no version yet. The needs of the users set their sequence.
 - Proofs with the comments as notes in the PDF file, and smaller PDF files.
 - Facing pages that end at one height, lines on a shared grid, and stricter hyphens, as project settings that are off at first.
 - Columns that end at one height, lines that do not start or end with the same words, and “continued” above the next part of a long table.
-- Covers that a Python program draws.
 
 **Work on the page**
 
