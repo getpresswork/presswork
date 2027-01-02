@@ -21,6 +21,7 @@ use crate::problem_groups::Group;
 use crate::problems::profile_text;
 use crate::proofreading::source_sentence;
 use crate::publish_view;
+use crate::right_click;
 use crate::workspace::Workspace;
 
 const MOST_SHOWN: usize = 10;
@@ -243,12 +244,36 @@ impl App {
                 display_path(&project.manifest().main)
             }),
         };
-        found_button(
+        let words = source_sentence(problem, &self.localizer);
+        let row = found_button(
             (Icon::SquarePen, Tone::Accent),
-            source_sentence(problem, &self.localizer),
+            words.clone(),
             file,
             Message::ShowSourceProblem(index),
+        );
+        self.with_menu(
+            row,
+            ("source", index),
+            words,
+            Some(Message::ShowSourceProblem(index)),
         )
+    }
+
+    /// A row of a problem, with the commands to go to its place and to copy its words.
+    fn with_menu<'a>(
+        &self,
+        row: Element<'a, Message>,
+        name: (&'static str, usize),
+        words: String,
+        go: Option<Message>,
+    ) -> Element<'a, Message> {
+        right_click::row_menu(row, name, &self.localizer, move |localizer| {
+            let copy = Message::Publish(publish_view::Message::Copy(words.clone()));
+            let go = go.clone().map(|go| right_click::go(localizer, go));
+            go.into_iter()
+                .chain([right_click::copy(localizer, copy)])
+                .collect()
+        })
     }
 
     fn found_row<'a>(&'a self, group: &'a Group) -> Element<'a, Message> {
@@ -258,12 +283,14 @@ impl App {
             let (profile, problem) = &found[index];
             let words = profile_text(profile, problem, &self.localizer);
             let has_place = problem.source.is_some() || problem.page.is_some();
-            return button(publish_view::problem_line(words, problem.source.is_some()))
+            let go = has_place.then_some(Message::ShowFound(index));
+            let line = publish_view::problem_line(words.clone(), problem.source.is_some());
+            let row = button(line)
                 .width(Fill)
                 .padding([gap::XXS, gap::S])
                 .style(style::list_item(false))
-                .on_press_maybe(has_place.then_some(Message::ShowFound(index)))
-                .into();
+                .on_press_maybe(go.clone());
+            return self.with_menu(row.into(), ("found", index), words, go);
         }
         let is_open = self.publish.is_unfolded(&group.sentence);
         let mut args = FluentArgs::new();
@@ -536,6 +563,33 @@ mod tests {
         click(&mut app, line);
 
         assert_eq!(app.workspace, Workspace::Write);
+    }
+
+    #[test]
+    fn the_menu_of_a_problem_for_the_printer_copies_its_words() {
+        let bleed = format!("{PDF}bleed = \"3mm\"\n");
+        let (app, _folder) = opened(&bleed, "One.");
+        let line = "Page 1: Export profile “print”: \
+                    The page has a bleed of 0 mm. The profile needs 3 mm.";
+        let ui = simulator(app.readiness_area().unwrap());
+
+        let copied = crate::testing::from_menu(ui, line, "Copy the text");
+
+        let [Message::Publish(publish_view::Message::Copy(words))] = &copied[..] else {
+            panic!("{copied:?}");
+        };
+        assert_eq!(words, line);
+    }
+
+    #[test]
+    fn the_menu_of_a_problem_in_the_source_goes_to_its_place() {
+        let (mut app, _folder) = opened("", "#let ink = 1\n#let paper = 2\nText.");
+        app.proofread_now();
+        let ui = simulator(app.readiness_area().unwrap());
+
+        let messages = crate::testing::from_menu(ui, "Nothing uses “paper”.", "Go to this place");
+
+        assert!(matches!(messages[..], [Message::ShowSourceProblem(1)]));
     }
 
     #[test]
