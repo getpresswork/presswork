@@ -46,6 +46,26 @@ The function `barcode` in this file draws only the barcode:
 #barcode("978-0-306-40615-7", price: "51999")
 ```
 
+## A cover that a Python script draws
+
+A cover with a photograph or with drawn letters needs more than a Typst file. For such a cover, a Python script in the project draws the sheet.
+
+![The Publish workspace with the part for the cover](../images/publish-cover.png)
+
+1. Open **Search everywhere** and select **New cover with Python**.
+2. Presswork writes the folder `cover` and builds the cover. The first build also installs Python and the libraries.
+3. In the **Publish** workspace, click **Edit** in the part **Cover** to change the script `cover/cover.py`.
+4. Click **Build**. Presswork writes `cover.pdf`, `cover.png`, and `front.png` into `cover/out`.
+5. When the cover is approved, click **Record**.
+
+The script reads the title, the author, the ISBN, the page size, and the count of pages from the book. So the spine is always correct for the current count of pages. The module `presswork.cover` supplies the sheet with its folds, the letters as outlines, the barcode, and the checks. The script can also use Pillow, NumPy, ReportLab, and PyMuPDF.
+
+After each build, the part **Cover** shows what the checks found, for example too much ink or letters outside the safety lines.
+
+The record contains a checksum of each built file, the count of pages, and the page size. If one of them changes later, the part **Cover** shows a warning, and the list **Before you publish** has a line for the cover. Build the cover again, and record it again.
+
+The script runs in the same sandbox as the [tests](tests.md#what-a-test-can-do). It can read the files of the project and write into `cover/out`. It cannot read your other files or use the network. If a different person wrote the script, Presswork asks before the first build if you trust the project.
+
 ## Cover of the e-book
 
 A profile for electronic publications (EPUB) can use the front of this cover. In the **Publish** workspace, click **Edit** next to the profile, and type `cover.typ` as the **Cover image**. Presswork then makes an image of the front, without the spine and the back.

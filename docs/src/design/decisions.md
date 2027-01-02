@@ -5542,3 +5542,19 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** A cover with a photograph or with drawn letters needs a program. Each such script contains the same calculation of the spine, the same barcode, and the same checks. An error in a copy of them costs a print run.
 - **Not in this version:** The commands in Presswork that make the folder of a cover, build it, and record the result. The formulas for the spine of Amazon KDP and IngramSpark. Justified paragraphs.
 - **Other options:** Typst for the letters and Python for the pictures. Effects on letters are then difficult, and a cover script that exists needs a new start. A drawing program. The cover then does not follow the count of pages, and a second build is not equal to the first.
+
+## D534. The cover script in a project
+
+- **Status:** Accepted, 2027-01-02. **Origin:** The project owner.
+- **Decision:**
+  - The folder `cover` of the project contains the source of a cover. The source is the script `cover.py`, its fonts with their licenses, and its pictures. The command **New cover with Python** writes a script that draws a complete cover from the facts of the book.
+  - Before each build, Presswork writes the title, the author, the publisher, the ISBN, the page size, and the count of pages into `cover/book.json`. The script reads this file, so the spine follows the book.
+  - A build runs the script in the sandbox of the Python tests (D462). The script can read the project and can write only into `cover/out`. It cannot use the network.
+  - Before the first build of a script that Presswork did not write, Presswork asks if the person trusts the project, as for the tests.
+  - The **Publish** workspace shows the part **Cover** if the project has a script. The part has the commands **Edit**, **Build**, and **Record**, and it shows each problem that the checks of the library found.
+  - **Record** writes the checksum of each file for the printer, the count of pages, and the page size into `cover/record.toml`.
+  - If a file, the count of pages, or the page size is different from the record, the part shows a warning, and the list **Before you publish** has a line for the cover.
+  - In a project on a server, the other persons get the source and the built files.
+- **Reason:** A cover is correct only for one count of pages. A record shows that the file for the printer is the approved one and that the book did not grow after the approval. The sandbox is necessary because a project can come from a different person.
+- **Not in this version:** A picture of the cover in the Publish workspace. A build on the server. An export profile that includes the cover.
+- **Other options:** A build before each export. A build can take minutes, and an approved cover then changes without a person who looks at it. Scripts outside the project. The cover then does not move with the book to a server or to a different computer.

@@ -47,6 +47,7 @@ picture-size picture-size
 price price
 proofs server-proofs
 publish publish
+publish-cover publish-cover
 quotations server-library-quotations
 settings settings
 source source-beside
