@@ -1,4 +1,4 @@
-//! The thread that writes unsaved texts to the disk.
+//! The thread that writes unsaved texts and the scratchpad to the disk.
 
 use std::io;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -69,7 +69,7 @@ impl<C: Kept> Disk<C> {
         match &result {
             Ok(()) => *written = numbered.number,
             Err(error) => {
-                tracing::warn!(%error, "The unsaved text was not kept for a recovery");
+                tracing::warn!(%error, "The text was not written to the disk");
             }
         }
         result
@@ -104,6 +104,19 @@ impl<C: Kept> Disk<C> {
         let copy = waits.copy.take();
         waits.has_writer = copy.is_some();
         copy
+    }
+
+    /// Writes the copy that waits, and waits for a copy that the thread writes at this moment.
+    /// A program that stops after this call has its newest text on the disk.
+    pub(crate) fn finish(&self) {
+        let waiting = lock(&self.waits).copy.take();
+        if let Some(copy) = waiting {
+            // The thread writes a warning for an error.
+            let _ = self.write(&copy);
+        }
+        while !self.is_written() && lock(&self.waits).has_writer {
+            thread::sleep(std::time::Duration::from_millis(1));
+        }
     }
 
     /// Waits for the thread that writes.

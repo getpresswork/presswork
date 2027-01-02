@@ -557,6 +557,40 @@ fn the_archive_of_a_large_press_is_fast() {
 
 #[test]
 #[ignore = "a performance limit, which the CI job Performance checks in a release build"]
+fn a_letter_in_a_long_scratchpad_is_fast() {
+    let data = tempfile::tempdir().unwrap();
+    let file = data.path().join("scratchpad.typ");
+    fs::write(
+        &file,
+        "A line of plain words for the scratchpad.\n".repeat(16_000),
+    )
+    .unwrap();
+    let mut app = app();
+    app.scratchpad = Scratchpad::new(Some(file.clone()));
+    send(&mut app, Message::OpenScratchpad);
+    let mut bench = Bench {
+        hands: Hands::on(app),
+        slow: Vec::new(),
+    };
+    bench.hands.redraw();
+    let middle = bench.hands.app.editor.document().buffer().len() / 2;
+    bench.hands.does(move_to(middle));
+
+    bench.act("type a letter in a long scratchpad", FRAME, |hands, _| {
+        hands.frame(simulator::typewrite("a").collect());
+    });
+
+    bench.hands.app.scratchpad.settle();
+    let kept = fs::read_to_string(&file).unwrap();
+    assert!(
+        kept.contains(&"a".repeat(TIMES)),
+        "the file has all typed letters"
+    );
+    assert!(bench.slow.is_empty(), "{}", bench.slow.join("\n"));
+}
+
+#[test]
+#[ignore = "a performance limit, which the CI job Performance checks in a release build"]
 fn a_new_name_for_a_project_of_a_large_press_is_fast() {
     use crate::server_dialog::{Listed, Message as ServerMessage, Shelf};
 

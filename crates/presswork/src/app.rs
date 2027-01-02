@@ -5905,7 +5905,7 @@ impl App {
         self.project_search
             .refresh(self.file.as_deref(), &self.editor);
         if self.in_scratchpad() {
-            self.scratchpad.keep(&self.editor);
+            self.scratchpad.keep_soon(&self.editor);
         }
         self.keep_edit();
         Task::batch([task, wiki, self.fetch_related_numbers(), self.check_file()])
@@ -11161,9 +11161,11 @@ mod tests {
         send(&mut app, Message::OpenScratchpad);
 
         send(&mut app, insert("Now. "));
+        app.scratchpad.settle();
         assert_eq!(fs::read_to_string(&file).unwrap(), "Now. = Idea");
         open(&mut app, &folder);
         send(&mut app, insert("Later. "));
+        app.scratchpad.settle();
 
         assert_eq!(fs::read_to_string(&file).unwrap(), "Now. = Idea");
     }
