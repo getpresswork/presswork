@@ -8,6 +8,7 @@ use presswork_project::{
     ExportFormat, ExportProfile, ProfileChange, ProfileChangeError, Project, standard_label,
 };
 use presswork_typst::{PageNames, Problem};
+use presswork_ui::context_menu::Entry;
 use presswork_ui::icon::Icon;
 use presswork_ui::line::width_of;
 use presswork_ui::page::{Section, table};
@@ -24,6 +25,7 @@ use crate::lock_dialog::pages_text;
 use crate::price_view;
 use crate::problem_groups::{Group, groups};
 use crate::problems::problem_text;
+use crate::right_click;
 use crate::toolchain_panel::sentence;
 
 pub(crate) const PAGE: &str = "publish-page";
@@ -64,6 +66,8 @@ pub(crate) enum Message {
     Form(export_form::Message),
     /// Opens or closes a part of the list of problems.
     Unfold(String),
+    /// Copies the words of a row.
+    Copy(String),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -322,6 +326,7 @@ impl PublishView {
             | Message::ShowInFolder(_)
             | Message::Exported { .. }
             | Message::ShowProblem(..)
+            | Message::Copy(_)
             | Message::Check(_)
             | Message::CheckStep { .. } => {}
         }
@@ -468,6 +473,16 @@ impl PublishView {
         buttons.push(container(export).id(export_id(index))).into()
     }
 
+    /// The commands of the buttons of a profile, for its menu.
+    fn commands(&self, index: usize, from_manifest: bool) -> Commands {
+        Commands {
+            index,
+            can_export: !self.is_running(index),
+            can_remove: from_manifest && self.removing != Some(index),
+            has_file: matches!(self.states.get(&index), Some(State::Done(_))),
+        }
+    }
+
     fn profile_view<'a>(
         &'a self,
         index: usize,
@@ -497,6 +512,10 @@ impl PublishView {
         ]
         .spacing(gap::M)
         .align_y(Vertical::Center);
+        let commands = self.commands(index, from_manifest);
+        let heading = right_click::row_menu(heading, ("profile", index), localizer, move |words| {
+            commands.entries(words)
+        });
         let mut lines = column![heading]
             .push(self.changed_pages(index, &profile.name, localizer))
             .spacing(gap::XS);
@@ -550,12 +569,66 @@ impl PublishView {
                     } else {
                         container(words).padding([gap::XXS, 0.0]).into()
                     };
-                    lines = lines.push(words);
+                    let copied = problem_text(problem, localizer);
+                    let name = ("problem", index, number);
+                    lines = lines.push(right_click::row_menu(
+                        words,
+                        name,
+                        localizer,
+                        move |texts| {
+                            let go = has_source.then(|| {
+                                right_click::go(texts, Message::ShowProblem(index, number))
+                            });
+                            let copy = right_click::copy(texts, Message::Copy(copied.clone()));
+                            go.into_iter().chain([copy]).collect()
+                        },
+                    ));
                 }
                 lines = lines.push(check);
             }
         }
         lines.width(Fill).into()
+    }
+}
+
+/// What the menu of a profile offers.
+#[derive(Debug, Clone, Copy)]
+struct Commands {
+    index: usize,
+    can_export: bool,
+    can_remove: bool,
+    has_file: bool,
+}
+
+impl Commands {
+    fn entries(self, localizer: &Localizer) -> Vec<Entry<Message>> {
+        let index = self.index;
+        let entry = |icon, id, message| right_click::entry(localizer, icon, id, message);
+        let mut entries = vec![
+            entry(Icon::BookUp, "publish-export", Message::Export(index)).enabled(self.can_export),
+            entry(Icon::Pencil, "publish-edit", Message::Edit(index)),
+        ];
+        if self.can_remove {
+            entries.push(entry(
+                Icon::Trash2,
+                "publish-remove",
+                Message::Remove(index),
+            ));
+        }
+        if self.has_file {
+            let open = entry(
+                Icon::SquareArrowOutUpRight,
+                "publish-open",
+                Message::Open(index),
+            );
+            entries.push(open.group());
+            entries.push(entry(
+                Icon::FolderOpen,
+                "publish-show",
+                Message::ShowInFolder(index),
+            ));
+        }
+        entries
     }
 }
 
@@ -808,6 +881,60 @@ mod tests {
         assert!(view.is_above("print", &done.problems));
         view.set_found(Vec::new(), &localizer);
         assert!(!view.is_above("print", &done.problems));
+    }
+
+    #[test]
+    fn the_menu_of_a_profile_has_the_commands_of_its_buttons() {
+        let view = PublishView::default();
+        let localizer = Localizer::english();
+        let profiles = [pdf(), print()];
+        let ui = || simulator(view.view(&localizer, &profiles, Path::new("main.typ"), true, None));
+
+        let edit = crate::testing::from_menu(ui(), &print().name, "Edit");
+        let export = crate::testing::from_menu(ui(), &print().name, "Export");
+
+        assert!(matches!(edit[..], [Message::Edit(1)]));
+        assert!(matches!(export[..], [Message::Export(1)]));
+    }
+
+    #[test]
+    fn the_menu_of_a_profile_offers_the_file_only_after_an_export() {
+        let mut view = PublishView::default();
+        let localizer = Localizer::english();
+        let words = |view: &PublishView| -> Vec<String> {
+            let entries = view.commands(0, true).entries(&localizer);
+            entries
+                .iter()
+                .map(|entry| entry.words().to_owned())
+                .collect()
+        };
+        assert_eq!(words(&view), ["Export", "Edit", "Remove"]);
+
+        let run = view.start(0).unwrap();
+        view.finish(0, run, Ok(report()));
+
+        assert_eq!(
+            words(&view),
+            ["Export", "Edit", "Remove", "Open", "Show in folder"]
+        );
+        assert_eq!(
+            words(&view).len(),
+            view.commands(0, false).entries(&localizer).len() + 1
+        );
+    }
+
+    #[test]
+    fn the_menu_of_a_problem_copies_its_words() {
+        let mut view = PublishView::default();
+        let run = view.start(0).unwrap();
+        view.finish(0, run, Ok(report()));
+        let localizer = Localizer::english();
+        let ui = simulator(view.view(&localizer, &[print()], Path::new("main.typ"), true, None));
+        let problem = "Page 3: The image has 120 ppi. The profile needs 300 ppi.";
+
+        let copied = crate::testing::from_menu(ui, problem, "Copy the text");
+
+        assert!(matches!(&copied[..], [Message::Copy(words)] if words == problem));
     }
 
     #[test]

@@ -175,6 +175,10 @@ impl Bench {
         self.act("export the data for shops", ANSWER, |hands, _| {
             hands.does(Message::Shops(crate::shop_panel::Message::Export));
         });
+        self.act("copy a problem of an export", ANSWER, |hands, index| {
+            let copy = crate::publish_view::Message::Copy(format!("Page {index}"));
+            hands.does(Message::Publish(copy));
+        });
         // The book is on this computer, so no request goes to a server.
         self.act("take a number for the book", ANSWER, |hands, _| {
             let take = crate::book_details::Message::Take(presswork_api::IsbnForm::Print);

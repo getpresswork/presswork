@@ -3245,6 +3245,7 @@ impl App {
             publish_view::Message::ShowInFolder(index) => {
                 self.open_export(index, self.opener.folder)
             }
+            publish_view::Message::Copy(words) => iced::clipboard::write(words),
             publish_view::Message::Details => self.open_details(),
             publish_view::Message::Cover => self.open_cover(),
             publish_view::Message::Price(message) => self.price_message(message),

@@ -58,6 +58,8 @@ If a value is not correct, the form shows the problem in the place of the hint, 
 
 To remove a profile, click **Remove**, and then click the button **Remove** with the name of the profile. **Keep** stops the removal. The files of earlier exports stay in the folder.
 
+A right-click on a profile shows the commands of its buttons. A right-click on a problem below a profile copies its text.
+
 If `presswork.toml` is open in the editor with changes that you did not save, save it first.
 
 ## Profiles in the manifest
