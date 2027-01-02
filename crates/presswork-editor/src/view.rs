@@ -2752,6 +2752,9 @@ impl<Message> Widget<Message, Theme, Renderer> for EditorView<'_, Message> {
         operation: &mut dyn widget::Operation,
     ) {
         let state = tree.state.downcast_mut::<State>();
+        if let (Some(offer), Some(area)) = (&self.offer, self.offer_area(state, layout.bounds())) {
+            operation.text(None, area, &offer.words);
+        }
         operation.focusable(self.id.as_ref(), layout.bounds(), state);
     }
 }
@@ -3924,6 +3927,17 @@ mod tests {
             ui.into_messages().collect::<Vec<_>>(),
             [Report::Complete(CompletionEvent::Correct)]
         );
+    }
+
+    #[test]
+    fn a_search_in_the_window_finds_the_offer() {
+        load_fonts();
+        let editor = Editor::new("One\nTwo\nThree\nFour");
+        let mut ui = simulator(with_offer(&editor));
+
+        let found = ui.find("Join the lines").unwrap();
+
+        assert!(found.bounds().contains(offer_point()));
     }
 
     #[test]
