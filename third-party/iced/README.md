@@ -16,6 +16,8 @@ iced has the MIT License, and `LICENSE` contains its text. A changed file starts
 | Type no character for a shortcut in a text field | Ctrl+Comma and Alt with a digit operate also from a text field, and the field gets no character. |
 | Turn the wheel for a pinch on a touchpad | On macOS, two fingers change the size of the pages. |
 | Draw an aligned text again when it changes | The number of a new line shows at once, also on a computer without a graphics processor. |
+| Choose from an open pick list with the keyboard | The keys move through the list of an **Assign to** field, and Enter selects a person. |
+| Draw a shadow only in the changed area of a picture | On a computer without a graphics processor, a window keeps its color while its content changes, and it leaves no shadow when it closes. |
 
 ## Change a patch
 

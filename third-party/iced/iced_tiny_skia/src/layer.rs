@@ -221,7 +221,7 @@ impl Layer {
             &previous.quads,
             &current.quads,
             |(quad, _)| {
-                quad.bounds
+                drawn_bounds(quad)
                     .expand(1.0)
                     .intersection(&current.bounds)
                     .into_iter()
@@ -300,6 +300,19 @@ impl Layer {
         damage.extend(images);
         damage
     }
+}
+
+/// Returns the area where the quad is drawn, with its shadow.
+pub(crate) fn drawn_bounds(quad: &Quad) -> Rectangle {
+    shadow_bounds(quad).map_or(quad.bounds, |shadow| quad.bounds.union(&shadow))
+}
+
+/// Returns the area of the shadow of the quad, if it has one.
+pub(crate) fn shadow_bounds(quad: &Quad) -> Option<Rectangle> {
+    let shadow = quad.shadow;
+
+    (shadow.color.a > 0.0)
+        .then(|| (quad.bounds + shadow.offset).expand(shadow.blur_radius))
 }
 
 /// Returns the area where the text is drawn. The position of a cached text is

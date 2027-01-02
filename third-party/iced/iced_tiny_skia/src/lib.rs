@@ -1,3 +1,4 @@
+// Presswork changed this file. Refer to third-party/iced/README.md.
 #![allow(missing_docs)]
 #![cfg_attr(docsrs, feature(doc_cfg))]
 pub mod window;
@@ -459,5 +460,129 @@ impl renderer::Headless for Renderer {
         let viewport = Viewport::with_physical_size(size, scale_factor);
 
         window::compositor::screenshot(self, &viewport, background_color)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use crate::core::Renderer as _;
+    use crate::core::border;
+    use crate::core::{Shadow, Vector};
+
+    const SIZE: Size<u32> = Size::new(120, 100);
+
+    /// A window with a shadow, and a mark inside of it.
+    fn window(renderer: &mut Renderer, height: f32, mark: Color) -> Vec<Layer> {
+        renderer.reset(Rectangle::with_size(Size::new(
+            SIZE.width as f32,
+            SIZE.height as f32,
+        )));
+
+        renderer.fill_quad(
+            renderer::Quad {
+                bounds: Rectangle {
+                    x: 30.0,
+                    y: 20.0,
+                    width: 60.0,
+                    height,
+                },
+                border: border::rounded(6),
+                shadow: Shadow {
+                    color: Color::from_rgba(0.0, 0.0, 0.0, 0.4),
+                    offset: Vector::new(0.0, 4.0),
+                    blur_radius: 10.0,
+                },
+                ..renderer::Quad::default()
+            },
+            Color::WHITE,
+        );
+
+        renderer.fill_quad(
+            renderer::Quad {
+                bounds: Rectangle {
+                    x: 40.0,
+                    y: 25.0,
+                    width: 10.0,
+                    height: 10.0,
+                },
+                ..renderer::Quad::default()
+            },
+            mark,
+        );
+
+        renderer.layers().to_vec()
+    }
+
+    fn draw(
+        renderer: &mut Renderer,
+        pixels: &mut tiny_skia::Pixmap,
+        damage: &[Rectangle],
+    ) {
+        let mut mask = tiny_skia::Mask::new(SIZE.width, SIZE.height)
+            .expect("Create clip mask");
+
+        renderer.draw(
+            &mut pixels.as_mut(),
+            &mut mask,
+            &Viewport::with_physical_size(SIZE, 1.0),
+            damage,
+            Color::from_rgb(0.8, 0.8, 0.8),
+        );
+    }
+
+    /// Draws the first window, and then only the difference to the second one.
+    fn assert_equal_to_full_picture(first: (f32, Color), second: (f32, Color)) {
+        let mut renderer = Renderer::new(Font::DEFAULT, Pixels(14.0));
+        let all = Rectangle::with_size(Size::new(
+            SIZE.width as f32,
+            SIZE.height as f32,
+        ));
+        let blank = || {
+            tiny_skia::Pixmap::new(SIZE.width, SIZE.height)
+                .expect("Create pixels")
+        };
+
+        let mut changed = blank();
+        let before = window(&mut renderer, first.0, first.1);
+        draw(&mut renderer, &mut changed, &[all]);
+
+        let after = window(&mut renderer, second.0, second.1);
+        let damage = Layer::damage(&before[0], &after[0]);
+        assert!(!damage.is_empty());
+        draw(
+            &mut renderer,
+            &mut changed,
+            &graphics::damage::group(damage, all),
+        );
+
+        let mut full = blank();
+        draw(&mut renderer, &mut full, &[all]);
+
+        assert!(
+            changed.data() == full.data(),
+            "the pixels are different from a full picture"
+        );
+    }
+
+    #[test]
+    fn a_change_inside_of_a_window_keeps_its_shadow() {
+        assert_equal_to_full_picture(
+            (50.0, Color::BLACK),
+            (50.0, Color::from_rgb(1.0, 0.0, 0.0)),
+        );
+    }
+
+    #[test]
+    fn a_window_that_changes_its_size_leaves_no_shadow() {
+        assert_equal_to_full_picture(
+            (50.0, Color::BLACK),
+            (30.0, Color::BLACK),
+        );
+        assert_equal_to_full_picture(
+            (30.0, Color::BLACK),
+            (50.0, Color::BLACK),
+        );
     }
 }

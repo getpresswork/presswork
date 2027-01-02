@@ -1,9 +1,11 @@
+// Presswork changed this file. Refer to third-party/iced/README.md.
 use crate::Primitive;
 use crate::core::renderer::Quad;
 use crate::core::{
     Background, Color, Gradient, Rectangle, Size, Transformation, Vector,
 };
 use crate::graphics::{Image, Text};
+use crate::layer::{drawn_bounds, shadow_bounds};
 use crate::text;
 
 #[derive(Debug)]
@@ -37,13 +39,14 @@ impl Engine {
         clip_bounds: Rectangle,
     ) {
         let physical_bounds = quad.bounds * transformation;
+        let drawn_bounds = drawn_bounds(quad) * transformation;
 
-        if !clip_bounds.intersects(&physical_bounds) {
+        if !clip_bounds.intersects(&drawn_bounds) {
             return;
         }
 
-        let clip_mask = (!physical_bounds.is_within(&clip_bounds))
-            .then_some(clip_mask as &_);
+        let clip_mask =
+            (!drawn_bounds.is_within(&clip_bounds)).then_some(clip_mask as &_);
 
         let transform = into_transform(transformation);
 
@@ -66,23 +69,21 @@ impl Engine {
 
         let shadow = quad.shadow;
 
-        if shadow.color.a > 0.0 {
-            let shadow_bounds = Rectangle {
-                x: quad.bounds.x + shadow.offset.x - shadow.blur_radius,
-                y: quad.bounds.y + shadow.offset.y - shadow.blur_radius,
-                width: quad.bounds.width + shadow.blur_radius * 2.0,
-                height: quad.bounds.height + shadow.blur_radius * 2.0,
-            } * transformation;
-
+        // Only the part of the shadow inside the clip bounds is drawn. The rest
+        // of it is already in the pixels, where it would become darker.
+        if let Some(shadow_bounds) =
+            shadow_bounds(quad).and_then(|shadow_bounds| {
+                (shadow_bounds * transformation).intersection(&clip_bounds)
+            })
+        {
             let radii = fill_border_radius
                 .into_iter()
                 .map(|radius| radius * transformation.scale_factor())
                 .collect::<Vec<_>>();
-            let (x, y, width, height) = (
-                shadow_bounds.x as u32,
-                shadow_bounds.y as u32,
-                shadow_bounds.width as u32,
-                shadow_bounds.height as u32,
+            let (x, y) = (shadow_bounds.x as u32, shadow_bounds.y as u32);
+            let (width, height) = (
+                (shadow_bounds.x + shadow_bounds.width).ceil() as u32 - x,
+                (shadow_bounds.y + shadow_bounds.height).ceil() as u32 - y,
             );
             let half_width = physical_bounds.width / 2.0;
             let half_height = physical_bounds.height / 2.0;
@@ -139,7 +140,7 @@ impl Engine {
                     pixmap.as_ref(),
                     &tiny_skia::PixmapPaint::default(),
                     tiny_skia::Transform::default(),
-                    None,
+                    clip_mask,
                 );
             }
         }
