@@ -43,6 +43,17 @@ impl Deref for Localizer {
 mod tests {
     use super::*;
 
+    #[test]
+    fn each_count_of_one_sentence_has_the_marks_of_the_language() {
+        let mut args = presswork_i18n::FluentArgs::new();
+        args.set("added", 1200);
+        args.set("removed", 1200);
+
+        let counts = Localizer::english().format("history-counts", &args);
+
+        assert_eq!(counts, "1,200 lines added, 1,200 lines removed");
+    }
+
     /// A time in Spanish can end with a period, for example "2:50 p. m.".
     #[test]
     fn no_spanish_sentence_ends_with_a_time() {
