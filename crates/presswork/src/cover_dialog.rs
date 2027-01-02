@@ -27,11 +27,51 @@ const BLURB_HEIGHT: f32 = 110.0;
 const PICTURE_HEIGHT: f32 = 340.0;
 const PIXEL_PER_PT: f32 = 1.5;
 
-const PAPERS: [(&str, &str, &str); 4] = [
-    ("cover-paper-kdp-white", "0.004504in", "0mm"),
-    ("cover-paper-kdp-cream", "0.005in", "0mm"),
-    ("cover-paper-kdp-color", "0.004694in", "0mm"),
-    ("cover-paper-lulu", "0.0045045in", "0.06in"),
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Paper<'a> {
+    /// The thickness of a sheet, and the width that the printer adds.
+    Sheet(&'a str, &'a str),
+    /// A paper for which the cover file has the spine widths of the printer.
+    Listed(&'a str),
+}
+
+const PAPERS: [(&str, Paper<'static>); 12] = [
+    ("cover-paper-kdp-white", Paper::Sheet("0.004504in", "0mm")),
+    ("cover-paper-kdp-cream", Paper::Sheet("0.005in", "0mm")),
+    ("cover-paper-kdp-color", Paper::Sheet("0.004694in", "0mm")),
+    ("cover-paper-lulu", Paper::Sheet("0.0045045in", "0.06in")),
+    (
+        "cover-paper-ingram-white-50",
+        Paper::Listed("ingramspark white 50"),
+    ),
+    (
+        "cover-paper-ingram-white-70",
+        Paper::Listed("ingramspark white 70"),
+    ),
+    (
+        "cover-paper-ingram-creme",
+        Paper::Listed("ingramspark creme"),
+    ),
+    (
+        "cover-paper-ingram-groundwood",
+        Paper::Listed("ingramspark groundwood"),
+    ),
+    (
+        "cover-paper-ingram-color-50",
+        Paper::Listed("ingramspark standard color 50"),
+    ),
+    (
+        "cover-paper-ingram-color-70",
+        Paper::Listed("ingramspark standard color 70"),
+    ),
+    (
+        "cover-paper-ingram-premium",
+        Paper::Listed("ingramspark premium color"),
+    ),
+    (
+        "cover-paper-ingram-ultra",
+        Paper::Listed("ingramspark ultra premium color"),
+    ),
 ];
 const WHITE: &str = "cmyk(0%, 0%, 0%, 0%)";
 const BLACK: &str = "cmyk(0%, 0%, 0%, 100%)";
@@ -45,8 +85,17 @@ const COLORS: [(&str, &str, &str); 6] = [
 ];
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 45] = [
+pub(crate) const TEXT_IDS: [&str; 54] = [
     "cover-paper-lulu",
+    "cover-paper-ingram-white-50",
+    "cover-paper-ingram-white-70",
+    "cover-paper-ingram-creme",
+    "cover-paper-ingram-groundwood",
+    "cover-paper-ingram-color-50",
+    "cover-paper-ingram-color-70",
+    "cover-paper-ingram-premium",
+    "cover-paper-ingram-ultra",
+    "cover-paper-pages",
     "cover-extra",
     "cover-extra-hint",
     "cover-dialog-title",
@@ -174,7 +223,12 @@ impl CoverDialog {
 
     pub(crate) fn update(&mut self, message: Message) -> Task<Message> {
         match message {
-            Message::Set(field, text) => *self.place(field) = text,
+            Message::Set(field, text) => {
+                if matches!(field, CoverField::Sheet | CoverField::Extra) {
+                    self.cover.paper.clear();
+                }
+                *self.place(field) = text;
+            }
             Message::Blurb(action) => {
                 let is_edit = action.is_edit();
                 self.blurb.perform(action);
@@ -184,12 +238,15 @@ impl CoverDialog {
                 let text = self.blurb.text();
                 text.trim().clone_into(&mut self.cover.blurb);
             }
-            Message::Paper(index) => {
-                if let Some((_, sheet, extra)) = PAPERS.get(index) {
+            Message::Paper(index) => match PAPERS.get(index) {
+                Some((_, Paper::Sheet(sheet, extra))) => {
                     (*sheet).clone_into(&mut self.cover.sheet);
                     (*extra).clone_into(&mut self.cover.extra);
+                    self.cover.paper.clear();
                 }
-            }
+                Some((_, Paper::Listed(name))) => (*name).clone_into(&mut self.cover.paper),
+                None => {}
+            },
             Message::Colors(index) => {
                 if let Some((_, background, ink)) = COLORS.get(index) {
                     (*background).clone_into(&mut self.cover.background);
@@ -314,7 +371,7 @@ impl CoverDialog {
             localizer.text("cover-blurb"),
             form::with_note(blurb, Some(localizer.text("cover-blurb-hint")), wrong),
         );
-        form::lines([
+        let mut lines = vec![
             line(CoverField::Title, None),
             line(CoverField::Subtitle, None),
             line(CoverField::Author, None),
@@ -326,10 +383,13 @@ impl CoverDialog {
             line(CoverField::Height, None),
             line(CoverField::Bleed, None),
             form::line(localizer.text("cover-paper"), self.papers(localizer)),
-            line(CoverField::Sheet, Some("cover-sheet-hint")),
-            line(CoverField::Extra, Some("cover-extra-hint")),
-        ])
-        .into()
+        ];
+        // A paper with the widths of the printer needs no thickness.
+        if self.cover.paper.is_empty() {
+            lines.push(line(CoverField::Sheet, Some("cover-sheet-hint")));
+            lines.push(line(CoverField::Extra, Some("cover-extra-hint")));
+        }
+        form::lines(lines).into()
     }
 
     fn line<'a>(
@@ -386,23 +446,30 @@ impl CoverDialog {
     }
 
     fn papers<'a>(&self, localizer: &Localizer) -> Element<'a, Message> {
-        let choices: Vec<Choice<usize>> = PAPERS
-            .iter()
-            .enumerate()
-            .map(|(value, (id, ..))| Choice {
-                value,
-                name: localizer.text(id),
-            })
-            .collect();
-        let now = (self.cover.sheet.trim(), self.cover.extra.trim());
+        let choices = self.paper_choices(localizer);
+        let now = if self.cover.paper.is_empty() {
+            Paper::Sheet(self.cover.sheet.trim(), self.cover.extra.trim())
+        } else {
+            Paper::Listed(self.cover.paper.trim())
+        };
         let selected = choices
             .iter()
-            .find(|choice| (PAPERS[choice.value].1, PAPERS[choice.value].2) == now)
+            .find(|choice| PAPERS[choice.value].1 == now)
             .cloned();
         widget::choice(choices, selected, |choice| Message::Paper(choice.value))
             .placeholder(localizer.text("cover-paper-own"))
             .width(Fill)
             .with_keys()
+    }
+
+    fn paper_choices(&self, localizer: &Localizer) -> Vec<Choice<usize>> {
+        dialog_papers(self.original.as_deref())
+            .into_iter()
+            .map(|value| Choice {
+                value,
+                name: localizer.text(PAPERS[value].0),
+            })
+            .collect()
     }
 
     fn colors<'a>(&self, localizer: &Localizer) -> Element<'a, Message> {
@@ -442,6 +509,8 @@ impl CoverDialog {
             let mut args = FluentArgs::new();
             args.set("width", numbers::decimal(localizer, &format!("{width:.1}")));
             facts = facts.push(text(localizer.format("cover-spine", &args)));
+        } else if !self.cover.paper.is_empty() {
+            facts = facts.push(trouble(localizer.text("cover-paper-pages")));
         }
         let mut args = FluentArgs::new();
         args.set("pages", self.cover.pages);
@@ -450,6 +519,18 @@ impl CoverDialog {
             .width(Fill)
             .into()
     }
+}
+
+/// The places in `PAPERS` of the papers that this cover file can use.
+fn dialog_papers(original: Option<&str>) -> Vec<usize> {
+    // A cover file with a spine that a person changed cannot use the widths of a printer.
+    let takes_listed = original.is_none_or(Cover::takes_papers);
+    PAPERS
+        .iter()
+        .enumerate()
+        .filter(|(_, (_, paper))| takes_listed || matches!(paper, Paper::Sheet(..)))
+        .map(|(index, _)| index)
+        .collect()
 }
 
 fn handle(picture: PageImage) -> image::Handle {
@@ -608,6 +689,83 @@ mod tests {
         let _ = dialog.update(Message::Paper(3));
         assert!(shows(&dialog, "The spine is 15.7 mm wide."));
         assert_eq!(dialog.cover.extra, "0.06in");
+    }
+
+    #[test]
+    fn a_paper_of_ingramspark_has_the_spine_of_its_calculator() {
+        let localizer = Localizer::english();
+        let mut dialog = dialog(None).unwrap();
+
+        let _ = dialog.update(Message::Paper(4));
+
+        // The calculator of the printer gives 0.522 inch for 248 pages.
+        assert!(shows(&dialog, "The spine is 13.3 mm wide."));
+        assert!(!shows(&dialog, &localizer.text("cover-sheet")));
+        let cover = Cover::read(&dialog.finished().unwrap()).unwrap();
+        assert_eq!(cover.paper, "ingramspark white 50");
+    }
+
+    #[test]
+    fn every_listed_paper_has_a_spine() {
+        for (index, (id, paper)) in PAPERS.iter().enumerate() {
+            let mut dialog = dialog(None).unwrap();
+            let _ = dialog.update(Message::Paper(index));
+
+            assert!(dialog.cover.spine_millimeters().is_some(), "{id}");
+            assert_eq!(
+                matches!(paper, Paper::Listed(_)),
+                !dialog.cover.paper.is_empty()
+            );
+        }
+    }
+
+    #[test]
+    fn a_typed_thickness_replaces_the_paper_of_a_printer() {
+        let mut dialog = dialog(None).unwrap();
+        let _ = dialog.update(Message::Paper(6));
+
+        let _ = dialog.update(Message::Paper(1));
+        assert_eq!(dialog.cover.paper, "");
+        let _ = dialog.update(Message::Paper(6));
+        set(&mut dialog, CoverField::Sheet, "0.1mm");
+
+        assert_eq!(dialog.cover.paper, "");
+        assert!(shows(&dialog, "The spine is 12.4 mm wide."));
+    }
+
+    #[test]
+    fn a_book_with_too_many_pages_for_the_paper_shows_a_problem() {
+        let localizer = Localizer::english();
+        let mut dialog = CoverDialog::open(
+            PathBuf::from("."),
+            PathBuf::from("cover.typ"),
+            None,
+            Cover {
+                pages: 1100,
+                ..book()
+            },
+        )
+        .unwrap();
+
+        let _ = dialog.update(Message::Paper(6));
+
+        assert!(shows(&dialog, &localizer.text("cover-paper-pages")));
+        assert!(!shows(&dialog, "The spine is"));
+    }
+
+    #[test]
+    fn a_cover_with_a_changed_spine_offers_no_paper_of_ingramspark() {
+        let text = book().source();
+        let (start, rest) = text.split_once("#let sheets").unwrap();
+        let (_, end) = rest.split_once("#let _odd").unwrap();
+        let old = format!("{start}#let sheets = 1\n#let spine = 12mm\n\n#let _odd{end}");
+        let old = old.replace("#let paper = \"\"\n", "");
+
+        let dialog = dialog(Some(&old)).unwrap();
+        let choices = dialog.paper_choices(&Localizer::english());
+
+        assert_eq!(choices.len(), 4);
+        assert_eq!(super::dialog_papers(None).len(), 12);
     }
 
     #[test]

@@ -1956,6 +1956,11 @@ fn render_cover(app: &mut App) {
     send(app, Message::Cover(write));
     app.draw_cover(248);
     render(app, "cover");
+    send(app, Message::Cover(CoverMessage::Paper(4)));
+    app.draw_cover(248);
+    render(app, "cover-ingramspark");
+    send(app, Message::Cover(CoverMessage::Paper(0)));
+    app.draw_cover(248);
     send(app, Message::Cover(CoverMessage::Save));
     let cover = crate::file_panel::Message::Open(PathBuf::from("cover.typ"));
     send(app, Message::Files(cover));

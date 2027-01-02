@@ -6,6 +6,7 @@ mod comments;
 mod compile;
 mod continued;
 mod cover;
+mod cover_papers;
 mod docs;
 mod epub;
 mod equation;

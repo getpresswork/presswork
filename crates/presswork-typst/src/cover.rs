@@ -10,6 +10,7 @@ use typst::syntax::{LinkedNode, SyntaxKind, SyntaxNode, parse};
 use typst_layout::PagedDocument;
 
 use crate::clock::today;
+use crate::cover_papers;
 use crate::fonts::Fonts;
 use crate::ide::Analysis;
 use crate::paths::quoted;
@@ -66,6 +67,8 @@ pub struct Cover {
     pub bleed: String,
     pub sheet: String,
     pub extra: String,
+    /// A paper of a printer that has a table of spine widths. It replaces `sheet` and `extra`.
+    pub paper: String,
     pub background: String,
     pub ink: String,
     pub pages: usize,
@@ -85,6 +88,7 @@ impl Default for Cover {
             bleed: "3mm".to_owned(),
             sheet: "0.11mm".to_owned(),
             extra: "0mm".to_owned(),
+            paper: String::new(),
             background: "cmyk(85%, 60%, 35%, 30%)".to_owned(),
             ink: "cmyk(0%, 0%, 0%, 0%)".to_owned(),
             pages: 200,
@@ -123,6 +127,7 @@ impl Cover {
             bleed: code("bleed")?.1.to_owned(),
             sheet: code("sheet")?.1.to_owned(),
             extra: code("extra").map_or_else(|| "0mm".to_owned(), |(_, code)| code.to_owned()),
+            paper: string("paper").unwrap_or_default(),
             background: code("background").map_or_else(String::new, |(_, code)| code.to_owned()),
             ink: code("ink").map_or_else(String::new, |(_, code)| code.to_owned()),
             pages: count(pages)?,
@@ -138,7 +143,8 @@ impl Cover {
             }
             let _ = writeln!(text, "#let {name} = {value}");
         }
-        text.push_str("#let font = \"Libertinus Serif\"\n");
+        text.push_str("#let font = \"Libertinus Serif\"\n\n");
+        text.push_str(&cover_papers::code());
         text.push_str(BODY);
         text
     }
@@ -146,7 +152,15 @@ impl Cover {
     #[must_use]
     pub fn write(&self, text: &str) -> String {
         let values = self.values();
-        let mut changed = text.to_owned();
+        let mut changed = if self.paper.is_empty() || has_paper(text) {
+            text.to_owned()
+        } else {
+            // A file of an older version gets the list of papers.
+            let code = format!("#let paper = \"\"\n{}", cover_papers::code());
+            text.replacen(cover_papers::OLD_SPINE, &code, 1)
+        };
+        let text = changed.clone();
+        let text = text.as_str();
         for binding in bindings(text).into_iter().rev() {
             if let Some((_, value)) = values
                 .iter()
@@ -158,7 +172,13 @@ impl Cover {
         changed
     }
 
-    fn values(&self) -> [(&'static str, String); 13] {
+    /// Finds out if this cover file can use a paper that has a table of spine widths.
+    #[must_use]
+    pub fn takes_papers(text: &str) -> bool {
+        has_paper(text) || text.contains(cover_papers::OLD_SPINE)
+    }
+
+    fn values(&self) -> [(&'static str, String); 14] {
         [
             ("title", quoted(&self.title)),
             ("subtitle", quoted(&self.subtitle)),
@@ -177,6 +197,7 @@ impl Cover {
             ("bleed", self.bleed.trim().to_owned()),
             ("sheet", self.sheet.trim().to_owned()),
             ("extra", self.extra.trim().to_owned()),
+            ("paper", quoted(self.paper.trim())),
             (
                 "pages",
                 format!(
@@ -228,6 +249,10 @@ impl Cover {
 
     #[must_use]
     pub fn spine_millimeters(&self) -> Option<f64> {
+        if cover_papers::is_paper(self.paper.trim()) {
+            let inches = cover_papers::spine_inches(self.paper.trim(), self.pages)?;
+            return Some(inches * MILLIMETERS_PER_INCH);
+        }
         let sheets = u32::try_from(self.pages.div_ceil(2)).ok()?;
         Some(f64::from(sheets) * millimeters(&self.sheet)? + millimeters(&self.extra)?)
     }
@@ -282,6 +307,10 @@ pub fn cover_picture(
     let compiled = with_stack(|| typst::compile::<PagedDocument>(&world));
     let document = compiled.output.ok()?;
     render_page(&document, 0, pixel_per_pt, false)
+}
+
+fn has_paper(text: &str) -> bool {
+    bindings(text).iter().any(|binding| binding.name == "paper")
 }
 
 fn millimeters(text: &str) -> Option<f64> {
@@ -408,6 +437,88 @@ mod tests {
         assert_eq!(Cover::read(&changed), Some(next));
         assert!(changed.contains("#let background = luma(20%)"));
         assert!(changed.ends_with("[A sticker]\n"));
+    }
+
+    #[test]
+    fn a_paper_with_a_table_gives_the_spine_of_the_printer() {
+        let next = Cover {
+            paper: "ingramspark white 50".to_owned(),
+            pages: 144,
+            ..cover()
+        };
+        let text = next.source();
+
+        assert_eq!(Cover::read(&text).as_ref(), Some(&next));
+        // The calculator of the printer gives 0.308 inch for 144 pages.
+        let spine = next.spine_millimeters().unwrap();
+        assert!((spine - 0.308 * MILLIMETERS_PER_INCH).abs() < 1e-9);
+        let typed = Cover {
+            paper: String::new(),
+            sheet: "0in".to_owned(),
+            extra: "0.308in".to_owned(),
+            ..next
+        };
+        assert_eq!(
+            picture(&text, 144).width,
+            picture(&typed.source(), 144).width
+        );
+        assert!(picture(&text, 144).width < picture(&text, 400).width);
+    }
+
+    #[test]
+    fn a_cover_of_an_older_version_gets_the_papers() {
+        let old = cover()
+            .source()
+            .replace(&cover_papers::code(), cover_papers::OLD_SPINE);
+        let old = old.replace("#let paper = \"\"\n", "") + "\n#place(center)[A sticker]\n";
+        assert!(!has_paper(&old) && Cover::takes_papers(&old));
+        let next = Cover {
+            paper: "ingramspark creme".to_owned(),
+            ..Cover::read(&old).unwrap()
+        };
+
+        let changed = next.write(&old);
+
+        assert_eq!(Cover::read(&changed), Some(next));
+        assert!(changed.ends_with("[A sticker]\n"));
+        assert!(picture(&changed, 200).width > picture(&old, 200).width);
+    }
+
+    #[test]
+    fn a_cover_with_a_changed_spine_keeps_it() {
+        let old = cover().source().replace(
+            &cover_papers::code(),
+            "#let sheets = calc.ceil(pages / 2)\n#let spine = 12mm\n",
+        );
+        let old = old.replace("#let paper = \"\"\n", "");
+        let next = Cover {
+            paper: "ingramspark creme".to_owned(),
+            ..Cover::read(&old).unwrap()
+        };
+
+        assert!(!Cover::takes_papers(&old));
+        assert_eq!(next.write(&old), old);
+    }
+
+    #[test]
+    fn a_book_that_the_printer_does_not_make_has_no_spine() {
+        let next = Cover {
+            paper: "ingramspark creme".to_owned(),
+            pages: 1100,
+            ..cover()
+        };
+
+        assert_eq!(next.spine_millimeters(), None);
+        assert!(
+            cover_picture(
+                Path::new("."),
+                Path::new(COVER_FILE),
+                &next.source(),
+                1100,
+                1.0
+            )
+            .is_none()
+        );
     }
 
     #[test]
