@@ -133,6 +133,12 @@ fn publish(app: &mut App) {
 
 pub(super) fn course(course: Course, _: &Path) -> Course {
     let insert = course.words("packages-insert");
+    // The rule is below this button, in the description.
+    let rule = Target::Near {
+        words: course.name("packages-insert"),
+        x: 70.0,
+        y: 132.0,
+    };
     let edge = || Target::Window { x: 1.0, y: 0.5 };
     course
         .says("This book is still without a design. Your team has a package with one.")
@@ -147,8 +153,8 @@ pub(super) fn course(course: Course, _: &Path) -> Course {
         .clicks(Target::Words(NAME.to_owned()))
         .with(|script| script.works(load_readme))
         .says("The description of the package shows how to use it.")
-        .reads()
-        .waits(1500)
+        .points_at(rule)
+        .waits(600)
         .says("Click **{packages-insert}**. The line goes into your text.")
         .clicks(insert)
         .says("Write the rule from the description. [Esc] closes the list of names.")
