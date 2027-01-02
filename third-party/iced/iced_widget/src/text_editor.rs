@@ -1,3 +1,4 @@
+// Presswork changed this file. Refer to third-party/iced/README.md.
 //! Text editors display a multi-line text input for text editing.
 //!
 //! # Example
@@ -51,6 +52,7 @@ use crate::core::{
     Background, Border, Color, Element, Event, InputMethod, Length, Padding,
     Pixels, Point, Rectangle, Shell, Size, SmolStr, Theme, Vector,
 };
+use crate::text_input::typed_character;
 
 use std::borrow::Cow;
 use std::cell::RefCell;
@@ -1219,7 +1221,7 @@ impl<Message> Binding<Message> {
             keyboard::Key::Named(key::Named::Escape) => Some(Self::Unfocus),
             _ => {
                 if let Some(text) = text {
-                    let c = text.chars().find(|c| !c.is_control())?;
+                    let c = typed_character(&text, modifiers)?;
 
                     Some(Self::Insert(c))
                 } else if let keyboard::Key::Named(named_key) = key.as_ref() {
@@ -1523,4 +1525,43 @@ pub(crate) fn convert_macos_shortcut(
     };
 
     Some(keyboard::Key::Named(key))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use keyboard::Modifiers;
+
+    fn binding(character: &str, modifiers: Modifiers) -> Option<Binding<()>> {
+        let key = keyboard::Key::Character(character.into());
+
+        Binding::from_key_press(KeyPress {
+            modified_key: key.clone(),
+            key,
+            physical_key: key::Physical::Unidentified(
+                key::NativeCode::Unidentified,
+            ),
+            modifiers,
+            text: Some(character.into()),
+            status: Status::Focused { is_hovered: false },
+        })
+    }
+
+    #[test]
+    fn a_key_types_its_character() {
+        assert_eq!(
+            binding(",", Modifiers::empty()),
+            Some(Binding::Insert(','))
+        );
+    }
+
+    #[test]
+    fn a_shortcut_types_nothing() {
+        assert_eq!(binding(",", Modifiers::COMMAND), None);
+    }
+
+    #[test]
+    fn an_editor_shortcut_has_its_effect() {
+        assert_eq!(binding("c", Modifiers::COMMAND), Some(Binding::Copy));
+    }
 }

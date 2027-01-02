@@ -5,14 +5,77 @@ Subject: [PATCH] Type no character for a shortcut in a text field
 
 A key press with Ctrl or Alt also has a text, for example Ctrl+Comma or
 Alt+5. A text field put this text into its value and kept the event, so the
-shortcut of the application did not run.
+shortcut of the application did not run. A text editor did the same.
 
-A text field now ignores the text of such a key press. AltGr, which arrives
-as Ctrl and Alt on Windows, still types its character, and so does Option on
-macOS.
+Both now ignore the text of such a key press. AltGr, which arrives as Ctrl
+and Alt on Windows, still types its character, and so does Option on macOS.
 
+diff --git a/widget/src/text_editor.rs b/widget/src/text_editor.rs
+index ceddb89..abdb54d 100644
+--- a/widget/src/text_editor.rs
++++ b/widget/src/text_editor.rs
+@@ -51,6 +51,7 @@ use crate::core::{
+     Background, Border, Color, Element, Event, InputMethod, Length, Padding,
+     Pixels, Point, Rectangle, Shell, Size, SmolStr, Theme, Vector,
+ };
++use crate::text_input::typed_character;
+ 
+ use std::borrow::Cow;
+ use std::cell::RefCell;
+@@ -1219,7 +1220,7 @@ impl<Message> Binding<Message> {
+             keyboard::Key::Named(key::Named::Escape) => Some(Self::Unfocus),
+             _ => {
+                 if let Some(text) = text {
+-                    let c = text.chars().find(|c| !c.is_control())?;
++                    let c = typed_character(&text, modifiers)?;
+ 
+                     Some(Self::Insert(c))
+                 } else if let keyboard::Key::Named(named_key) = key.as_ref() {
+@@ -1524,3 +1525,42 @@ pub(crate) fn convert_macos_shortcut(
+ 
+     Some(keyboard::Key::Named(key))
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use keyboard::Modifiers;
++
++    fn binding(character: &str, modifiers: Modifiers) -> Option<Binding<()>> {
++        let key = keyboard::Key::Character(character.into());
++
++        Binding::from_key_press(KeyPress {
++            modified_key: key.clone(),
++            key,
++            physical_key: key::Physical::Unidentified(
++                key::NativeCode::Unidentified,
++            ),
++            modifiers,
++            text: Some(character.into()),
++            status: Status::Focused { is_hovered: false },
++        })
++    }
++
++    #[test]
++    fn a_key_types_its_character() {
++        assert_eq!(
++            binding(",", Modifiers::empty()),
++            Some(Binding::Insert(','))
++        );
++    }
++
++    #[test]
++    fn a_shortcut_types_nothing() {
++        assert_eq!(binding(",", Modifiers::COMMAND), None);
++    }
++
++    #[test]
++    fn an_editor_shortcut_has_its_effect() {
++        assert_eq!(binding("c", Modifiers::COMMAND), Some(Binding::Copy));
++    }
++}
 diff --git a/widget/src/text_input.rs b/widget/src/text_input.rs
-index 9c80dfd..9530e78 100644
+index 9c80dfd..2bef421 100644
 --- a/widget/src/text_input.rs
 +++ b/widget/src/text_input.rs
 @@ -903,6 +903,7 @@ where
@@ -32,7 +95,7 @@ index 9c80dfd..9530e78 100644
                          {
                              let mut editor =
                                  Editor::new(&mut self.value, &mut state.cursor);
-@@ -1813,3 +1814,59 @@ fn alignment_offset(
+@@ -1813,3 +1814,62 @@ fn alignment_offset(
          }
      }
  }
@@ -42,7 +105,10 @@ index 9c80dfd..9530e78 100644
 +/// A shortcut types nothing. It has the command modifier or, on Windows and on
 +/// Linux, the `Alt` modifier. `Ctrl` and `Alt` together are `AltGr` on Windows,
 +/// which types a character.
-+fn typed_character(text: &str, modifiers: keyboard::Modifiers) -> Option<char> {
++pub(crate) fn typed_character(
++    text: &str,
++    modifiers: keyboard::Modifiers,
++) -> Option<char> {
 +    let is_shortcut = if cfg!(target_os = "macos") {
 +        modifiers.logo()
 +    } else {

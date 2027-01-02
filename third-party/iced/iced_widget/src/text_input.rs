@@ -1821,7 +1821,10 @@ fn alignment_offset(
 /// A shortcut types nothing. It has the command modifier or, on Windows and on
 /// Linux, the `Alt` modifier. `Ctrl` and `Alt` together are `AltGr` on Windows,
 /// which types a character.
-fn typed_character(text: &str, modifiers: keyboard::Modifiers) -> Option<char> {
+pub(crate) fn typed_character(
+    text: &str,
+    modifiers: keyboard::Modifiers,
+) -> Option<char> {
     let is_shortcut = if cfg!(target_os = "macos") {
         modifiers.logo()
     } else {
