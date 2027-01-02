@@ -13,7 +13,32 @@ pub enum TestPage {
         columns: u32,
         rows: u32,
         pixels: Vec<u8>,
+        /// The recognized words above the picture, for example from `recognized`.
+        words: String,
     },
+}
+
+const COURIER: &str =
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>";
+/// Each letter of Courier has this part of the font size.
+const COURIER_WIDTH: f32 = 0.6;
+
+/// Words that a text recognition puts above the picture, with their left end, baseline, width,
+/// and size in points. The places start at the bottom left corner.
+#[must_use]
+pub fn recognized(words: &[(&str, [f32; 4])]) -> String {
+    let mut content = String::from("BT 3 Tr\n");
+    for (word, [x, y, width, size]) in words {
+        let natural: f32 = word.chars().map(|_| COURIER_WIDTH * size).sum();
+        let stretch = 100.0 * width / natural.max(1.0);
+        let _ = writeln!(
+            content,
+            "/F2 {size:.2} Tf {stretch:.1} Tz 1 0 0 1 {x:.2} {y:.2} Tm ({} ) Tj",
+            escaped(word)
+        );
+    }
+    content.push_str("ET");
+    content
 }
 
 fn escaped(text: &str) -> String {
@@ -100,17 +125,19 @@ pub fn pdf_of(pages: &[TestPage], catalog: &str) -> Vec<u8> {
                 columns,
                 rows,
                 pixels,
+                words,
             } => {
                 objects.push(
                     format!(
                         "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {width} {height}] \
-                         /Resources << /XObject << /Scan {} 0 R >> >> /Contents {} 0 R >>",
+                         /Resources << /XObject << /Scan {} 0 R >> /Font << /F2 {COURIER} >> >> \
+                         /Contents {} 0 R >>",
                         id + 2,
                         id + 1
                     )
                     .into_bytes(),
                 );
-                let content = format!("q {width} 0 0 {height} 0 0 cm /Scan Do Q");
+                let content = format!("q {width} 0 0 {height} 0 0 cm /Scan Do Q\n{words}");
                 objects.push(stream("", content.as_bytes()));
                 objects.push(stream(
                     &format!(

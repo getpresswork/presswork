@@ -1,5 +1,6 @@
 mod about;
 mod engine;
+mod fixes;
 mod labels;
 mod languages;
 mod links;
@@ -16,6 +17,7 @@ pub mod testing;
 
 pub use about::{About, about};
 pub use engine::{OcrEngine, OcrError, Recognized};
+pub use fixes::{Fix, FixedText, fixed};
 pub use languages::{languages_for, tesseract_language};
 pub use links::{Destination, Entry, Link, Target};
 pub use ocrmypdf::OcrMyPdf;

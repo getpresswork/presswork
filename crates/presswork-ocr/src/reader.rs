@@ -38,7 +38,7 @@ impl Area {
         (self.x + self.width / 2.0, self.y + self.height / 2.0)
     }
 
-    fn joined(self, other: Self) -> Self {
+    pub(crate) fn joined(self, other: Self) -> Self {
         let (x, y) = (self.x.min(other.x), self.y.min(other.y));
         Self {
             x,
@@ -48,7 +48,7 @@ impl Area {
         }
     }
 
-    fn shares_line_with(self, other: Self) -> bool {
+    pub(crate) fn shares_line_with(self, other: Self) -> bool {
         let shared = self.bottom().min(other.bottom()) - self.y.max(other.y);
         shared > 0.5 * self.height.min(other.height)
     }
@@ -100,6 +100,19 @@ impl PageText {
             recognized: true,
             ..self
         }
+    }
+
+    /// The same page with different words.
+    pub(crate) fn with_text(&self, text: String, letters: Vec<Letter>) -> Self {
+        Self {
+            text,
+            letters,
+            recognized: self.recognized,
+        }
+    }
+
+    pub(crate) fn letters(&self) -> &[Letter] {
+        &self.letters
     }
 
     #[must_use]
@@ -239,7 +252,9 @@ impl PageText {
         found
     }
 
-    fn range(&self, from: usize, to: usize) -> Option<Range<usize>> {
+    /// The place of the letters in the text.
+    #[must_use]
+    pub fn range(&self, from: usize, to: usize) -> Option<Range<usize>> {
         let first = self.letters.get(from.min(to))?;
         let last = self.letters.get(from.max(to))?;
         Some(first.range.start..last.range.end)
@@ -314,7 +329,9 @@ impl PageText {
         found
     }
 
-    fn letters_in(&self, range: Range<usize>) -> Option<(usize, usize)> {
+    /// The first and the last letter at a place of the text.
+    #[must_use]
+    pub fn letters_in(&self, range: Range<usize>) -> Option<(usize, usize)> {
         let first = self
             .letters
             .partition_point(|letter| letter.range.end <= range.start);

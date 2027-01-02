@@ -57,6 +57,7 @@ pub(crate) fn scan(pdf: &'static [u8], index: usize) -> crate::testing::TestPage
         columns: image.columns,
         rows: image.rows,
         pixels: image.pixels,
+        words: String::new(),
     }
 }
 
@@ -80,6 +81,7 @@ mod tests {
             columns,
             rows,
             pixels,
+            ..
         } = scan(include_bytes!("../fixtures/typst.pdf"), 0)
         else {
             panic!("a scan is an image");
