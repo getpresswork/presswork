@@ -3,6 +3,11 @@ use iced::advanced::widget::{Id, Operation};
 use iced::widget::scrollable::AbsoluteOffset;
 use iced::{Rectangle, Vector};
 
+use crate::space;
+
+/// The space between an item that comes into view and the edge of its list.
+const AROUND: f32 = space::L;
+
 #[must_use]
 pub fn reveal<T: Send + 'static>(list: Id, item: Id) -> impl Operation<T> {
     Find {
@@ -100,7 +105,10 @@ impl<T: Send + 'static> Operation<T> for Find {
         };
         let offset = AbsoluteOffset {
             x: missing(shown.x, shown.width, place.x, place.width),
-            y: missing(shown.y, shown.height, place.y, place.height),
+            y: with_space(
+                missing(shown.y, shown.height, place.y, place.height),
+                shown.height - place.height,
+            ),
         };
         if offset == (AbsoluteOffset { x: 0.0, y: 0.0 }) {
             return Outcome::None;
@@ -110,6 +118,15 @@ impl<T: Send + 'static> Operation<T> for Find {
             offset,
         }))
     }
+}
+
+/// The list goes a little farther, so the item does not touch the edge. An item that is in the
+/// view does not move.
+fn with_space(missing: f32, free: f32) -> f32 {
+    if missing == 0.0 {
+        return 0.0;
+    }
+    missing + AROUND.min(free / 2.0).max(0.0).copysign(missing)
 }
 
 fn missing(start: f32, length: f32, item: f32, size: f32) -> f32 {
@@ -148,7 +165,7 @@ impl<T> Operation<T> for Move {
 
 #[cfg(test)]
 mod tests {
-    use super::missing;
+    use super::{AROUND, missing, with_space};
 
     fn is(found: f32, wanted: f32) -> bool {
         (found - wanted).abs() < 0.01
@@ -164,6 +181,19 @@ mod tests {
     fn an_item_outside_moves_the_list_only_as_far_as_necessary() {
         assert!(is(missing(100.0, 200.0, 60.0, 50.0), -40.0));
         assert!(is(missing(100.0, 200.0, 280.0, 50.0), 30.0));
+    }
+
+    #[test]
+    fn an_item_that_comes_into_view_keeps_a_space_to_the_edge() {
+        assert!(is(with_space(30.0, 150.0), 30.0 + AROUND));
+        assert!(is(with_space(-40.0, 150.0), -40.0 - AROUND));
+        assert!(is(with_space(30.0, 10.0), 35.0));
+        assert!(is(with_space(80.0, -300.0), 80.0));
+    }
+
+    #[test]
+    fn an_item_in_the_view_needs_no_space() {
+        assert!(is(with_space(0.0, 150.0), 0.0));
     }
 
     #[test]
