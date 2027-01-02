@@ -72,6 +72,8 @@ pub(crate) struct Windows {
     make: fn(LogStore) -> App,
     open: OpenWindows,
     splash: Option<Splash>,
+    /// The windows of the last session that open behind the window of the asked path.
+    behind: Vec<u32>,
     #[cfg(target_os = "macos")]
     menu_bar: MenuBar,
 }
@@ -86,6 +88,7 @@ impl Windows {
             make,
             open: OpenWindows::default(),
             splash: None,
+            behind: Vec::new(),
             #[cfg(target_os = "macos")]
             menu_bar: MenuBar::default(),
         }
@@ -140,7 +143,22 @@ impl Windows {
         } else {
             window::Position::Default
         };
-        self.call(key, |app| app.open_main_window(position))
+        let opened = self.call(key, |app| app.open_main_window(position));
+        if !self.leaves_front(key) {
+            return opened;
+        }
+        // A new window opens in front. The person asked for the first window.
+        match self.slots.first() {
+            Some(first) => opened.chain(window::gain_focus(first.app.main_window())),
+            None => opened,
+        }
+    }
+
+    /// Whether the window is one of the last session, which opens behind the asked one.
+    fn leaves_front(&mut self, key: u32) -> bool {
+        let before = self.behind.len();
+        self.behind.retain(|behind| *behind != key);
+        self.behind.len() < before
     }
 
     pub(crate) fn start(&mut self, start: Option<Start>, file: Option<PathBuf>) -> Task<Message> {
@@ -163,10 +181,14 @@ impl Windows {
             (None, None) => tasks.push(self.call(0, App::request_compile)),
             (None, Some(_)) => {}
         }
+        let asked = start.is_some();
         if let Some(start) = start {
             tasks.push(self.call(0, |app| app.open_at_start(start)));
         }
         for window in before {
+            if asked {
+                self.behind.push(self.next);
+            }
             tasks.push(self.open_window(Some(window)));
         }
         Task::batch(tasks)
@@ -792,6 +814,38 @@ mod tests {
                 .find("Open presswork.toml")
                 .is_ok()
         );
+    }
+
+    #[test]
+    fn after_a_sudden_stop_the_asked_book_stays_in_front() {
+        let (first, second, third) = (book(), book(), book());
+        let data = tempfile::tempdir().unwrap();
+        let file = data.path().join("open.json");
+        two_books(&file, first.path(), second.path());
+        let asked = start::target(third.path(), Path::new(""));
+
+        let mut windows = started(Some(asked), &file);
+
+        // Without a splash screen, each window of the last session opened and went behind.
+        assert_eq!(windows.keys(), [0, 1, 2]);
+        assert!(windows.app(0).holds()[0].is_project(third.path()));
+        assert_eq!(windows.behind.len(), 0);
+        windows.behind = vec![1, 2];
+        assert!(windows.leaves_front(1));
+        assert!(!windows.leaves_front(1));
+        assert!(!windows.leaves_front(0));
+        assert_eq!(windows.behind, vec![2]);
+    }
+
+    #[test]
+    fn without_an_asked_path_no_window_goes_behind() {
+        let (first, second, data) = (book(), book(), tempfile::tempdir().unwrap());
+        let file = data.path().join("open.json");
+        two_books(&file, first.path(), second.path());
+
+        let windows = started(None, &file);
+
+        assert_eq!(windows.behind.len(), 0);
     }
 
     #[test]
