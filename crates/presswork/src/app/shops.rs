@@ -157,4 +157,51 @@ mod tests {
             Complete the details of the book.";
         assert!(simulator(app.view()).find(words).is_ok());
     }
+
+    #[test]
+    fn a_different_book_does_not_show_the_file_of_the_last_book() {
+        let details = "[publication]\npublisher = \"Field Press\"\n\
+            isbn = \"978-3-16-148410-0\"\npublished = \"2027-03\"\n";
+        let (_first, mut app) = app(details);
+        export(&mut app);
+        let second = tempfile::tempdir().unwrap();
+        let manifest = format!("[project]\nname = \"Soap\"\n{details}");
+        fs::write(second.path().join("presswork.toml"), manifest).unwrap();
+        fs::write(second.path().join("main.typ"), BOOK).unwrap();
+
+        send(
+            &mut app,
+            Message::FolderPicked(Some(second.path().to_owned())),
+        );
+        app.compile_now();
+        send(
+            &mut app,
+            Message::SelectWorkspace(crate::workspace::Workspace::Publish),
+        );
+
+        let mut ui = simulator(app.view());
+        assert!(ui.find("Data for shops").is_ok());
+        assert!(ui.find("Presswork wrote 9783161484100.xml.").is_err());
+    }
+
+    #[test]
+    fn a_different_book_does_not_get_the_build_of_the_last_cover() {
+        let (_first, mut app) = app("");
+        let run = app.beside.cover.start();
+        let second = tempfile::tempdir().unwrap();
+        fs::write(
+            second.path().join("presswork.toml"),
+            "[project]\nname = \"Soap\"\n",
+        )
+        .unwrap();
+        fs::write(second.path().join("main.typ"), BOOK).unwrap();
+
+        send(
+            &mut app,
+            Message::FolderPicked(Some(second.path().to_owned())),
+        );
+
+        assert!(!app.beside.cover.is_running());
+        assert!(!app.beside.cover.runs(run));
+    }
 }

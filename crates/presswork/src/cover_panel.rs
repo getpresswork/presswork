@@ -207,6 +207,14 @@ impl CoverPanel {
         matches!(self.look, Look::Running(_))
     }
 
+    /// The project closes. Its build stops, and its result does not stay for the next project.
+    pub(crate) fn close_project(&mut self) {
+        *self = Self {
+            runs: self.runs + 1,
+            ..Self::default()
+        };
+    }
+
     /// Takes the state that a look at the files found. A look during a build is too early: a
     /// new cover has no script before its first build writes it.
     pub(crate) fn set_state(&mut self, state: State) {
@@ -610,5 +618,30 @@ mod tests {
         assert!(shows(&panel, "Run the script"));
         assert_eq!(panel.take_ask(), Some(false));
         assert!(!shows(&panel, "Run the script"));
+    }
+
+    #[test]
+    fn a_closed_project_takes_the_result_of_its_cover_with_it() {
+        let mut panel = built(&["The title is outside the safe area."]);
+        panel.set_state(State::NotBuilt);
+        assert!(shows(&panel, "The title is outside the safe area."));
+
+        panel.close_project();
+
+        assert!(!panel.has_cover());
+        assert!(!shows(&panel, "The title is outside the safe area."));
+    }
+
+    #[test]
+    fn a_closed_project_stops_the_build_of_its_cover() {
+        let mut panel = CoverPanel::default();
+        let run = panel.start();
+
+        panel.close_project();
+
+        assert!(!panel.is_running());
+        let ended = Step::Ended(Ok(Report::default()));
+        assert!(!panel.step(run, ended, &Localizer::english()));
+        assert!(!panel.has_cover());
     }
 }

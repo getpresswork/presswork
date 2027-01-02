@@ -1883,6 +1883,8 @@ impl App {
         self.beside.picture = None;
         self.beside.waiting = page_tests::WaitingExports::default();
         self.beside.tests.close_project();
+        self.beside.cover.close_project();
+        self.beside.shops = crate::shop_panel::ShopPanel::default();
         self.close_draft();
         self.logs.close_project();
         self.notice = None;
