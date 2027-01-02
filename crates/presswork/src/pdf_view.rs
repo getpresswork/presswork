@@ -1880,12 +1880,13 @@ impl PdfView {
     /// The tool keeps its place for a page with printed text, where it has no function.
     fn scan_tool<'a>(&self, localizer: &Localizer) -> Element<'a, Message> {
         let is_open = self.scan.is_open();
-        tool(
+        let tool = tool(
             Icon::ScanText,
             is_open,
             (is_open || self.has_scan_text()).then_some(Message::Scan(scan_text::Message::Toggle)),
             localizer.text("reader-text"),
-        )
+        );
+        container(tool).id("reader-text").into()
     }
 
     fn notes_tool<'a>(&self, localizer: &Localizer) -> Element<'a, Message> {

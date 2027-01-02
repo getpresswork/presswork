@@ -34,6 +34,7 @@ use crate::history_view::Message as HistoryMessage;
 use crate::image_dialog::Message as ImageMessage;
 use crate::library_view::Message as LibraryMessage;
 use crate::menu;
+use crate::pdf_view::Message as ReaderMessage;
 use crate::project_search::Message as SearchMessage;
 use crate::repair_search;
 use crate::test_panel::{Message as TestMessage, Wish};
@@ -862,6 +863,7 @@ impl Recorder {
                 self.answers.extend(run_task(self.app.update(message)));
             }
             Message::Library(LibraryMessage::Reader(..))
+            | Message::Source(_)
             | Message::Preview(
                 PreviewAction::GoToPage(_)
                 | PreviewAction::Scrolled(_)
@@ -1060,7 +1062,7 @@ impl Recorder {
                 let shown = self.words_on_pages();
                 assert!(
                     shown.contains(&words),
-                    "{}: The pages do not show \u{201c}{words}\u{201d}",
+                    "{}: The pages do not show \u{201c}{words}\u{201d}. They show:\n{shown}",
                     self.place
                 );
             }
@@ -1399,6 +1401,7 @@ fn changes_the_text(message: &Message) -> bool {
             | Message::Design(_)
             | Message::Live(_)
             | Message::Library(_)
+            | Message::Source(ReaderMessage::Insert)
             | Message::NoticeAction
             | Message::Index(_)
             | Message::Image(ImageMessage::Insert)
@@ -1410,6 +1413,9 @@ fn changes_the_text(message: &Message) -> bool {
 
 /// The application calculates something in the background, and then shows it.
 fn has_an_answer(message: &Message) -> bool {
+    if let Message::Files(FilesMessage::Open(file)) = message {
+        return file.extension().is_some_and(|extension| extension == "pdf");
+    }
     matches!(
         message,
         Message::TextMenu(TextMenuMessage::Open) | Message::Complete(CompletionEvent::Correct)

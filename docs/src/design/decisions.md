@@ -5385,7 +5385,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D524. One command makes the training videos
 
-- **Status:** Default, 2027-01-01. This adds to D303, D332, and D403. **Origin:** Project owner (videos of 60 seconds that teach different tasks, and that change when Presswork changes, with thirteen topics, without music, and with captions only in English). Default (the details).
+- **Status:** Default, 2027-01-01. This adds to D303, D332, and D403. **Origin:** Project owner (videos of 60 seconds that teach different tasks, and that change when Presswork changes, with thirteen topics, without music, and with captions only in English; then a fourteenth video about the text of a scan). Default (the details).
 - **Decision:**
   - `bash film/training/make` makes each video from a script in `crates/presswork/src/training`. The recorder, the drawing tools, and the book are the ones of the film.
   - A script finds each control by its widget id or by the message of its words, and a caption takes the name of a control from the same message.

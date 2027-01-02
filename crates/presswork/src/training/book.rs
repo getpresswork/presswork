@@ -38,6 +38,11 @@ pub(super) fn lecture(from: &str, to: &str) -> String {
 
 /// The book is open with its main file. The first chapter has this text below its title.
 pub(super) fn started_book(text: &str) -> Stage {
+    started_book_with(text, &[])
+}
+
+/// The same with more files.
+pub(super) fn started_book_with(text: &str, files: &[(&str, Vec<u8>)]) -> Stage {
     let folder = tempfile::tempdir().unwrap();
     let root = folder.path().join(BOOK_NAME);
     for (path, text) in template_files(Template::Book, BOOK_NAME) {
@@ -46,6 +51,9 @@ pub(super) fn started_book(text: &str) -> Stage {
         std::fs::write(file, text).unwrap();
     }
     std::fs::write(root.join(CHAPTER), format!("= {TITLE}\n\n{text}")).unwrap();
+    for (path, bytes) in files {
+        std::fs::write(root.join(path), bytes).unwrap();
+    }
     let mut app = App::with_toolchains(LogStore::with_capacity(100), None);
     for message in [
         Message::MenuItem(menu::Item::Autosave),

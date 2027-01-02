@@ -2544,8 +2544,9 @@ const MISREAD: [(&str, &str); 6] = [
     ("grains", "gra1ns"),
 ];
 
-/// A picture of each page on gray paper, with the recognized words above it.
-fn scan_of(book: &str) -> presswork_ocr::PdfReader {
+/// A PDF file with a picture of each page on gray paper, and the recognized words above it. Of
+/// each pair, the first word is on the page and the second one is the result of the recognition.
+pub(crate) fn scan_of(book: &str, misread: &[(&str, &str)]) -> Vec<u8> {
     let reader = printed(book);
     let sizes = reader.sizes().to_vec();
     let pages = sizes
@@ -2573,7 +2574,7 @@ fn scan_of(book: &str) -> presswork_ocr::PdfReader {
                 .iter()
                 .flatten()
                 .map(|word| {
-                    let read = MISREAD.iter().find(|(right, _)| *right == word.text);
+                    let read = misread.iter().find(|(right, _)| *right == word.text);
                     let area = word.area;
                     let place = [
                         area.x,
@@ -2594,7 +2595,7 @@ fn scan_of(book: &str) -> presswork_ocr::PdfReader {
             }
         });
     let pages: Vec<_> = pages.collect();
-    presswork_ocr::PdfReader::open(presswork_ocr::testing::pdf_of(&pages, "")).unwrap()
+    presswork_ocr::testing::pdf_of(&pages, "")
 }
 
 fn render_scan_text(app: &mut App, edition: Uuid) {
@@ -2614,7 +2615,8 @@ fn render_scan_text(app: &mut App, edition: Uuid) {
     let scan = |app: &mut App, message: ScanMessage| {
         read(app, edition, ReaderMessage::Scan(message));
     };
-    read(app, edition, ReaderMessage::Opened(Ok(scan_of(CANDLES))));
+    let scanned = presswork_ocr::PdfReader::open(scan_of(CANDLES, &MISREAD)).unwrap();
+    read(app, edition, ReaderMessage::Opened(Ok(scanned)));
     scan(app, ScanMessage::Toggle);
     render(app, "server-library-scan");
     render_window(app, "server-library-scan-narrow", None, NARROW);
