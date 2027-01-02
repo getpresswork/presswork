@@ -114,7 +114,7 @@ CI does not measure the start to an open window. To run the measurements on your
 
 ```sh
 cargo test --release --package presswork-search --package presswork-typst --test limits --test complicated_book -- --ignored --nocapture
-cargo test --release --package presswork --lib pace_tests -- --ignored --nocapture
+cargo test --release --package presswork --lib pace_tests -- --ignored --nocapture --test-threads 1
 PRESSWORK_ACTION_TIMES=/tmp/times.txt cargo test --release --package presswork --lib
 python3 .github/scripts/check-action-times.py /tmp/times.txt
 ```

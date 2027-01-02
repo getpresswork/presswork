@@ -145,7 +145,7 @@ jobs:
       - name: Measure the common actions in a long book
         run: >-
           cargo test --release --locked --package presswork --lib pace_tests
-          -- --ignored --nocapture 2>&1 | tee -a performance.txt
+          -- --ignored --nocapture --test-threads 1 2>&1 | tee -a performance.txt
         shell: bash
       - name: Measure each action that the tests of the app use
         env:
