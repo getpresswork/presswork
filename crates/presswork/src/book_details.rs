@@ -309,7 +309,7 @@ impl BookDetails {
         Dialog::new(localizer.text("book-details-title"), Width::Form)
             .about(localizer.text("book-details-hint"))
             .scrolls(form, dialog::SCROLLS)
-            .above_the_buttons(self.failure.clone().map(problem))
+            .problem(self.failure.clone().map(problem))
             .leave(localizer.text("book-details-cancel"), Message::Cancel)
             .main(localizer.text("book-details-save"), Message::Save)
             .view()

@@ -141,7 +141,7 @@ impl ErrataDialog {
             .on_press_maybe(ready.then_some(Message::Copy));
         Dialog::new(localizer.text("errata-title"), Width::Form)
             .rows(column(rows), HEIGHT)
-            .above_the_buttons(self.failure.as_deref().map(trouble))
+            .problem(self.failure.as_deref().map(trouble))
             .leave(localizer.text("errata-close"), Message::Close)
             .push_button(confirms(copy))
             .main(

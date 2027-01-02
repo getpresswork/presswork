@@ -839,7 +839,7 @@ impl ServerDialog {
             .push_maybe(code)
             .push_maybe(self.note.map(|note| note_view(note, localizer)))
             .push(self.links(localizer))
-            .above_the_buttons(self.problem_view(localizer))
+            .problem(self.problem_view(localizer))
             .leave(words("server-cancel"), Message::Close)
             .main(words(submit), self.ready().then_some(Message::SignIn))
             .view()
@@ -892,7 +892,7 @@ impl ServerDialog {
             .with_keys();
         Dialog::new(localizer.text("server-signed-in-title"), Width::Question)
             .push(text(localizer.format("server-signed-in", &args)))
-            .above_the_buttons(self.problem_view(localizer))
+            .problem(self.problem_view(localizer))
             .beside_the_buttons(sign_out)
             .leave(localizer.text("server-close"), Message::Close)
             .view()

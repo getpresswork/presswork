@@ -135,7 +135,7 @@ All dialogs use `presswork_ui::dialog::Dialog` (D521). It sets the frame, the ti
 - The buttons are at the bottom right. The first one leaves the dialog without a change, and the last one does what the title says.
 - The last button has the accent color, or the danger color if it deletes something. The other buttons are neutral. In a dialog with only a **Close** button, this button is neutral too.
 - The buttons are always in view. The content above them scrolls (D402). The scroll bar is in the margin, so the fields keep their width.
-- A problem of the full dialog is above the buttons. A problem of one field is at that field.
+- A problem of the full dialog is at the left of the buttons. Use `Dialog::problem()`. The dialog keeps two lines for it, so nothing moves when the problem comes and goes. A problem of one field is at that field.
 - The rows of a list start below the title. Only their highlight is 8 pixels nearer to the edge.
 - A dialog that changes the pages in view stands at the left, and it does not darken the window (`aside()`).
 - Show one dialog at a time. A question hides an open form, and the form comes back after the answer (D411).

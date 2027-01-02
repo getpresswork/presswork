@@ -18,6 +18,8 @@ const BAR: f32 = space::M;
 /// The width of a list that selects the content at its right. The content then starts where the
 /// fields of a form start.
 const LIST: f32 = form::LABEL - space::S;
+/// The height that the row of the buttons keeps for the problem of an answer: two lines of it.
+const PROBLEM: f32 = 32.0;
 /// The height of a form or a list that scrolls, if the window has the room.
 pub const SCROLLS: f32 = 480.0;
 
@@ -52,6 +54,8 @@ pub struct Dialog<'a, Message> {
     body: Column<'a, Message>,
     above_the_buttons: Vec<Element<'a, Message>>,
     beside_the_buttons: Option<Element<'a, Message>>,
+    keeps_a_problem: bool,
+    problem: Option<Element<'a, Message>>,
     buttons: Vec<Element<'a, Message>>,
 }
 
@@ -65,6 +69,8 @@ impl<'a, Message: 'a> Dialog<'a, Message> {
             body,
             above_the_buttons: Vec::new(),
             beside_the_buttons: None,
+            keeps_a_problem: false,
+            problem: None,
             buttons: Vec::new(),
         }
     }
@@ -148,7 +154,7 @@ impl<'a, Message: 'a> Dialog<'a, Message> {
         self
     }
 
-    /// A line above the buttons that is always in view, such as the problem of an answer.
+    /// A line above the buttons that is always in view, such as the tools of a table.
     #[must_use]
     pub fn above_the_buttons(mut self, part: Option<impl Into<Element<'a, Message>>>) -> Self {
         self.above_the_buttons.extend(part.map(Into::into));
@@ -158,6 +164,16 @@ impl<'a, Message: 'a> Dialog<'a, Message> {
     #[must_use]
     pub fn beside_the_buttons(mut self, part: impl Into<Element<'a, Message>>) -> Self {
         self.beside_the_buttons = Some(part.into());
+        self
+    }
+
+    /// The problem of an answer, such as a file that the disk refused. It is at the left of the
+    /// buttons. The dialog keeps the place also without a problem, so that nothing moves when
+    /// the problem comes and goes.
+    #[must_use]
+    pub fn problem(mut self, part: Option<impl Into<Element<'a, Message>>>) -> Self {
+        self.keeps_a_problem = true;
+        self.problem = part.map(Into::into);
         self
     }
 
@@ -172,9 +188,17 @@ impl<'a, Message: 'a> Dialog<'a, Message> {
     /// describes.
     #[track_caller]
     pub fn view(self) -> Element<'a, Message> {
+        let room = self
+            .keeps_a_problem
+            .then(|| gap::vertical().height(PROBLEM));
+        let problem = self.problem.map_or_else(
+            || Element::from(gap::horizontal()),
+            |problem| container(problem).width(Fill).into(),
+        );
         let buttons = row![]
             .push(self.beside_the_buttons)
-            .push(gap::horizontal())
+            .push(room)
+            .push(problem)
             .extend(self.buttons)
             .spacing(space::S)
             .align_y(Vertical::Center);
@@ -281,6 +305,40 @@ mod tests {
     }
 
     const WINDOW: Size = Size::new(1280.0, 800.0);
+
+    #[test]
+    fn a_problem_of_the_answer_moves_nothing() {
+        let with = |problem: Option<&'static str>| {
+            let mut ui = ui(
+                dialog(2).problem(problem.map(crate::widget::problem)),
+                WINDOW,
+            );
+            let form = bounds(&mut ui, "form");
+            let save = ui.find("Save").unwrap().bounds();
+            (form, save)
+        };
+
+        let calm = with(None);
+
+        assert_eq!(with(Some("The disk is full.")), calm);
+        let two_lines =
+            "The server did not answer in the time that it has for one request. Try it again.";
+        assert_eq!(with(Some(two_lines)), calm);
+    }
+
+    #[test]
+    fn a_problem_of_the_answer_is_at_the_left_of_the_buttons() {
+        let mut ui = ui(
+            dialog(2).problem(Some(crate::widget::problem("The disk is full."))),
+            WINDOW,
+        );
+
+        let problem = ui.find("The disk is full.").unwrap().bounds();
+        let cancel = ui.find("Cancel").unwrap().bounds();
+
+        assert!(problem.x + problem.width <= cancel.x);
+        assert!(problem.y < cancel.y + cancel.height && cancel.y < problem.y + problem.height);
+    }
 
     #[test]
     fn the_buttons_send_their_messages() {

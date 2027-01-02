@@ -195,7 +195,7 @@ impl ImageDialog {
         Dialog::new(localizer.text("image-title"), dialog::Width::Form)
             .push(text(name).font(font::MONO).size(font_size::SMALL))
             .push(lines)
-            .above_the_buttons(self.failure.clone().map(problem))
+            .problem(self.failure.clone().map(problem))
             .leave(localizer.text("image-cancel"), Message::Cancel)
             .main(
                 localizer.text("image-insert"),

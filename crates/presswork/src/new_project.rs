@@ -305,7 +305,7 @@ impl NewProject {
             .push_maybe(name)
             .push_maybe(tasks)
             .push(hint)
-            .above_the_buttons(self.problem.as_ref().map(widget::problem))
+            .problem(self.problem.as_ref().map(widget::problem))
             .leave(localizer.text("new-project-cancel"), leave)
             .main(localizer.text(make), action)
             .view()

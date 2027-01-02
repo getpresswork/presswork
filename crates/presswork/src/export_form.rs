@@ -383,7 +383,7 @@ impl ExportForm {
         };
         Dialog::new(localizer.text(title), Width::Form)
             .scrolls(self.lines(localizer), dialog::SCROLLS)
-            .above_the_buttons(failure.map(problem))
+            .problem(failure.map(problem))
             .leave(localizer.text("export-form-cancel"), Message::Cancel)
             .main(localizer.text("export-form-save"), Message::Save)
             .view()
@@ -1034,7 +1034,7 @@ mod tests {
     }
 
     #[test]
-    fn a_failure_shows_above_the_buttons() {
+    fn a_failure_shows_beside_the_buttons() {
         let localizer = Localizer::english();
         let form = edit(0);
 

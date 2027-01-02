@@ -303,7 +303,7 @@ impl SupportDialog {
             .about(localizer.text("support-intro"))
             .push(summary)
             .push(logs)
-            .above_the_buttons(failed)
+            .problem(failed)
             .leave(localizer.text("support-cancel"), Message::Cancel)
             .main(localizer.text("support-save"), Message::Save)
             .view()

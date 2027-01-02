@@ -169,7 +169,7 @@ impl Archive {
             .map(|wrong| trouble(problem_text(wrong, localizer)));
         Dialog::new(localizer.format("archive-title", &args), Width::Form)
             .rows(container(list).width(Fill).height(HEIGHT), HEIGHT)
-            .above_the_buttons(wrong)
+            .problem(wrong)
             .leave(localizer.text("archive-close"), Message::Close)
             .view()
     }
