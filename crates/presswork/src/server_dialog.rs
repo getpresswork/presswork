@@ -1,6 +1,6 @@
 use std::fmt;
 
-use iced::widget::{button, row};
+use iced::widget::{button, operation, row};
 use iced::{Element, Task};
 use presswork_api::{Document, IN_PROGRESS, Me, Membership, PackageDraft, Project, Rights, Role};
 use presswork_client::{Api, ClientError};
@@ -166,10 +166,26 @@ pub(crate) enum Message {
     SignedIn(Result<Connection, Problem>),
     Loaded(Result<Listed, Problem>),
     OpenProject(Uuid),
+    Rename(Uuid),
+    NewName(String),
+    SaveName,
+    CancelName,
+    Renamed(Result<Project, Problem>),
     Made(Result<Document, Problem>),
     Choose(Organization),
     SignOut,
     Close,
+}
+
+/// The field for the new name of a project.
+pub(crate) const NAME_INPUT: &str = "project-name";
+
+/// The new name of a project, before the server has it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Renaming {
+    project: Uuid,
+    name: String,
+    waits: bool,
 }
 
 #[derive(Debug)]
@@ -206,6 +222,7 @@ pub(crate) struct ServerDialog {
     signing_in: bool,
     problem: Option<Problem>,
     browse: Option<Browse>,
+    renaming: Option<Renaming>,
 }
 
 impl ServerDialog {
@@ -505,6 +522,11 @@ impl ServerDialog {
             }
             Message::Made(Ok(document)) => self.add(document),
             Message::Made(Err(problem)) => self.problem = Some(problem),
+            message @ (Message::Rename(_)
+            | Message::NewName(_)
+            | Message::SaveName
+            | Message::CancelName
+            | Message::Renamed(_)) => return self.rename(message),
             Message::SignOut => return self.sign_out(),
             Message::Close => self.close(),
             Message::Choose(_) => {}
@@ -524,8 +546,96 @@ impl ServerDialog {
         task
     }
 
+    /// The project with a name field, and the name in the field.
+    pub(crate) fn renaming(&self) -> Option<(Uuid, &str)> {
+        let renaming = self.renaming.as_ref()?;
+        Some((renaming.project, renaming.name.as_str()))
+    }
+
+    fn rename(&mut self, message: Message) -> Task<Message> {
+        match message {
+            Message::Rename(project) => {
+                let Some(name) = self.project_name(project) else {
+                    return Task::none();
+                };
+                self.problem = None;
+                self.renaming = Some(Renaming {
+                    project,
+                    name,
+                    waits: false,
+                });
+                return operation::focus(NAME_INPUT).chain(operation::select_all(NAME_INPUT));
+            }
+            Message::NewName(name) => {
+                if let Some(renaming) = self.renaming.as_mut().filter(|renaming| !renaming.waits) {
+                    renaming.name = name;
+                }
+            }
+            Message::SaveName => return self.save_name(),
+            Message::CancelName => self.renaming = None,
+            Message::Renamed(Ok(project)) => {
+                self.renaming = None;
+                self.named(project);
+            }
+            Message::Renamed(Err(problem)) => {
+                self.problem = Some(problem);
+                if let Some(renaming) = &mut self.renaming {
+                    renaming.waits = false;
+                }
+            }
+            _ => {}
+        }
+        Task::none()
+    }
+
+    fn save_name(&mut self) -> Task<Message> {
+        let asked = self.renaming.as_ref().filter(|renaming| !renaming.waits);
+        let Some((project, name)) =
+            asked.map(|asked| (asked.project, asked.name.trim().to_owned()))
+        else {
+            return Task::none();
+        };
+        let old = self.project_name(project);
+        let Some(browse) = self
+            .browse
+            .as_ref()
+            .filter(|_| !name.is_empty() && old.as_ref() != Some(&name))
+        else {
+            self.renaming = None;
+            return Task::none();
+        };
+        let Connection { api, token, .. } = browse.connection.clone();
+        if let Some(renaming) = &mut self.renaming {
+            renaming.waits = true;
+        }
+        self.problem = None;
+        Task::perform(
+            async move {
+                api.rename_project(&token, project, &name)
+                    .await
+                    .map_err(problem)
+            },
+            Message::Renamed,
+        )
+    }
+
+    fn named(&mut self, project: Project) {
+        if let Some(Browse {
+            listing: Listing::Loaded(listed),
+            ..
+        }) = &mut self.browse
+            && let Some(shelf) = listed
+                .shelves
+                .iter_mut()
+                .find(|shelf| shelf.project.id == project.id)
+        {
+            shelf.project = project;
+        }
+    }
+
     fn end(&mut self, problem: Option<Problem>) {
         self.browse = None;
+        self.renaming = None;
         if self.token.is_empty() {
             self.mode = Mode::SignIn;
         }
@@ -1811,6 +1921,70 @@ mod tests {
         let _ = dialog.update(Message::Made(Err(Problem::Status(502))));
 
         assert_eq!(dialog.problem(), Some(&Problem::Status(502)));
+    }
+
+    fn atlas(name: &str) -> String {
+        format!(r#"{{"id":"{ATLAS}","organization_id":"{PRESS}","name":"{name}","draft":null}}"#)
+    }
+
+    fn renaming_atlas(base: &str, name: &str) -> ServerDialog {
+        let mut dialog = filled();
+        let _ = dialog.update(Message::SignIn);
+        let _ = dialog.update(Message::SignedIn(Ok(Connection {
+            api: Api::new(base).unwrap(),
+            ..connection()
+        })));
+        let _ = dialog.update(Message::Loaded(Ok(listed())));
+        let _ = dialog.update(Message::Rename(ATLAS));
+        assert_eq!(dialog.renaming(), Some((ATLAS, "Atlas")));
+        let _ = dialog.update(Message::NewName(name.to_owned()));
+        dialog
+    }
+
+    #[test]
+    fn a_new_name_of_a_project_goes_to_the_server_and_into_the_list() {
+        let route = Route::new(
+            &format!("PATCH /api/v1/projects/{ATLAS}"),
+            atlas("World Atlas"),
+        );
+        let mut dialog = renaming_atlas(&serve(vec![route]), " World Atlas ");
+
+        let answers = run_task(dialog.update(Message::SaveName));
+        for answer in answers {
+            let _ = dialog.update(answer);
+        }
+
+        assert_eq!(dialog.renaming(), None);
+        assert_eq!(dialog.project_name(ATLAS).as_deref(), Some("World Atlas"));
+    }
+
+    #[test]
+    fn an_empty_name_and_an_equal_name_change_nothing() {
+        for name in ["  ", "Atlas"] {
+            let mut dialog = renaming_atlas(&serve(Vec::new()), name);
+
+            let answers = run_task(dialog.update(Message::SaveName));
+
+            assert_eq!(answers.len(), 0, "{name:?}");
+            assert_eq!(dialog.renaming(), None);
+            assert_eq!(dialog.project_name(ATLAS).as_deref(), Some("Atlas"));
+        }
+    }
+
+    #[test]
+    fn a_name_that_the_server_refuses_stays_in_its_field() {
+        let mut dialog = renaming_atlas(&serve(Vec::new()), "Field Notes");
+        let _ = dialog.update(Message::SaveName);
+        let _ = dialog.update(Message::NewName(
+            "Typed while the server answers".to_owned(),
+        ));
+
+        let _ = dialog.update(Message::Renamed(Err(Problem::Status(409))));
+
+        assert_eq!(dialog.renaming(), Some((ATLAS, "Field Notes")));
+        assert_eq!(dialog.problem(), Some(&Problem::Status(409)));
+        let _ = dialog.update(Message::CancelName);
+        assert_eq!(dialog.renaming(), None);
     }
 
     #[test]

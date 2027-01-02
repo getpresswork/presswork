@@ -967,6 +967,8 @@ home-pages = { $count ->
 }
 home-missing = La carpeta ya no está ahí.
 home-remove = Quitar de la lista
+home-rename = Cambiar el nombre
+home-project-name = Nombre del proyecto
 home-opened-today = Abierto hoy
 home-opened = Abierto el { $date }
 home-waiting = Para usted

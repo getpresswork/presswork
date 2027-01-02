@@ -74,6 +74,10 @@ An administrator of an organization can make a project:
 
 Members ask an administrator for a new project. The project then shows on the Home tab of all persons who can see it. They do not have to open Home again. If the connection stopped, the project shows when the connection is live again.
 
+### Rename a project
+
+An administrator can change the name of a project. On the Home tab, right-click the project and select **Rename**. Type the new name and press Enter. Escape keeps the old name. All persons of the organization see the new name at once.
+
 ### Archive and delete projects
 
 An administrator can take a project out of the lists. Right-click the project on the Home tab:

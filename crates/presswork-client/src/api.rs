@@ -12,8 +12,8 @@ use presswork_api::{Annotation, AnnotationChange, BookStatus, NewAnnotation};
 use presswork_api::{
     ApiError, Document, EditStep, EditText, Edition, Membership, NewComment, NewDocument,
     NewEdition, NewProject, NewRevision, NewTask, NewTicket, NewWork, PageMap, PageRange, Project,
-    Revision, RevisionText, SearchHit, SignIn, SignedIn, Task, TaskChange, Ticket, TicketChange,
-    Work,
+    ProjectChange, Revision, RevisionText, SearchHit, SignIn, SignedIn, Task, TaskChange, Ticket,
+    TicketChange, Work,
 };
 use presswork_api::{
     Channel, CreatedInvite, Member, NewChannel, NewChannelMembers, NewChatMessage,
@@ -802,6 +802,19 @@ impl Api {
         let address = self.url(&format!("/api/v1/documents/{document}"));
         let request = PathChange {
             path: path.to_owned(),
+        };
+        answer(self.http.patch(address).bearer_auth(token).json(&request)).await
+    }
+
+    pub async fn rename_project(
+        &self,
+        token: &str,
+        project: Uuid,
+        name: &str,
+    ) -> Result<Project, ClientError> {
+        let address = self.url(&format!("/api/v1/projects/{project}"));
+        let request = ProjectChange {
+            name: name.to_owned(),
         };
         answer(self.http.patch(address).bearer_auth(token).json(&request)).await
     }

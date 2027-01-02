@@ -557,6 +557,62 @@ fn the_archive_of_a_large_press_is_fast() {
 
 #[test]
 #[ignore = "a performance limit, which the CI job Performance checks in a release build"]
+fn a_new_name_for_a_project_of_a_large_press_is_fast() {
+    use crate::server_dialog::{Listed, Message as ServerMessage, Shelf};
+
+    let press = uuid::Uuid::from_u128(1);
+    let book = |number: u128| Shelf {
+        organization: "Field Press".to_owned(),
+        project: presswork_api::Project {
+            id: uuid::Uuid::from_u128(100 + number),
+            organization_id: press,
+            name: format!("Book {number}"),
+            draft: None,
+        },
+        documents: Vec::new(),
+    };
+    let listed = Listed {
+        memberships: vec![presswork_api::Membership {
+            organization_id: press,
+            name: "Field Press".to_owned(),
+            role: presswork_api::Role::Administrator,
+            role_name: None,
+            permissions: None,
+        }],
+        shelves: (0..300).map(book).collect(),
+        me: None,
+    };
+    let mut app = app();
+    signed_in_at(&mut app, "https://press.example.com");
+    send(&mut app, Message::Server(ServerMessage::Loaded(Ok(listed))));
+    send(&mut app, Message::SelectWorkspace(Workspace::Home));
+    let mut bench = Bench {
+        hands: Hands::on(app),
+        slow: Vec::new(),
+    };
+    bench.hands.redraw();
+    let first = uuid::Uuid::from_u128(100);
+
+    bench.act("ask for a new name and leave", ANSWER, |hands, index| {
+        hands.does(if index % 2 == 0 {
+            Message::Server(ServerMessage::Rename(first))
+        } else {
+            Message::Escape
+        });
+    });
+    bench
+        .hands
+        .does(Message::Server(ServerMessage::Rename(first)));
+    bench.act("type the new name", FRAME, |hands, index| {
+        let name = format!("Book {index}");
+        hands.does(Message::Server(ServerMessage::NewName(name)));
+    });
+
+    assert!(bench.slow.is_empty(), "{}", bench.slow.join("\n"));
+}
+
+#[test]
+#[ignore = "a performance limit, which the CI job Performance checks in a release build"]
 fn the_board_of_a_large_press_is_fast() {
     let today = jiff::civil::date(2026, 11, 23);
     let book = |number: usize| {

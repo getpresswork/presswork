@@ -17,7 +17,7 @@ use presswork_ui::page::{rows, scrolls};
 use presswork_ui::skeleton::{self, Mark, skeleton};
 use presswork_ui::status::status;
 use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::{text, text_input, title};
+use presswork_ui::widget::{small_field, text, text_input, title};
 use presswork_ui::{font, font_size, size, space as gap};
 use uuid::Uuid;
 
@@ -62,7 +62,9 @@ const TRACK: f32 = 4.0;
 const TRACK_ROW: f32 = 16.0;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 15] = [
+pub(crate) const TEXT_IDS: [&str; 17] = [
+    "home-rename",
+    "home-project-name",
     "home-pages",
     "home-no-changes",
     "home-no-tasks",
@@ -113,6 +115,8 @@ pub(crate) struct Server<'a> {
     pub(crate) organizations: Vec<Organization>,
     /// The organizations in which the person is an administrator.
     pub(crate) administered: Vec<Uuid>,
+    /// The project with a name field in place of its name, and the name in the field.
+    pub(crate) renaming: Option<(Uuid, &'a str)>,
     pub(crate) work: Waiting<'a>,
 }
 
@@ -428,7 +432,9 @@ fn server_groups<'a>(
                     .find(|book| book.project_id == shelf.project.id)
                     .map_or(Status::Unknown, Status::Known),
             };
-            let row = server_row(localizer, shelf, &status, home.today, is_wide);
+            let renamed = server.renaming.filter(|(id, _)| *id == shelf.project.id);
+            let renamed = renamed.map(|(_, name)| name);
+            let row = server_row(localizer, shelf, &status, home.today, is_wide, renamed);
             entries.push(server_menu(
                 localizer,
                 row,
@@ -478,6 +484,10 @@ fn server_menu<'a>(
         let open = server_dialog::Message::OpenProject(project.id);
         let mut entries = vec![right_click::open(localizer, Message::Server(open))];
         if administers {
+            let rename = Message::Server(server_dialog::Message::Rename(project.id));
+            let rename =
+                right_click::entry(localizer, Icon::TextCursorInput, "home-rename", rename);
+            entries.push(rename.group());
             let archived = ArchiveMessage::Set(
                 organization.id,
                 archive::Item::Project(project.id),
@@ -513,6 +523,7 @@ fn server_row<'a>(
     status: &Status<'a>,
     today: Date,
     is_wide: bool,
+    renamed: Option<&str>,
 ) -> Element<'a, Message> {
     let small = |words: String| line(words).size(font_size::SMALL).style(style::muted);
     let detail = match status {
@@ -530,7 +541,14 @@ fn server_row<'a>(
         None if is_wide => skeleton::line_at_the_end(),
         None => skeleton::line(),
     };
-    let name = line(&shelf.project.name).font(font::UI_SEMIBOLD);
+    let name: Element<'a, Message> = match renamed {
+        Some(new) => small_field(&localizer.text("home-project-name"), new)
+            .id(server_dialog::NAME_INPUT)
+            .on_input(|name| Message::Server(server_dialog::Message::NewName(name)))
+            .on_submit(Message::Server(server_dialog::Message::SaveName))
+            .into(),
+        None => line(&shelf.project.name).font(font::UI_SEMIBOLD).into(),
+    };
     let content = row![large_book(&shelf.project.name)]
         .spacing(gap::M)
         .align_y(Vertical::Center);
@@ -556,6 +574,14 @@ fn server_row<'a>(
                 is_wide,
             ))
     };
+    if renamed.is_some() {
+        // A click in the name field must not open the project.
+        return container(content)
+            .width(Fill)
+            .height(ROW_HEIGHT)
+            .padding([gap::XS, gap::S])
+            .into();
+    }
     button(content)
         .width(Fill)
         .height(ROW_HEIGHT)
@@ -922,6 +948,27 @@ mod tests {
         problem: Option<&'a Problem>,
         search: &str,
     ) -> Element<'a, Message> {
+        served(shelves, administrator, problem, search, None)
+    }
+
+    /// The page of an administrator who gives the project Atlas a new name.
+    fn renaming<'a>(shelves: &'a [Shelf], name: &'a str) -> Element<'a, Message> {
+        served(
+            Shelves::Loaded(shelves),
+            true,
+            None,
+            "",
+            Some((ATLAS, name)),
+        )
+    }
+
+    fn served<'a>(
+        shelves: Shelves<'a>,
+        administrator: bool,
+        problem: Option<&'a Problem>,
+        search: &str,
+        renaming: Option<(Uuid, &'a str)>,
+    ) -> Element<'a, Message> {
         let server = Server {
             host: "press.example.com",
             shelves,
@@ -932,6 +979,7 @@ mod tests {
             } else {
                 Vec::new()
             },
+            renaming,
             work: Waiting {
                 assigned: None,
                 unread: 0,
@@ -1005,7 +1053,14 @@ mod tests {
         let project = notes_with_size(folder.path().to_path_buf());
         let (shelves, book) = (shelves(), atlas());
         let status = Status::Known(&book);
-        let mut above = simulator(server_row(english(), &shelves[1], &status, TODAY, true));
+        let mut above = simulator(server_row(
+            english(),
+            &shelves[1],
+            &status,
+            TODAY,
+            true,
+            None,
+        ));
         let columns = Columns::OfServer;
         let mut below = simulator(recent_row(english(), 0, &project, columns));
         let stage = english().text(stage_id(book.stage));
@@ -1100,7 +1155,7 @@ mod tests {
     }
 
     fn row<'a>(shelf: &'a Shelf, status: &Status<'a>) -> Element<'a, Message> {
-        server_row(english(), shelf, status, TODAY, true)
+        server_row(english(), shelf, status, TODAY, true, None)
     }
 
     #[test]
@@ -1172,6 +1227,7 @@ mod tests {
                 problem: None,
                 organizations: organizations(),
                 administered: Vec::new(),
+                renaming: None,
                 work: Waiting {
                     assigned: None,
                     unread: 0,
@@ -1227,6 +1283,7 @@ mod tests {
             problem: None,
             organizations: organizations(),
             administered: Vec::new(),
+            renaming: None,
             work: Waiting {
                 assigned: None,
                 unread: 0,
@@ -1279,6 +1336,7 @@ mod tests {
                 &Status::Known(&book),
                 TODAY,
                 is_wide,
+                None,
             )
         };
         let changed = |is_wide| changed_text(english(), &book, is_wide);
@@ -1362,6 +1420,41 @@ mod tests {
             name: "Atlas".to_owned(),
         };
         assert_eq!(deleted, [ArchiveMessage::Ask(question)]);
+    }
+
+    #[test]
+    fn an_administrator_renames_a_project_from_its_menu() {
+        let shelves = shelves();
+        let page = simulator(with_server(Shelves::Loaded(&shelves), true, None, ""));
+
+        let chosen = from_menu(page, "Atlas", "Rename");
+
+        assert!(
+            matches!(
+                chosen.as_slice(),
+                [Message::Server(server_dialog::Message::Rename(ATLAS))]
+            ),
+            "{chosen:?}"
+        );
+    }
+
+    #[test]
+    fn a_project_with_a_new_name_has_a_field_in_its_row_and_does_not_open() {
+        let shelves = shelves();
+        let mut ui = simulator(renaming(&shelves, "World Atlas"));
+
+        ui.click(iced_test::selector::id(server_dialog::NAME_INPUT))
+            .unwrap();
+        ui.typewrite("s");
+        let sent: Vec<Message> = ui.into_messages().collect();
+
+        assert!(
+            matches!(
+                sent.as_slice(),
+                [Message::Server(server_dialog::Message::NewName(name))] if name.contains('s')
+            ),
+            "{sent:?}"
+        );
     }
 
     #[test]

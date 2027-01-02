@@ -116,6 +116,7 @@ impl App {
                 .into_iter()
                 .map(|(id, _)| id)
                 .collect(),
+            renaming: self.server_dialog.renaming(),
             work: Waiting {
                 assigned: self.your_tasks.assigned(),
                 unread: self.inbox.unread(),

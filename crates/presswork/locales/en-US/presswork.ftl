@@ -967,6 +967,8 @@ home-pages = { $count ->
 }
 home-missing = The folder is not there.
 home-remove = Remove from the list
+home-rename = Rename
+home-project-name = Name of the project
 home-opened-today = Opened today
 home-opened = Opened { $date }
 home-waiting = For you

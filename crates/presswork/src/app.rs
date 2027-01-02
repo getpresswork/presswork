@@ -6281,6 +6281,8 @@ impl App {
             cancel
         } else if self.admin.is_some() {
             Message::Admin(admin_panel::Message::Close)
+        } else if self.server_dialog.renaming().is_some() {
+            Message::Server(server_dialog::Message::CancelName)
         } else if self.workspace == Workspace::Research
             && !self.is_in_window(Reader::Library)
             && let Some(close) = self.library.as_ref().and_then(LibraryView::close_reader)
