@@ -30,6 +30,12 @@ pub(super) fn course(course: Course, _: &Path) -> Course {
         "export-form-save",
     ]
     .map(|id| course.words(id));
+    // The open list is high, so the camera needs some more room.
+    let beside = Target::Near {
+        words: course.name("export-form-archive"),
+        x: -100.0,
+        y: 0.0,
+    };
     course
         .says("Click **{workspace-publish}**.")
         .clicks_on("workspace-publish")
@@ -52,7 +58,7 @@ pub(super) fn course(course: Course, _: &Path) -> Course {
         .writes(FILE)
         .sees(Target::Field(FILE.to_owned()))
         .says("If your printer asks for PDF/A, select the standard.")
-        .near([file_name, archive.clone(), standard.clone()])
+        .near([file_name, archive.clone(), standard.clone(), beside])
         .clicks(standard.clone())
         .chooses(STANDARD)
         .says("Click **{export-form-save}**.")
