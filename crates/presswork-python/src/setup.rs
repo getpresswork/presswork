@@ -95,22 +95,40 @@ pub(crate) fn write_files(root: &Path) -> io::Result<Vec<PathBuf>> {
 
 /// Returns `true` if uv installs pytest from the project file.
 pub(crate) fn has_pytest(root: &Path) -> bool {
+    has_packages(root, &["pytest"])
+}
+
+/// Returns `true` if uv installs each of these packages from the project file.
+pub(crate) fn has_packages(root: &Path, names: &[&str]) -> bool {
     let text = fs::read_to_string(root.join(PROJECT)).unwrap_or_default();
     let Ok(project) = text.parse::<DocumentMut>() else {
         return false;
     };
-    [("project", "dependencies"), ("dependency-groups", "dev")]
+    let installed: Vec<&str> = [("project", "dependencies"), ("dependency-groups", "dev")]
         .into_iter()
         .filter_map(|(table, list)| project.get(table)?.get(list)?.as_array())
         .flatten()
         .filter_map(toml_edit::Value::as_str)
-        .any(is_pytest)
+        .collect();
+    names
+        .iter()
+        .all(|name| installed.iter().any(|package| is_package(package, name)))
 }
 
-fn is_pytest(package: &str) -> bool {
-    package.strip_prefix("pytest").is_some_and(|rest| {
+/// Returns `true` if a line such as `pytest==9.2.0` names this package.
+fn is_package(line: &str, name: &str) -> bool {
+    line.strip_prefix(name).is_some_and(|rest| {
         !rest.starts_with(|next: char| next.is_alphanumeric() || "-_.".contains(next))
     })
+}
+
+/// Writes the project file if there is none. The files of the tests are not a part of it.
+pub(crate) fn write_project(root: &Path) -> io::Result<()> {
+    let target = root.join(PROJECT);
+    if target.exists() {
+        return Ok(());
+    }
+    fs::write(target, PROJECT_TEXT.replace("{name}", "book"))
 }
 
 /// The name in the manifest of a Typst package.

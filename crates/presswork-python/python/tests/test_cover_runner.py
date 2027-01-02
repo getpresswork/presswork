@@ -31,3 +31,9 @@ def test_two_runs_of_a_script_write_the_same_bytes(tmp_path: Path) -> None:
 
 def test_the_date_of_the_file_comes_from_the_environment(tmp_path: Path) -> None:
     assert run(tmp_path / "one", "1798761600") != run(tmp_path / "two", "946684800")
+
+
+def test_the_cover_library_does_not_need_pytest() -> None:
+    code = "import sys; sys.modules['pytest'] = None; import presswork.cover"
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
+    assert done.returncode == 0, done.stderr

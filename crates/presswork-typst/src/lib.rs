@@ -77,7 +77,7 @@ pub use equation::{Equation, equation, equation_at, is_math};
 pub use errata::{ErrataSheet, Erratum, plain_words};
 pub use example::render_example;
 pub use export::{ExportError, ExportSettings, Format, export, needs_structure};
-pub use fonts::{Fonts, MATH_FAMILY, math_font};
+pub use fonts::{Fonts, MATH_FAMILY, embedded_file, math_font};
 pub use format::formatted;
 pub use gap::{Gap, GapCause, GapContent};
 pub use icc::PrintProfile;

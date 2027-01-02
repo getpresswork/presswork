@@ -1,5 +1,6 @@
 //! Python in a project: the tests of its pages, and their setup.
 
+mod cover;
 mod example;
 mod finding;
 mod packages;
@@ -10,6 +11,7 @@ mod runner;
 mod service;
 mod setup;
 
+pub use cover::{Book, Change, Report, State, has_cover, record, state, write_cover};
 pub use example::{Example, examples};
 pub use finding::{Finding, LineValue, Mark, Measured, MeasuredPage, Relation, Unit, Value};
 pub use place::environment;

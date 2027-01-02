@@ -2,7 +2,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-const FILES: [(&str, &str); 18] = [
+const FILES: [(&str, &str); 19] = [
     (
         "__init__.py",
         include_str!("../python/presswork/__init__.py"),
@@ -18,6 +18,10 @@ const FILES: [(&str, &str); 18] = [
     (
         "cover/barcode.py",
         include_str!("../python/presswork/cover/barcode.py"),
+    ),
+    (
+        "cover/book.py",
+        include_str!("../python/presswork/cover/book.py"),
     ),
     (
         "cover/cover.py",

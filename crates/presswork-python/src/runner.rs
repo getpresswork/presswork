@@ -14,15 +14,30 @@ use tokio::process::Command;
 use tokio::time::timeout;
 use tokio::try_join;
 
+use crate::cover::{self, Book, Report};
 use crate::finding::{Finding, LineValue, MeasuredPage};
 use crate::place::Place;
-use crate::setup::{has_pytest, write_files};
+use crate::setup::{has_packages, has_pytest, write_files, write_project};
 use crate::{packages, plugin, records};
 
 const PYTEST: &str = "pytest==9.2.0";
 /// The project cannot change how uv installs its packages, and it cannot run a program
 /// during the installation. So uv does not build a package.
 const LIMITS: [&str; 2] = ["--no-config", "--no-build"];
+/// The packages of the cover library, with the versions of its tests.
+const COVER_PACKAGES: [&str; 7] = [
+    "fonttools==4.63.0",
+    "numpy==2.5.1",
+    "pillow==12.3.0",
+    "pymupdf==1.28.2",
+    "reportlab==5.0.0",
+    "uharfbuzz==0.56.1",
+    "zxing-cpp==3.1.1",
+];
+/// The date in the files of a cover. It is the same on each day, so the files are the same.
+const COVER_DATE: &str = "946684800";
+/// A cover that needs more time does not end.
+const LONGEST_COVER: Duration = Duration::from_mins(10);
 const RECORDS: &str = "records";
 const KEPT_LINES: usize = 30;
 /// The output has the name of each test, and also what the tests print that pass.
@@ -199,6 +214,85 @@ impl Runner {
         Ok(written)
     }
 
+    /// Writes the folder of a new cover, and adds the packages of the cover library to the
+    /// packages of the project. Gives the new files. `note` gets the messages of uv.
+    pub async fn set_up_cover(
+        &self,
+        root: &Path,
+        note: impl FnMut(&str),
+    ) -> Result<Vec<PathBuf>, TestError> {
+        let written = cover::write_cover(root).map_err(TestError::Write)?;
+        self.add_cover_packages(root, note).await?;
+        Ok(written)
+    }
+
+    async fn add_cover_packages(
+        &self,
+        root: &Path,
+        note: impl FnMut(&str),
+    ) -> Result<(), TestError> {
+        write_project(root).map_err(TestError::Write)?;
+        let names = COVER_PACKAGES.map(|package| package.split("==").next().unwrap_or(package));
+        if has_packages(root, &names) {
+            return Ok(());
+        }
+        let mut add = vec!["add", "--dev", "--no-sync"];
+        add.extend(COVER_PACKAGES);
+        self.run_uv(root, &add, note).await
+    }
+
+    /// Runs the script of the cover in the sandbox. The script can change only the folder
+    /// with the files for the printer. Gives what the checks of the cover library found.
+    /// `output` gets each line that the script prints.
+    pub async fn cover(
+        &self,
+        root: &Path,
+        book: &Book,
+        mut note: impl FnMut(&str),
+        output: impl Fn(&str),
+    ) -> Result<Report, TestError> {
+        let root = dunce::canonicalize(root).map_err(TestError::Write)?;
+        self.add_cover_packages(&root, &mut note).await?;
+        cover::write_facts(&root, book).map_err(TestError::Write)?;
+        let search = plugin::write(&self.folder).map_err(TestError::Write)?;
+        let place = self.install(&root, note).await?;
+        let home = tempfile::Builder::new()
+            .prefix("presswork-cover-")
+            .tempdir()
+            .map_err(TestError::Write)?;
+        let out = root.join(cover::OUT);
+        std::fs::create_dir_all(&out).map_err(TestError::Write)?;
+        let mut access = self.access(&root, &place, &search, home.path())?;
+        access.write.push(out);
+        let mut command = Sandbox::new(&self.launcher).command(&access, &place.python())?;
+        command
+            .args(["-m", "presswork.cover", cover::SCRIPT])
+            .current_dir(&root)
+            .env("PYTHONPATH", search)
+            .env("PYTHONUTF8", "1")
+            .env("PYTHONDONTWRITEBYTECODE", "1")
+            .env("PYTHONUNBUFFERED", "1")
+            .env("PYTHONHASHSEED", "0")
+            .env("SOURCE_DATE_EPOCH", COVER_DATE)
+            .env("PRESSWORK_COVER_EVENTS", "1");
+        let mut report = None;
+        let print = |line: &str| output(&line[..line.floor_char_boundary(LONGEST_PRINTED)]);
+        let events = |line: &str| {
+            let Ok(event) = serde_json::from_str::<CoverEvent>(line) else {
+                print(line);
+                return true;
+            };
+            report = Some(event.cover);
+            false
+        };
+        let longest = Some(LONGEST_COVER);
+        let done = follow("Python", command.into(), longest, print, events).await?;
+        if done.status.success() {
+            return Ok(report.unwrap_or_default());
+        }
+        Err(TestError::Stopped(done.words()))
+    }
+
     /// Installs the packages that the project file names. The code of the project is not
     /// one of them.
     async fn install(&self, root: &Path, note: impl FnMut(&str)) -> Result<Place, TestError> {
@@ -368,6 +462,12 @@ impl Runner {
         }
         Err(TestError::Stopped(done.words()))
     }
+}
+
+/// The line with which the cover library gives its report.
+#[derive(Deserialize)]
+struct CoverEvent {
+    cover: Report,
 }
 
 struct Done {
@@ -600,6 +700,89 @@ head -c 5000 /dev/zero | tr '\0' x
             lines,
             ["a warning of a library", "t.py::test_a PASSED", &long]
         );
+    }
+
+    const BOOK_FACTS: &str = r#""title": "Candle Making""#;
+
+    fn book() -> Book {
+        Book {
+            title: "Candle Making".to_owned(),
+            author: "Ann Lee".to_owned(),
+            publisher: String::new(),
+            isbn: String::new(),
+            trim: (396.0, 612.0),
+            pages: 212,
+        }
+    }
+
+    #[test]
+    fn the_cover_is_built_with_the_facts_of_the_book_and_a_fixed_date() {
+        let python = r#"#!/bin/sh
+echo "$* $SOURCE_DATE_EPOCH $PYTHONHASHSEED"
+grep -c Candle cover/book.json
+echo pdf > cover/out/cover.pdf
+echo '{"cover":{"facts":{"sheet":"853.92 x 630.00 pt"},"problems":["Too much ink."]}}' >&2
+"#;
+        let (folder, runner) = project(python);
+        let lines = RefCell::new(Vec::new());
+        let print = |line: &str| lines.borrow_mut().push(line.to_owned());
+        block_on(runner.set_up_cover(folder.path(), |_| {}))
+            .unwrap()
+            .unwrap();
+
+        let report = block_on(runner.cover(folder.path(), &book(), |_| {}, print))
+            .unwrap()
+            .unwrap();
+
+        assert_eq!(report.problems, ["Too much ink."]);
+        assert_eq!(report.facts["sheet"], "853.92 x 630.00 pt");
+        let expected = format!("-m presswork.cover cover/cover.py {COVER_DATE} 0");
+        assert_eq!(lines.into_inner(), [expected.as_str(), "1"]);
+        let facts = fs::read_to_string(folder.path().join("cover/book.json")).unwrap();
+        assert!(facts.contains(BOOK_FACTS), "{facts}");
+        assert!(folder.path().join("cover/out/cover.pdf").is_file());
+    }
+
+    #[test]
+    fn the_packages_of_the_cover_library_are_added_one_time() {
+        let (folder, runner) = project("#!/bin/sh\n");
+
+        for _ in 0..2 {
+            block_on(runner.set_up_cover(folder.path(), |_| {}))
+                .unwrap()
+                .unwrap();
+            // The test program is not uv, so it does not change the project file.
+            let packages = COVER_PACKAGES.map(|package| format!("\"{package}\""));
+            let text = format!("[dependency-groups]\ndev = [{}]\n", packages.join(", "));
+            fs::write(folder.path().join("pyproject.toml"), text).unwrap();
+        }
+
+        let calls = fs::read_to_string(folder.path().join("uv.txt")).unwrap();
+        let (packages, limits) = (COVER_PACKAGES.join(" "), LIMITS.join(" "));
+        assert_eq!(calls, format!("add --dev --no-sync {packages} {limits}\n"));
+    }
+
+    #[test]
+    fn a_script_that_fails_gives_its_last_lines() {
+        let python = "#!/bin/sh\necho 'BookError: the pages are not there' >&2\nexit 1\n";
+        let (folder, runner) = project(python);
+
+        let done = block_on(runner.cover(folder.path(), &book(), |_| {}, |_| {})).unwrap();
+
+        let Err(TestError::Stopped(words)) = done else {
+            panic!("{done:?}");
+        };
+        assert_eq!(words, "BookError: the pages are not there");
+    }
+
+    #[test]
+    fn the_packages_are_the_ones_of_the_tests_of_the_library() {
+        let project = include_str!("../python/pyproject.toml");
+        let group = project.split("\ncover = [").nth(1).unwrap();
+        let group = group.split(']').next().unwrap();
+        let tested: Vec<&str> = group.split('"').skip(1).step_by(2).collect();
+
+        assert_eq!(tested, COVER_PACKAGES);
     }
 
     #[test]

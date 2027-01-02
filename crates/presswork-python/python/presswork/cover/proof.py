@@ -1,6 +1,9 @@
 # pyright: basic
 """Pictures of a cover, and the checks before it goes to the printer."""
 
+import json
+import os
+import sys
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -17,6 +20,8 @@ if TYPE_CHECKING:
 
     from presswork.cover.cover import Cover
 
+EVENTS = "PRESSWORK_COVER_EVENTS"
+"""With this variable, `check` also writes its report as one line of JSON for Presswork."""
 _TOLERANCE = 0.6
 _SAME_SIZE = 0.01
 """Points. The outline of a letter can go this far over a line because of its curves."""
@@ -90,6 +95,10 @@ def check(
     _check_ink(page, report, ink_limit)
     _check_barcode(cover, report)
     _check_safety(cover, report)
+    if os.environ.get(EVENTS):
+        event = {"cover": {"facts": report.facts, "problems": report.problems}}
+        _ = sys.stderr.write(json.dumps(event) + "\n")
+        sys.stderr.flush()
     return report
 
 
