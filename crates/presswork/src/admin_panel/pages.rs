@@ -151,7 +151,7 @@ impl AdminPanel {
             .into()
         });
         let members = Part::new(localizer.text("admin-section-members"))
-            .beside_the_title(note(team.members.len().to_string()))
+            .beside_the_title(note(numbers::whole(localizer, team.members.len())))
             .control(all(Section::Members))
             .push(table(members));
         let content = Part::new(localizer.text("admin-content"))
@@ -362,15 +362,35 @@ fn figures<'a>(team: &Team, localizer: &Localizer) -> Vec<(String, Element<'a, M
     let overview = &team.overview;
     let storage = overview.file_bytes.try_into().unwrap_or(0);
     let invites = (overview.invites > 0)
-        .then(|| ("admin-stat-invites", overview.invites.to_string()))
+        .then(|| {
+            (
+                "admin-stat-invites",
+                numbers::whole(localizer, overview.invites),
+            )
+        })
         .into_iter();
     invites
         .chain([
-            ("admin-stat-projects", overview.projects.to_string()),
-            ("admin-stat-documents", overview.documents.to_string()),
-            ("admin-stat-open-tickets", overview.open_tickets.to_string()),
-            ("admin-stat-works", overview.works.to_string()),
-            ("admin-stat-files", overview.files.to_string()),
+            (
+                "admin-stat-projects",
+                numbers::whole(localizer, overview.projects),
+            ),
+            (
+                "admin-stat-documents",
+                numbers::whole(localizer, overview.documents),
+            ),
+            (
+                "admin-stat-open-tickets",
+                numbers::whole(localizer, overview.open_tickets),
+            ),
+            (
+                "admin-stat-works",
+                numbers::whole(localizer, overview.works),
+            ),
+            (
+                "admin-stat-files",
+                numbers::whole(localizer, overview.files),
+            ),
             ("admin-stat-storage", numbers::size(localizer, storage)),
         ])
         .map(|(id, value)| (localizer.text(id), text(value).into()))

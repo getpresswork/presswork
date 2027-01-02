@@ -19,7 +19,7 @@ use presswork_editor::{
     CompletionEvent, CompletionItem, CompletionList, Editor, Emphasis, Labels, Mark, MarkKind, Vim,
     VimEffect, VimKey, VimMode,
 };
-use presswork_i18n::{dates, fold};
+use presswork_i18n::{dates, fold, numbers};
 use presswork_log::{Level, LogStore};
 use presswork_preview::{Preview, ProblemMark};
 use presswork_project::{
@@ -7794,7 +7794,7 @@ impl App {
             let words = self.log_text("logs-errors", errors);
             indicators = indicators.push(count_button(
                 Icon::CircleX,
-                errors,
+                numbers::grouped(&self.localizer, errors),
                 words,
                 Tone::Danger,
                 Level::Error,
@@ -7804,7 +7804,7 @@ impl App {
             let words = self.log_text("logs-warnings", warnings);
             indicators = indicators.push(count_button(
                 Icon::TriangleAlert,
-                warnings,
+                numbers::grouped(&self.localizer, warnings),
                 words,
                 Tone::Warning,
                 Level::Warn,
@@ -8298,14 +8298,14 @@ fn status_text<'a>(content: String) -> Element<'a, Message> {
 
 fn count_button<'a>(
     symbol: Icon,
-    count: usize,
+    count: String,
     words: String,
     tone: Tone,
     level: Level,
 ) -> Element<'a, Message> {
     let content = row![
         icon(symbol).size(size::ICON_SMALL).style(style::tone(tone)),
-        text(count.to_string())
+        text(count)
             .size(font_size::SMALL)
             .font(font::UI_MEDIUM)
             .style(style::tone(tone)),

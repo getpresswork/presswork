@@ -13,6 +13,17 @@ pub fn grouped(localizer: &Localizer, number: usize) -> String {
     marked(localizer, &number.to_string())
 }
 
+/// Writes a count of any integer type. A number below zero stays as it is.
+#[must_use]
+pub fn whole(localizer: &Localizer, number: impl Display) -> String {
+    let digits = number.to_string();
+    if digits.bytes().all(|digit| digit.is_ascii_digit()) {
+        marked(localizer, &digits)
+    } else {
+        digits
+    }
+}
+
 /// Puts a mark between the thousands of a number that has only digits.
 pub(crate) fn marked(localizer: &Localizer, digits: &str) -> String {
     let mark = localizer.text("thousands-mark");
@@ -105,6 +116,15 @@ mod tests {
         assert_eq!(grouped(&english, 999), "999");
         assert_eq!(grouped(&english, 1000), "1,000");
         assert_eq!(grouped(&english, 1_234_567), "1,234,567");
+    }
+
+    #[test]
+    fn a_count_of_any_integer_type_has_marks() {
+        let english = localizer(Language::English);
+
+        assert_eq!(whole(&english, 12_000_i64), "12,000");
+        assert_eq!(whole(&english, 7_u32), "7");
+        assert_eq!(whole(&english, -1200_i64), "-1200");
     }
 
     #[test]

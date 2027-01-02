@@ -278,18 +278,39 @@ impl ServerPanel {
             ("server-stat-started", started),
             (
                 "server-stat-organizations",
-                overview.organizations.to_string(),
+                numbers::whole(localizer, overview.organizations),
             ),
-            ("server-stat-users", overview.users.to_string()),
-            ("server-stat-admins", overview.server_admins.to_string()),
-            ("server-stat-sessions", overview.active_sessions.to_string()),
-            ("server-stat-files", overview.library_files.to_string()),
+            (
+                "server-stat-users",
+                numbers::whole(localizer, overview.users),
+            ),
+            (
+                "server-stat-admins",
+                numbers::whole(localizer, overview.server_admins),
+            ),
+            (
+                "server-stat-sessions",
+                numbers::whole(localizer, overview.active_sessions),
+            ),
+            (
+                "server-stat-files",
+                numbers::whole(localizer, overview.library_files),
+            ),
             ("server-stat-storage", numbers::size(localizer, storage)),
         ];
         let jobs = [
-            ("server-stat-queued", overview.jobs.queued.to_string()),
-            ("server-stat-running", overview.jobs.running.to_string()),
-            ("server-stat-failed", overview.jobs.failed.to_string()),
+            (
+                "server-stat-queued",
+                numbers::whole(localizer, overview.jobs.queued),
+            ),
+            (
+                "server-stat-running",
+                numbers::whole(localizer, overview.jobs.running),
+            ),
+            (
+                "server-stat-failed",
+                numbers::whole(localizer, overview.jobs.failed),
+            ),
         ];
         let jobs = Part::new(localizer.text("admin-section-jobs")).push(values(jobs, localizer));
         let details = column![jobs, self.backups_view(overview, localizer)].spacing(gap::XL);
