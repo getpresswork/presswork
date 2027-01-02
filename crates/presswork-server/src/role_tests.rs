@@ -584,6 +584,7 @@ fn body(method: &str, pattern: &str) -> Option<Value> {
         ("post", "/projects/{id}/tasks/batch") => json!({ "tasks": [{ "title": "Glue" }] }),
         ("post", "/projects/{id}/documents") => json!({ "path": "notes.typ" }),
         ("post", "/projects/{id}/revisions") => json!({ "message": "Second proofs" }),
+        ("post", "/projects/{id}/isbns") => json!({ "form": "print" }),
         ("post", "/projects/{id}/proofs") => json!({ "title": "Proofs", "pages": ["1"] }),
         ("post", "/projects/{id}/permission-requests") => json!({ "permission": "see_price" }),
         ("post", "/permission-requests/{id}/answer") => json!({ "answer": "day" }),

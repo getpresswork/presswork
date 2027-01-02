@@ -27,10 +27,14 @@ pub enum AuditAction {
     ProjectUnassigned,
     WikiPageDeleted,
     WikiPageRestored,
+    IsbnsAdded,
+    IsbnTaken,
+    IsbnFreed,
+    IsbnRemoved,
 }
 
 impl AuditAction {
-    pub const ALL: [Self; 21] = [
+    pub const ALL: [Self; 25] = [
         Self::InviteMade,
         Self::InviteRevoked,
         Self::InviteAccepted,
@@ -52,6 +56,10 @@ impl AuditAction {
         Self::ProjectUnassigned,
         Self::WikiPageDeleted,
         Self::WikiPageRestored,
+        Self::IsbnsAdded,
+        Self::IsbnTaken,
+        Self::IsbnFreed,
+        Self::IsbnRemoved,
     ];
 
     #[must_use]
@@ -78,6 +86,10 @@ impl AuditAction {
             Self::ProjectUnassigned => "project_unassigned",
             Self::WikiPageDeleted => "wiki_page_deleted",
             Self::WikiPageRestored => "wiki_page_restored",
+            Self::IsbnsAdded => "isbns_added",
+            Self::IsbnTaken => "isbn_taken",
+            Self::IsbnFreed => "isbn_freed",
+            Self::IsbnRemoved => "isbn_removed",
         }
     }
 
@@ -126,6 +138,15 @@ impl AuditAction {
     #[must_use]
     pub fn is_about_wiki(self) -> bool {
         matches!(self, Self::WikiPageDeleted | Self::WikiPageRestored)
+    }
+
+    /// A release without the list of ISBNs refuses a list with one of these events.
+    #[must_use]
+    pub fn is_about_isbn(self) -> bool {
+        matches!(
+            self,
+            Self::IsbnsAdded | Self::IsbnTaken | Self::IsbnFreed | Self::IsbnRemoved
+        )
     }
 }
 

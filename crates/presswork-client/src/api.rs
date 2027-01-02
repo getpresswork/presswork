@@ -7,6 +7,7 @@ use presswork_api::{
     NewChecklistItem, NewPassword, NewTaskTemplate, NewTasks, ResetRequest, Session, TaskTemplate,
 };
 use presswork_api::{AccessToken, CreatedAccessToken, NewAccessToken, PasswordChange};
+use presswork_api::{AddedIsbns, IsbnList, IsbnMark, ListedIsbn, NewIsbns, ProjectIsbns, TakeIsbn};
 use presswork_api::{Annotation, AnnotationChange, BookStatus, NewAnnotation};
 use presswork_api::{
     ApiError, Document, EditStep, EditText, Edition, Membership, NewComment, NewDocument,
@@ -653,6 +654,91 @@ impl Api {
         answer(self.http.get(self.url(&path)).bearer_auth(token)).await
     }
 
+    /// The numbers that a book has, or the free ones. `skip` is the count that the caller has.
+    pub async fn isbns(
+        &self,
+        token: &str,
+        organization: Uuid,
+        (is_taken, words): (bool, &str),
+        skip: usize,
+    ) -> Result<IsbnList, ClientError> {
+        let path = format!("/api/v1/organizations/{organization}/isbns");
+        let mut address = Url::parse(&self.url(&path)).map_err(|_| ClientError::Address)?;
+        address
+            .query_pairs_mut()
+            .append_pair("taken", if is_taken { "true" } else { "false" })
+            .append_pair("words", words)
+            .append_pair("skip", &skip.to_string());
+        answer(self.http.get(address).bearer_auth(token)).await
+    }
+
+    pub async fn add_isbns(
+        &self,
+        token: &str,
+        organization: Uuid,
+        text: &str,
+    ) -> Result<AddedIsbns, ClientError> {
+        let path = format!("/api/v1/organizations/{organization}/isbns");
+        let new = NewIsbns {
+            text: text.to_owned(),
+        };
+        let request = self.http.post(self.url(&path)).json(&new);
+        answer(request.bearer_auth(token)).await
+    }
+
+    pub async fn remove_isbn(
+        &self,
+        token: &str,
+        organization: Uuid,
+        digits: &str,
+    ) -> Result<(), ClientError> {
+        let path = format!("/api/v1/organizations/{organization}/isbns/{digits}");
+        nothing(self.http.delete(self.url(&path)).bearer_auth(token)).await
+    }
+
+    /// Gives the number to a book outside Presswork.
+    pub async fn mark_isbn(
+        &self,
+        token: &str,
+        organization: Uuid,
+        digits: &str,
+        mark: &IsbnMark,
+    ) -> Result<ListedIsbn, ClientError> {
+        let path = format!("/api/v1/organizations/{organization}/isbns/{digits}");
+        let request = self.http.put(self.url(&path)).json(mark);
+        answer(request.bearer_auth(token)).await
+    }
+
+    pub async fn free_isbn(
+        &self,
+        token: &str,
+        organization: Uuid,
+        digits: &str,
+    ) -> Result<(), ClientError> {
+        let path = format!("/api/v1/organizations/{organization}/isbns/{digits}/free");
+        nothing(self.http.post(self.url(&path)).bearer_auth(token)).await
+    }
+
+    pub async fn project_isbns(
+        &self,
+        token: &str,
+        project: Uuid,
+    ) -> Result<ProjectIsbns, ClientError> {
+        let path = format!("/api/v1/projects/{project}/isbns");
+        answer(self.http.get(self.url(&path)).bearer_auth(token)).await
+    }
+
+    pub async fn take_isbn(
+        &self,
+        token: &str,
+        project: Uuid,
+        request: &TakeIsbn,
+    ) -> Result<ListedIsbn, ClientError> {
+        let path = format!("/api/v1/projects/{project}/isbns");
+        let request = self.http.post(self.url(&path)).json(request);
+        answer(request.bearer_auth(token)).await
+    }
+
     pub async fn set_house_style(
         &self,
         token: &str,
@@ -1170,7 +1256,7 @@ impl Api {
         organization: Uuid,
     ) -> Result<Vec<AuditEvent>, ClientError> {
         let path = format!(
-            "/api/v1/organizations/{organization}/audit?permissions=true&items=true&roles=true&wiki=true"
+            "/api/v1/organizations/{organization}/audit?permissions=true&items=true&roles=true&wiki=true&isbns=true"
         );
         answer(self.http.get(self.url(&path)).bearer_auth(token)).await
     }
@@ -1653,7 +1739,7 @@ mod tests {
         Session, SignIn, SignedIn, Task, TaskChange, TaskState, Ticket, TicketChange, TicketState,
         Work,
     };
-    use presswork_api::{NotificationKind, Patch, SummaryEmail};
+    use presswork_api::{IsbnForm, NotificationKind, Patch, SummaryEmail};
     use tokio::net::TcpListener;
     use uuid::Uuid;
 
@@ -4057,6 +4143,83 @@ mod tests {
         assert_eq!(added, annotation("Check this.", true));
         assert!(changed.shared);
         api.delete_annotation(token, NOTES).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn the_isbns_of_an_organization_and_of_a_book_come_from_the_server() {
+        #[derive(serde::Deserialize)]
+        struct Part {
+            taken: bool,
+            words: String,
+            skip: u32,
+        }
+        fn free(digits: &str) -> ListedIsbn {
+            ListedIsbn {
+                digits: digits.to_owned(),
+                number: digits.to_owned(),
+                book: None,
+            }
+        }
+        let list = get(|Query(part): Query<Part>| async move {
+            assert_eq!(
+                (part.taken, part.words.as_str(), part.skip),
+                (true, "a & b", 200)
+            );
+            Json(IsbnList {
+                taken: 1,
+                ..IsbnList::default()
+            })
+        });
+        let add = |Json(new): Json<NewIsbns>| async move {
+            assert_eq!(new.text, "978-3-16-14841");
+            Json(AddedIsbns {
+                added: 10,
+                known: 0,
+            })
+        };
+        let mark = |Path((_, digits)): Path<(Uuid, String)>, Json(mark): Json<IsbnMark>| async move {
+            assert_eq!(mark.title, "Atlas");
+            Json(free(&digits))
+        };
+        let remove = || async { StatusCode::NO_CONTENT };
+        let own = get(|| async { Json(ProjectIsbns::default()) })
+            .post(|Json(take): Json<TakeIsbn>| async move { Json(free(&take.number.unwrap())) });
+        let numbers = Router::new()
+            .route("/api/v1/organizations/{id}/isbns", list.post(add))
+            .route(
+                "/api/v1/organizations/{id}/isbns/{digits}",
+                put(mark).delete(remove),
+            )
+            .route(
+                "/api/v1/organizations/{id}/isbns/{digits}/free",
+                post(remove),
+            )
+            .route("/api/v1/projects/{id}/isbns", own);
+        let api = Api::new(&serve(numbers).await).unwrap();
+        let digits = "9783161484100";
+
+        let list = api.isbns("pws_ann", PRESS, (true, "a & b"), 200).await;
+        let added = api.add_isbns("pws_ann", PRESS, "978-3-16-14841").await;
+        let atlas = IsbnMark {
+            title: "Atlas".to_owned(),
+            form: IsbnForm::Print,
+        };
+        let marked = api.mark_isbn("pws_ann", PRESS, digits, &atlas).await;
+        api.free_isbn("pws_ann", PRESS, digits).await.unwrap();
+        api.remove_isbn("pws_ann", PRESS, digits).await.unwrap();
+        let own = api.project_isbns("pws_ann", PRESS).await;
+        let request = TakeIsbn {
+            form: IsbnForm::Ebook,
+            current: None,
+            number: Some(digits.to_owned()),
+        };
+        let taken = api.take_isbn("pws_ann", PRESS, &request).await;
+
+        assert_eq!(list.unwrap().taken, 1);
+        assert_eq!(added.unwrap().added, 10);
+        assert_eq!(marked.unwrap(), free(digits));
+        assert_eq!(own.unwrap(), ProjectIsbns::default());
+        assert_eq!(taken.unwrap(), free(digits));
     }
 
     #[tokio::test]

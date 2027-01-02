@@ -35,6 +35,7 @@ presswork-ocr.workspace = true
 presswork-package.workspace = true
 presswork-search.workspace = true
 presswork-sync.workspace = true
+presswork-trade.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha1.workspace = true

@@ -6,6 +6,7 @@ mod document;
 mod error;
 mod health;
 mod house_style;
+mod isbn;
 mod item;
 mod library;
 pub mod live;
@@ -39,6 +40,10 @@ pub use document::{Document, NewDocument, PathChange, ProjectFile, is_text_file}
 pub use error::{ApiError, IDEMPOTENCY_KEY, IN_PROGRESS};
 pub use health::{Health, Status};
 pub use house_style::{HouseStyleChange, HouseStyleText, MAX_HOUSE_STYLE_BYTES};
+pub use isbn::{
+    AddedIsbns, IsbnBook, IsbnForm, IsbnList, IsbnMark, ListedIsbn, MAX_ISBN_LIST_BYTES,
+    MAX_ISBN_TITLE, MAX_ISBNS, NewIsbns, ProjectIsbns, TakeIsbn,
+};
 pub use item::{ItemState, ItemStateChange, Removal, RemovedItems, RemovedPackage, RemovedProject};
 pub use library::{
     Edition, FileState, LabelStyle, LibraryFile, NewEdition, NewWork, PageMap, PageRange,

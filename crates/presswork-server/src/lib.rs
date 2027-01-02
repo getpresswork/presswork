@@ -20,6 +20,7 @@ mod drafts;
 mod house_styles;
 mod http;
 mod hub;
+mod isbns;
 mod jobs;
 mod keyed_requests;
 pub mod library;

@@ -39,6 +39,7 @@ presswork-search = { path = "crates/presswork-search" }
 presswork-sync = { path = "crates/presswork-sync" }
 presswork-text = { path = "crates/presswork-text" }
 presswork-toolchain = { path = "crates/presswork-toolchain" }
+presswork-trade = { path = "crates/presswork-trade" }
 presswork-typst = { path = "crates/presswork-typst" }
 presswork-ui = { path = "crates/presswork-ui" }
 

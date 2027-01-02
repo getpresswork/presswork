@@ -1,0 +1,17 @@
+[package]
+name = "presswork-trade"
+description = "ISBNs, and product data for shops and distributors"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+jiff.workspace = true
+thiserror.workspace = true

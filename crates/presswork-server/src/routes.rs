@@ -20,6 +20,10 @@ use presswork_api::{
     Role, SearchHit, Session, SignIn, SignedIn, Stage, StageChange, Status, Task, TaskChange,
     TaskState, TaskTemplate, TemplateStep, Ticket, TicketChange, TicketState, Work,
 };
+use presswork_api::{
+    AddedIsbns, IsbnBook, IsbnForm, IsbnList, IsbnMark, ListedIsbn, NewIsbns, ProjectIsbns,
+    TakeIsbn,
+};
 use presswork_api::{Annotation, AnnotationChange, AnnotationReply, NewAnnotation, PageArea};
 use presswork_api::{
     AuditAction, AuditEvent, Backlink, BackupFile, BackupState, Channel, CreatedOrganization,
@@ -53,6 +57,7 @@ use crate::annotations;
 use crate::house_styles;
 use crate::http::{Caller, ClientAddress, HttpError};
 use crate::hub::Hub;
+use crate::isbns;
 use crate::jobs::Jobs;
 use crate::keyed_requests;
 use crate::library::{self, Library};
@@ -178,6 +183,13 @@ const MAX_READ: usize = 200;
         permissions::answer_permission_request,
         house_styles::read_house_style,
         house_styles::write_house_style,
+        isbns::list_isbns,
+        isbns::add_isbns,
+        isbns::remove_isbn,
+        isbns::mark_isbn,
+        isbns::free_isbn,
+        isbns::list_project_isbns,
+        isbns::take_isbn,
         packages::list_packages,
         packages::publish_package,
         packages::download_package,
@@ -309,6 +321,15 @@ const MAX_READ: usize = 200;
         PageArea,
         TextFix,
         NewTextFix,
+        AddedIsbns,
+        IsbnBook,
+        IsbnForm,
+        IsbnList,
+        IsbnMark,
+        ListedIsbn,
+        NewIsbns,
+        ProjectIsbns,
+        TakeIsbn,
         Quotation,
         QuotationState,
         QuotationCheck,
@@ -507,6 +528,7 @@ fn library_routes() -> Router<AppState> {
         .merge(permissions::routes())
         .merge(roles::routes())
         .merge(house_styles::routes())
+        .merge(isbns::routes())
         .merge(quotations::routes())
         .merge(annotations::routes())
         .merge(text_fixes::routes())
@@ -2429,6 +2451,8 @@ struct AuditQuery {
     roles: bool,
     #[serde(default)]
     wiki: bool,
+    #[serde(default)]
+    isbns: bool,
 }
 
 #[utoipa::path(
@@ -2440,7 +2464,8 @@ struct AuditQuery {
         ("permissions" = Option<bool>, Query, description = "With true, the list also has the requests for a permission and their answers. Older clients do not know them."),
         ("items" = Option<bool>, Query, description = "With true, the list also has the archived, deleted, and restored projects and packages. Older clients do not know them."),
         ("roles" = Option<bool>, Query, description = "With true, the list also has the changes of roles and of assigned projects. Older clients do not know them."),
-        ("wiki" = Option<bool>, Query, description = "With true, the list also has the deleted and the restored pages of the wiki. Older clients do not know them.")
+        ("wiki" = Option<bool>, Query, description = "With true, the list also has the deleted and the restored pages of the wiki. Older clients do not know them."),
+        ("isbns" = Option<bool>, Query, description = "With true, the list also has the changes of the ISBNs. Older clients do not know them.")
     ),
     responses(
         (status = 200, description = "The last 200 administration events of the organization, newest first.", body = [AuditEvent]),
@@ -2462,6 +2487,7 @@ async fn list_audit(
             && (query.items || !event.action.is_about_item())
             && (query.roles || !event.action.is_about_role())
             && (query.wiki || !event.action.is_about_wiki())
+            && (query.isbns || !event.action.is_about_isbn())
     });
     Ok(Json(events))
 }
@@ -5349,6 +5375,13 @@ pub(crate) mod tests {
             ("/api/v1/organizations/{id}/stages", "get"),
             ("/api/v1/projects/{id}/stage", "put"),
             ("/api/v1/organizations/{id}/library/quotations", "post"),
+            ("/api/v1/organizations/{id}/isbns", "get"),
+            ("/api/v1/organizations/{id}/isbns", "post"),
+            ("/api/v1/organizations/{id}/isbns/{digits}", "put"),
+            ("/api/v1/organizations/{id}/isbns/{digits}", "delete"),
+            ("/api/v1/organizations/{id}/isbns/{digits}/free", "post"),
+            ("/api/v1/projects/{id}/isbns", "get"),
+            ("/api/v1/projects/{id}/isbns", "post"),
             ("/api/v1/editions/{id}/text-fixes", "get"),
             ("/api/v1/editions/{id}/text-fixes", "post"),
             ("/api/v1/editions/{id}/annotations", "get"),
@@ -7187,6 +7220,71 @@ pub(crate) mod tests {
         assert_eq!(read["text"], rules["text"]);
         let (status, _) = send(app(pool), "GET", &path, Some(&team.outsider), None).await;
         assert_eq!(status, StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn an_administrator_keeps_the_isbns_and_a_member_takes_one() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let pool = &database.pool;
+        let team = team(pool).await;
+        let project = project(pool, &team).await;
+        let list = format!("/api/v1/organizations/{}/isbns", team.organization);
+        let numbers = json!({ "text": "978-3-16-14841" });
+
+        for (method, token, expected) in [
+            ("GET", &team.member, StatusCode::FORBIDDEN),
+            ("GET", &team.outsider, StatusCode::NOT_FOUND),
+            ("POST", &team.member, StatusCode::FORBIDDEN),
+        ] {
+            let body = (method == "POST").then(|| numbers.clone());
+            let (status, _) = send(app(pool), method, &list, Some(token), body).await;
+            assert_eq!(status, expected);
+        }
+        let administrator = Some(team.administrator.as_str());
+        let wrong = json!({ "text": "978-3-16-148410-1" });
+        let (status, _) = send(app(pool), "POST", &list, administrator, Some(wrong)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        let (_, added) = send(app(pool), "POST", &list, administrator, Some(numbers)).await;
+        assert_eq!(added, json!({ "added": 10, "known": 0 }));
+
+        let book = format!("/api/v1/projects/{project}/isbns");
+        let form = json!({ "form": "print" });
+        let (_, taken) = send(app(pool), "POST", &book, Some(&team.member), Some(form)).await;
+        assert_eq!(taken["book"]["title"], "Field Notes");
+        let (_, own) = send(app(pool), "GET", &book, Some(&team.member), None).await;
+        assert_eq!((&own["free"], &own["isbns"][0]), (&json!(9), &taken));
+        let (status, _) = send(app(pool), "GET", &book, Some(&team.outsider), None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+
+        let first = format!("{list}/9783161484100");
+        let mark = json!({ "title": "Old Atlas", "form": "print" });
+        let (status, _) = send(app(pool), "PUT", &first, administrator, Some(mark.clone())).await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        let (status, _) = send(app(pool), "DELETE", &first, administrator, None).await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        let free = format!("{first}/free");
+        let (status, _) = send(app(pool), "POST", &free, administrator, None).await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        let (_, marked) = send(app(pool), "PUT", &first, administrator, Some(mark)).await;
+        assert_eq!(marked["book"]["title"], "Old Atlas");
+
+        let activity = format!("/api/v1/organizations/{}/audit", team.organization);
+        let (_, old) = send(app(pool), "GET", &activity, administrator, None).await;
+        let all = format!("{activity}?isbns=true");
+        let (_, new) = send(app(pool), "GET", &all, administrator, None).await;
+        let actions: Vec<&str> = new
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|event| event["action"].as_str())
+            .collect();
+        assert!(!old.to_string().contains("isbn"));
+        assert_eq!(
+            actions,
+            ["isbn_taken", "isbn_freed", "isbn_taken", "isbns_added"]
+        );
     }
 
     #[tokio::test]
