@@ -1,6 +1,8 @@
 use std::ops::Range;
 
 const MAX_DIFFERENCES: usize = 1500;
+/// The most pairs of lines in one block that are compared word by word.
+const MAX_PAIRS: usize = 400;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LineChange {
@@ -171,6 +173,94 @@ pub fn line_replacements(old: &str, new: &str) -> Vec<(Range<usize>, String)> {
     }
     replacements.extend(open);
     replacements
+}
+
+/// The same as [`line_replacements`], but in a line that is like its new line, only the words
+/// that differ change.
+#[must_use]
+pub fn word_replacements(old: &str, new: &str) -> Vec<(Range<usize>, String)> {
+    let mut found = Vec::new();
+    for (range, text) in line_replacements(old, new) {
+        let before: Vec<&str> = old[range.clone()].split_inclusive('\n').collect();
+        let after: Vec<&str> = text.split_inclusive('\n').collect();
+        if before.len() * after.len() > MAX_PAIRS {
+            add_replacement(&mut found, range, &text);
+            continue;
+        }
+        let (mut offset, mut next) = (range.start, 0);
+        for line in before {
+            let end = offset + line.len();
+            let alike = (next..after.len()).find(|at| changed_words(line, after[*at]).is_some());
+            if let Some(at) = alike {
+                add_replacement(&mut found, offset..offset, &after[next..at].concat());
+                for (words, text) in changed_pieces(line, after[at]) {
+                    let words = offset + words.start..offset + words.end;
+                    add_replacement(&mut found, words, text);
+                }
+                next = at + 1;
+            } else {
+                add_replacement(&mut found, offset..end, "");
+            }
+            offset = end;
+        }
+        add_replacement(&mut found, offset..offset, &after[next..].concat());
+    }
+    found
+}
+
+/// Two replacements without a letter between them are one.
+fn add_replacement(found: &mut Vec<(Range<usize>, String)>, range: Range<usize>, text: &str) {
+    if range.is_empty() && text.is_empty() {
+        return;
+    }
+    match found.last_mut() {
+        Some((last, words)) if last.end == range.start => {
+            last.end = range.end;
+            words.push_str(text);
+        }
+        _ => found.push((range, text.to_owned())),
+    }
+}
+
+/// The parts of a line that differ from its new line, with the words of the new line.
+fn changed_pieces<'a>(old: &str, new: &'a str) -> Vec<(Range<usize>, &'a str)> {
+    let old_words: Vec<&str> = old.split_inclusive(char::is_whitespace).collect();
+    let new_words: Vec<&str> = new.split_inclusive(char::is_whitespace).collect();
+    let mut pieces = Vec::new();
+    let (mut in_old, mut in_new) = (0..0, 0..0);
+    for step in steps(&old_words, &new_words) {
+        match step {
+            Step::Same(x, _) => {
+                pieces.extend(piece(old, new, in_old.clone(), in_new.clone()));
+                let word = old_words[x].len();
+                in_old = in_old.end + word..in_old.end + word;
+                in_new = in_new.end + word..in_new.end + word;
+            }
+            Step::Removed(x) => in_old.end += old_words[x].len(),
+            Step::Added(y) => in_new.end += new_words[y].len(),
+        }
+    }
+    pieces.extend(piece(old, new, in_old, in_new));
+    pieces
+}
+
+/// The space after the words stays if it is the same in both lines.
+fn piece<'a>(
+    old: &str,
+    new: &'a str,
+    mut in_old: Range<usize>,
+    mut in_new: Range<usize>,
+) -> Option<(Range<usize>, &'a str)> {
+    while let (Some(last), Some(other)) = (
+        old[in_old.clone()].chars().next_back(),
+        new[in_new.clone()].chars().next_back(),
+    ) && last == other
+        && last.is_whitespace()
+    {
+        in_old.end -= last.len_utf8();
+        in_new.end -= last.len_utf8();
+    }
+    (!in_old.is_empty() || !in_new.is_empty()).then(|| (in_old, &new[in_new]))
 }
 
 fn split(text: &str) -> Vec<&str> {
@@ -444,6 +534,49 @@ mod tests {
         assert_eq!(line_replacements("", "ä\n"), [(0..0, "ä\n".to_owned())]);
     }
 
+    fn words_replaced(old: &str, new: &str) -> Vec<(String, String)> {
+        word_replacements(old, new)
+            .into_iter()
+            .map(|(range, words)| (old[range].to_owned(), words))
+            .collect()
+    }
+
+    #[test]
+    fn only_the_different_words_of_a_line_are_replaced() {
+        assert_eq!(
+            words_replaced(
+                "= Ink\nGood ink dries very slowly, and it smells.\n",
+                "= Ink\nGood ink dries slowly, and it shines.\n"
+            ),
+            [
+                ("very ".to_owned(), String::new()),
+                ("smells.".to_owned(), "shines.".to_owned())
+            ]
+        );
+    }
+
+    #[test]
+    fn a_new_line_before_a_changed_line_does_not_replace_it() {
+        assert_eq!(
+            words_replaced(
+                "Good ink dries slowly.\n",
+                "A first line.\nGood ink dries fast.\n"
+            ),
+            [
+                (String::new(), "A first line.\n".to_owned()),
+                ("slowly.".to_owned(), "fast.".to_owned())
+            ]
+        );
+    }
+
+    #[test]
+    fn a_line_without_common_words_is_replaced_as_a_whole() {
+        assert_eq!(
+            words_replaced("Good paper.\n", "Bad ink.\n"),
+            [("Good paper.\n".to_owned(), "Bad ink.\n".to_owned())]
+        );
+    }
+
     proptest! {
         #[test]
         fn the_replacements_make_the_new_text(
@@ -454,6 +587,20 @@ mod tests {
             let new = new.concat();
 
             let replacements = line_replacements(&old, &new);
+
+            prop_assert_eq!(replaced(&old, &replacements), new);
+            prop_assert!(replacements.windows(2).all(|pair| pair[0].0.end < pair[1].0.start));
+        }
+
+        #[test]
+        fn the_replacements_of_words_make_the_new_text(
+            old in proptest::collection::vec("[aäb]{0,2}( |\n|\r\n)?", 0..30),
+            new in proptest::collection::vec("[aäb]{0,2}( |\n|\r\n)?", 0..30),
+        ) {
+            let old = old.concat();
+            let new = new.concat();
+
+            let replacements = word_replacements(&old, &new);
 
             prop_assert_eq!(replaced(&old, &replacements), new);
             prop_assert!(replacements.windows(2).all(|pair| pair[0].0.end < pair[1].0.start));

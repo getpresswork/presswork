@@ -26,7 +26,7 @@ use presswork_project::{
     ExportFormat, ExportProfile, PageSettings, Project, ProjectError, Template, TypesetSettings,
     write_whole,
 };
-use presswork_text::{ChangeSet, Position, Unit, line_replacements};
+use presswork_text::{ChangeSet, Position, Unit, word_replacements};
 use presswork_toolchain::{
     Engine, PackageFolders, Packages, Uv, Version, VersionReq, choose, parse_pin,
 };
@@ -1164,7 +1164,7 @@ impl App {
 
     fn restore_as_suggestions(&mut self, text: &str) -> Task<Message> {
         let (current, map) = self.compile_text();
-        let replacements = line_replacements(&current, text)
+        let replacements = word_replacements(&current, text)
             .into_iter()
             .map(|(range, words)| {
                 let range = map.range_to_editor(range);

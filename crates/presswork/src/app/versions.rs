@@ -57,6 +57,8 @@ mod tests {
     use std::fs;
     use std::path::Path;
 
+    use presswork_text::SuggestionKind;
+
     use super::super::send;
     use super::*;
 
@@ -120,6 +122,43 @@ mod tests {
         send(&mut app, Message::Versions(versions::Message::Back));
         send(&mut app, Message::Versions(versions::Message::Restore));
         assert_eq!(app.editor.document().suggestions().len(), restored);
+    }
+
+    #[test]
+    fn a_restored_line_changes_only_in_its_words() {
+        let (mut app, folder) = opened("Good ink dries slowly on this paper.");
+        send(
+            &mut app,
+            Message::Editor(presswork_editor::Action::SelectAll),
+        );
+        insert(&mut app, "Good ink dries fast on this paper.");
+        app.save_all();
+        send(&mut app, Message::Pane(Pane::History));
+        let version = versions::list(folder.path(), Path::new(MAIN))[0];
+        send(
+            &mut app,
+            Message::Versions(versions::Message::Select(version)),
+        );
+
+        send(&mut app, Message::Versions(versions::Message::Restore));
+
+        let document = app.editor.document();
+        let text = document.buffer().text();
+        let words: Vec<(SuggestionKind, &str)> = document
+            .suggestions()
+            .iter()
+            .map(|suggestion| {
+                let range = suggestion.range.start.offset()..suggestion.range.end.offset();
+                (suggestion.kind, &text[range])
+            })
+            .collect();
+        assert_eq!(
+            words,
+            [
+                (SuggestionKind::Deletion, "fast"),
+                (SuggestionKind::Insertion, "slowly")
+            ]
+        );
     }
 
     #[test]
