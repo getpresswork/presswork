@@ -99,10 +99,6 @@ impl App {
 
     /// Looks for the script of a cover in the project.
     pub(super) fn find_cover(&mut self) {
-        // A new cover has no script before its first build writes it.
-        if self.beside.cover.is_running() {
-            return;
-        }
         let has = (self.project.as_ref()).is_some_and(|project| has_cover(project.root()));
         if !has {
             self.beside.cover.set_state(State::Missing);

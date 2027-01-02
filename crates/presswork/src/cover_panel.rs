@@ -207,7 +207,12 @@ impl CoverPanel {
         matches!(self.look, Look::Running(_))
     }
 
+    /// Takes the state that a look at the files found. A look during a build is too early: a
+    /// new cover has no script before its first build writes it.
     pub(crate) fn set_state(&mut self, state: State) {
+        if self.is_running() {
+            return;
+        }
         if state == State::Missing {
             *self = Self {
                 runs: self.runs,
@@ -305,8 +310,15 @@ impl CoverPanel {
     }
 
     /// Whether the files are new: a build of this session wrote them after the last record.
+    /// A build for a different count of pages changes the files.
     fn is_fresh(&self) -> bool {
-        matches!(self.look, Look::Built(_)) && matches!(self.state, State::Changed(_))
+        let State::Changed(changes) = &self.state else {
+            return false;
+        };
+        let has_new_files = changes
+            .iter()
+            .any(|change| matches!(change, Change::File(_)));
+        matches!(self.look, Look::Built(_)) && has_new_files
     }
 
     /// A cover for a different count of pages or a different page size needs a build first.
@@ -540,12 +552,39 @@ mod tests {
     }
 
     #[test]
+    fn a_cover_that_was_built_before_the_book_grew_cannot_be_recorded() {
+        let mut panel = built(&[]);
+        let pages = Change::Pages {
+            recorded: 144,
+            now: 172,
+        };
+        panel.set_state(State::Changed(vec![pages]));
+
+        let expected = "Pages in the record: 144. Pages of the book: 172. Build the cover again.";
+        assert!(shows(&panel, expected));
+        assert!(!shows(&panel, "Record"));
+    }
+
+    #[test]
     fn a_file_that_changed_after_the_record_can_be_recorded() {
         let mut panel = CoverPanel::default();
         panel.set_state(State::Changed(vec![Change::File("cover.pdf".to_owned())]));
 
         assert!(shows(&panel, "cover.pdf is not the recorded file."));
         assert!(shows(&panel, "Record"));
+    }
+
+    #[test]
+    fn a_look_at_the_files_during_a_build_does_not_stop_it() {
+        let localizer = Localizer::english();
+        let mut panel = CoverPanel::default();
+        let run = panel.start();
+
+        panel.set_state(State::Missing);
+
+        assert!(panel.is_running());
+        assert!(panel.step(run, Step::Ended(Ok(Report::default())), &localizer));
+        assert!(shows(&panel, "Presswork wrote the cover in cover/out."));
     }
 
     #[test]
