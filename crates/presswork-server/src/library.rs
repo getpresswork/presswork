@@ -17,9 +17,10 @@ use presswork_ocr::{OcrEngine, OcrError, ReadError, languages_for, page_count, r
 use presswork_search::{PageIndex, SearchError};
 use sha2::{Digest, Sha256};
 use sqlx::{PgConnection, PgPool};
+use tokio::sync::Mutex;
 use uuid::Uuid;
 
-use crate::jobs;
+use crate::{jobs, text_fixes};
 
 pub const MAX_FILE_BYTES: usize = 64 * 1024 * 1024;
 const MAX_TITLE_CHARACTERS: usize = 500;
@@ -530,16 +531,20 @@ async fn store_pages(
         .bind(file_id)
         .execute(&mut *transaction)
         .await?;
+    let mut pages = pages.to_vec();
+    let recognized = text_fixes::fix_pages(&mut transaction, file_id, &mut pages).await?;
     let numbers: Vec<i32> = (1..=count(pages.len())).collect();
     sqlx::query(
-        "INSERT INTO library_pages (file_id, number, text, label) \
-         SELECT $1, page.number, page.text, page.label \
-         FROM UNNEST($2::INTEGER[], $3::TEXT[], $4::TEXT[]) AS page (number, text, label)",
+        "INSERT INTO library_pages (file_id, number, text, label, recognized) \
+         SELECT $1, page.number, page.text, page.label, page.recognized \
+         FROM UNNEST($2::INTEGER[], $3::TEXT[], $4::TEXT[], $5::TEXT[]) \
+         AS page (number, text, label, recognized)",
     )
     .bind(file_id)
     .bind(&numbers)
-    .bind(pages)
+    .bind(&pages)
     .bind(&labels)
+    .bind(&recognized)
     .execute(&mut *transaction)
     .await?;
     if state == FileState::Recognizing {
@@ -718,6 +723,8 @@ fn readable(pages: Vec<String>) -> Vec<String> {
 pub struct Library {
     blobs: Arc<dyn ObjectStore>,
     index: Arc<PageIndex>,
+    /// The last one that reads the pages of an edition must also write them last.
+    indexing: Arc<Mutex<()>>,
     ocr: Option<Arc<dyn OcrEngine>>,
     ocr_languages: Vec<String>,
 }
@@ -735,6 +742,7 @@ impl Library {
         Ok(Self {
             blobs: Arc::new(LocalFileSystem::new_with_prefix(blobs)?),
             index: Arc::new(PageIndex::open(&data.join("index"))?),
+            indexing: Arc::default(),
             ocr: None,
             ocr_languages: Vec::new(),
         })
@@ -744,6 +752,7 @@ impl Library {
         Ok(Self {
             blobs: Arc::new(InMemory::new()),
             index: Arc::new(PageIndex::in_memory()?),
+            indexing: Arc::default(),
             ocr: None,
             ocr_languages: Vec::new(),
         })
@@ -801,7 +810,7 @@ impl Library {
             }
         }
         let owner = (organization, work_id, edition);
-        if let Err(error) = self.index_pages(owner, Vec::new()).await {
+        if let Err(error) = self.index_edition(pool, owner).await {
             tracing::error!(%error, "The old pages of a library file stay in the search index");
         }
         work(pool, work_id).await?.ok_or(LibraryError::NotFound)
@@ -844,7 +853,7 @@ impl Library {
         };
         let ranges = pdf_ranges(read.labels);
         store_pages(pool, file_id, &pages, Some(&ranges), state).await?;
-        self.index_pages(owner, pages).await?;
+        self.index_edition(pool, owner).await?;
         work(pool, owner.1).await
     }
 
@@ -875,15 +884,24 @@ impl Library {
         {
             tracing::warn!(%error, "The copy of a library file with its OCR text was not kept");
         }
-        self.index_pages(owner, pages).await?;
+        self.index_edition(pool, owner).await?;
         work(pool, owner.1).await
     }
 
-    async fn index_pages(
+    pub(crate) async fn index_edition(
         &self,
+        pool: &PgPool,
         (organization, work_id, edition): (Uuid, Uuid, Uuid),
-        pages: Vec<String>,
     ) -> Result<(), LibraryError> {
+        let _last = self.indexing.lock().await;
+        let pages: Vec<String> = sqlx::query_scalar(
+            "SELECT library_pages.text FROM library_pages \
+             JOIN library_files ON library_files.id = library_pages.file_id \
+             WHERE library_files.edition_id = $1 ORDER BY library_pages.number",
+        )
+        .bind(edition)
+        .fetch_all(pool)
+        .await?;
         let index = Arc::clone(&self.index);
         tokio::task::spawn_blocking(move || index.put(organization, work_id, edition, &pages))
             .await??;
@@ -1371,6 +1389,68 @@ mod tests {
             .await
             .unwrap();
         assert!(library.blobs.head(&ocr_path(file)).await.is_err());
+    }
+
+    fn fix(page: i32, was: &str, words: Option<&str>) -> text_fixes::Change {
+        text_fixes::Change {
+            page,
+            place: 0,
+            was: was.to_owned(),
+            words: words.map(str::to_owned),
+        }
+    }
+
+    #[tokio::test]
+    async fn the_search_finds_a_corrected_word_also_after_a_new_recognition() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let pool = &database.pool;
+        let engine = FakeEngine::reading(&["Cover the rnelted wax.", "The inl< must dry."]);
+        let press = press_with_ocr(pool, &engine, "en").await;
+        let (organization, _, edition) = press.owner;
+        let library = &press.state.library;
+        library
+            .add_file(pool, press.owner, press.ann, scan())
+            .await
+            .unwrap();
+        run_all(&press.state).await;
+        let pages_with = async |words: &str| -> Vec<u32> {
+            let hits = library.search(pool, organization, words).await.unwrap();
+            hits.iter().map(|hit| hit.page).collect()
+        };
+        let correct = async |fix: text_fixes::Change| {
+            assert!(
+                text_fixes::change(pool, edition, press.ann, &fix)
+                    .await
+                    .unwrap()
+            );
+            library.index_edition(pool, press.owner).await.unwrap();
+        };
+
+        correct(fix(1, "rnelted", Some("melted"))).await;
+        correct(fix(2, "inl<", Some("ink"))).await;
+        assert_eq!(pages_with("melted").await, [1]);
+        assert_eq!(pages_with("ink").await, [2]);
+        assert_eq!(pages_with("rnelted").await, [0; 0]);
+
+        let file: Uuid = sqlx::query_scalar("SELECT id FROM library_files")
+            .fetch_one(pool)
+            .await
+            .unwrap();
+        library.recognize(pool, file).await.unwrap();
+        assert_eq!(pages_with("melted").await, [1]);
+
+        correct(fix(1, "rnelted", None)).await;
+        assert_eq!(pages_with("rnelted").await, [1]);
+        assert_eq!(pages_with("ink").await, [2]);
+
+        library
+            .add_file(pool, press.owner, press.ann, scan())
+            .await
+            .unwrap();
+        run_all(&press.state).await;
+        assert_eq!(pages_with("ink").await, [0; 0]);
     }
 
     #[tokio::test]

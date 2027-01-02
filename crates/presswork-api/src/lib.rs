@@ -20,6 +20,7 @@ mod role;
 mod server;
 mod session;
 mod task_template;
+mod text_fix;
 mod ticket;
 mod wiki;
 mod work;
@@ -72,6 +73,7 @@ pub use session::{
     SignIn, SignedIn, TwoFactorCode, TwoFactorSetup,
 };
 pub use task_template::{NewTaskTemplate, NewTasks, TaskTemplate, TemplateStep};
+pub use text_fix::{NewTextFix, TextFix};
 pub use ticket::{
     Anchor, AssignedTicket, Comment, Member, NewComment, NewTicket, Ticket, TicketChange,
     TicketState,

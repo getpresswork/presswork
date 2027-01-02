@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use crate::{Channel, Notification, Ticket, Work};
 
-pub const PROTOCOL: u32 = 16;
+pub const PROTOCOL: u32 = 17;
 const OLDEST_PROTOCOL: u32 = 2;
 /// The desktop application uses all messages of the client up to this version.
 const OLDEST_SERVER_PROTOCOL: u32 = 9;
@@ -26,6 +26,7 @@ pub const PERMISSION_PROTOCOL: u32 = 13;
 pub const PROJECT_PROTOCOL: u32 = 14;
 pub const ACCESS_PROTOCOL: u32 = 15;
 pub const WIKI_PROTOCOL: u32 = 16;
+pub const TEXT_FIX_PROTOCOL: u32 = 17;
 
 /// Each side sends a ping after this time, because a lost network gives no sign of its own.
 pub const PING_INTERVAL: Duration = Duration::from_secs(20);
@@ -264,6 +265,10 @@ pub enum ServerMessage {
     WikiChanged {
         organization: Uuid,
     },
+    /// The recognized text of an edition has different corrections.
+    TextFixesChanged {
+        edition: Uuid,
+    },
 }
 
 pub type EncodeError = rmp_serde::encode::Error;
@@ -357,6 +362,10 @@ impl fmt::Debug for Characters {
 
 fn one_id(formatter: &mut fmt::Formatter<'_>, message: &str, name: &str, id: &Uuid) -> fmt::Result {
     formatter.debug_struct(message).field(name, id).finish()
+}
+
+fn edited(formatter: &mut fmt::Formatter<'_>, name: &str, edition: &Uuid) -> fmt::Result {
+    one_id(formatter, name, "edition", edition)
 }
 
 fn changed(formatter: &mut fmt::Formatter<'_>, message: &str, organization: &Uuid) -> fmt::Result {
@@ -455,13 +464,12 @@ impl fmt::Debug for ServerMessage {
                 .field("proof", proof)
                 .finish(),
             Self::FilesChanged { project } => one_id(formatter, "FilesChanged", "project", project),
-            Self::AnnotationsChanged { edition } => {
-                one_id(formatter, "AnnotationsChanged", "edition", edition)
-            }
+            Self::AnnotationsChanged { edition: id } => edited(formatter, "AnnotationsChanged", id),
             Self::PackagesChanged { organization: id } => changed(formatter, "PackagesChanged", id),
             Self::ProjectsChanged { organization: id } => changed(formatter, "ProjectsChanged", id),
             Self::AccessChanged { organization: id } => changed(formatter, "AccessChanged", id),
             Self::WikiChanged { organization: id } => changed(formatter, "WikiChanged", id),
+            Self::TextFixesChanged { edition: id } => edited(formatter, "TextFixesChanged", id),
         }
     }
 }
@@ -685,7 +693,7 @@ mod tests {
 
     #[test]
     fn the_server_accepts_the_protocols_from_2() {
-        assert_eq!(PROTOCOL, 16);
+        assert_eq!(PROTOCOL, 17);
         assert!(supported(2));
         assert!(supported(3));
         assert!(supported(4));
@@ -702,7 +710,8 @@ mod tests {
         assert!(supported(14));
         assert!(supported(15));
         assert!(supported(16));
-        assert!(!supported(17));
+        assert!(supported(17));
+        assert!(!supported(18));
         assert!(!reply_protocol(5));
         assert!(reply_protocol(6));
         assert!(!presence_protocol(2));
@@ -723,7 +732,7 @@ mod tests {
     fn a_client_starts_with_its_newest_version() {
         assert_eq!(
             client_protocols().collect::<Vec<_>>(),
-            [16, 15, 14, 13, 12, 11, 10, 9]
+            [17, 16, 15, 14, 13, 12, 11, 10, 9]
         );
     }
 
@@ -960,6 +969,21 @@ mod tests {
         assert_eq!(
             format!("{message:?}"),
             format!("WikiChanged {{ organization: {} }}", document())
+        );
+    }
+
+    #[test]
+    fn a_change_of_recognized_text_names_the_edition() {
+        let message = ServerMessage::TextFixesChanged {
+            edition: document(),
+        };
+
+        let bytes = encode(&message).unwrap();
+
+        assert_eq!(decode::<ServerMessage>(&bytes).unwrap(), message);
+        assert_eq!(
+            format!("{message:?}"),
+            format!("TextFixesChanged {{ edition: {} }}", document())
         );
     }
 

@@ -1181,6 +1181,7 @@ impl LiveSession {
             | ServerMessage::PackagesChanged { .. }
             | ServerMessage::ProjectsChanged { .. }
             | ServerMessage::AccessChanged { .. }
+            | ServerMessage::TextFixesChanged { .. }
             | ServerMessage::WikiChanged { .. } => Ok(None),
             ServerMessage::ChannelAdded { channel } => {
                 self.add_channel(*channel, false);

@@ -52,6 +52,7 @@ pub mod task_comments;
 mod task_templates;
 #[cfg(test)]
 mod testing;
+mod text_fixes;
 pub mod tickets;
 pub mod two_factor;
 mod wiki;

@@ -35,6 +35,7 @@ use presswork_api::{IDEMPOTENCY_KEY, ProjectStage, StageChange, TeamPackage};
 use presswork_api::{ItemState, ItemStateChange, RemovedItems};
 use presswork_api::{NewPermissionRequest, PermissionAnswer, PermissionDecision, PermissionState};
 use presswork_api::{NewRole, OrganizationRole, RoleEdit};
+use presswork_api::{NewTextFix, TextFix};
 use presswork_api::{NewWikiPage, WikiMatch, WikiPage, WikiPageChange};
 use reqwest::header::CONTENT_TYPE;
 use reqwest::{IntoUrl, RequestBuilder, Url};
@@ -495,6 +496,25 @@ impl Api {
     ) -> Result<Vec<Annotation>, ClientError> {
         let path = format!("/api/v1/editions/{edition}/annotations");
         answer(self.http.get(self.url(&path)).bearer_auth(token)).await
+    }
+
+    pub async fn text_fixes(
+        &self,
+        token: &str,
+        edition: Uuid,
+    ) -> Result<Vec<TextFix>, ClientError> {
+        let path = format!("/api/v1/editions/{edition}/text-fixes");
+        answer(self.http.get(self.url(&path)).bearer_auth(token)).await
+    }
+
+    pub async fn fix_text(
+        &self,
+        token: &str,
+        edition: Uuid,
+        fix: &NewTextFix,
+    ) -> Result<(), ClientError> {
+        let path = format!("/api/v1/editions/{edition}/text-fixes");
+        nothing(self.post(self.url(&path)).bearer_auth(token).json(fix)).await
     }
 
     pub async fn add_annotation(
@@ -4037,6 +4057,38 @@ mod tests {
         assert_eq!(added, annotation("Check this.", true));
         assert!(changed.shared);
         api.delete_annotation(token, NOTES).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn the_corrections_of_recognized_text_go_to_the_server_and_come_back() {
+        let made = TextFix {
+            page: 2,
+            start: 10,
+            was: "rnelted".to_owned(),
+            words: "melted".to_owned(),
+            author_id: None,
+            author_name: "Ann Lee".to_owned(),
+            created_at: Timestamp::UNIX_EPOCH,
+        };
+        let listed = vec![made.clone()];
+        let library = Router::new().route(
+            "/api/v1/editions/{id}/text-fixes",
+            get(|| async { Json(listed) }).post(|Json(new): Json<NewTextFix>| async move {
+                assert_eq!((new.page, new.words.as_deref()), (2, Some("melted")));
+                StatusCode::NO_CONTENT
+            }),
+        );
+        let api = Api::new(&serve(library).await).unwrap();
+        let new = NewTextFix {
+            page: 2,
+            start: 10,
+            was: "rnelted".to_owned(),
+            words: Some("melted".to_owned()),
+        };
+
+        api.fix_text("pws_ann", PRESS, &new).await.unwrap();
+
+        assert_eq!(api.text_fixes("pws_ann", PRESS).await.unwrap(), [made]);
     }
 
     #[tokio::test]

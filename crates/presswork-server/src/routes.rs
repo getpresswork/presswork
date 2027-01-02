@@ -38,6 +38,7 @@ use presswork_api::{
     RemovedPackage, RemovedProject, RemovedWikiPage,
 };
 use presswork_api::{Mention, MentionPlace, NewWikiPage, WikiMatch, WikiPage, WikiPageChange};
+use presswork_api::{NewTextFix, TextFix};
 use serde::Deserialize;
 use sqlx::PgPool;
 use utoipa::openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme};
@@ -64,6 +65,7 @@ use crate::packages;
 use crate::project_file_routes;
 use crate::proof_routes;
 use crate::quotations;
+use crate::text_fixes;
 use crate::tickets::TicketError;
 use crate::{
     access_tokens, accounts, admin, audit, chat, chat_files, database, documents, drafts, links,
@@ -148,6 +150,8 @@ const MAX_READ: usize = 200;
         proof_routes::put_proof_page,
         proof_routes::close_proof,
         proof_routes::list_proof_comments,
+        text_fixes::list_text_fixes,
+        text_fixes::fix_text,
         annotations::list_annotations,
         annotations::add_annotation,
         annotations::change_annotation,
@@ -303,6 +307,8 @@ const MAX_READ: usize = 200;
         AnnotationReply,
         NewAnnotation,
         PageArea,
+        TextFix,
+        NewTextFix,
         Quotation,
         QuotationState,
         QuotationCheck,
@@ -503,6 +509,7 @@ fn library_routes() -> Router<AppState> {
         .merge(house_styles::routes())
         .merge(quotations::routes())
         .merge(annotations::routes())
+        .merge(text_fixes::routes())
         .merge(packages::routes())
         .merge(drafts::routes())
 }
@@ -5342,6 +5349,8 @@ pub(crate) mod tests {
             ("/api/v1/organizations/{id}/stages", "get"),
             ("/api/v1/projects/{id}/stage", "put"),
             ("/api/v1/organizations/{id}/library/quotations", "post"),
+            ("/api/v1/editions/{id}/text-fixes", "get"),
+            ("/api/v1/editions/{id}/text-fixes", "post"),
             ("/api/v1/editions/{id}/annotations", "get"),
             ("/api/v1/editions/{id}/annotations", "post"),
             ("/api/v1/annotations/{id}", "patch"),
@@ -6969,6 +6978,95 @@ pub(crate) mod tests {
             );
             assert!(inbox.try_recv().is_err(), "{step}");
         }
+    }
+
+    #[tokio::test]
+    async fn the_members_correct_the_recognized_text_of_an_edition() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let pool = &database.pool;
+        let team = team(pool).await;
+        let edition = new_edition(pool, &team).await;
+        let state = AppState::new(pool.clone(), Library::in_memory().unwrap());
+        let mut inbox = inbox_of_the_administrator(&state, &team).await;
+        let app = || router(state.clone());
+        let list = format!("/api/v1/editions/{edition}/text-fixes");
+        let fix = |start: u32, was: &str, words: Option<&str>| {
+            Some(json!({ "page": 1, "start": start, "was": was, "words": words }))
+        };
+
+        let (status, _) = send(
+            app(),
+            "POST",
+            &list,
+            Some(&team.member),
+            fix(4, "wiek", Some("wick")),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "the edition has no file");
+        let edition: Uuid = edition.parse().unwrap();
+        let (organization, work) = library::edition_owner(pool, edition)
+            .await
+            .unwrap()
+            .unwrap();
+        let member = sessions::identify(pool, &team.member)
+            .await
+            .unwrap()
+            .unwrap();
+        let scan = presswork_ocr::testing::pdf(&[String::new()]);
+        state
+            .library
+            .add_file(
+                pool,
+                (organization, work, edition),
+                member.user_id,
+                scan.into(),
+            )
+            .await
+            .unwrap();
+        while inbox.try_recv().is_ok() {}
+
+        for (token, body, answer) in [
+            (
+                &team.member,
+                fix(4, "wiek", Some("wick")),
+                StatusCode::NO_CONTENT,
+            ),
+            (
+                &team.member,
+                fix(12, "", Some("wick")),
+                StatusCode::BAD_REQUEST,
+            ),
+            (&team.outsider, fix(12, "wax", None), StatusCode::NOT_FOUND),
+        ] {
+            let (status, _) = send(app(), "POST", &list, Some(token), body).await;
+            assert_eq!(status, answer);
+        }
+
+        let told = presswork_api::live::ServerMessage::TextFixesChanged { edition };
+        let sent = inbox.try_recv();
+        assert!(
+            matches!(&sent, Ok(crate::hub::Outgoing::Message(message)) if *message == told),
+            "{sent:?}"
+        );
+        let (_, seen) = send(app(), "GET", &list, Some(&team.administrator), None).await;
+        assert_eq!(seen.as_array().unwrap().len(), 1);
+        assert_eq!(seen[0]["words"], "wick");
+        assert_eq!(seen[0]["author_name"], "Someone");
+        let (status, _) = send(app(), "GET", &list, Some(&team.outsider), None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+
+        send(
+            app(),
+            "POST",
+            &list,
+            Some(&team.administrator),
+            fix(4, "wiek", None),
+        )
+        .await;
+        let (_, seen) = send(app(), "GET", &list, Some(&team.member), None).await;
+        assert_eq!(seen, json!([]));
     }
 
     #[tokio::test]
