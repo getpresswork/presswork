@@ -48,11 +48,6 @@ impl OcrMyPdf {
             ..self
         }
     }
-
-    #[must_use]
-    pub fn with_time_limit(self, time_limit: Duration) -> Self {
-        Self { time_limit, ..self }
-    }
 }
 
 impl OcrEngine for OcrMyPdf {

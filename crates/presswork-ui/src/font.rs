@@ -1,7 +1,7 @@
 use std::borrow::Cow;
 
 pub use iced::Font;
-use iced::font::{Family, Style, Weight};
+use iced::font::{Family, Weight};
 
 pub const INTER_REGULAR: &[u8] = include_bytes!("../fonts/Inter-Regular.ttf");
 pub const INTER_MEDIUM: &[u8] = include_bytes!("../fonts/Inter-Medium.ttf");
@@ -33,10 +33,6 @@ pub const MONO: Font = Font {
 };
 pub const MONO_BOLD: Font = Font {
     weight: Weight::Bold,
-    ..MONO
-};
-pub const MONO_ITALIC: Font = Font {
-    style: Style::Italic,
     ..MONO
 };
 pub const ICONS: Font = Font {
