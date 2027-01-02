@@ -41,7 +41,9 @@ impl PdfView {
         for (page, text) in pages {
             let before = self.texts.insert(page, Arc::clone(&text));
             if let Some(chosen) = self.selection.filter(|chosen| chosen.page == page) {
+                let is_to_check = self.to_check == Some(chosen);
                 self.selection = before.and_then(|before| moved(chosen, &before, &text));
+                self.to_check = self.selection.filter(|_| is_to_check);
             }
             self.search_page_again(page);
         }
@@ -142,6 +144,7 @@ impl PdfView {
         let top = areas.first().map_or(0.0, |area| area.y);
         let bottom = areas.last().map_or(top, |area| area.y + area.height);
         self.selection = Some(Letters { page, from, to });
+        self.to_check = self.selection;
         if self.is_in_view(page, top) && self.is_in_view(page, bottom) {
             return Task::none();
         }
@@ -260,6 +263,7 @@ fn moved(chosen: Letters, before: &PageText, after: &PageText) -> Option<Letters
 
 #[cfg(test)]
 mod tests {
+    use iced::Point;
     use iced_test::simulator;
     use presswork_api::TextFix;
     use presswork_language::{Dictionaries, Dictionary};
@@ -572,6 +576,45 @@ mod tests {
                  the flarne kept its shape."
             ]
         );
+    }
+
+    #[test]
+    fn a_word_to_check_is_not_a_quotation() {
+        let mut view = open();
+        view.key = Some("history".to_owned());
+        scan(&mut view, ScanMessage::Next);
+        assert_eq!(selected(&view), "flarne");
+
+        assert!(view.insertion().unwrap().is_page);
+        assert_eq!(view.citation().as_deref(), Some("@history[p. 1]"));
+        let localizer = Localizer::english();
+        let mut ui = simulator(view.view_beside(&localizer));
+        assert!(ui.find("Insert the page").is_ok());
+        assert!(ui.find("Insert the text").is_err());
+    }
+
+    #[test]
+    fn a_correction_leaves_the_commands_for_the_page() {
+        let mut view = open();
+
+        scan(&mut view, ScanMessage::Change);
+
+        assert_eq!(selected(&view), "flarne");
+        assert!(view.insertion().unwrap().is_page);
+    }
+
+    #[test]
+    fn the_words_that_a_person_selects_are_a_quotation() {
+        let mut view = open();
+        scan(&mut view, ScanMessage::Next);
+        let Letters { page, from, .. } = view.selection.unwrap();
+        let area = view.texts[&page].areas(from, from)[0];
+        let place = Point::new(area.x + area.width / 2.0, area.y + area.height / 2.0);
+
+        settle(&mut view, Message::Gesture(page, Gesture::Word(place)));
+
+        assert_eq!(selected(&view), "flarne");
+        assert!(!view.insertion().unwrap().is_page);
     }
 
     #[test]

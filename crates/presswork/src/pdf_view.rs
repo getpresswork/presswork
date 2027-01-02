@@ -301,6 +301,8 @@ pub(crate) struct PdfView {
     menu_at: Option<(usize, Point)>,
     pressed: Option<(usize, usize)>,
     selection: Option<Letters>,
+    /// The selection that comes from the check of the recognized text. It is not a quotation.
+    to_check: Option<Letters>,
     framing: Framing,
     page_input: Option<String>,
     query: String,
@@ -394,6 +396,7 @@ impl PdfView {
             menu_at: None,
             pressed: None,
             selection: None,
+            to_check: None,
             framing: Framing::Off,
             page_input: None,
             query: String::new(),
@@ -444,7 +447,7 @@ impl PdfView {
             .map_or_else(|| self.current_page(), |selection| selection.page);
         let page = format!("@{key}[p. {}]", self.label(page));
         let words = self.selected_text();
-        if words.is_empty() {
+        if words.is_empty() || self.quoted().is_none() {
             return Some(page);
         }
         Some(quotation(&words, &page))
@@ -549,7 +552,7 @@ impl PdfView {
 
     pub(crate) fn insertion(&self) -> Option<Insertion> {
         let selected = self.selected_paragraphs();
-        if !selected.is_empty() {
+        if !selected.is_empty() && self.quoted().is_some() {
             return Some(Insertion {
                 text: in_markup(&selected),
                 is_page: false,
@@ -1228,6 +1231,7 @@ impl PdfView {
             Gesture::Menu(place) => self.menu_at = Some((page, place)),
             Gesture::Press(place) => {
                 self.selection = None;
+                self.to_check = None;
                 self.pressed = self
                     .texts
                     .get(&page)
@@ -1236,6 +1240,7 @@ impl PdfView {
             }
             Gesture::Word(place) => {
                 self.pressed = None;
+                self.to_check = None;
                 self.selection = self.texts.get(&page).and_then(|text| {
                     let letter = text.nearest(place.x, place.y)?;
                     let (from, to) = text.word_at(letter)?;
@@ -1279,8 +1284,14 @@ impl PdfView {
             .map(|link| &link.target)
     }
 
-    fn has_selection_at(&self, page: usize, place: Point) -> bool {
+    /// The words that the person selected on a page.
+    fn quoted(&self) -> Option<Letters> {
         self.selection
+            .filter(|chosen| self.to_check != Some(*chosen))
+    }
+
+    fn has_selection_at(&self, page: usize, place: Point) -> bool {
+        self.quoted()
             .filter(|chosen| chosen.page == page)
             .zip(self.texts.get(&page))
             .is_some_and(|(chosen, text)| {
@@ -1670,7 +1681,7 @@ impl PdfView {
             .padding([gap::S, gap::M])
             .align_y(Vertical::Center);
         if matches!(self.state, State::Ready(_)) {
-            if self.selection.is_some() {
+            if self.quoted().is_some() {
                 header = header
                     .push(
                         dialog_button(localizer.text("reader-highlight"), style::secondary)
@@ -1695,7 +1706,7 @@ impl PdfView {
             small_button(localizer.text(id), style::secondary).on_press(message)
         };
         let mut actions = row![].spacing(gap::S).align_y(Vertical::Center);
-        if self.selection.is_some() {
+        if self.quoted().is_some() {
             let highlight =
                 (!self.is_local).then(|| action("reader-highlight", Message::Highlight));
             let comment = (!self.is_local).then(|| action("reader-comment", Message::Comment));
@@ -1708,7 +1719,7 @@ impl PdfView {
             actions = actions.push(action("reader-insert-page", Message::Insert));
         }
         if self.key.is_some() {
-            let words = if self.selection.is_some() {
+            let words = if self.quoted().is_some() {
                 "reader-cite-quotation"
             } else {
                 "reader-cite-page"
@@ -1752,7 +1763,7 @@ impl PdfView {
                 .style(style::muted)
                 .into();
         }
-        let words = if self.selection.is_some() {
+        let words = if self.quoted().is_some() {
             "reader-cite-quotation"
         } else {
             "reader-cite-page"
@@ -2053,7 +2064,7 @@ impl PdfView {
             }
         }
         let mut of_page = Vec::new();
-        if self.selection.is_none() {
+        if self.quoted().is_none() {
             if spot != Spot::Research {
                 of_page.push(item(
                     Icon::TextCursorInput,
