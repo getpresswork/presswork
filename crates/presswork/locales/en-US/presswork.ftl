@@ -529,7 +529,7 @@ tasks-comment-count = { $count ->
     [one] 1 comment
    *[other] { $count } comments
 }
-tasks-comment-placeholder = Write a comment.
+tasks-comment-placeholder = Write a comment
 tasks-comment = Comment
 tasks-due-set = Set
 tasks-due-invalid = Write the date as { $form }, for example { $example }. Leave the field empty to remove the date.
@@ -1052,10 +1052,10 @@ tickets-toggle = Tickets
 tickets-title = Tickets
 tickets-add = Add a ticket
 tickets-empty = This file has no open tickets.
-tickets-placeholder = Write the problem or the question.
+tickets-placeholder = Problem or question
 tickets-send = Send
 tickets-cancel = Cancel
-tickets-reply-placeholder = Write a reply.
+tickets-reply-placeholder = Write a reply
 tickets-reply = Reply
 tickets-resolve = Resolve
 tickets-resolved = Resolved

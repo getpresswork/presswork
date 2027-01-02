@@ -529,7 +529,7 @@ tasks-comment-count = { $count ->
     [one] 1 comentario
    *[other] { $count } comentarios
 }
-tasks-comment-placeholder = Escriba un comentario.
+tasks-comment-placeholder = Escriba un comentario
 tasks-comment = Comentar
 tasks-due-set = Fijar
 tasks-due-invalid = Escriba la fecha así: { $form }, por ejemplo { $example }. Deje el campo vacío para quitarla.
@@ -1052,10 +1052,10 @@ tickets-toggle = Tickets
 tickets-title = Tickets
 tickets-add = Añadir un ticket
 tickets-empty = Este archivo no tiene tickets abiertos.
-tickets-placeholder = Escriba el problema o la pregunta.
+tickets-placeholder = Problema o pregunta
 tickets-send = Enviar
 tickets-cancel = Cancelar
-tickets-reply-placeholder = Escriba una respuesta.
+tickets-reply-placeholder = Escriba una respuesta
 tickets-reply = Responder
 tickets-resolve = Resolver
 tickets-resolved = Resuelto

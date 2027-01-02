@@ -73,7 +73,7 @@ An administrator can make the templates of an organization:
 Use comments to ask a question about a task or to report how the work goes.
 
 1. Click the task. The comments show below the due date, the oldest first.
-2. Type in **Write a comment.** and push Enter or click **Comment**.
+2. Type in **Write a comment** and push Enter or click **Comment**. Shift+Enter starts a new line.
 
 - To refer to a page of the [wiki](wiki.md), write `#` and the first letters of its title. Then select the page in the list. The description of a task has the same list.
 - To notify a member, write `@` and the name, for example `@Ann Lee`. After `@`, the members show below the field. Click a member to complete the name.

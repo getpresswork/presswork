@@ -20,6 +20,7 @@ pub mod island;
 pub(crate) mod late_problem;
 pub mod line;
 pub mod line_height;
+pub mod message_field;
 pub mod middle;
 pub mod movable;
 pub mod number_field;

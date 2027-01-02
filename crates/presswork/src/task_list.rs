@@ -8,12 +8,14 @@ use presswork_api::{
 };
 use presswork_ui::avatar::avatar;
 use presswork_ui::context_menu::context_menu;
+use presswork_ui::control::WithKeys as _;
 use presswork_ui::icon::Icon;
+use presswork_ui::message_field::message_field;
 use presswork_ui::page::{Page, Section, rows};
 use presswork_ui::skeleton::{Mark, skeleton};
 use presswork_ui::status::trouble;
 use presswork_ui::style;
-use presswork_ui::widget::{self, dialog_button, small_button, text, text_input};
+use presswork_ui::widget::{self, dialog_button, small_button, text};
 use presswork_ui::{font, font_size, size, space as gap};
 use uuid::Uuid;
 
@@ -1046,20 +1048,18 @@ impl TaskList {
         section
             .push(
                 row![
-                    text_input(
-                        &localizer.text("tasks-comment-placeholder"),
-                        &self.comment_draft
+                    message_field(
+                        localizer.text("tasks-comment-placeholder"),
+                        &self.comment_draft,
+                        Message::CommentDraft
                     )
-                    .on_input(Message::CommentDraft)
-                    .on_submit(Message::EnterComment)
-                    .size(font_size::SMALL)
-                    .padding([gap::XS, gap::S])
-                    .style(style::field),
+                    .on_send(Message::EnterComment),
                     small_button(localizer.text("tasks-comment"), style::secondary)
-                        .on_press_maybe(ready.then_some(Message::SendComment)),
+                        .on_press_maybe(ready.then_some(Message::SendComment))
+                        .with_keys(),
                 ]
                 .spacing(gap::S)
-                .align_y(Vertical::Center),
+                .align_y(Vertical::Bottom),
             )
             .push(mentions::list(
                 &self.comment_draft,

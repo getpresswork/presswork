@@ -17,6 +17,7 @@ use iced::{Element, Event, Length, Padding, Pixels, Rectangle, Renderer, Size, T
 use crate::context_menu::{Entry, Menu, State as MenuState};
 use crate::icon::Icon;
 use crate::line_height;
+use crate::message_field::State as MessageState;
 
 type Paragraph = <Renderer as TextRenderer>::Paragraph;
 
@@ -225,6 +226,10 @@ pub fn field_menu<'a, Message: 'a>(
 
 enum Selection {
     Known(bool),
+    /// The field for a message knows its own selection.
+    OfMessage {
+        has_text: bool,
+    },
     /// The field with this text knows its own selection.
     Of(String),
 }
@@ -243,10 +248,24 @@ struct State {
     modifiers: Modifiers,
 }
 
+impl<'a, Message> FieldMenu<'a, Message> {
+    pub(crate) fn of_message(content: Element<'a, Message>, has_text: bool) -> Self {
+        Self {
+            content,
+            selection: Selection::OfMessage { has_text },
+            is_secret: false,
+            can_change: true,
+        }
+    }
+}
+
 impl<Message> FieldMenu<'_, Message> {
     fn has_selection(&self, field: &Tree) -> bool {
         match &self.selection {
             Selection::Known(is_there) => *is_there,
+            Selection::OfMessage { .. } => {
+                field.state.downcast_ref::<MessageState>().has_selection()
+            }
             Selection::Of(value) => {
                 let state = field.state.downcast_ref::<InputState<Paragraph>>();
                 let value = Value::new(value);
@@ -274,6 +293,7 @@ impl<Message> FieldMenu<'_, Message> {
         let can_copy = !self.is_secret && self.has_selection(field);
         let has_text = match &self.selection {
             Selection::Known(_) => true,
+            Selection::OfMessage { has_text } => *has_text,
             Selection::Of(value) => !value.is_empty(),
         };
         WORDS.with_borrow(|words| {

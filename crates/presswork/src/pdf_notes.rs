@@ -10,12 +10,14 @@ use jiff::tz::TimeZone;
 use presswork_api::{Annotation, AnnotationChange, AnnotationReply, NewAnnotation, PageArea};
 use presswork_i18n::dates;
 use presswork_ui::context_menu::Entry;
+use presswork_ui::control::WithKeys as _;
 use presswork_ui::icon::{Icon, icon};
+use presswork_ui::message_field::message_field;
 use presswork_ui::reveal::reveal;
 use presswork_ui::skeleton::skeleton;
 use presswork_ui::status::status;
 use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::{checkbox, scrollable, small_button, text, text_input};
+use presswork_ui::widget::{checkbox, scrollable, small_button, text};
 use presswork_ui::{font_size, size, space as gap};
 use uuid::Uuid;
 
@@ -611,19 +613,20 @@ impl Notes {
         let id = note.id;
         let words = self.reply_words(id);
         let is_ready = !words.trim().is_empty() && self.sending.is_none();
-        let input = text_input(&localizer.text("notes-reply-placeholder"), words)
-            .id(REPLY_FIELD)
-            .on_input(move |words| Message::ReplyText(id, words))
-            .on_submit(Message::Reply(id))
-            .size(font_size::SMALL)
-            .padding([gap::XS, gap::S])
-            .style(style::field);
+        let input = message_field(
+            localizer.text("notes-reply-placeholder"),
+            words,
+            move |words| Message::ReplyText(id, words),
+        )
+        .id(REPLY_FIELD)
+        .on_send(Message::Reply(id));
         let send = small_button(localizer.text("notes-reply"), style::primary)
-            .on_press_maybe(is_ready.then_some(Message::Reply(id)));
+            .on_press_maybe(is_ready.then_some(Message::Reply(id)))
+            .with_keys();
         Some(inset(
             row![input, send]
                 .spacing(gap::XS)
-                .align_y(Vertical::Center)
+                .align_y(Vertical::Bottom)
                 .into(),
         ))
     }

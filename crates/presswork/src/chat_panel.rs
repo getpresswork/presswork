@@ -6,7 +6,9 @@ use jiff::tz::TimeZone;
 use presswork_api::MAX_CHAT_CHARACTERS;
 use presswork_api::live::{ChatFile, ChatMessage};
 use presswork_i18n::{dates, numbers};
+use presswork_ui::control::WithKeys as _;
 use presswork_ui::icon::{Icon, icon};
+use presswork_ui::message_field::message_field;
 use presswork_ui::style::Tone;
 use presswork_ui::widget::{self, checkbox, dialog_button, scrollable, scrollbar, small_button};
 use presswork_ui::widget::{pick_list, text, text_input};
@@ -361,16 +363,15 @@ impl ChatPanel {
         );
         let input = row![
             container(attach).id(ATTACH),
-            text_input(&localizer.text(placeholder), &self.draft)
-                .on_input(Message::Draft)
-                .on_submit(Message::Enter)
-                .padding([gap::XS + gap::XXS, gap::S])
-                .style(style::field),
+            message_field(localizer.text(placeholder), &self.draft, Message::Draft)
+                .large()
+                .on_send(Message::Enter),
             dialog_button(localizer.text("chat-send"), style::primary)
-                .on_press_maybe(self.is_ready().then_some(Message::Send)),
+                .on_press_maybe(self.is_ready().then_some(Message::Send))
+                .with_keys(),
         ]
         .spacing(gap::S)
-        .align_y(Vertical::Center);
+        .align_y(Vertical::Bottom);
         let names = Names {
             members: &[],
             pages: &self.pages,
@@ -516,7 +517,8 @@ impl ChatPanel {
                     .padding([gap::XXS, gap::S])
                     .width(Fill)
                     .style(style::choice)
-                    .menu_style(style::choices),
+                    .menu_style(style::choices)
+                    .with_keys(),
             );
         }
         let list = scrollable(container(list).width(CHANNELS_WIDTH))
@@ -600,7 +602,7 @@ fn person_choice<'a>(
         .padding([gap::XXS, gap::S])
         .style(style::choice)
         .menu_style(style::choices)
-        .into()
+        .with_keys()
 }
 
 fn channel_line<'a>(chat: &Chat, channel: &'a presswork_api::Channel) -> Element<'a, Message> {

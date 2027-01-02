@@ -11,13 +11,15 @@ use presswork_api::{
 };
 use presswork_ui::avatar::avatar;
 use presswork_ui::context_menu::context_menu;
+use presswork_ui::control::WithKeys as _;
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::line::line;
+use presswork_ui::message_field::message_field;
 use presswork_ui::skeleton::skeleton;
 use presswork_ui::status::status;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{checkbox, scrollable, small_button};
-use presswork_ui::widget::{pick_list, text, text_input};
+use presswork_ui::widget::{pick_list, text};
 use presswork_ui::{font, font_size, size, space as gap};
 use uuid::Uuid;
 
@@ -34,6 +36,7 @@ use crate::server_dialog::{Connection, Problem, problem, problem_text};
 use crate::tool_header;
 
 pub(crate) const DRAFT_INPUT: &str = "ticket-draft";
+pub(crate) const REPLY_INPUT: &str = "ticket-reply";
 const ADD: &str = "tickets-add-button";
 
 const QUOTE_CHARACTERS: usize = 80;
@@ -636,19 +639,24 @@ impl TicketPanel {
         let ready = !self.draft.trim().is_empty();
         let new = column![
             quote(&anchor.quote, false, localizer),
-            text_input(&localizer.text("tickets-placeholder"), &self.draft)
+            column![
+                message_field(
+                    localizer.text("tickets-placeholder"),
+                    &self.draft,
+                    Message::Draft
+                )
                 .id(DRAFT_INPUT)
-                .on_input(Message::Draft)
-                .on_submit(Message::Enter(Field::Draft))
-                .size(font_size::SMALL)
-                .padding([gap::XS, gap::S])
-                .style(style::field),
-            self.suggestion_list(&self.draft, Field::Draft),
+                .lines(2)
+                .on_send(Message::Enter(Field::Draft)),
+                self.suggestion_list(&self.draft, Field::Draft),
+            ],
             row![
                 small_button(localizer.text("tickets-send"), style::primary)
-                    .on_press_maybe(ready.then_some(Message::Submit)),
+                    .on_press_maybe(ready.then_some(Message::Submit))
+                    .with_keys(),
                 small_button(localizer.text("tickets-cancel"), style::ghost)
-                    .on_press(Message::Cancel),
+                    .on_press(Message::Cancel)
+                    .with_keys(),
             ]
             .spacing(gap::XS),
         ]
@@ -744,17 +752,19 @@ impl TicketPanel {
     fn reply_field<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
         let ready = !self.reply().trim().is_empty();
         let field = row![
-            text_input(&localizer.text("tickets-reply-placeholder"), self.reply())
-                .on_input(Message::ReplyDraft)
-                .on_submit(Message::Enter(Field::Reply))
-                .size(font_size::SMALL)
-                .padding([gap::XS, gap::S])
-                .style(style::field),
+            message_field(
+                localizer.text("tickets-reply-placeholder"),
+                self.reply(),
+                Message::ReplyDraft
+            )
+            .id(REPLY_INPUT)
+            .on_send(Message::Enter(Field::Reply)),
             small_button(localizer.text("tickets-reply"), style::primary)
-                .on_press_maybe(ready.then_some(Message::Reply)),
+                .on_press_maybe(ready.then_some(Message::Reply))
+                .with_keys(),
         ]
         .spacing(gap::XS)
-        .align_y(Vertical::Center);
+        .align_y(Vertical::Bottom);
         column![field, self.suggestion_list(self.reply(), Field::Reply)].into()
     }
 
@@ -767,24 +777,20 @@ impl TicketPanel {
             return None;
         }
         let choices = self.choices(localizer);
-        let current = ticket.assignee.as_ref().and_then(|person| {
-            choices
-                .iter()
-                .find(|choice| choice.id == Some(person.id))
-                .cloned()
-        });
+        let person = ticket.assignee.as_ref().map(|person| person.id);
+        let current = choices.iter().find(|choice| choice.id == person).cloned();
         let mark = ticket.assignee.as_ref();
         let mark = mark.map(|person| avatar(&person.name, Some(person.id.as_u128())));
         let id = ticket.id;
         let choice = pick_list(choices, current, move |choice: Choice| {
             Message::Assign(id, choice.id)
         })
-        .placeholder(localizer.text("tickets-nobody"))
         .text_size(font_size::SMALL)
         .padding([gap::XXS, gap::S])
         .width(Fill)
         .style(style::choice)
-        .menu_style(style::choices);
+        .menu_style(style::choices)
+        .with_keys();
         Some(
             row![
                 text(localizer.text("tickets-assign"))
@@ -856,14 +862,11 @@ fn signs<'a>(ticket: &Ticket, localizer: &Localizer) -> Element<'a, Message> {
 }
 
 impl TicketPanel {
-    fn backlink_list(&self, ticket: Uuid, localizer: &Localizer) -> Element<'_, Message> {
-        let Some(MentionedIn { comments, pages }) = self
+    fn backlink_list(&self, ticket: Uuid, localizer: &Localizer) -> Option<Element<'_, Message>> {
+        let MentionedIn { comments, pages } = self
             .backlinks
             .get(&ticket)
-            .filter(|found| !found.comments.is_empty() || !found.pages.is_empty())
-        else {
-            return column![].into();
-        };
+            .filter(|found| !found.comments.is_empty() || !found.pages.is_empty())?;
         let mut list = column![
             text(localizer.text("tickets-mentioned-in"))
                 .size(font_size::SMALL)
@@ -887,7 +890,7 @@ impl TicketPanel {
             );
             list = list.push(place(words, Message::OpenBacklink(link.clone())));
         }
-        list.into()
+        Some(list.into())
     }
 }
 
