@@ -166,6 +166,8 @@ impl Lesson {
 
     fn stage(&self) -> Stage {
         let mut stage = (self.stage)();
+        // The captions name the menu of the window, and macOS has a different one.
+        stage.app.use_own_controls();
         for change in PANES {
             send(&mut stage.app, Message::Panes(change));
         }

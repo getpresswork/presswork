@@ -5,6 +5,8 @@ use iced::{Point, Size, Task, window};
 use presswork_project::{read_kept_list, write_kept};
 use serde::{Deserialize, Serialize};
 
+use crate::chrome::Controls;
+
 const FILE: &str = "window-places.json";
 const KEPT: usize = 50;
 
@@ -110,6 +112,7 @@ pub(crate) type Folds = BTreeMap<PathBuf, bool>;
 #[derive(Debug, Default)]
 pub(crate) struct WindowPlaces {
     pub(crate) current: Tracker,
+    pub(crate) controls: Controls,
     file: Option<PathBuf>,
     kept: Vec<KeptPlace>,
 }
@@ -119,6 +122,7 @@ impl WindowPlaces {
         let kept = read(file.as_deref());
         Self {
             current: Tracker::default(),
+            controls: Controls::default(),
             file,
             kept,
         }

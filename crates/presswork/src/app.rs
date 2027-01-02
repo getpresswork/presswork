@@ -909,10 +909,16 @@ impl App {
         self.theme()
     }
 
+    /// The window of Linux and Windows, with its own menu.
+    #[cfg(test)]
+    pub(crate) fn use_own_controls(&mut self) {
+        self.places.controls = Controls::Custom;
+    }
+
     fn frame(&self, id: window::Id) -> Frame {
         Frame {
             id,
-            controls: Controls::CURRENT,
+            controls: self.places.controls,
             scale: self.scale(),
             maximized: self.maximized.contains(&id),
         }

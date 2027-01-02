@@ -48,6 +48,12 @@ impl Controls {
     }
 }
 
+impl Default for Controls {
+    fn default() -> Self {
+        Self::CURRENT
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Action {
     Drag,
