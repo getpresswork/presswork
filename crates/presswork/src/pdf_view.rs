@@ -1623,10 +1623,13 @@ impl PdfView {
                 });
                 if spot == Spot::Beside {
                     let line = || rule::horizontal(1).style(style::hairline);
-                    column![]
-                        .push(contents.map(|contents| {
-                            column![contents, line()].height(FillPortion(NOTES_SHARE))
-                        }))
+                    // The pages keep their place in the column, and thus the scroll position,
+                    // when the table of contents opens.
+                    let contents = contents.map_or_else(
+                        || column![],
+                        |contents| column![contents, line()].height(FillPortion(NOTES_SHARE)),
+                    );
+                    column![contents]
                         .push(container(pages).height(FillPortion(PAGES_SHARE)))
                         .push(
                             notes.map(|notes| {
@@ -1639,10 +1642,11 @@ impl PdfView {
                         .into()
                 } else {
                     let line = || rule::vertical(1).style(style::hairline);
-                    row![]
-                        .push(contents.map(|contents| {
-                            row![contents, line()].width(pdf_contents::PANEL_WIDTH)
-                        }))
+                    let contents = contents.map_or_else(
+                        || row![],
+                        |contents| row![contents, line()].width(pdf_contents::PANEL_WIDTH),
+                    );
+                    row![contents]
                         .push(pages)
                         .push(notes.map(|notes| row![line(), notes].width(pdf_notes::PANEL_WIDTH)))
                         .push(text.map(|text| row![line(), text].width(Fill)))

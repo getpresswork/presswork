@@ -346,6 +346,38 @@ pub(super) mod tests {
         run(&mut app, Message::Source(pdf_view::Message::ZoomIn));
     }
 
+    #[test]
+    fn the_table_of_contents_keeps_the_page_in_view() {
+        let (mut app, folder) = opened("Text.");
+        app.library = None;
+        let pages: Vec<String> = (1..=6)
+            .map(|page| presswork_ocr::testing::lines(&[&format!("Page {page} of the notes.")]))
+            .collect();
+        let outline = "/Outlines << /First << /Title (Ink) /Dest [6 0 R /Fit] >> >>";
+        let file = presswork_ocr::testing::pdf_with_catalog(&pages, outline);
+        fs::write(folder.path().join("scan.pdf"), &file).unwrap();
+        let open = crate::file_panel::Message::Open(Path::new("scan.pdf").to_path_buf());
+        let _ = app.update(Message::Files(open));
+        let reading = presswork_ocr::PdfReader::open(file).unwrap();
+        let source = |message| Message::Source(message);
+        run(&mut app, source(pdf_view::Message::Opened(Ok(reading))));
+        let mut hands = crate::testing::Hands::on(app);
+        hands.redraw();
+        hands.tell(source(pdf_view::Message::PageInput("4".to_owned())));
+        hands.tell(source(pdf_view::Message::GoToPage));
+        hands.redraw();
+        hands.redraw();
+        let page = |hands: &crate::testing::Hands| hands.app.beside.source.as_ref().unwrap().page();
+        assert_eq!(page(&hands), 4);
+
+        let toggle = crate::pdf_contents::Message::Toggle;
+        hands.does(source(pdf_view::Message::Contents(toggle)));
+        hands.redraw();
+        hands.redraw();
+
+        assert_eq!(page(&hands), 4);
+    }
+
     fn shows(app: &App, words: &str) -> bool {
         iced_test::simulator(app.source_area().unwrap())
             .find(words)
