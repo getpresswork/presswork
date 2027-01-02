@@ -266,6 +266,8 @@ impl App {
     }
 }
 
+// The stand-in for uv is a shell script, as in the tests of the Python tests.
+#[cfg(unix)]
 #[cfg(test)]
 mod tests {
     use std::fs;
