@@ -171,6 +171,10 @@ impl Bench {
             let stood = CoverMessage::Stood(root.to_path_buf(), Ok(state));
             hands.does(Message::PythonCover(stood));
         });
+        // The book has no ISBN, so the export reads the pages and writes no file.
+        self.act("export the data for shops", ANSWER, |hands, _| {
+            hands.does(Message::Shops(crate::shop_panel::Message::Export));
+        });
     }
 }
 

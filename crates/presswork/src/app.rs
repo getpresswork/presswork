@@ -203,6 +203,7 @@ mod scan_fixes;
 mod search;
 mod server_age;
 mod server_projects;
+mod shops;
 mod source_change;
 mod source_checks;
 mod sources;
@@ -570,6 +571,7 @@ pub(crate) enum Message {
     Index(index_panel::Message),
     Tests(test_panel::Message),
     PythonCover(cover_panel::Message),
+    Shops(crate::shop_panel::Message),
     Rename(rename_dialog::Message),
     Lock(lock_dialog::Message),
     People(people::Message),
@@ -4654,6 +4656,7 @@ impl App {
     fn team_message(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::PythonCover(message) => return self.python_cover_message(message),
+            Message::Shops(message) => return self.shops_message(message),
             Message::LinkFound(organization, number, result) => {
                 return self.link_found(organization, number, result);
             }
@@ -7548,12 +7551,17 @@ impl App {
             )
             .map(Message::Publish);
         let cover = self.beside.cover.view(&self.localizer);
+        let shops = self.shop_file().map(|file| {
+            let part = self.beside.shops.view(&file, &self.localizer);
+            part.map(Message::Shops)
+        });
         let content = column![]
             .push(draft)
             .push(self.readiness_area())
             .push(self.waiting_exports())
             .push(export)
             .push(cover.map(|cover| cover.map(Message::PythonCover)))
+            .push(shops)
             .push(proofs)
             .spacing(gap::XL);
         let mut page = self.publish_page();

@@ -149,6 +149,7 @@ mod server_dialog;
 mod server_panel;
 mod server_project;
 mod settings_dialog;
+mod shop_panel;
 mod sidecar;
 mod source_map;
 mod splash;

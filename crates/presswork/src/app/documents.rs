@@ -64,6 +64,7 @@ pub(super) struct Beside {
     pub(super) python_check: Option<Handle>,
     pub(super) tests: TestPanel,
     pub(super) cover: CoverPanel,
+    pub(super) shops: crate::shop_panel::ShopPanel,
     pub(super) trusted: TrustedProjects,
     /// The folders with packages that the person works on.
     pub(super) package_folders: PackageFolders,

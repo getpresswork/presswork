@@ -50,6 +50,7 @@ publish publish
 publish-cover publish-cover
 quotations server-library-quotations
 settings settings
+shop-data publish-shops
 source source-beside
 recognized-text server-library-scan
 source-window source-window

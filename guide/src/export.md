@@ -176,9 +176,29 @@ ISBN #book.isbn
 | `subjects` | A list of subjects, for example `["Printing", "Paper"]`. |
 | `description` | The text that shops show next to the book. |
 | `rights` | The copyright line, for example `"© 2027 Ann Field"`. |
+| `subtitle` | The subtitle of the book. |
+| `thema` | A list of Thema subject codes, for example `["WFH"]`. |
+| `bisac` | A list of subject codes of the Book Industry Standards and Communications (BISAC) list, for example `["CRA049000"]`. |
+| `prices` | The prices of the printed book, for example `["24.00 EUR", "26.00 USD"]`. |
+| `ebook-prices` | The prices of the e-book. |
+| `[[publication.contributor]]` | A person of the book, with a `name` and a `role`: `author`, `editor`, `translator`, `illustrator`, `photographer`, `foreword`, `introduction`, or `afterword`. |
 | `binding` | The binding for the [price of one copy](#the-price-of-one-copy): `"paperback"` or `"hardcover"`. |
 | `ink` | The ink of the pages for that price: `"black"`, `"standard-color"`, or `"premium-color"`. |
 | `currency` | The currency of that price: `"USD"`, `"EUR"`, `"GBP"`, `"CAD"`, or `"AUD"`. |
+
+### The data for shops
+
+Shops and distributors get the data of a book as a file in the format ONline Information eXchange (ONIX) for Books 3.0. Presswork writes this file from the details of the book.
+
+![The part Data for shops of the Publish workspace, with the written file](../images/shop-data.png)
+
+1. Click **Book details…**, and fill in the ISBN, the publisher, and the date of publication. The group **For shops** has the subtitle, the persons, the subject codes, and the prices.
+2. In the part **Data for shops**, click **Export**. Presswork writes the file next to your main file. The name of the file is the ISBN.
+3. Send the file to your distributor.
+
+The title, the authors, and the language come from your book. The number of pages and the page size come from the typeset pages. If the book has an ISBN for the e-book too, the file describes the two products, and each product names the other one.
+
+Presswork shows the part only for a book with an ISBN. If a necessary detail is missing, the part shows its name and writes no file.
 
 ## The price of one copy
 

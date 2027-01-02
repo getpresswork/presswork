@@ -12,7 +12,7 @@ New functions:
 
 - Claude lifts a table from a book into Typst. An administrator selects who can use it, and sets a limit for the costs of a month.
 - The pool of the International Standard Book Numbers (ISBN) of a publisher.
-- ONline Information eXchange (ONIX) export for shops and distributors.
+- ONline Information eXchange (ONIX) export for shops and distributors (D537).
 - The price of one printed copy at Amazon KDP, IngramSpark, and Lulu, for administrators and for persons with a permission (D498).
 - The Git bridge, in the two directions.
 - The termbase.

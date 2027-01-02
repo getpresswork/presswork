@@ -6506,6 +6506,7 @@ dependencies = [
  "png",
  "presswork-language",
  "presswork-project",
+ "presswork-trade",
  "rayon",
  "semver",
  "serde",

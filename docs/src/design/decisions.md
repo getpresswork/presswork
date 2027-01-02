@@ -5586,3 +5586,17 @@ Do not change what an accepted decision says. You can correct its language. To c
   - A test compares the widths of the cover file with the widths of the module `presswork.cover.ingramspark`.
 - **Reason:** One thickness for each sheet is wrong by a maximum of 0.6 mm for white paper of 50 pounds and for creme paper. A spine with that error can move the letters onto the fold.
 - **Other options:** A thickness and an extra width for each paper that are near the calculator. The error is too large for two papers.
+
+## D537. The ONIX file of a book
+
+- **Status:** Accepted, 2027-01-02. **Origin:** The closed list of release 1.0 (D464).
+- **Decision:**
+  - The **Publish** workspace has a part **Data for shops** for each book with an ISBN. Its button **Export** writes a message in the format ONIX for Books 3.0, next to the main file. The name of the file is the ISBN and `.xml`.
+  - The dialog **Book details…** has a group **For shops**. It has the subtitle, the persons with their roles, the subject codes of Thema and BISAC, and the prices of the printed book and of the e-book. Presswork writes them to the table `[publication]` of `presswork.toml`.
+  - The title, the authors, and the language come from the document. The count of pages and the page size come from the typeset pages. Persons in the project file replace the authors of the document.
+  - A book with an ISBN of the e-book gets a second product in the same message, and each product names the other one.
+  - Without an ISBN, a title, a publisher, or a date of publication, Presswork writes no file and names each missing detail.
+  - The message is not an export profile. It does not typeset the book again, and it is not in the list of **Export all**.
+- **Reason:** Distributors such as IngramSpark accept this format. All the data is in the project file and in the typeset pages, so a second form with the same fields is not necessary.
+- **Not in this version:** The direct transmission to a distributor, cover images in the message, and sales rights for specified countries.
+- **Other options:** A new format of the export profiles. A profile has a page range, a standard, and a resolution, and none of these applies to the message.

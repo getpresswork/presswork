@@ -443,6 +443,7 @@ fn render_screens() {
     render_price(&mut app);
     render_publish(&mut app);
     render_cover_script(&mut app);
+    render_shop_data(&mut app);
     render_typeset(&mut app);
     render_problem_marks(&mut app);
     render_picture_size(&mut app);
@@ -1893,6 +1894,31 @@ fn render_cover_script(app: &mut App) {
     render(app, "publish-cover-question");
     let no = crate::cover_panel::Message::Trust(false);
     send(app, Message::PythonCover(no));
+}
+
+fn render_shop_data(app: &mut App) {
+    let text = "#set page(width: 5.5in, height: 8.5in)\n\
+                #set document(title: \"Candle Making\", author: \"Ann Lee\")\n\
+                = Candle Making\n\nText.\n";
+    let manifest = "[project]\nname = \"Candle Making\"\n\n\
+                    [publication]\npublisher = \"Field Press\"\n\
+                    isbn = \"978-3-16-148410-0\"\n\n\
+                    [[export]]\nname = \"Print\"\nstandards = [\"a-2b\"]\n\
+                    output = \"out/candle-making.pdf\"\n";
+    let book = folder(&[("presswork.toml", manifest), ("main.typ", text)]);
+    open_folder(app, book.path());
+    app.compile_now();
+    send(app, Message::SelectWorkspace(Workspace::Publish));
+    let export = Message::Shops(crate::shop_panel::Message::Export);
+    send(app, export.clone());
+    render(app, "publish-shops-missing");
+    let complete = manifest.replace("isbn =", "published = \"2027-03\"\nisbn =");
+    std::fs::write(book.path().join("presswork.toml"), complete).unwrap();
+    open_folder(app, book.path());
+    app.compile_now();
+    send(app, Message::SelectWorkspace(Workspace::Publish));
+    send(app, export);
+    render(app, "publish-shops");
 }
 
 fn render_publish(app: &mut App) {

@@ -21,6 +21,7 @@ moxcms.workspace = true
 png.workspace = true
 presswork-language.workspace = true
 presswork-project.workspace = true
+presswork-trade.workspace = true
 rayon.workspace = true
 semver.workspace = true
 serde.workspace = true
