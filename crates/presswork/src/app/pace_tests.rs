@@ -175,6 +175,20 @@ impl Bench {
         self.act("export the data for shops", ANSWER, |hands, _| {
             hands.does(Message::Shops(crate::shop_panel::Message::Export));
         });
+        // The book is on this computer, so no request goes to a server.
+        self.act("take a number for the book", ANSWER, |hands, _| {
+            let take = crate::book_details::Message::Take(presswork_api::IsbnForm::Print);
+            hands.does(Message::Details(take));
+        });
+        self.act("show the numbers of the server", FRAME, |hands, index| {
+            let free = u32::try_from(index).unwrap_or_default();
+            let numbers = presswork_api::ProjectIsbns {
+                free,
+                isbns: Vec::new(),
+            };
+            let project = uuid::Uuid::from_u128(u128::from(free));
+            hands.does(Message::BookNumbers(project, Ok(numbers)));
+        });
     }
 }
 

@@ -157,6 +157,8 @@ Shops and e-book readers show details that are not in the text of your book. In 
 
 ![The dialog with the details of the book](../images/book-details.png)
 
+If the book is in a project of a server, each ISBN field has the button **Take a number**. It puts the next free number of your organization into the field. Click **Save** to keep the number. An administrator adds the numbers in **Administration**.
+
 Presswork writes the details to the table `[publication]` in `presswork.toml`. Your text can use them too, for example on the copyright page:
 
 ```typst

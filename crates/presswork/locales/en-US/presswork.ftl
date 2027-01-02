@@ -1584,7 +1584,7 @@ menu-cover = Cover of the book…
 
 book-details-open = Book details…
 book-details-title = Details of the book
-book-details-hint = E-books, the cover, and the data for shops use these details. Presswork writes them to presswork.toml.
+book-details-hint = E-books, the cover, and shops use these details. Presswork writes them to presswork.toml.
 book-details-publisher = Publisher
 book-details-isbn = ISBN of the printed book
 book-details-isbn-hint = The barcode on the cover uses this number.
@@ -1617,6 +1617,8 @@ book-details-problem-price = Write each price as 24.00 EUR or 26.00 USD.
 book-details-problem-role = The roles are author, editor, translator, illustrator, photographer, foreword, introduction, and afterword.
 book-details-failed = Presswork cannot write the details. { $error }
 book-details-needs-project = Open a project first. The details of the book are in its presswork.toml.
+book-details-take = Take a number
+book-details-none-free = The organization has no free ISBN.
 book-details-cancel = Cancel
 book-details-save = Save
 

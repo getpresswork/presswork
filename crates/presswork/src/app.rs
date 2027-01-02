@@ -572,6 +572,16 @@ pub(crate) enum Message {
     Tests(test_panel::Message),
     PythonCover(cover_panel::Message),
     Shops(crate::shop_panel::Message),
+    /// The ISBNs that the server has for the open book.
+    BookNumbers(
+        uuid::Uuid,
+        Result<presswork_api::ProjectIsbns, server_dialog::Problem>,
+    ),
+    BookNumberTaken(
+        uuid::Uuid,
+        presswork_api::IsbnForm,
+        Result<presswork_api::ListedIsbn, server_dialog::Problem>,
+    ),
     Rename(rename_dialog::Message),
     Lock(lock_dialog::Message),
     People(people::Message),
@@ -4657,6 +4667,10 @@ impl App {
         match message {
             Message::PythonCover(message) => return self.python_cover_message(message),
             Message::Shops(message) => return self.shops_message(message),
+            Message::BookNumbers(project, result) => self.book_numbers_loaded(project, result),
+            Message::BookNumberTaken(project, form, result) => {
+                self.book_number_taken(project, form, result);
+            }
             Message::LinkFound(organization, number, result) => {
                 return self.link_found(organization, number, result);
             }

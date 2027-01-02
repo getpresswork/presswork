@@ -1,9 +1,11 @@
-use iced::Element;
+use iced::widget::row;
 use iced::widget::text_editor::{self, Content};
+use iced::{Element, Fill};
+use presswork_api::IsbnForm;
 use presswork_i18n::dates;
 use presswork_project::{Contributor, Publication, PublicationProblem};
 use presswork_ui::dialog::{self, Dialog, Width};
-use presswork_ui::widget::{self, problem};
+use presswork_ui::widget::{self, field_tab, problem};
 use presswork_ui::{form, space as gap, style};
 
 use crate::i18n::{FluentArgs, Localizer, Region};
@@ -14,7 +16,7 @@ const DESCRIPTION_HEIGHT: f32 = 110.0;
 const PERSONS_HEIGHT: f32 = 70.0;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 35] = [
+pub(crate) const TEXT_IDS: [&str; 36] = [
     "book-details-open",
     "book-details-title",
     "book-details-hint",
@@ -48,6 +50,7 @@ pub(crate) const TEXT_IDS: [&str; 35] = [
     "book-details-problem-bisac",
     "book-details-problem-price",
     "book-details-problem-role",
+    "book-details-take",
     "book-details-cancel",
     "book-details-save",
 ];
@@ -72,6 +75,8 @@ pub(crate) enum Message {
     Set(Field, String),
     Description(text_editor::Action),
     Persons(text_editor::Action),
+    /// Asks the server for the next free ISBN of the organization.
+    Take(IsbnForm),
     Save,
     Cancel,
 }
@@ -97,6 +102,16 @@ pub(crate) struct BookDetails {
     /// The values that the dialog does not show.
     other: Publication,
     failure: Option<String>,
+    /// Only for a book in a project of a server.
+    numbers: Option<Numbers>,
+}
+
+/// The ISBNs that the server has for the book.
+#[derive(Debug, Default)]
+struct Numbers {
+    /// The server answered, so the dialog can ask it for a number.
+    is_loaded: bool,
+    taking: Option<IsbnForm>,
 }
 
 impl BookDetails {
@@ -118,6 +133,7 @@ impl BookDetails {
             ebook_prices: publication.ebook_prices.join(", "),
             other: publication.clone(),
             failure: None,
+            numbers: None,
         }
     }
 
@@ -126,6 +142,11 @@ impl BookDetails {
             Message::Set(field, text) => *self.place(field) = text,
             Message::Description(action) => self.description.perform(action),
             Message::Persons(action) => self.persons.perform(action),
+            Message::Take(form) => {
+                if let Some(numbers) = &mut self.numbers {
+                    numbers.taking = Some(form);
+                }
+            }
             Message::Save | Message::Cancel => {}
         }
     }
@@ -175,6 +196,55 @@ impl BookDetails {
         self.failure = Some(words);
     }
 
+    /// The book is in a project of a server, so the dialog offers the numbers of the server.
+    pub(crate) fn with_server(mut self) -> Self {
+        self.numbers = Some(Numbers::default());
+        self
+    }
+
+    /// The server answered with the numbers of the book.
+    pub(crate) fn numbers_loaded(&mut self) {
+        if let Some(numbers) = &mut self.numbers {
+            numbers.is_loaded = true;
+        }
+    }
+
+    /// The number that the project file has for the form.
+    pub(crate) fn saved(&self, form: IsbnForm) -> Option<String> {
+        let number = match form {
+            IsbnForm::Print => &self.other.isbn,
+            IsbnForm::Ebook => &self.other.ebook_isbn,
+        };
+        (!number.trim().is_empty()).then(|| number.trim().to_owned())
+    }
+
+    /// Writes the number of the server into the field of the form, or shows why none came.
+    pub(crate) fn taken(&mut self, form: IsbnForm, result: Result<String, String>) {
+        if let Some(numbers) = &mut self.numbers {
+            numbers.taking = None;
+        }
+        match result {
+            Ok(number) => {
+                self.failure = None;
+                *self.place(field_of_form(form)) = number;
+            }
+            Err(words) => self.failure = Some(words),
+        }
+    }
+
+    /// The button beside the field of the form. Nothing without a server.
+    fn take(&self, form: IsbnForm) -> Option<Take> {
+        let numbers = self.numbers.as_ref()?;
+        let value = match form {
+            IsbnForm::Print => &self.isbn,
+            IsbnForm::Ebook => &self.ebook_isbn,
+        };
+        let can_take = value.trim().is_empty() && numbers.taking.is_none() && numbers.is_loaded;
+        Some(Take {
+            press: can_take.then_some(Message::Take(form)),
+        })
+    }
+
     pub(crate) fn view(&self, localizer: &Localizer) -> Element<'_, Message> {
         let problems = self.publication().problems();
         let wrong = |field: Field| {
@@ -188,7 +258,9 @@ impl BookDetails {
                 })
             })
         };
-        let line = |field, value| line(field, value, wrong(field), localizer);
+        let plain = |field, value| line(field, value, wrong(field), None, localizer);
+        let number =
+            |field, form, value| line(field, value, wrong(field), self.take(form), localizer);
         let description = right_click::text_area(
             iced::widget::text_editor(&self.description)
                 .on_action(Message::Description)
@@ -219,20 +291,20 @@ impl BookDetails {
             form::with_note(persons, Some(hint), wrong_role),
         );
         let form = form::lines([
-            line(Field::Publisher, &self.publisher),
-            line(Field::Isbn, &self.isbn),
-            line(Field::EbookIsbn, &self.ebook_isbn),
-            line(Field::Published, &self.published),
-            line(Field::Subjects, &self.subjects),
+            plain(Field::Publisher, &self.publisher),
+            number(Field::Isbn, IsbnForm::Print, &self.isbn),
+            number(Field::EbookIsbn, IsbnForm::Ebook, &self.ebook_isbn),
+            plain(Field::Published, &self.published),
+            plain(Field::Subjects, &self.subjects),
             description,
-            line(Field::Rights, &self.rights),
+            plain(Field::Rights, &self.rights),
             form::group(localizer.text("book-details-shops")),
-            line(Field::Subtitle, &self.subtitle),
+            plain(Field::Subtitle, &self.subtitle),
             persons,
-            line(Field::Thema, &self.thema),
-            line(Field::Bisac, &self.bisac),
-            line(Field::Prices, &self.prices),
-            line(Field::EbookPrices, &self.ebook_prices),
+            plain(Field::Thema, &self.thema),
+            plain(Field::Bisac, &self.bisac),
+            plain(Field::Prices, &self.prices),
+            plain(Field::EbookPrices, &self.ebook_prices),
         ]);
         Dialog::new(localizer.text("book-details-title"), Width::Form)
             .about(localizer.text("book-details-hint"))
@@ -244,10 +316,25 @@ impl BookDetails {
     }
 }
 
+/// What the field of an ISBN shows for the numbers of the server.
+#[derive(Debug, Clone)]
+struct Take {
+    /// Nothing while the server cannot give a number, or the field has one.
+    press: Option<Message>,
+}
+
+fn field_of_form(form: IsbnForm) -> Field {
+    match form {
+        IsbnForm::Print => Field::Isbn,
+        IsbnForm::Ebook => Field::EbookIsbn,
+    }
+}
+
 fn line<'a>(
     field: Field,
     value: &str,
     wrong: Option<String>,
+    take: Option<Take>,
     localizer: &Localizer,
 ) -> Element<'a, Message> {
     let date = dates::part_in_field(localizer.region(), "2027-12-24");
@@ -297,7 +384,14 @@ fn line<'a>(
         input
     };
     let hint = hint.map(|id| localizer.text(id));
-    form::line(localizer.text(label), form::with_note(input, hint, wrong))
+    let Some(take) = take else {
+        return form::line(localizer.text(label), form::with_note(input, hint, wrong));
+    };
+    let button = field_tab(localizer.text("book-details-take"), false)
+        .style(style::secondary)
+        .on_press_maybe(take.press);
+    let control = row![input.width(Fill), button].spacing(gap::S);
+    form::line(localizer.text(label), form::with_note(control, hint, wrong))
 }
 
 fn field_of(problem: PublicationProblem) -> Option<Field> {
@@ -573,6 +667,72 @@ mod tests {
             let paste = text_editor::Edit::Paste(Arc::new("Printer: Ben Cole".to_owned()));
             details.update(Message::Persons(text_editor::Action::Edit(paste)));
             assert_eq!(place(&details), before, "persons");
+        }
+    }
+
+    /// The messages of a click on the first button for a number.
+    fn clicks_take(details: &BookDetails) -> Vec<Message> {
+        let localizer = Localizer::english();
+        let mut ui = simulator(details.view(&localizer));
+        ui.click("Take a number").unwrap();
+        ui.into_messages().collect()
+    }
+
+    #[test]
+    fn a_book_on_this_computer_has_no_button_for_a_number() {
+        assert!(!shows(&open(&Publication::default()), "Take a number"));
+    }
+
+    #[test]
+    fn a_book_of_a_server_takes_a_free_number() {
+        let mut details = open(&Publication::default()).with_server();
+        assert_eq!(clicks_take(&details).len(), 0);
+        details.numbers_loaded();
+
+        let clicked = clicks_take(&details);
+        assert!(matches!(clicked[..], [Message::Take(IsbnForm::Print)]));
+        details.update(Message::Take(IsbnForm::Print));
+        assert_eq!(clicks_take(&details).len(), 0);
+        details.taken(IsbnForm::Print, Ok("978-3-16-148410-0".to_owned()));
+
+        assert_eq!(details.publication().isbn, "978-3-16-148410-0");
+        assert_eq!(details.publication().ebook_isbn, "");
+    }
+
+    #[test]
+    fn a_number_that_did_not_come_shows_the_reason() {
+        let mut details = open(&Publication::default()).with_server();
+        details.numbers_loaded();
+        details.update(Message::Take(IsbnForm::Ebook));
+
+        details.taken(
+            IsbnForm::Ebook,
+            Err("The server did not answer.".to_owned()),
+        );
+
+        assert!(shows(&details, "The server did not answer."));
+        assert!(matches!(
+            clicks_take(&details)[..],
+            [Message::Take(IsbnForm::Print)]
+        ));
+    }
+
+    #[test]
+    fn the_numbers_of_the_server_do_not_move_the_fields() {
+        for localizer in [Localizer::english(), Localizer::spanish()] {
+            let place = |details: &BookDetails| {
+                let mut ui = simulator(details.view(&localizer));
+                ui.find(localizer.text("book-details-published"))
+                    .unwrap()
+                    .bounds()
+            };
+            let mut details = open(&Publication::default()).with_server();
+            let before = place(&details);
+
+            details.numbers_loaded();
+            assert_eq!(place(&details), before, "the answer of the server");
+            details.taken(IsbnForm::Print, Ok("978-3-16-148410-0".to_owned()));
+            assert_eq!(place(&details), before, "a taken number");
         }
     }
 }

@@ -1584,7 +1584,7 @@ menu-cover = Cubierta del libro…
 
 book-details-open = Datos del libro…
 book-details-title = Datos del libro
-book-details-hint = Los libros electrónicos, la cubierta y los datos para las tiendas usan estos datos. Presswork los escribe en presswork.toml.
+book-details-hint = Los libros electrónicos, la cubierta y las tiendas usan estos datos. Presswork los escribe en presswork.toml.
 book-details-publisher = Editorial
 book-details-isbn = ISBN del libro impreso
 book-details-isbn-hint = El código de barras de la cubierta usa este número.
@@ -1617,6 +1617,8 @@ book-details-problem-price = Escriba cada precio así: 24.00 EUR.
 book-details-problem-role = Las funciones son author, editor, translator, illustrator, photographer, foreword, introduction y afterword.
 book-details-failed = No se pudieron guardar los datos. { $error }
 book-details-needs-project = Abra primero un proyecto. Los datos del libro están en su archivo presswork.toml.
+book-details-take = Tomar un número
+book-details-none-free = La organización no tiene ningún ISBN libre.
 book-details-cancel = Cancelar
 book-details-save = Guardar
 

@@ -5601,3 +5601,15 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** Distributors such as IngramSpark accept this format. All the data is in the project file and in the typeset pages, so a second form with the same fields is not necessary.
 - **Not in this version:** The direct transmission to a distributor, cover images in the message, and sales rights for specified countries.
 - **Other options:** A new format of the export profiles. A profile has a page range, a standard, and a resolution, and none of these applies to the message.
+
+## D538. A free ISBN of the organization in the details of a book
+
+- **Status:** Accepted, 2027-01-02. **Origin:** The closed list of release 1.0 (D464), as a completion of D532.
+- **Decision:**
+  - In a project of a server, each ISBN field of the dialog **Book details…** has the button **Take a number**. A book on this computer does not show the button.
+  - A click asks the server for the next free number of the organization for this form of the book, and Presswork puts the number into the field.
+  - The button is always in the dialog of a server project, so the fields do not move. It is available when the field is empty and the server answered.
+  - If the organization does not have a free number, the dialog says so after the click.
+  - The server keeps the number for the book from the moment of the click. **Save** writes the number to `presswork.toml`. If the person clicks **Cancel**, the subsequent click gets the same number again.
+- **Reason:** The list of D532 prevents two books with one number only if each book takes its number from the list. A person who types the number from a different window can make an error.
+- **Other options:** A pick list with all free numbers. The order of the numbers is not important to a person, and a list of hundreds of numbers is unnecessary text.
