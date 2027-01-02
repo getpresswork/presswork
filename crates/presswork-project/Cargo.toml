@@ -16,6 +16,7 @@ workspace = true
 presswork-data.workspace = true
 presswork-git.workspace = true
 jiff.workspace = true
+presswork-trade.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true

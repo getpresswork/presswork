@@ -1,7 +1,7 @@
 use iced::Element;
 use iced::widget::text_editor::{self, Content};
 use presswork_i18n::dates;
-use presswork_project::{Publication, PublicationProblem};
+use presswork_project::{Contributor, Publication, PublicationProblem};
 use presswork_ui::dialog::{self, Dialog, Width};
 use presswork_ui::widget::{self, problem};
 use presswork_ui::{form, space as gap, style};
@@ -11,9 +11,10 @@ use crate::right_click;
 
 pub(crate) const PUBLISHER_INPUT: &str = "book-details-publisher";
 const DESCRIPTION_HEIGHT: f32 = 110.0;
+const PERSONS_HEIGHT: f32 = 70.0;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 20] = [
+pub(crate) const TEXT_IDS: [&str; 35] = [
     "book-details-open",
     "book-details-title",
     "book-details-hint",
@@ -32,6 +33,21 @@ pub(crate) const TEXT_IDS: [&str; 20] = [
     "book-details-problem-isbn",
     "book-details-problem-same",
     "book-details-problem-date",
+    "book-details-shops",
+    "book-details-subtitle",
+    "book-details-persons",
+    "book-details-persons-hint",
+    "book-details-thema",
+    "book-details-thema-hint",
+    "book-details-bisac",
+    "book-details-bisac-hint",
+    "book-details-prices",
+    "book-details-prices-hint",
+    "book-details-ebook-prices",
+    "book-details-problem-thema",
+    "book-details-problem-bisac",
+    "book-details-problem-price",
+    "book-details-problem-role",
     "book-details-cancel",
     "book-details-save",
 ];
@@ -44,12 +60,18 @@ pub(crate) enum Field {
     Published,
     Subjects,
     Rights,
+    Subtitle,
+    Thema,
+    Bisac,
+    Prices,
+    EbookPrices,
 }
 
 #[derive(Debug, Clone)]
 pub(crate) enum Message {
     Set(Field, String),
     Description(text_editor::Action),
+    Persons(text_editor::Action),
     Save,
     Cancel,
 }
@@ -65,6 +87,13 @@ pub(crate) struct BookDetails {
     subjects: String,
     rights: String,
     description: Content,
+    subtitle: String,
+    /// One person in each line, with the role first for a person who is not an author.
+    persons: Content,
+    thema: String,
+    bisac: String,
+    prices: String,
+    ebook_prices: String,
     /// The values that the dialog does not show.
     other: Publication,
     failure: Option<String>,
@@ -81,6 +110,12 @@ impl BookDetails {
             subjects: publication.subjects.join(", "),
             rights: publication.rights.clone(),
             description: Content::with_text(&publication.description),
+            subtitle: publication.subtitle.clone(),
+            persons: Content::with_text(&lines_of(&publication.contributors)),
+            thema: publication.thema.join(", "),
+            bisac: publication.bisac.join(", "),
+            prices: publication.prices.join(", "),
+            ebook_prices: publication.ebook_prices.join(", "),
             other: publication.clone(),
             failure: None,
         }
@@ -90,6 +125,7 @@ impl BookDetails {
         match message {
             Message::Set(field, text) => *self.place(field) = text,
             Message::Description(action) => self.description.perform(action),
+            Message::Persons(action) => self.persons.perform(action),
             Message::Save | Message::Cancel => {}
         }
     }
@@ -102,6 +138,11 @@ impl BookDetails {
             Field::Published => &mut self.published,
             Field::Subjects => &mut self.subjects,
             Field::Rights => &mut self.rights,
+            Field::Subtitle => &mut self.subtitle,
+            Field::Thema => &mut self.thema,
+            Field::Bisac => &mut self.bisac,
+            Field::Prices => &mut self.prices,
+            Field::EbookPrices => &mut self.ebook_prices,
         }
     }
 
@@ -112,14 +153,15 @@ impl BookDetails {
             isbn: trimmed(&self.isbn),
             ebook_isbn: trimmed(&self.ebook_isbn),
             published: dates::read_part(self.region, &self.published),
-            subjects: self
-                .subjects
-                .split([',', ';'])
-                .map(trimmed)
-                .filter(|subject| !subject.is_empty())
-                .collect(),
+            subjects: parts(&self.subjects),
             description: trimmed(&self.description.text()),
             rights: trimmed(&self.rights),
+            subtitle: trimmed(&self.subtitle),
+            thema: codes(&self.thema),
+            bisac: codes(&self.bisac),
+            prices: prices(&self.prices),
+            ebook_prices: prices(&self.ebook_prices),
+            contributors: persons(&self.persons.text()),
             ..self.other.clone()
         }
     }
@@ -138,7 +180,7 @@ impl BookDetails {
         let wrong = |field: Field| {
             let found = problems
                 .iter()
-                .find(|problem| field_of(**problem) == field)
+                .find(|problem| field_of(**problem) == Some(field))
                 .copied();
             found.map(|problem| {
                 problem_words(problem, localizer, |date| {
@@ -160,6 +202,22 @@ impl BookDetails {
             localizer.text("book-details-description"),
             form::with_note(description, Some(hint), None),
         );
+        let persons = right_click::text_area(
+            iced::widget::text_editor(&self.persons)
+                .on_action(Message::Persons)
+                .height(PERSONS_HEIGHT)
+                .padding(gap::S)
+                .style(style::large_field),
+            &self.persons,
+        );
+        let wrong_role = problems
+            .contains(&PublicationProblem::Role)
+            .then(|| localizer.text("book-details-problem-role"));
+        let hint = localizer.text("book-details-persons-hint");
+        let persons = form::line(
+            localizer.text("book-details-persons"),
+            form::with_note(persons, Some(hint), wrong_role),
+        );
         let form = form::lines([
             line(Field::Publisher, &self.publisher),
             line(Field::Isbn, &self.isbn),
@@ -168,6 +226,13 @@ impl BookDetails {
             line(Field::Subjects, &self.subjects),
             description,
             line(Field::Rights, &self.rights),
+            form::group(localizer.text("book-details-shops")),
+            line(Field::Subtitle, &self.subtitle),
+            persons,
+            line(Field::Thema, &self.thema),
+            line(Field::Bisac, &self.bisac),
+            line(Field::Prices, &self.prices),
+            line(Field::EbookPrices, &self.ebook_prices),
         ]);
         Dialog::new(localizer.text("book-details-title"), Width::Form)
             .about(localizer.text("book-details-hint"))
@@ -209,6 +274,19 @@ fn line<'a>(
             Some("book-details-subjects-hint"),
         ),
         Field::Rights => ("book-details-rights", "© 2027 Ann Field", None),
+        Field::Subtitle => ("book-details-subtitle", "", None),
+        Field::Thema => ("book-details-thema", "WFH", Some("book-details-thema-hint")),
+        Field::Bisac => (
+            "book-details-bisac",
+            "CRA049000",
+            Some("book-details-bisac-hint"),
+        ),
+        Field::Prices => (
+            "book-details-prices",
+            "24.00 EUR, 26.00 USD",
+            Some("book-details-prices-hint"),
+        ),
+        Field::EbookPrices => ("book-details-ebook-prices", "", None),
     };
     let input = widget::field(placeholder, value)
         .on_input(move |text| Message::Set(field, text))
@@ -222,12 +300,72 @@ fn line<'a>(
     form::line(localizer.text(label), form::with_note(input, hint, wrong))
 }
 
-fn field_of(problem: PublicationProblem) -> Field {
-    match problem {
+fn field_of(problem: PublicationProblem) -> Option<Field> {
+    Some(match problem {
         PublicationProblem::Isbn => Field::Isbn,
         PublicationProblem::EbookIsbn | PublicationProblem::SameIsbn => Field::EbookIsbn,
         PublicationProblem::Published => Field::Published,
+        PublicationProblem::Thema => Field::Thema,
+        PublicationProblem::Bisac => Field::Bisac,
+        PublicationProblem::Prices => Field::Prices,
+        PublicationProblem::EbookPrices => Field::EbookPrices,
+        // The persons are in a text area.
+        PublicationProblem::Role => return None,
+    })
+}
+
+fn parts(text: &str) -> Vec<String> {
+    text.split([',', ';'])
+        .map(|part| part.trim().to_owned())
+        .filter(|part| !part.is_empty())
+        .collect()
+}
+
+/// The codes of a subject scheme have capital letters.
+fn codes(text: &str) -> Vec<String> {
+    let mut codes = parts(text);
+    for code in &mut codes {
+        code.make_ascii_uppercase();
     }
+    codes
+}
+
+/// An amount can have a comma before its cents, so only a semicolon, or a comma with a space
+/// after it, stands between two prices.
+fn prices(text: &str) -> Vec<String> {
+    text.split(';')
+        .flat_map(|part| part.split(", "))
+        .map(|price| price.trim().trim_end_matches(',').to_owned())
+        .filter(|price| !price.is_empty())
+        .collect()
+}
+
+/// A line is a name, or a role, a colon, and a name.
+fn persons(text: &str) -> Vec<Contributor> {
+    text.lines()
+        .filter_map(|line| {
+            let (role, name) = line.split_once(':').unwrap_or(("", line));
+            let person = Contributor {
+                name: name.trim().to_owned(),
+                role: role.trim().to_lowercase(),
+            };
+            (!person.name.is_empty()).then_some(person)
+        })
+        .collect()
+}
+
+fn lines_of(persons: &[Contributor]) -> String {
+    let lines: Vec<String> = persons
+        .iter()
+        .map(|person| {
+            if person.role.trim().is_empty() {
+                person.name.clone()
+            } else {
+                format!("{}: {}", person.role.trim(), person.name)
+            }
+        })
+        .collect();
+    lines.join("\n")
 }
 
 /// The text about a problem. A date has a different form in the dialog than in a file.
@@ -243,6 +381,12 @@ pub(crate) fn problem_words(
         PublicationProblem::Isbn | PublicationProblem::EbookIsbn => "book-details-problem-isbn",
         PublicationProblem::SameIsbn => "book-details-problem-same",
         PublicationProblem::Published => "book-details-problem-date",
+        PublicationProblem::Thema => "book-details-problem-thema",
+        PublicationProblem::Bisac => "book-details-problem-bisac",
+        PublicationProblem::Prices | PublicationProblem::EbookPrices => {
+            "book-details-problem-price"
+        }
+        PublicationProblem::Role => "book-details-problem-role",
     };
     localizer.format(id, &args)
 }
@@ -331,6 +475,57 @@ mod tests {
     }
 
     #[test]
+    fn the_fields_for_shops_give_codes_prices_and_persons() {
+        let mut details = open(&Publication::default());
+        for (field, text) in [
+            (Field::Subtitle, " A handbook "),
+            (Field::Thema, "wfh, 1DDU"),
+            (Field::Bisac, "cra049000"),
+            (Field::Prices, "24,00 EUR, 26.00 USD; 30 CAD"),
+            (Field::EbookPrices, "9.99 USD"),
+        ] {
+            set(&mut details, field, text);
+        }
+        let paste = text_editor::Edit::Paste(Arc::new("Ann Lee\nEditor: Ben Cole\n\n".to_owned()));
+        details.update(Message::Persons(text_editor::Action::Edit(paste)));
+
+        let publication = details.finished().unwrap();
+
+        assert_eq!(publication.subtitle, "A handbook");
+        assert_eq!(publication.thema, ["WFH", "1DDU"]);
+        assert_eq!(publication.bisac, ["CRA049000"]);
+        assert_eq!(publication.prices, ["24,00 EUR", "26.00 USD", "30 CAD"]);
+        assert_eq!(publication.ebook_prices, ["9.99 USD"]);
+        let names: Vec<_> = (publication.contributors.iter())
+            .map(|person| (person.name.as_str(), person.role.as_str()))
+            .collect();
+        assert_eq!(names, [("Ann Lee", ""), ("Ben Cole", "editor")]);
+        assert_eq!(open(&publication).finished(), Some(publication));
+    }
+
+    #[test]
+    fn a_wrong_code_price_or_role_shows_its_problem() {
+        let mut details = open(&Publication::default());
+        set(&mut details, Field::Bisac, "CRA");
+        assert!(shows(&details, "A code has three letters and six digits."));
+        set(&mut details, Field::Bisac, "");
+        set(&mut details, Field::Prices, "24 euros");
+        assert!(shows(
+            &details,
+            "Write each price as 24.00 EUR or 26.00 USD."
+        ));
+        set(&mut details, Field::Prices, "");
+        let paste = text_editor::Edit::Paste(Arc::new("Printer: Ben Cole".to_owned()));
+        details.update(Message::Persons(text_editor::Action::Edit(paste)));
+
+        assert!(shows(
+            &details,
+            "The roles are author, editor, translator, illustrator, photographer, foreword, introduction, and afterword."
+        ));
+        assert_eq!(details.finished(), None);
+    }
+
+    #[test]
     fn a_failed_save_keeps_the_dialog_with_the_reason() {
         let mut details = open(&Publication::default());
 
@@ -357,7 +552,7 @@ mod tests {
         for localizer in [Localizer::english(), Localizer::spanish()] {
             let place = |details: &BookDetails| {
                 let mut ui = simulator(details.view(&localizer));
-                ui.find(localizer.text("book-details-rights"))
+                ui.find(localizer.text("book-details-ebook-prices"))
                     .unwrap()
                     .bounds()
             };
@@ -368,10 +563,16 @@ mod tests {
                 (Field::Isbn, "123"),
                 (Field::EbookIsbn, "123"),
                 (Field::Published, "2026-13-45"),
+                (Field::Thema, "?"),
+                (Field::Bisac, "CRA"),
+                (Field::Prices, "24"),
             ] {
                 set(&mut details, field, text);
                 assert_eq!(place(&details), before, "{field:?}");
             }
+            let paste = text_editor::Edit::Paste(Arc::new("Printer: Ben Cole".to_owned()));
+            details.update(Message::Persons(text_editor::Action::Edit(paste)));
+            assert_eq!(place(&details), before, "persons");
         }
     }
 }

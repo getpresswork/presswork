@@ -68,11 +68,14 @@ pub static MANIFEST_KEYS: [Key; 8] = [
         Key::new("max-ink", "key-export-max-ink", Shape::Plain),
     ]),
     Key::new("publication", "key-publication", Shape::Table).with_keys(&[
+        Key::new("subtitle", "key-publication-subtitle", Shape::Text),
         Key::new("publisher", "key-publication-publisher", Shape::Text),
         Key::new("isbn", "key-publication-isbn", Shape::Text),
         Key::new("ebook-isbn", "key-publication-ebook-isbn", Shape::Text),
         Key::new("published", "key-publication-published", Shape::Text),
         Key::new("subjects", "key-publication-subjects", Shape::List),
+        Key::new("thema", "key-publication-thema", Shape::List),
+        Key::new("bisac", "key-publication-bisac", Shape::List),
         Key::new("description", "key-publication-description", Shape::Text),
         Key::new("rights", "key-publication-rights", Shape::Text),
         Key::new("binding", "key-publication-binding", Shape::Text)
@@ -84,6 +87,21 @@ pub static MANIFEST_KEYS: [Key; 8] = [
         ]),
         Key::new("currency", "key-publication-currency", Shape::Text)
             .with_values(&["USD", "EUR", "GBP", "CAD", "AUD"]),
+        Key::new("prices", "key-publication-prices", Shape::List),
+        Key::new("ebook-prices", "key-publication-ebook-prices", Shape::List),
+        Key::new("contributor", "key-publication-contributor", Shape::Tables).with_keys(&[
+            Key::new("name", "key-publication-contributor-name", Shape::Text),
+            Key::new("role", "key-publication-contributor-role", Shape::Text).with_values(&[
+                "author",
+                "editor",
+                "translator",
+                "illustrator",
+                "photographer",
+                "foreword",
+                "introduction",
+                "afterword",
+            ]),
+        ]),
     ]),
     Key::new("pages", "key-pages", Shape::Table).with_keys(&[Key::new(
         "room-after-italics",

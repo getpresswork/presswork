@@ -6298,6 +6298,7 @@ dependencies = [
  "jiff",
  "presswork-data",
  "presswork-git",
+ "presswork-trade",
  "serde",
  "serde_json",
  "tempfile",

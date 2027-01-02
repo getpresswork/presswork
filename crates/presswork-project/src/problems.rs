@@ -115,6 +115,11 @@ fn publication_problems(manifest: &Manifest, outline: &Outline) -> Vec<ManifestP
                 PublicationProblem::Isbn => "isbn",
                 PublicationProblem::EbookIsbn | PublicationProblem::SameIsbn => "ebook-isbn",
                 PublicationProblem::Published => "published",
+                PublicationProblem::Thema => "thema",
+                PublicationProblem::Bisac => "bisac",
+                PublicationProblem::Prices => "prices",
+                PublicationProblem::EbookPrices => "ebook-prices",
+                PublicationProblem::Role => "contributor",
             };
             Some(ManifestProblem {
                 range: outline.entry(&["publication", key])?.value.clone(),

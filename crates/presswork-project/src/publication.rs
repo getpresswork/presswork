@@ -1,6 +1,8 @@
 use std::fs;
 use std::path::Path;
 
+use presswork_trade::onix::{Price, Role, is_bisac, is_thema};
+use presswork_trade::{Isbn, is_isbn};
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer};
 
@@ -8,11 +10,12 @@ use crate::error::ProjectError;
 use crate::manifest::{MANIFEST, Manifest, editable, set_value};
 
 const TABLE: &str = "publication";
-const ISBN_DIGITS: usize = 13;
+const CONTRIBUTORS: &str = "contributor";
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct Publication {
+    pub subtitle: String,
     pub publisher: String,
     #[serde(deserialize_with = "text_of_value")]
     pub isbn: String,
@@ -21,12 +24,30 @@ pub struct Publication {
     #[serde(deserialize_with = "text_of_value")]
     pub published: String,
     pub subjects: Vec<String>,
+    /// Codes of the two schemes for subjects that shops use.
+    pub thema: Vec<String>,
+    pub bisac: Vec<String>,
     pub description: String,
     pub rights: String,
     /// The kind of the printed copy, for its price.
     pub binding: String,
     pub ink: String,
     pub currency: String,
+    /// The prices for the reader, for example `24.00 EUR`.
+    pub prices: Vec<String>,
+    pub ebook_prices: Vec<String>,
+    /// If the list is empty, the persons are the authors of the document.
+    #[serde(rename = "contributor")]
+    pub contributors: Vec<Contributor>,
+}
+
+/// A person who has a part in the book.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct Contributor {
+    pub name: String,
+    /// A word of [`Role`]. An empty word is an author.
+    pub role: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -35,6 +56,11 @@ pub enum PublicationProblem {
     EbookIsbn,
     SameIsbn,
     Published,
+    Thema,
+    Bisac,
+    Prices,
+    EbookPrices,
+    Role,
 }
 
 impl Publication {
@@ -55,14 +81,52 @@ impl Publication {
         }
         if is_wrong(&self.ebook_isbn) {
             problems.push(PublicationProblem::EbookIsbn);
-        } else if is_isbn(&self.ebook_isbn) && digits(&self.isbn) == digits(&self.ebook_isbn) {
+        } else if is_same(&self.isbn, &self.ebook_isbn) {
             problems.push(PublicationProblem::SameIsbn);
         }
         let published = self.published.trim();
         if !published.is_empty() && !is_date(published) {
             problems.push(PublicationProblem::Published);
         }
+        let is_price = |text: &str| Price::parse(text).is_some();
+        let is_role = |role: &str| role.trim().is_empty() || Role::of_word(role).is_some();
+        let mut roles = self.contributors.iter();
+        let lists = [
+            (
+                self.thema.iter().all(|code| is_thema(code)),
+                PublicationProblem::Thema,
+            ),
+            (
+                self.bisac.iter().all(|code| is_bisac(code)),
+                PublicationProblem::Bisac,
+            ),
+            (
+                self.prices.iter().all(|price| is_price(price)),
+                PublicationProblem::Prices,
+            ),
+            (
+                self.ebook_prices.iter().all(|price| is_price(price)),
+                PublicationProblem::EbookPrices,
+            ),
+            (
+                roles.all(|person| is_role(&person.role)),
+                PublicationProblem::Role,
+            ),
+        ];
+        problems.extend(
+            lists
+                .into_iter()
+                .filter(|(is_correct, _)| !is_correct)
+                .map(|(_, problem)| problem),
+        );
         problems
+    }
+}
+
+fn is_same(isbn: &str, other: &str) -> bool {
+    match (Isbn::parse(isbn), Isbn::parse(other)) {
+        (Some(isbn), Some(other)) => isbn.digits() == other.digits(),
+        _ => false,
     }
 }
 
@@ -87,29 +151,35 @@ pub(crate) fn with_publication(
         let text = text.trim();
         (!text.is_empty()).then(|| toml_edit::Value::from(text))
     };
-    let subjects: toml_edit::Array = publication
-        .subjects
-        .iter()
-        .map(|subject| subject.trim())
-        .filter(|subject| !subject.is_empty())
-        .collect();
+    let list = |texts: &[String]| {
+        let texts: toml_edit::Array = texts
+            .iter()
+            .map(|text| text.trim())
+            .filter(|text| !text.is_empty())
+            .collect();
+        (!texts.is_empty()).then(|| toml_edit::Value::from(texts))
+    };
+    let known = Manifest::parse(text).map(|manifest| manifest.publication.contributors);
+    let has_new_persons = known.is_ok_and(|known| known != publication.contributors);
     let values = [
+        ("subtitle", string(&publication.subtitle)),
         ("publisher", string(&publication.publisher)),
         ("isbn", string(&publication.isbn)),
         ("ebook-isbn", string(&publication.ebook_isbn)),
         ("published", string(&publication.published)),
-        (
-            "subjects",
-            (!subjects.is_empty()).then(|| toml_edit::Value::from(subjects)),
-        ),
+        ("subjects", list(&publication.subjects)),
+        ("thema", list(&publication.thema)),
+        ("bisac", list(&publication.bisac)),
         ("description", string(&publication.description)),
         ("rights", string(&publication.rights)),
         ("binding", string(&publication.binding)),
         ("ink", string(&publication.ink)),
         ("currency", string(&publication.currency)),
+        ("prices", list(&publication.prices)),
+        ("ebook-prices", list(&publication.ebook_prices)),
     ];
     if document.get(TABLE).is_none() {
-        if values.iter().all(|(_, value)| value.is_none()) {
+        if !has_new_persons && values.iter().all(|(_, value)| value.is_none()) {
             return Ok(text.to_owned());
         }
         document.insert(TABLE, toml_edit::table());
@@ -126,31 +196,29 @@ pub(crate) fn with_publication(
             }
         }
     }
+    if has_new_persons {
+        table.remove(CONTRIBUTORS);
+        let persons = tables_of(&publication.contributors);
+        if !persons.is_empty() {
+            table.insert(CONTRIBUTORS, toml_edit::Item::ArrayOfTables(persons));
+        }
+    }
     Ok(document.to_string())
 }
 
-fn digits(text: &str) -> Vec<u32> {
-    text.chars()
-        .filter_map(|character| character.to_digit(10))
-        .collect()
-}
-
-#[must_use]
-pub fn is_isbn(text: &str) -> bool {
-    let is_written = text
-        .trim()
-        .chars()
-        .all(|character| character.is_ascii_digit() || matches!(character, '-' | ' '));
-    let digits = digits(text);
-    let sum: u32 = digits
+fn tables_of(contributors: &[Contributor]) -> toml_edit::ArrayOfTables {
+    contributors
         .iter()
-        .zip([1, 3].into_iter().cycle())
-        .map(|(digit, weight)| digit * weight)
-        .sum();
-    is_written
-        && digits.len() == ISBN_DIGITS
-        && matches!(digits[..3], [9, 7, 8 | 9])
-        && sum.is_multiple_of(10)
+        .filter(|person| !person.name.trim().is_empty())
+        .map(|person| {
+            let mut table = toml_edit::Table::new();
+            table.insert("name", toml_edit::value(person.name.trim()));
+            if !person.role.trim().is_empty() {
+                table.insert("role", toml_edit::value(person.role.trim()));
+            }
+            table
+        })
+        .collect()
 }
 
 fn is_date(text: &str) -> bool {
@@ -173,18 +241,31 @@ fn is_date(text: &str) -> bool {
 mod tests {
     use super::*;
 
+    fn person(name: &str, role: &str) -> Contributor {
+        Contributor {
+            name: name.to_owned(),
+            role: role.to_owned(),
+        }
+    }
+
     fn book() -> Publication {
         Publication {
+            subtitle: "A handbook".to_owned(),
             publisher: "Field Press".to_owned(),
             isbn: "978-0-306-40615-7".to_owned(),
             ebook_isbn: "978-3-16-148410-0".to_owned(),
             published: "2026-12-22".to_owned(),
             subjects: vec!["Printing".to_owned(), "Paper".to_owned()],
+            thema: vec!["TDPP".to_owned()],
+            bisac: vec!["TEC014000".to_owned()],
             description: "A \"small\" handbook.".to_owned(),
             rights: "© 2026 Ann Field".to_owned(),
             binding: "hardcover".to_owned(),
             ink: "standard-color".to_owned(),
             currency: "EUR".to_owned(),
+            prices: vec!["24.00 EUR".to_owned(), "26.00 USD".to_owned()],
+            ebook_prices: vec!["12.00 EUR".to_owned()],
+            contributors: vec![person("Ann Field", ""), person("Bob Miles", "editor")],
         }
     }
 

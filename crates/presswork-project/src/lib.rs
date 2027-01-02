@@ -23,9 +23,10 @@ pub use manifest::{
 };
 pub use measure::{Length, LengthUnit, PageSize};
 pub use packages::Repositories;
+pub use presswork_trade::is_isbn;
 pub use problems::{ManifestProblem, ManifestProblemKind, manifest_problems};
 pub use project::{Project, default_manifest, natural_order, template_files};
-pub use publication::{Publication, PublicationProblem, is_isbn};
+pub use publication::{Contributor, Publication, PublicationProblem};
 pub use scan_fixes::{SCAN_FIXES, ScanFix, scan_fixes, with_scan_fix, without_scan_fix};
 pub use template::Template;
 pub use write::write_whole;
