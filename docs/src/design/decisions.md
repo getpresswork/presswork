@@ -5613,3 +5613,14 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The server keeps the number for the book from the moment of the click. **Save** writes the number to `presswork.toml`. If the person clicks **Cancel**, the subsequent click gets the same number again.
 - **Reason:** The list of D532 prevents two books with one number only if each book takes its number from the list. A person who types the number from a different window can make an error.
 - **Other options:** A pick list with all free numbers. The order of the numbers is not important to a person, and a list of hundreds of numbers is unnecessary text.
+
+## D539. A large quantity in a message has the marks of the language
+
+- **Status:** Accepted, 2027-01-02. **Origin:** Default, as a completion of D485. The Publish page showed "3965 problems in the layout".
+- **Decision:**
+  - `presswork-i18n` writes each whole number of 1,000 or more in a message with the mark of the language between the thousands, if the value has the name of a quantity. The names are in the list `QUANTITIES`, for example `count`, `pages`, `words`, and `files`.
+  - The rule for the mark is the rule of `numbers::grouped`. English writes `3,965`. Spanish writes `3965` and `13 965`.
+  - The number of a page, a line, a ticket, or a year is not a quantity, and it stays without a mark.
+  - The code passes the number itself to the message. The message can then select its plural form.
+- **Reason:** About 100 messages show a count. A rule in one place corrects all of them, and a new message cannot forget the mark.
+- **Other options:** A text with marks from each caller. The message then cannot select "1 page" or "2 pages". A format function for all numbers. It puts a mark into the number of a ticket and into a year.

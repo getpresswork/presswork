@@ -13,7 +13,7 @@ mod region;
 use std::rc::Rc;
 
 pub use fluent_bundle::FluentArgs;
-use fluent_bundle::{FluentBundle, FluentResource};
+use fluent_bundle::{FluentBundle, FluentResource, FluentValue};
 pub use fold::fold;
 pub use region::Region;
 use unic_langid::{LanguageIdentifier, langid};
@@ -81,6 +81,30 @@ impl Texts {
 
 type Bundle = Rc<FluentBundle<FluentResource>>;
 
+/// The names of the values that are quantities. A message writes a large quantity with the
+/// mark of the language between the thousands. The number of a page, a line, or a ticket is
+/// not a quantity.
+const QUANTITIES: [&str; 16] = [
+    "added",
+    "characters",
+    "count",
+    "done",
+    "files",
+    "left",
+    "more",
+    "packages",
+    "pages",
+    "places",
+    "selected",
+    "shown",
+    "total",
+    "used",
+    "versions",
+    "words",
+];
+/// A number below this one has no mark in any language.
+const MARKED_DIGITS: usize = 4;
+
 #[derive(Clone)]
 pub struct Localizer {
     language: Language,
@@ -129,6 +153,8 @@ impl Localizer {
     }
 
     fn message(&self, id: &str, args: Option<&FluentArgs<'_>>) -> String {
+        let marked = args.and_then(|args| self.with_marks(args));
+        let args = marked.as_ref().or(args);
         std::iter::once(&self.bundle)
             .chain(&self.english)
             .find_map(|bundle| {
@@ -138,6 +164,35 @@ impl Localizer {
                 Some(text.into_owned())
             })
             .unwrap_or_else(|| id.to_owned())
+    }
+
+    /// Gives the values again, with each large quantity as a text with marks. A large quantity
+    /// has the plural form `other` in English and in Spanish, and a text selects this form.
+    fn with_marks(&self, args: &FluentArgs<'_>) -> Option<FluentArgs<'static>> {
+        let digits = |name: &str, value: &FluentValue<'_>| {
+            let FluentValue::Number(number) = value else {
+                return None;
+            };
+            let digits = number.as_string();
+            let is_large = digits.len() >= MARKED_DIGITS
+                && digits.bytes().all(|digit| digit.is_ascii_digit())
+                && QUANTITIES.contains(&name);
+            is_large.then(|| digits.into_owned())
+        };
+        if !args
+            .iter()
+            .any(|(name, value)| digits(name, value).is_some())
+        {
+            return None;
+        }
+        let mut marked = FluentArgs::new();
+        for (name, value) in args.iter() {
+            match digits(name, value) {
+                Some(digits) => marked.set(name.to_owned(), numbers::marked(self, &digits)),
+                None => marked.set(name.to_owned(), value.into_owned()),
+            }
+        }
+        Some(marked)
     }
 
     /// Writes "a, b and c".
@@ -183,9 +238,38 @@ mod tests {
     use super::*;
 
     const TEXTS: Texts = Texts {
-        english: "hello = Hello, { $name }\nonly-english = Not translated\n",
-        spanish: "hello = Hola, { $name }\n",
+        english: "hello = Hello, { $name }\nonly-english = Not translated\n\
+                  faults = { $count ->\n    [one] 1 fault\n   *[other] { $count } faults\n}\n\
+                  place = Page { $page } of { $pages }\n",
+        spanish: "hello = Hola, { $name }\n\
+                  faults = { $count ->\n    [one] 1 error\n   *[other] { $count } errores\n}\n",
     };
+
+    fn faults(language: Language, count: usize) -> String {
+        let mut args = FluentArgs::new();
+        args.set("count", count);
+        Localizer::new(language, TEXTS).format("faults", &args)
+    }
+
+    #[test]
+    fn a_large_quantity_in_a_message_has_the_marks_of_the_language() {
+        assert_eq!(faults(Language::English, 1), "1 fault");
+        assert_eq!(faults(Language::English, 999), "999 faults");
+        assert_eq!(faults(Language::English, 3965), "3,965 faults");
+        assert_eq!(faults(Language::Spanish, 3965), "3965 errores");
+        assert_eq!(faults(Language::Spanish, 13_965), "13\u{a0}965 errores");
+    }
+
+    #[test]
+    fn the_number_of_a_page_has_no_mark() {
+        let mut args = FluentArgs::new();
+        args.set("page", 1070);
+        args.set("pages", 1204);
+
+        let place = Localizer::new(Language::English, TEXTS).format("place", &args);
+
+        assert_eq!(place, "Page 1070 of 1,204");
+    }
 
     fn first_of(tags: &[&str]) -> Language {
         Language::first_of(tags.iter().map(|tag| (*tag).to_owned()))

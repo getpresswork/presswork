@@ -10,10 +10,14 @@ const SHORT: usize = 4;
 /// Puts a mark between the thousands.
 #[must_use]
 pub fn grouped(localizer: &Localizer, number: usize) -> String {
-    let digits = number.to_string();
+    marked(localizer, &number.to_string())
+}
+
+/// Puts a mark between the thousands of a number that has only digits.
+pub(crate) fn marked(localizer: &Localizer, digits: &str) -> String {
     let mark = localizer.text("thousands-mark");
     if mark.trim().is_empty() && digits.len() <= SHORT {
-        return digits;
+        return digits.to_owned();
     }
     let mut text = String::new();
     for (place, digit) in digits.chars().enumerate() {
