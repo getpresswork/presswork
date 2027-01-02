@@ -166,7 +166,7 @@ impl App {
         Some(self.toolchains.data_folder()?.join(PACKAGE_FOLDER))
     }
 
-    fn test_job(&self, wish: Wish) -> Option<Job> {
+    pub(super) fn test_job(&self, wish: Wish) -> Option<Job> {
         let program = self.beside.tests.program()?;
         let own =
             |argument: &str| vec![program.to_string_lossy().into_owned(), argument.to_owned()];
@@ -377,7 +377,7 @@ impl App {
 
 #[cfg(unix)]
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use std::fs;
     use std::os::unix::fs::PermissionsExt as _;
     use std::path::Path;
@@ -394,7 +394,7 @@ mod tests {
     use crate::toolchain_panel::ToolchainPanel;
 
     /// Installs a Python that writes the events in the file `events` of the project.
-    const UV: &str = r#"#!/bin/sh
+    pub(in crate::app) const UV: &str = r#"#!/bin/sh
 mkdir -p "$UV_PROJECT_ENVIRONMENT/bin"
 python="$UV_PROJECT_ENVIRONMENT/bin/python"
 printf '#!/bin/sh\necho "$@" >> calls\ncat events >&2\n' > "$python"
@@ -438,7 +438,7 @@ exec "$@"
         app
     }
 
-    fn install_tools(app: &mut App, folder: &tempfile::TempDir, uv: &str) {
+    pub(in crate::app) fn install_tools(app: &mut App, folder: &tempfile::TempDir, uv: &str) {
         install_fake_uv(&folder.path().join("uv"), uv).unwrap();
         let toolchains = folder.path().join("toolchains");
         app.toolchains = ToolchainPanel::new(Some(toolchains), crate::app::embedded_version());
@@ -460,7 +460,7 @@ exec "$@"
     ];
 
     /// Sends a message and all messages that come from its work.
-    fn finish(app: &mut App, message: Message) {
+    pub(in crate::app) fn finish(app: &mut App, message: Message) {
         let task = app.update(message);
         for message in run_task(task) {
             finish(app, message);

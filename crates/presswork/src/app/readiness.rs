@@ -27,7 +27,7 @@ const MOST_SHOWN: usize = 10;
 const MOST_PAGES: usize = 400;
 
 #[cfg(test)]
-const TEXT_IDS: [&str; 16] = [
+const TEXT_IDS: [&str; 17] = [
     "readiness-tests",
     "readiness-all-pages",
     "readiness-more",
@@ -44,6 +44,7 @@ const TEXT_IDS: [&str; 16] = [
     "readiness-quotations",
     "readiness-isbn",
     "readiness-cover",
+    "readiness-python-cover",
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -58,6 +59,7 @@ pub(crate) enum Check {
     Tickets,
     Isbn,
     Cover,
+    PythonCover,
 }
 
 impl Check {
@@ -73,6 +75,7 @@ impl Check {
             Self::Tickets => "readiness-tickets",
             Self::Isbn => "readiness-isbn",
             Self::Cover => "readiness-cover",
+            Self::PythonCover => "readiness-python-cover",
         }
     }
 
@@ -86,6 +89,7 @@ impl Check {
             | Self::Source
             | Self::Tests
             | Self::Quotations
+            | Self::PythonCover
             | Self::Tickets => (Icon::TriangleAlert, Tone::Warning),
         }
     }
@@ -117,18 +121,21 @@ impl App {
             (Check::Tests, self.beside.tests.failed()),
             (Check::Quotations, quotations),
             (Check::Tickets, self.project_tickets().len()),
+            (Check::PythonCover, self.beside.cover.open_count().min(1)),
         ];
         if let Some(project) = &self.project {
             let manifest = project.manifest();
             let publication = &manifest.publication;
             let has_isbn = !publication.isbn.is_empty() || !publication.ebook_isbn.is_empty();
-            let has_cover = manifest.exports.iter().any(|profile| {
-                profile
-                    .main
-                    .as_deref()
-                    .and_then(Path::file_name)
-                    .is_some_and(|name| name == COVER_FILE)
-            });
+            let has_script = self.beside.cover.has_cover();
+            let has_cover = has_script
+                || manifest.exports.iter().any(|profile| {
+                    profile
+                        .main
+                        .as_deref()
+                        .and_then(Path::file_name)
+                        .is_some_and(|name| name == COVER_FILE)
+                });
             checks.push((Check::Isbn, usize::from(has_cover && !has_isbn)));
             checks.push((Check::Cover, usize::from(has_isbn && !has_cover)));
         }
@@ -160,6 +167,9 @@ impl App {
             Check::Tickets => return self.open_first_ticket(),
             Check::Isbn => return self.open_details(),
             Check::Cover => return self.open_cover(),
+            Check::PythonCover => {
+                return self.python_cover_message(crate::cover_panel::Message::Edit);
+            }
         };
         if source.is_none() {
             return self.select_workspace(Workspace::Write);

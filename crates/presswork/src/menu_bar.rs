@@ -141,6 +141,7 @@ fn menus(server: &[Item]) -> Vec<(Title, Vec<Entry>)> {
                 Command(Item::Details),
                 Command(Item::Design),
                 Command(Item::Cover),
+                Command(Item::PythonCover),
                 Line,
                 Command(Item::LockPages),
                 Command(Item::Tests),

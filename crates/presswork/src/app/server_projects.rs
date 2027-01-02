@@ -7,6 +7,8 @@ use presswork_editor::{Action, Editor};
 use presswork_project::write_whole;
 use presswork_project::{MANIFEST, Project, template_files};
 use presswork_python::test_files;
+
+use super::python_cover::cover_files;
 use presswork_text::{ChangeSet, Edit, Position};
 use uuid::Uuid;
 
@@ -295,6 +297,16 @@ impl App {
         };
         let root = server.root().to_path_buf();
         let files = test_files(&root);
+        Task::batch(files.iter().map(|path| self.share_file(&root, path)))
+    }
+
+    /// Gives the cover that a script drew, and its source, to the other persons.
+    pub(super) fn share_cover_files(&mut self) -> Task<Message> {
+        let Some(server) = &self.server_project else {
+            return Task::none();
+        };
+        let root = server.root().to_path_buf();
+        let files = cover_files(&root);
         Task::batch(files.iter().map(|path| self.share_file(&root, path)))
     }
 

@@ -62,6 +62,7 @@ use crate::closed_offers::{self, ClosedOffers};
 use crate::compiler::{self, Backend, Compiler, Sources};
 use crate::corrections_panel;
 use crate::cover_dialog::{self, CoverDialog};
+use crate::cover_panel;
 use crate::design_dialog::{self, DesignDialog};
 use crate::docs_view::{self, DocsView};
 use crate::draft_view;
@@ -190,6 +191,7 @@ mod places;
 mod prices;
 mod project_tickets;
 mod proofs;
+mod python_cover;
 mod python_files;
 mod quotations;
 mod reader_window;
@@ -567,6 +569,7 @@ pub(crate) enum Message {
     Outline(outline_panel::Message),
     Index(index_panel::Message),
     Tests(test_panel::Message),
+    PythonCover(cover_panel::Message),
     Rename(rename_dialog::Message),
     Lock(lock_dialog::Message),
     People(people::Message),
@@ -1494,6 +1497,7 @@ impl App {
         self.compiler.open(&root, &main, backend);
         self.load_approved_pages(&root);
         self.find_tests();
+        self.find_cover();
         style_error.map(|error| proofreading::style_error_text(&self.localizer, &error))
     }
 
@@ -2234,6 +2238,7 @@ impl App {
         }
         self.find_sources();
         self.find_tests();
+        self.find_cover();
         self.beside.data.expire();
     }
 
@@ -4648,6 +4653,7 @@ impl App {
 
     fn team_message(&mut self, message: Message) -> Task<Message> {
         match message {
+            Message::PythonCover(message) => return self.python_cover_message(message),
             Message::LinkFound(organization, number, result) => {
                 return self.link_found(organization, number, result);
             }
@@ -4892,7 +4898,7 @@ impl App {
             }
             Workspace::Publish => {
                 self.show_own_proofs();
-                Task::batch([self.load_proofs(), self.load_price()])
+                Task::batch([self.load_proofs(), self.load_price(), self.check_cover()])
             }
             _ => Task::none(),
         }
@@ -6723,6 +6729,7 @@ impl App {
             menu::Item::LockPages => self.open_page_locks(),
             menu::Item::Details => self.open_details(),
             menu::Item::Cover => self.open_cover(),
+            menu::Item::PythonCover => self.python_cover_message(cover_panel::Message::New),
             menu::Item::Correction => self.start_correction(),
             menu::Item::Focus => self.toggle_focus(),
             menu::Item::Design => {
@@ -7540,11 +7547,13 @@ impl App {
                 pinned.as_deref(),
             )
             .map(Message::Publish);
+        let cover = self.beside.cover.view(&self.localizer);
         let content = column![]
             .push(draft)
             .push(self.readiness_area())
             .push(self.waiting_exports())
             .push(export)
+            .push(cover.map(|cover| cover.map(Message::PythonCover)))
             .push(proofs)
             .spacing(gap::XL);
         let mut page = self.publish_page();

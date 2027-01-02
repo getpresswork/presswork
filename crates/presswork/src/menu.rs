@@ -57,6 +57,7 @@ pub(crate) enum Item {
     LockPages,
     Details,
     Cover,
+    PythonCover,
     Correction,
     Focus,
     Settings,
@@ -108,6 +109,7 @@ impl Item {
             Self::LockPages => "menu-lock-pages",
             Self::Details => "book-details-open",
             Self::Cover => "menu-cover",
+            Self::PythonCover => "menu-python-cover",
             Self::Correction => "menu-correction",
             Self::Focus => "menu-focus",
             Self::Settings => "menu-settings",
@@ -166,6 +168,7 @@ impl Item {
             Self::LockPages => Icon::Lock,
             Self::Details => Icon::BookMarked,
             Self::Cover => Icon::BookImage,
+            Self::PythonCover => Icon::FileCode,
             Self::Correction => Icon::BookCheck,
             Self::Focus => Icon::Maximize,
             Self::Settings => Icon::Settings,
@@ -232,6 +235,7 @@ impl Item {
             | Self::Math
             | Self::Details
             | Self::Cover
+            | Self::PythonCover
             | Self::Correction
             | Self::Scheme(_)
             | Self::Brightness(_)

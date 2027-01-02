@@ -24,6 +24,7 @@ mod compiler;
 mod confirm;
 mod corrections_panel;
 mod cover_dialog;
+mod cover_panel;
 mod crash;
 mod data_file;
 mod date_field;

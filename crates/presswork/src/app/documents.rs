@@ -22,6 +22,7 @@ use super::team_packages::TeamSource;
 use super::{App, Message, Pane, Positions};
 use crate::compiler;
 use crate::corrections_panel::CorrectionsPanel;
+use crate::cover_panel::CoverPanel;
 use crate::data_file::Checks;
 use crate::files;
 use crate::i18n::{FluentArgs, Localizer};
@@ -62,6 +63,7 @@ pub(super) struct Beside {
     /// The check that waits for a pause in the typing.
     pub(super) python_check: Option<Handle>,
     pub(super) tests: TestPanel,
+    pub(super) cover: CoverPanel,
     pub(super) trusted: TrustedProjects,
     /// The folders with packages that the person works on.
     pub(super) package_folders: PackageFolders,

@@ -442,6 +442,7 @@ fn render_screens() {
     render_spreads(&mut app);
     render_price(&mut app);
     render_publish(&mut app);
+    render_cover_script(&mut app);
     render_typeset(&mut app);
     render_problem_marks(&mut app);
     render_picture_size(&mut app);
@@ -1854,6 +1855,45 @@ const MAP: &str = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"120\" heigh
                    <rect width=\"120\" height=\"80\" fill=\"#E8E1D3\"/>\
                    <path d=\"M10 60 Q40 10 70 40 T110 20\" stroke=\"#8C2F39\" \
                    stroke-width=\"3\" fill=\"none\"/></svg>";
+
+/// The Publish page of a book with a cover that a Python script draws.
+fn render_cover_script(app: &mut App) {
+    use presswork_python::{Change, State};
+
+    let text = "#set page(width: 5.5in, height: 8.5in)\n= Candle Making\n\nText.\n";
+    let manifest = "[project]\nname = \"Candle Making\"\n\n\
+                    [[export]]\nname = \"Print\"\nstandards = [\"a-2b\"]\n\
+                    output = \"out/candle-making.pdf\"\n";
+    let book = folder(&[("presswork.toml", manifest), ("main.typ", text)]);
+    presswork_python::write_cover(book.path()).unwrap();
+    open_folder(app, book.path());
+    app.compile_now();
+    send(app, Message::SelectWorkspace(Workspace::Publish));
+    let stood = |state| crate::cover_panel::Message::Stood(book.path().to_path_buf(), Ok(state));
+    render(app, "publish-cover-new");
+    app.show_built_cover(&[
+        "The barcode is 2.1 mm from the fold. The smallest distance is 6.35 mm.",
+    ]);
+    send(app, Message::PythonCover(stood(State::NotRecorded)));
+    render(app, "publish-cover");
+    app.show_built_cover(&[]);
+    let pages = Change::Pages {
+        recorded: 212,
+        now: 240,
+    };
+    send(
+        app,
+        Message::PythonCover(stood(State::Changed(vec![pages]))),
+    );
+    render(app, "publish-cover-changed");
+    send(
+        app,
+        Message::PythonCover(crate::cover_panel::Message::Build),
+    );
+    render(app, "publish-cover-question");
+    let no = crate::cover_panel::Message::Trust(false);
+    send(app, Message::PythonCover(no));
+}
 
 fn render_publish(app: &mut App) {
     let text = "#set page(paper: \"a5\")\n#set text(font: \"Libertinus Serif\")\n\

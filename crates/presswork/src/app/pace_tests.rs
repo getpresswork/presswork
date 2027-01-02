@@ -106,6 +106,7 @@ fn book() -> tempfile::TempDir {
     )
     .unwrap();
     std::fs::write(folder.path().join("next-edition.toml"), corrections()).unwrap();
+    presswork_python::write_cover(folder.path()).unwrap();
     folder
 }
 
@@ -143,6 +144,33 @@ impl Bench {
         if time > limit {
             self.slow.push(format!("{name} took {time:?}"));
         }
+    }
+}
+
+impl Bench {
+    /// The part for the cover script in the Publish workspace.
+    fn acts_on_the_cover(&mut self, root: &std::path::Path) {
+        use presswork_python::{Change, State};
+
+        use crate::cover_panel::Message as CoverMessage;
+
+        self.act("ask before a build of the cover", ANSWER, |hands, index| {
+            let message = if index % 2 == 0 {
+                CoverMessage::Build
+            } else {
+                CoverMessage::Trust(false)
+            };
+            hands.does(Message::PythonCover(message));
+        });
+        self.act("show the state of the cover", FRAME, |hands, index| {
+            let pages = Change::Pages {
+                recorded: 300,
+                now: 300 + index,
+            };
+            let state = State::Changed(vec![pages]);
+            let stood = CoverMessage::Stood(root.to_path_buf(), Ok(state));
+            hands.does(Message::PythonCover(stood));
+        });
     }
 }
 
@@ -332,6 +360,7 @@ fn each_action_in_a_book_of_three_hundred_pages_is_fast() {
         let mark = corrections_panel::Message::Done("7".to_owned(), index % 2 == 0);
         hands.does(Message::Corrections(mark));
     });
+    bench.acts_on_the_cover(folder.path());
     bench.compares_the_menu_bar();
 
     assert!(bench.slow.is_empty(), "{}", bench.slow.join("\n"));

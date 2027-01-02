@@ -22,7 +22,7 @@ use crate::workspace::Workspace;
 /// The server gets no question for each letter.
 const PAUSE: Duration = Duration::from_millis(250);
 
-const COMMANDS: [Item; 31] = [
+const COMMANDS: [Item; 32] = [
     Item::Larger,
     Item::Smaller,
     Item::UsualSize,
@@ -45,6 +45,7 @@ const COMMANDS: [Item; 31] = [
     Item::LockPages,
     Item::Details,
     Item::Cover,
+    Item::PythonCover,
     Item::Correction,
     Item::Focus,
     Item::Settings,
